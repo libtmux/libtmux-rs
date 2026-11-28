@@ -1,0 +1,1447 @@
+{
+  "schema_version": 1,
+  "mappings": [
+    {
+      "id": "shared-core-export:04665999298c",
+      "kind": "shared-core-export",
+      "blocking": [
+        "enum libtmux_blocking::control::ControlFault = libtmux_core::control::ControlFault"
+      ],
+      "tokio": [],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::protocol::control = libtmux_core::control",
+      "cargo_origin": "libtmux_core::control::ControlFault"
+    },
+    {
+      "id": "shared-core-export:2e92e5e31057",
+      "kind": "shared-core-export",
+      "blocking": [
+        "struct libtmux_blocking::control::ControlBlock = libtmux_core::control::ControlBlock"
+      ],
+      "tokio": [],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::protocol::control = libtmux_core::control",
+      "cargo_origin": "libtmux_core::control::ControlBlock"
+    },
+    {
+      "id": "shared-core-export:7fd8f37bd54f",
+      "kind": "shared-core-export",
+      "blocking": [
+        "struct libtmux_blocking::control::ControlLimits = libtmux_core::control::ControlLimits"
+      ],
+      "tokio": [],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::protocol::control = libtmux_core::control",
+      "cargo_origin": "libtmux_core::control::ControlLimits"
+    },
+    {
+      "id": "shared-core-export:ca9ac13d8381",
+      "kind": "shared-core-export",
+      "blocking": [
+        "struct libtmux_blocking::control::ControlReply = libtmux_core::control::ControlReply"
+      ],
+      "tokio": [],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::protocol::control = libtmux_core::control",
+      "cargo_origin": "libtmux_core::control::ControlReply"
+    },
+    {
+      "id": "shared-core-export:4161eb25287a",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::Availability = libtmux_core::snapshot::Availability"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::Availability = libtmux_core::snapshot::Availability",
+      "cargo_origin": "libtmux_core::snapshot::Availability"
+    },
+    {
+      "id": "shared-core-export:8d955953291e",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::OptionKind = libtmux_core::options::OptionKind"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::options = libtmux_core::options",
+      "cargo_origin": "libtmux_core::options::OptionKind"
+    },
+    {
+      "id": "shared-core-export:1255bb5830b0",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::OptionScope = libtmux_core::placement::OptionScope"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::OptionScope = libtmux_core::placement::OptionScope",
+      "cargo_origin": "libtmux_core::placement::OptionScope"
+    },
+    {
+      "id": "shared-core-export:a0b11508537d",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::OptionValue = libtmux_core::options::OptionValue"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::options = libtmux_core::options",
+      "cargo_origin": "libtmux_core::options::OptionValue"
+    },
+    {
+      "id": "shared-core-export:a04c7abec01c",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::OptionValueRefusal = libtmux_core::options::OptionValueRefusal"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::options = libtmux_core::options",
+      "cargo_origin": "libtmux_core::options::OptionValueRefusal"
+    },
+    {
+      "id": "shared-core-export:35be26c6948a",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::PaneProgressState = libtmux_core::snapshot::PaneProgressState"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::PaneProgressState = libtmux_core::snapshot::PaneProgressState",
+      "cargo_origin": "libtmux_core::snapshot::PaneProgressState"
+    },
+    {
+      "id": "shared-core-export:ef177de86b22",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::PaneTarget = libtmux_core::target::PaneTarget"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::PaneTarget = libtmux_core::target::PaneTarget",
+      "cargo_origin": "libtmux_core::target::PaneTarget"
+    },
+    {
+      "id": "shared-core-export:7b069a89f55d",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::SessionNameError = libtmux_core::target::SessionNameError"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::SessionNameError = libtmux_core::target::SessionNameError",
+      "cargo_origin": "libtmux_core::target::SessionNameError"
+    },
+    {
+      "id": "shared-core-export:a0c2afab406a",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::SessionTarget = libtmux_core::target::SessionTarget"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::SessionTarget = libtmux_core::target::SessionTarget",
+      "cargo_origin": "libtmux_core::target::SessionTarget"
+    },
+    {
+      "id": "shared-core-export:89b66f178d5c",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::SplitDirection = libtmux_core::placement::SplitDirection"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::SplitDirection = libtmux_core::placement::SplitDirection",
+      "cargo_origin": "libtmux_core::placement::SplitDirection"
+    },
+    {
+      "id": "shared-core-export:655987c35860",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::VersionError = libtmux_core::version::VersionError"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::VersionError = libtmux_core::version::VersionError",
+      "cargo_origin": "libtmux_core::version::VersionError"
+    },
+    {
+      "id": "shared-core-export:b883eae41fbf",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "enum libtmux_tokio::WindowTarget = libtmux_core::target::WindowTarget"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "enum libtmux::WindowTarget = libtmux_core::target::WindowTarget",
+      "cargo_origin": "libtmux_core::target::WindowTarget"
+    },
+    {
+      "id": "shared-core-export:e209111a99db",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "function libtmux_tokio::escape_format = libtmux_core::target::escape_format"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "function libtmux::escape_format = libtmux_core::target::escape_format",
+      "cargo_origin": "libtmux_core::target::escape_format"
+    },
+    {
+      "id": "shared-core-export:84407fd32f59",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "function libtmux_tokio::option_schema = libtmux_core::options::option_schema"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::options = libtmux_core::options",
+      "cargo_origin": "libtmux_core::options::option_schema"
+    },
+    {
+      "id": "shared-core-export:ae5bd87399a5",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "module libtmux_tokio::since = libtmux_core::version::since"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::since = libtmux_core::version::since",
+      "cargo_origin": "libtmux_core::version::since"
+    },
+    {
+      "id": "shared-core-export:a34dfd30d786",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::ClientFields = libtmux_core::snapshot::ClientFields"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::ClientFields = libtmux_core::snapshot::ClientFields",
+      "cargo_origin": "libtmux_core::snapshot::ClientFields"
+    },
+    {
+      "id": "shared-core-export:6bd40d9eb3d6",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::ClientSnapshot = libtmux_core::snapshot::ClientSnapshot"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::ClientSnapshot = libtmux_core::snapshot::ClientSnapshot",
+      "cargo_origin": "libtmux_core::snapshot::ClientSnapshot"
+    },
+    {
+      "id": "shared-core-export:53bb0b3b2e3d",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::Command = libtmux_core::command::Command"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::Command = libtmux_core::command::Command",
+      "cargo_origin": "libtmux_core::command::Command"
+    },
+    {
+      "id": "shared-core-export:a45389475132",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::CommandChain = libtmux_core::command::CommandChain"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::CommandChain = libtmux_core::command::CommandChain",
+      "cargo_origin": "libtmux_core::command::CommandChain"
+    },
+    {
+      "id": "shared-core-export:ac5d851c6e1f",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::CommandSummary = libtmux_core::command::CommandSummary"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::CommandSummary = libtmux_core::command::CommandSummary",
+      "cargo_origin": "libtmux_core::command::CommandSummary"
+    },
+    {
+      "id": "shared-core-export:f2edbc42e845",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::CreatedSession = libtmux_core::receipt::CreatedSession"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::CreatedSession = libtmux_core::receipt::CreatedSession",
+      "cargo_origin": "libtmux_core::receipt::CreatedSession"
+    },
+    {
+      "id": "shared-core-export:e29d8e117c32",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::IdParseError = libtmux_core::target::IdParseError"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::IdParseError = libtmux_core::target::IdParseError",
+      "cargo_origin": "libtmux_core::target::IdParseError"
+    },
+    {
+      "id": "shared-core-export:c72a64573111",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::NewSession = libtmux_core::new_session::NewSession"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::NewSession = libtmux_core::new_session::NewSession",
+      "cargo_origin": "libtmux_core::new_session::NewSession"
+    },
+    {
+      "id": "shared-core-export:d9cda4c6e0d1",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::OptionSchema = libtmux_core::options::OptionSchema"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::options = libtmux_core::options",
+      "cargo_origin": "libtmux_core::options::OptionSchema"
+    },
+    {
+      "id": "shared-core-export:2eb1e2b35f03",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::PaneFields = libtmux_core::snapshot::PaneFields"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::PaneFields = libtmux_core::snapshot::PaneFields",
+      "cargo_origin": "libtmux_core::snapshot::PaneFields"
+    },
+    {
+      "id": "shared-core-export:7e4d4677e06d",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::PaneId = libtmux_core::target::PaneId"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::PaneId = libtmux_core::target::PaneId",
+      "cargo_origin": "libtmux_core::target::PaneId"
+    },
+    {
+      "id": "shared-core-export:b6af493cfeb3",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot",
+      "cargo_origin": "libtmux_core::snapshot::PaneSnapshot"
+    },
+    {
+      "id": "shared-core-export:84b009e70c3f",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::ReleaseSuffix = libtmux_core::version::ReleaseSuffix"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::ReleaseSuffix = libtmux_core::version::ReleaseSuffix",
+      "cargo_origin": "libtmux_core::version::ReleaseSuffix"
+    },
+    {
+      "id": "shared-core-export:14c60ccabce6",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::ReleaseVersion = libtmux_core::version::ReleaseVersion"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::ReleaseVersion = libtmux_core::version::ReleaseVersion",
+      "cargo_origin": "libtmux_core::version::ReleaseVersion"
+    },
+    {
+      "id": "shared-core-export:4a0db4e93fe2",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::ServerGeneration = libtmux_core::target::ServerGeneration"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::ServerGeneration = libtmux_core::target::ServerGeneration",
+      "cargo_origin": "libtmux_core::target::ServerGeneration"
+    },
+    {
+      "id": "shared-core-export:d6545cc049ff",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::ServerIdentity = libtmux_core::target::ServerIdentity"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::ServerIdentity = libtmux_core::target::ServerIdentity",
+      "cargo_origin": "libtmux_core::target::ServerIdentity"
+    },
+    {
+      "id": "shared-core-export:46f5b52a9f7b",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::SessionFields = libtmux_core::snapshot::SessionFields"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::SessionFields = libtmux_core::snapshot::SessionFields",
+      "cargo_origin": "libtmux_core::snapshot::SessionFields"
+    },
+    {
+      "id": "shared-core-export:745e7cc44404",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::SessionId = libtmux_core::target::SessionId"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::SessionId = libtmux_core::target::SessionId",
+      "cargo_origin": "libtmux_core::target::SessionId"
+    },
+    {
+      "id": "shared-core-export:c3c7f5ab941f",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::SessionName = libtmux_core::target::SessionName"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::SessionName = libtmux_core::target::SessionName",
+      "cargo_origin": "libtmux_core::target::SessionName"
+    },
+    {
+      "id": "shared-core-export:dc77b6b14a08",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::SessionSnapshot = libtmux_core::snapshot::SessionSnapshot"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::SessionSnapshot = libtmux_core::snapshot::SessionSnapshot",
+      "cargo_origin": "libtmux_core::snapshot::SessionSnapshot"
+    },
+    {
+      "id": "shared-core-export:75e82c78cbc1",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::TmuxArg = libtmux_core::target::TmuxArg"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::TmuxArg = libtmux_core::target::TmuxArg",
+      "cargo_origin": "libtmux_core::target::TmuxArg"
+    },
+    {
+      "id": "shared-core-export:6633d2a7d994",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::TmuxText = libtmux_core::text::TmuxText"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::TmuxText = libtmux_core::text::TmuxText",
+      "cargo_origin": "libtmux_core::text::TmuxText"
+    },
+    {
+      "id": "shared-core-export:73f9ef220de6",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::TmuxVersion = libtmux_core::version::TmuxVersion"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::TmuxVersion = libtmux_core::version::TmuxVersion",
+      "cargo_origin": "libtmux_core::version::TmuxVersion"
+    },
+    {
+      "id": "shared-core-export:d313263a3e0e",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::WindowFields = libtmux_core::snapshot::WindowFields"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::WindowFields = libtmux_core::snapshot::WindowFields",
+      "cargo_origin": "libtmux_core::snapshot::WindowFields"
+    },
+    {
+      "id": "shared-core-export:50af64fae9c8",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::WindowId = libtmux_core::target::WindowId"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::WindowId = libtmux_core::target::WindowId",
+      "cargo_origin": "libtmux_core::target::WindowId"
+    },
+    {
+      "id": "shared-core-export:9f1bcd0f68a7",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::WindowLinkSnapshot = libtmux_core::window_link::WindowLinkSnapshot"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::WindowLinkSnapshot = libtmux_core::window_link::WindowLinkSnapshot",
+      "cargo_origin": "libtmux_core::window_link::WindowLinkSnapshot"
+    },
+    {
+      "id": "shared-core-export:3fc21479d2af",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::WindowSnapshot = libtmux_core::snapshot::WindowSnapshot"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "struct libtmux::WindowSnapshot = libtmux_core::snapshot::WindowSnapshot",
+      "cargo_origin": "libtmux_core::snapshot::WindowSnapshot"
+    },
+    {
+      "id": "shared-core-export:a318cdcee4e5",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "type_alias libtmux_tokio::PaneKey = libtmux_core::receipt::PaneKey"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "type_alias libtmux::PaneKey = libtmux_core::receipt::PaneKey",
+      "cargo_origin": "libtmux_core::receipt::PaneKey"
+    },
+    {
+      "id": "shared-core-export:41bf1d90e81e",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "type_alias libtmux_tokio::SessionKey = libtmux_core::receipt::SessionKey"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "type_alias libtmux::SessionKey = libtmux_core::receipt::SessionKey",
+      "cargo_origin": "libtmux_core::receipt::SessionKey"
+    },
+    {
+      "id": "shared-core-export:b84891a96999",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "type_alias libtmux_tokio::WindowKey = libtmux_core::receipt::WindowKey"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "type_alias libtmux::WindowKey = libtmux_core::receipt::WindowKey",
+      "cargo_origin": "libtmux_core::receipt::WindowKey"
+    },
+    {
+      "id": "shared-core-export:178dbd343aef",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "use libtmux_tokio::plan::* = libtmux_core::plan::*"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::plan = libtmux_core::plan",
+      "cargo_origin": "libtmux_core::plan::*"
+    },
+    {
+      "id": "shared-core-export:24283b66d5ec",
+      "kind": "shared-core-export",
+      "blocking": [],
+      "tokio": [
+        "use libtmux_tokio::query::* = libtmux_core::query::*"
+      ],
+      "reason": "This declaration and the common-root route re-export the identical origin in the same workspace libtmux-core Cargo package.",
+      "evidence": [],
+      "facade": "module libtmux::query = libtmux_core::query",
+      "cargo_origin": "libtmux_core::query::*"
+    },
+    {
+      "id": "runtime-policy:4ec7db992c82",
+      "kind": "runtime-policy",
+      "blocking": [
+        "enum libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:b25553ecb593",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::CancellationToken::cancel: fn(&self)"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:cb459d1c710f",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::CancellationToken::is_cancelled: fn(&self) -> bool"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:34e7caccb717",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::Server::capture_with: fn(&self, pane: &PaneKey, options: libtmux_blocking::RequestOptions) -> Result<Vec<u8>, Error>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::Server::capture: async fn(&self, key: &libtmux_tokio::PaneKey) -> Result<Vec<u8>, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:a391f9edb717",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::Server::generation_with: fn(&self, options: libtmux_blocking::RequestOptions) -> Result<libtmux_core::ServerGeneration, Error>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::Server::generation: async fn(&self) -> Result<libtmux_tokio::ServerGeneration, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:77a104c49d8e",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::Server::new_session_with: fn(&self, request: NewSession, options: libtmux_blocking::RequestOptions) -> Result<CreatedSession, Error>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::Server::new_session: async fn(&self, options: impl Into<libtmux_tokio::NewSession>) -> Result<libtmux_tokio::CreatedSession, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:c4544938410e",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::Server::observe_pane_with: fn(&self, pane: PaneId, options: libtmux_blocking::RequestOptions) -> Result<PaneKey, Error>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::Server::observe_pane: async fn(&self, pane: libtmux_tokio::PaneId) -> Result<libtmux_tokio::PaneKey, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:bf956bb1dea0",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::Server::snapshots_with: fn<S: libtmux_core::Snapshot>(&self, options: libtmux_blocking::RequestOptions) -> Result<Vec<S>, Error>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::Server::snapshots: async fn<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:6bfb65b27ca2",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::control::ControlMode::attach_with_options: fn(server: &libtmux_blocking::Server, session: &SessionId, limits: libtmux_blocking::control::ControlLimits, options: libtmux_blocking::RequestOptions) -> Result<Self, libtmux_blocking::control::ControlError>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::control::ControlMode::attach: async fn(server: &libtmux_tokio::Server, session: &libtmux_tokio::SessionId) -> Result<Self, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:2f4002b50597",
+      "kind": "runtime-policy",
+      "blocking": [
+        "function libtmux_blocking::control::ControlSender::send_with: fn(&self, command: Command, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>"
+      ],
+      "tokio": [],
+      "reason": "This is the blocking per-call policy companion to the named Tokio operation. The base operation and its return/error contract remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ],
+      "counterparts": [
+        "function libtmux_tokio::control::ControlSender::send: async fn(&self, command: libtmux_tokio::Command) -> Result<libtmux_tokio::control::BlockResult, libtmux_tokio::Error>"
+      ]
+    },
+    {
+      "id": "runtime-policy:9dfb6133fd17",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Clone for libtmux_blocking::CancellationToken"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:aa4bc0751b36",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Clone for libtmux_blocking::RequestOptions"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:b06ddf3fdc19",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Clone for libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:7097e554834a",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Copy for libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:aad2893b512d",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Debug for libtmux_blocking::CancellationToken"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:cfad3ab96318",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Debug for libtmux_blocking::RequestOptions"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:985ed974a012",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Debug for libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:0ec5d485bd93",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Default for libtmux_blocking::CancellationToken"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:97c4850a4331",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Default for libtmux_blocking::RequestOptions"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:2f4e698ca402",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl Eq for libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:eb641e679648",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl PartialEq for libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:d6dbe7150a6c",
+      "kind": "runtime-policy",
+      "blocking": [
+        "impl TrivialClone for libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:1fe9f3826ef7",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct libtmux_blocking::CancellationToken"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:33c6026e6bea",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct libtmux_blocking::RequestOptions"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:7c568815a9eb",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct_field libtmux_blocking::RequestOptions::bytes_per_stream: usize"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:f6f602e1c331",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct_field libtmux_blocking::RequestOptions::cancellation: libtmux_blocking::CancellationToken"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:a4157354c938",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct_field libtmux_blocking::RequestOptions::timeout: libtmux_blocking::RequestTimeout"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:b4d3e576dc16",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct_field libtmux_blocking::RequestTimeout::After::0: std::time::Duration"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:763a4c666358",
+      "kind": "runtime-policy",
+      "blocking": [
+        "struct_field libtmux_blocking::RequestTimeout::At::0: std::time::Instant"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:d1dbe0ca9fff",
+      "kind": "runtime-policy",
+      "blocking": [
+        "variant libtmux_blocking::RequestTimeout::After"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-policy:be09dfc1d7cc",
+      "kind": "runtime-policy",
+      "blocking": [
+        "variant libtmux_blocking::RequestTimeout::At"
+      ],
+      "tokio": [],
+      "reason": "An explicit blocking request policy or cancellation token supplies the suspension/deadline controls that an awaited Tokio future obtains from its executor and caller; it is not a separate tmux operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/lib.rs",
+          "contains": "pub struct RequestOptions"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/internal/subprocess.rs",
+          "contains": "impl Drop for CancellationGuard"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:3d0ec444a2f9",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "function libtmux_tokio::test::RetryTimeout::waited: const fn(self) -> Duration"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:1811b13dc231",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "function libtmux_tokio::test::retry_until: async fn(within: std::time::Duration, condition: impl AsyncFnMut() -> bool) -> Result<(), libtmux_tokio::test::RetryTimeout>"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:0e180e1c30bc",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl Clone for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:dd0df825c92f",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl Copy for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:39fd562648d4",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl Debug for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:d7e2849606e0",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl Display for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:20f7d5a44d35",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl Eq for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:fc06b151ccb0",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl Error for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:05c39cbc5927",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl PartialEq for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:a367d716355b",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "impl TrivialClone for libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "runtime-scheduling:85a22a1f420e",
+      "kind": "runtime-scheduling",
+      "blocking": [],
+      "tokio": [
+        "struct libtmux_tokio::test::RetryTimeout"
+      ],
+      "reason": "This public helper specifically polls an AsyncFnMut on the Tokio test scheduler; it does not stand in for a missing session, pane, window or plan operation.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-tokio/src/test.rs",
+          "contains": "pub async fn retry_until"
+        }
+      ]
+    },
+    {
+      "id": "iterator-adapter:4286952edbb7",
+      "kind": "iterator-adapter",
+      "blocking": [
+        "impl Iterator for libtmux_blocking::control::ControlEvents"
+      ],
+      "tokio": [
+        "function libtmux_tokio::control::ControlEvents::next_notice: async fn(&mut self) -> Option<Result<libtmux_tokio::control::ControlNotice, libtmux_tokio::Error>>"
+      ],
+      "reason": "Blocking Iterator::next and Tokio next_notice both yield a fallible shared ControlNotice. Native error envelope declarations and shutdown ownership remain separately compared.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/control.rs",
+          "contains": "self.next_event().transpose()"
+        }
+      ]
+    },
+    {
+      "id": "runtime-interface:b06d38aa19fa",
+      "kind": "runtime-interface",
+      "blocking": [
+        "impl FusedIterator for libtmux_blocking::control::ControlEvents"
+      ],
+      "tokio": [],
+      "reason": "This standard synchronous/asynchronous iteration trait is native to an event receiver that exists in both drivers. Event versus notice payloads and error surfaces are not waived.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/control.rs",
+          "contains": "pub struct ControlEvents"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/control.rs",
+          "contains": "pub struct ControlEvents"
+        }
+      ]
+    },
+    {
+      "id": "runtime-interface:4ec8dc82def8",
+      "kind": "runtime-interface",
+      "blocking": [],
+      "tokio": [
+        "impl Stream for libtmux_tokio::control::ControlEvents"
+      ],
+      "reason": "This standard synchronous/asynchronous iteration trait is native to an event receiver that exists in both drivers. Event versus notice payloads and error surfaces are not waived.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/control.rs",
+          "contains": "pub struct ControlEvents"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/control.rs",
+          "contains": "pub struct ControlEvents"
+        }
+      ]
+    }
+  ]
+}
