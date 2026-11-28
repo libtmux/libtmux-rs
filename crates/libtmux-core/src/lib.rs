@@ -3,6 +3,7 @@
 #[cfg(feature = "derive")]
 extern crate self as libtmux_core;
 
+mod capabilities;
 mod command;
 pub mod control;
 #[cfg(feature = "serde")]
@@ -15,6 +16,7 @@ mod format_catalog;
 #[doc(hidden)]
 pub mod formats;
 mod framed;
+pub mod layout;
 mod new_session;
 mod operand;
 pub mod options;
@@ -42,6 +44,7 @@ mod wire_arg;
 #[cfg(feature = "derive")]
 pub use libtmux_macros::Filterable;
 
+pub use capabilities::EngineCapabilities;
 pub use command::{Command, CommandChain, CommandSummary};
 pub use error::{CommandKind, Effect, Error};
 #[doc(inline)]

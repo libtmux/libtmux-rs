@@ -7,7 +7,11 @@ use std::time::Duration;
 use crate::CommandSummary;
 use crate::version::{ReleaseVersion, TmuxVersion};
 
+#[doc(hidden)]
+pub mod capabilities;
 mod classification;
+#[doc(hidden)]
+pub mod feature_policy;
 mod operation;
 mod refusal;
 mod result;
