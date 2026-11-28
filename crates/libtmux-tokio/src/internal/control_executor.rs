@@ -75,22 +75,22 @@ impl Executor for ControlModeExecutor {
             for input in block.blocks() {
                 if input.succeeded() {
                     if input.output().len() > limits.max_stdout_bytes.saturating_sub(stdout.len()) {
-                        return Err(crate::Error::OutputLimitExceeded {
-                            request_id: request_id.get(),
-                            command: summary,
-                            stream: "stdout",
-                            limit: limits.max_stdout_bytes,
-                        });
+                        return Err(crate::Error::from_output_limit_exceeded(
+                            request_id.get(),
+                            summary,
+                            "stdout",
+                            limits.max_stdout_bytes,
+                        ));
                     }
                     stdout.extend_from_slice(input.output());
                 } else {
                     if input.output().len() > limits.max_stderr_bytes.saturating_sub(stderr.len()) {
-                        return Err(crate::Error::OutputLimitExceeded {
-                            request_id: request_id.get(),
-                            command: summary,
-                            stream: "stderr",
-                            limit: limits.max_stderr_bytes,
-                        });
+                        return Err(crate::Error::from_output_limit_exceeded(
+                            request_id.get(),
+                            summary,
+                            "stderr",
+                            limits.max_stderr_bytes,
+                        ));
                     }
                     stderr.extend_from_slice(input.output());
                 }

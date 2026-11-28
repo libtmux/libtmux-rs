@@ -620,10 +620,7 @@ impl Pane {
             .await?
             .into_iter()
             .find(|projection| projection.pane().pane_id() == self.id())
-            .ok_or_else(|| Error::ObjectGone {
-                kind: ObjectKind::Pane,
-                id: self.id().to_string(),
-            })?;
+            .ok_or_else(|| Error::from_object_gone(ObjectKind::Pane, self.id().to_string()))?;
 
         self.projection = projection;
         Ok(self)

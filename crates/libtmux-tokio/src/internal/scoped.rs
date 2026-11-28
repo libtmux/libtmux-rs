@@ -173,11 +173,11 @@ mod tests {
                 })
             },
             |_resource: Resource| async {
-                Err(Error::Overloaded {
-                    request_id: 9,
-                    command: Command::new("kill-pane").summary(),
-                    in_flight: 1,
-                })
+                Err(Error::from_overloaded(
+                    9,
+                    Command::new("kill-pane").summary(),
+                    1,
+                ))
             },
             async |_resource: &Resource| Ok::<_, Error>(()),
         )
@@ -195,7 +195,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                Error::AfterEffect { operation: "with-pane", source }
+                Error::AfterEffect { operation: "with-pane", source, .. }
                     if source.kind() == ErrorKind::Refused && source.is_transient()
             ),
             "cleanup keeps its diagnostic source",
@@ -212,17 +212,17 @@ mod tests {
                 })
             },
             |_resource: Resource| async {
-                Err(Error::Overloaded {
-                    request_id: 10,
-                    command: Command::new("kill-window").summary(),
-                    in_flight: 1,
-                })
+                Err(Error::from_overloaded(
+                    10,
+                    Command::new("kill-window").summary(),
+                    1,
+                ))
             },
             async |_resource: &Resource| {
-                Err::<(), Error>(Error::ObjectGone {
-                    kind: ObjectKind::Window,
-                    id: String::from("@1"),
-                })
+                Err::<(), Error>(Error::from_object_gone(
+                    ObjectKind::Window,
+                    String::from("@1"),
+                ))
             },
         )
         .await
@@ -240,7 +240,7 @@ mod tests {
         ));
         assert!(matches!(
             cleanup,
-            Error::AfterEffect { operation: "with-window", source }
+            Error::AfterEffect { operation: "with-window", source, .. }
                 if matches!(*source, Error::Overloaded { .. })
         ));
     }
@@ -347,10 +347,10 @@ mod tests {
                 move |_resource: Resource| async move {
                     cleanup_started.notify_one();
                     cleanup_release.notified().await;
-                    Err(Error::ObjectGone {
-                        kind: ObjectKind::Session,
-                        id: String::from("$detached"),
-                    })
+                    Err(Error::from_object_gone(
+                        ObjectKind::Session,
+                        String::from("$detached"),
+                    ))
                 }
             },
             async |_resource: &Resource| Ok::<(), Error>(()),
@@ -386,10 +386,10 @@ mod tests {
                 })
             },
             |_resource: Resource| async {
-                Err(Error::ObjectGone {
-                    kind: ObjectKind::Session,
-                    id: String::from("$observed"),
-                })
+                Err(Error::from_object_gone(
+                    ObjectKind::Session,
+                    String::from("$observed"),
+                ))
             },
             async |_resource: &Resource| Ok::<(), Error>(()),
         )

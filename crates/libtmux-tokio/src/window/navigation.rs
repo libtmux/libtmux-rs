@@ -138,11 +138,7 @@ impl Window {
             .await
             .map_err(|error| error.after_effect("select-pane"))?
             .ok_or_else(|| {
-                Error::ObjectGone {
-                    kind: ObjectKind::Window,
-                    id: target,
-                }
-                .after_effect("select-pane")
+                Error::from_object_gone(ObjectKind::Window, target).after_effect("select-pane")
             })
     }
 
@@ -205,11 +201,7 @@ impl Window {
             .map_err(|error| error.after_effect("last-pane"))?;
         active
             .ok_or_else(|| {
-                Error::ObjectGone {
-                    kind: ObjectKind::Window,
-                    id: target,
-                }
-                .after_effect("last-pane")
+                Error::from_object_gone(ObjectKind::Window, target).after_effect("last-pane")
             })
             .map(Some)
     }

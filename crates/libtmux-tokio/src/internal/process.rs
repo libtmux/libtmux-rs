@@ -234,11 +234,11 @@ impl ProcessAdmission {
                 {
                     Ok(acquired) => acquired,
                     Err(_) => {
-                        return Err(Error::Overloaded {
-                            request_id: request_id.get(),
-                            command: command.clone(),
-                            in_flight: self.limit,
-                        });
+                        return Err(Error::from_overloaded(
+                            request_id.get(),
+                            command.clone(),
+                            self.limit,
+                        ));
                     }
                 }
             }

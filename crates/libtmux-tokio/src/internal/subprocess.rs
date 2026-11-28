@@ -1165,12 +1165,12 @@ fn map_reader_result(
                 .get_ref()
                 .and_then(|inner| inner.downcast_ref::<OutputTooLarge>())
                 .map_or(0, |exceeded| exceeded.limit);
-            Err(Error::OutputLimitExceeded {
-                request_id: context.request_id(),
-                command: context.command.clone(),
+            Err(Error::from_output_limit_exceeded(
+                context.request_id(),
+                context.command.clone(),
                 stream,
                 limit,
-            })
+            ))
         }
         Ok(Err(source)) => Err(Error::read_output(
             context.request_id(),

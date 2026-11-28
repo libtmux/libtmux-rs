@@ -533,10 +533,7 @@ impl Window {
         let previous = self.projection.link().identity();
         let projection = listing::window_by_id(&self.core, self.id(), Some(previous))
             .await?
-            .ok_or_else(|| Error::ObjectGone {
-                kind: ObjectKind::Window,
-                id: self.id().to_string(),
-            })?;
+            .ok_or_else(|| Error::from_object_gone(ObjectKind::Window, self.id().to_string()))?;
 
         self.projection = projection;
         Ok(self)
@@ -716,10 +713,10 @@ impl Window {
                 version.require("a JSON layout string", crate::version::since::JSON_LAYOUTS)?;
                 Ok(saved.to_owned())
             }
-            SavedLayout::Ambiguous(candidates) => Err(Error::AmbiguousLayout {
-                input: saved.to_string_lossy().into_owned(),
+            SavedLayout::Ambiguous(candidates) => Err(Error::from_ambiguous_layout(
+                saved.to_string_lossy().into_owned(),
                 candidates,
-            }),
+            )),
             SavedLayout::Unrecognized => Err(Error::UnrecognizedLayout),
         }
     }

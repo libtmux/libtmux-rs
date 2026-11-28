@@ -1132,10 +1132,7 @@ fn created_from_reply(
 }
 
 fn decode_watched_pane_id(line: &TmuxText) -> Result<PaneId, Error> {
-    let invalid = |detail| Error::UnreadableFormatValue {
-        format: "#{pane_id}",
-        detail,
-    };
+    let invalid = |detail| Error::from_unreadable_format_value("#{pane_id}", detail);
     let id = line.as_str().map_err(|_| invalid(IdParseError::new('%')))?;
     id.parse().map_err(invalid)
 }
@@ -1325,24 +1322,7 @@ impl Stream for ControlEvents {
 
 const PANE_NOTICE_BATCH: usize = 64;
 
-/// An observed terminal condition for one pane output stream.
-///
-/// # Examples
-///
-/// ```
-/// use libtmux_tokio::control::PaneOutputEnd;
-/// assert_eq!(PaneOutputEnd::PaneGone, PaneOutputEnd::PaneGone);
-/// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum PaneOutputEnd {
-    /// A checked server-wide listing no longer contains the watched pane.
-    PaneGone,
-    /// The pane exists but is absent from the control connection's current session.
-    PaneOutsideSession,
-    /// The control connection ended; this does not establish whether the pane lives.
-    ConnectionEnded,
-}
+pub use libtmux_core::control::PaneOutputEnd;
 
 /// A fallible stream of the bytes one pane produces.
 ///

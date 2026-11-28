@@ -84,12 +84,8 @@ fn control_mode_debug_distinguishes_the_source_kind() {
 
 #[test]
 fn an_error_after_an_effect_cannot_invite_replay_or_be_relabelled() {
-    let error = Error::Overloaded {
-        request_id: 7,
-        command: Command::new("list-panes").summary(),
-        in_flight: 1,
-    }
-    .after_effect("resize-pane");
+    let error = Error::from_overloaded(7, Command::new("list-panes").summary(), 1)
+        .after_effect("resize-pane");
 
     assert_eq!(error.kind(), ErrorKind::PartialEffect);
     assert!(!error.is_object_gone());
@@ -99,7 +95,7 @@ fn an_error_after_an_effect_cannot_invite_replay_or_be_relabelled() {
     assert!(
         matches!(
             &error,
-            Error::AfterEffect { operation: "resize-pane", source }
+            Error::AfterEffect { operation: "resize-pane", source, .. }
                 if source.kind() == ErrorKind::Refused && source.is_transient()
         ),
         "the existing, more specific effect is the useful replay boundary: {error:?}",

@@ -130,10 +130,7 @@ async fn list(
 
 /// Convert a private codec failure into the public listing error.
 fn decode_error(list_command: &'static str) -> impl Fn(FormatCodecError) -> Error {
-    move |error| Error::DecodeListing {
-        list_command,
-        detail: ListingDecodeError::new(error),
-    }
+    move |error| Error::from_decode_listing(list_command, ListingDecodeError::new(error))
 }
 
 /// List sessions.
@@ -398,14 +395,14 @@ async fn create_one<T>(
     // it gave one) is worth more than the generic message below.
     if result.stdout().is_empty() {
         let stderr = result.stderr_lossy();
-        return Err(Error::NoEffect {
-            command: command_name,
-            stderr: if stderr.trim().is_empty() {
+        return Err(Error::from_no_effect(
+            command_name,
+            if stderr.trim().is_empty() {
                 "tmux gave no reason".to_owned()
             } else {
                 stderr.into_owned()
             },
-        });
+        ));
     }
 
     hydrate(result.stdout())
@@ -413,11 +410,11 @@ async fn create_one<T>(
         .into_iter()
         .next()
         .ok_or_else(|| {
-            Error::CommandFailed {
-                command: command_name,
-                exit_code: result.exit_code(),
-                stderr: String::from("tmux printed no object for a creating command"),
-            }
+            Error::from_command_failed(
+                command_name,
+                result.exit_code(),
+                String::from("tmux printed no object for a creating command"),
+            )
             .after_effect(command_name)
         })
 }

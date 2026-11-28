@@ -567,11 +567,7 @@ impl Session {
             .map_err(|error| error.after_effect(command))?;
         active
             .ok_or_else(|| {
-                Error::ObjectGone {
-                    kind: ObjectKind::Session,
-                    id: target,
-                }
-                .after_effect(command)
+                Error::from_object_gone(ObjectKind::Session, target).after_effect(command)
             })
             .map(Some)
     }
@@ -616,10 +612,7 @@ impl Session {
             .await?
             .into_iter()
             .find(|info| info.session_id() == self.id())
-            .ok_or_else(|| Error::ObjectGone {
-                kind: ObjectKind::Session,
-                id: self.id().to_string(),
-            })?;
+            .ok_or_else(|| Error::from_object_gone(ObjectKind::Session, self.id().to_string()))?;
 
         self.info = info;
         Ok(self)

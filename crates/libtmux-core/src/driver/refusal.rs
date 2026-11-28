@@ -38,7 +38,9 @@ impl Error {
     /// `target` is the request's own `-t`, when it had one. tmux reports a
     /// server holding no sessions as `no current target` even for a target it
     /// was given, so the request is what recovers the name.
-    pub(crate) fn refused(
+    #[doc(hidden)]
+    #[must_use]
+    pub fn refused(
         command: &'static str,
         exit_code: Option<i32>,
         stderr: String,
@@ -149,7 +151,9 @@ impl Error {
     }
 
     /// Report a refusal without retaining tmux output.
-    pub(crate) fn refused_withheld(command: &'static str, exit_code: Option<i32>) -> Self {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn refused_withheld(command: &'static str, exit_code: Option<i32>) -> Self {
         Self::CommandFailed {
             command,
             exit_code,
@@ -158,9 +162,11 @@ impl Error {
     }
 
     /// Classify a nonzero result, withholding output after sensitive input.
-    pub(crate) fn from_refused_result(
+    #[doc(hidden)]
+    #[must_use]
+    pub fn from_refused_result(
         command: &'static str,
-        result: &crate::CommandResult,
+        result: &crate::driver::CommandResult,
         target: Option<&std::ffi::OsStr>,
     ) -> Self {
         let stderr = result.stderr_lossy().into_owned();

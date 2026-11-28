@@ -196,9 +196,11 @@ impl Client {
     /// before. The probe cannot turn a gone client into a live one, only a
     /// suspended one into something other than gone.
     async fn why_unlisted(&self) -> Error {
-        let gone = || Error::ObjectGone {
-            kind: ObjectKind::Client,
-            id: self.name().to_string_lossy().into_owned(),
+        let gone = || {
+            Error::from_object_gone(
+                ObjectKind::Client,
+                self.name().to_string_lossy().into_owned(),
+            )
         };
 
         // Flags first: they are a comma-separated list of known words and so
@@ -245,9 +247,7 @@ impl Client {
             .split(|byte| *byte == b',')
             .any(|flag| flag == b"suspended")
         {
-            return Error::ClientSuspended {
-                name: self.name().to_string_lossy().into_owned(),
-            };
+            return Error::from_client_suspended(self.name().to_string_lossy().into_owned());
         }
         gone()
     }

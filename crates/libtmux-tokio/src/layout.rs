@@ -68,9 +68,9 @@ pub(crate) fn prepare<'a>(
         let before = accepts(bytes, panes, false);
         let after = accepts(bytes, panes, true);
         if !before && !after {
-            return Err(Error::InvalidLayout {
-                reason: "use a unique layout name or a checksummed nonempty tree with enough pane cells",
-            });
+            return Err(Error::from_invalid_layout(
+                "use a unique layout name or a checksummed nonempty tree with enough pane cells",
+            ));
         }
         if before != after {
             pending.push((layout, panes));
@@ -93,9 +93,9 @@ pub(crate) fn resolve(pending: &[(&OsStr, usize)], version: &TmuxVersion) -> Res
             if let Some(layout) = named(bytes, true) {
                 version.require(layout.as_str(), layout.minimum_release())?;
             }
-            return Err(Error::InvalidLayout {
-                reason: "use a layout name that is unique on the running tmux version",
-            });
+            return Err(Error::from_invalid_layout(
+                "use a layout name that is unique on the running tmux version",
+            ));
         }
     }
     Ok(())

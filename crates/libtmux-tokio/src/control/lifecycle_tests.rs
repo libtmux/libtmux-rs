@@ -927,7 +927,8 @@ async fn real_tmux_bootstrap_cleanup_preserves_frame_failure() {
             error,
             Error::ControlModeFrameTooLarge {
                 frame: "line",
-                limit: 512
+                limit: 512,
+                ..
             }
         ),
         "got {error:?}"

@@ -764,16 +764,17 @@ fn before_submission(creation: bool, error: Error) -> Error {
 fn terminal_copy(error: &Error) -> Error {
     match error {
         Error::ControlProtocol { fault } => protocol_error(*fault),
-        Error::ControlModeFrameTooLarge { frame, limit } => {
+        Error::ControlModeFrameTooLarge { frame, limit, .. } => {
             Error::control_mode_frame_too_large(frame, *limit)
         }
-        Error::ControlMode { kind, source } => Error::ControlMode {
-            kind: *kind,
-            source: source.as_ref().map(|source| io::Error::from(source.kind())),
-        },
+        Error::ControlMode { kind, source, .. } => Error::from_control_mode(
+            *kind,
+            source.as_ref().map(|source| io::Error::from(source.kind())),
+        ),
         Error::ExecutorShutdown {
             request_id,
             command,
+            ..
         } => Error::executor_shutdown(*request_id, command.clone()),
         _ => Error::control_mode_closed(),
     }

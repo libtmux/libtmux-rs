@@ -156,10 +156,10 @@ impl WindowLink {
     async fn placement_failure(&self, link: &WindowLinkSnapshot) -> Option<Error> {
         let server = crate::Server::from_core(Arc::clone(&self.window.core));
         match server.window_by_id(&link.window().id()).await {
-            Ok(None) => Some(Error::ObjectGone {
-                kind: ObjectKind::Window,
-                id: link.window().id().to_string(),
-            }),
+            Ok(None) => Some(Error::from_object_gone(
+                ObjectKind::Window,
+                link.window().id().to_string(),
+            )),
             Ok(Some(_)) => {
                 let target = link.target();
                 let filter = link.window().id().predicate("window_id");
@@ -177,15 +177,11 @@ impl WindowLink {
                                 && row.window().window_id() == &link.window().id()
                         }) =>
                     {
-                        Some(Error::LinkGone {
-                            kind: ObjectKind::Window,
-                            target,
-                        })
+                        Some(Error::from_link_gone(ObjectKind::Window, target))
                     }
-                    Err(error) if error.is_object_gone() => Some(Error::LinkGone {
-                        kind: ObjectKind::Window,
-                        target,
-                    }),
+                    Err(error) if error.is_object_gone() => {
+                        Some(Error::from_link_gone(ObjectKind::Window, target))
+                    }
                     _ => None,
                 }
             }
@@ -207,10 +203,7 @@ impl WindowLink {
                 && row.link().identity().window_index() == index
                 && row.window().window_id() == self.window.id()
         })
-        .ok_or_else(|| Error::LinkGone {
-            kind: ObjectKind::Window,
-            target: format!("{session}:{index}"),
-        })?;
+        .ok_or_else(|| Error::from_link_gone(ObjectKind::Window, format!("{session}:{index}")))?;
         self.window.projection = projection;
         self.snapshot = WindowLinkSnapshot::new(session.clone(), index, self.window.key().clone());
         Ok(())

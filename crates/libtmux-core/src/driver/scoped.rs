@@ -4,8 +4,8 @@ use super::Error;
 
 /// A scoped resource's creation, operation, or cleanup failure.
 ///
-/// Returned by [`crate::Server::with_session`],
-/// [`crate::Session::with_window`], and [`crate::Window::with_pane`]. The
+/// Returned by `Server::with_session`,
+/// `Session::with_window`, and `Window::with_pane`. The
 /// operation error keeps its original type and value, with no `From<Error>`
 /// requirement. Cleanup failures retain [`Error::AfterEffect`] because
 /// creation succeeded; an operation error alone makes no replay guarantee.
@@ -27,26 +27,6 @@ use super::Error;
 /// need not implement [`std::error::Error`] at all, so there is no
 /// `&(dyn Error + 'static)` to hand back even when `Display` can show it.
 /// Match the variant to reach it directly.
-///
-/// # Examples
-///
-/// ```
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-/// # runtime.block_on(async {
-/// use libtmux_tokio::ScopeError;
-///
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let outcome = guard.server().with_session("work", async |_session| {
-///     Err::<(), _>("operation failed")
-/// }).await;
-/// assert!(matches!(outcome, Err(ScopeError::Operation("operation failed"))));
-/// guard.shutdown().await?;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// # })?;
-/// # Ok(())
-/// # }
-/// ```
 #[non_exhaustive]
 pub enum ScopeError<T, E> {
     /// The resource could not be created; the operation did not run.
@@ -85,7 +65,7 @@ impl<T, E> ScopeError<T, E> {
     /// # Examples
     ///
     /// ```
-    /// use libtmux_tokio::ScopeError;
+    /// use libtmux_core::driver::ScopeError;
     ///
     /// let failed: ScopeError<(), _> = ScopeError::Operation("no route");
     /// assert_eq!(failed.into_operation(), Some("no route"));
@@ -103,27 +83,6 @@ impl<T, E> ScopeError<T, E> {
     ///
     /// `None` unless the operation succeeded, which is the one case where a
     /// result would otherwise be lost: the outer `Result` is `Err` either way.
-    ///
-    /// # Examples
-    ///
-    /// ```no_run
-    /// # async fn example(server: &libtmux_tokio::Server) -> Result<(), libtmux_tokio::Error> {
-    /// // The work is done even when tearing the session down failed, so the
-    /// // value is worth keeping rather than discarding with the error.
-    /// let outcome = server
-    ///     .with_session("build", async |session| {
-    ///         Ok::<_, libtmux_tokio::Error>(session.id().to_string())
-    ///     })
-    ///     .await;
-    ///
-    /// let id = match outcome {
-    ///     Ok(id) => Some(id),
-    ///     Err(error) => error.into_value(),
-    /// };
-    /// # let _ = id;
-    /// # Ok(())
-    /// # }
-    /// ```
     pub fn into_value(self) -> Option<T> {
         match self {
             Self::Cleanup { value, .. } => Some(value),
@@ -138,7 +97,7 @@ impl<T, E> ScopeError<T, E> {
     /// # Examples
     ///
     /// ```
-    /// use libtmux_tokio::ScopeError;
+    /// use libtmux_core::driver::ScopeError;
     ///
     /// let failed: ScopeError<(), &str> = ScopeError::Operation("no route");
     /// assert!(failed.tmux_error().is_none());

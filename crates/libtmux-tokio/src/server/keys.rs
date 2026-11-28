@@ -163,9 +163,8 @@ impl Server {
             return Err(Error::from_refused_result("list-keys", &result, None));
         }
 
-        let bindings = parse(result.stdout()).map_err(|detail| Error::DecodeListing {
-            list_command: "list-keys",
-            detail: ListingDecodeError::new(detail),
+        let bindings = parse(result.stdout()).map_err(|detail| {
+            Error::from_decode_listing("list-keys", ListingDecodeError::new(detail))
         })?;
         Ok(match table {
             Some(table) => bindings

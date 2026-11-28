@@ -1,4 +1,4 @@
-use libtmux_core::{CreatedSession, Effect};
+use crate::{CreatedSession, Effect};
 
 use super::{Error, ErrorKind};
 
@@ -13,7 +13,7 @@ impl Error {
     /// # Examples
     ///
     /// ```
-    /// use libtmux_tokio::Error;
+    /// use libtmux_core::driver::Error;
     ///
     /// let result = Error::after_cleanup::<()>(
     ///     Err(Error::ShutdownPending),
@@ -84,16 +84,16 @@ impl Error {
     }
 }
 
-impl From<libtmux_core::Error> for Error {
-    fn from(source: libtmux_core::Error) -> Self {
+impl From<crate::Error> for Error {
+    fn from(source: crate::Error) -> Self {
         Self::CoreOperation {
             source: Box::new(source),
         }
     }
 }
 
-pub(super) fn core_version(error: &libtmux_core::Error) -> Option<&libtmux_core::VersionError> {
-    use libtmux_core::Error as CoreError;
+pub(super) fn core_version(error: &crate::Error) -> Option<&crate::VersionError> {
+    use crate::Error as CoreError;
     match error {
         CoreError::Version(version) => Some(version),
         CoreError::Cleanup { primary, .. } | CoreError::CleanupPending(primary) => {
@@ -106,14 +106,14 @@ pub(super) fn core_version(error: &libtmux_core::Error) -> Option<&libtmux_core:
     }
 }
 
-pub(super) fn core_kind(error: &libtmux_core::Error) -> ErrorKind {
-    use libtmux_core::Error as CoreError;
+pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
+    use crate::Error as CoreError;
     if error.effect() == Effect::Created {
         return ErrorKind::PartialEffect;
     }
     match error {
         CoreError::Version(version) => match version.as_ref() {
-            libtmux_core::VersionError::InvalidVersionOutput { .. } => ErrorKind::Decode,
+            crate::VersionError::InvalidVersionOutput { .. } => ErrorKind::Decode,
             _ => ErrorKind::UnsupportedVersion,
         },
         CoreError::Busy { .. }
@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn unidentified_creation_never_becomes_a_partial_effect_or_transient_error() {
-        use libtmux_core::Error as CoreError;
+        use crate::Error as CoreError;
 
         for (source, kind) in [
             (CoreError::AfterCreate, ErrorKind::Decode),
@@ -185,11 +185,11 @@ mod tests {
             Error::after_cleanup::<()>(Ok(()), Err(Error::ShutdownPending)),
             Err(Error::ShutdownPending)
         ));
-        let receipt = libtmux_core::NewSession::new("work")
+        let receipt = crate::NewSession::new("work")
             .decode(Path::new("/example/socket"), b"123 456 %7 $8 @9\n")
             .unwrap();
         let primary = || {
-            Error::from(libtmux_core::Error::CreationFollowup {
+            Error::from(crate::Error::CreationFollowup {
                 receipt: Some(Box::new(receipt.clone())),
                 status: Some(1),
                 late: false,

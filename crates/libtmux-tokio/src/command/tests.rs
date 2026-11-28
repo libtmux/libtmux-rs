@@ -8,6 +8,7 @@ use std::os::unix::process::ExitStatusExt;
 use static_assertions::{assert_impl_all, assert_not_impl_any};
 
 use super::*;
+use std::process::ExitStatus;
 
 assert_impl_all!(CommandRequest: Send, Sync);
 assert_impl_all!(CommandResult: Send, Sync);

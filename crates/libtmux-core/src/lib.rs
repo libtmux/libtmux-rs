@@ -7,6 +7,8 @@ mod command;
 pub mod control;
 #[cfg(feature = "serde")]
 mod creation_wire;
+/// Command results and classified errors shared by native clients.
+pub mod driver;
 mod error;
 #[path = "formats/catalog.rs"]
 mod format_catalog;

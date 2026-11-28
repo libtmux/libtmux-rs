@@ -21,6 +21,11 @@ use libtmux_core::{
 
 #[cfg(feature = "control-mode")]
 pub mod control;
+pub use libtmux_core::driver::{
+    CommandResult, Error as ObjectError, ErrorKind, ListingDecodeError, ObjectKind,
+    OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
+};
+
 mod mutations;
 mod supervisor;
 

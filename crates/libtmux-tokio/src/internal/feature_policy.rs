@@ -74,9 +74,9 @@ pub(crate) fn require(command: &[impl AsRef<OsStr>], version: &TmuxVersion) -> R
                     let preset = !flags.iter().any(|(flag, _)| *flag == b'o')
                         && crate::layout::accepts(bytes, 1, false);
                     if !serialized && !preset {
-                        return Err(Error::InvalidLayout {
-                            reason: "tmux 3.3a needs a unique preset or four-hex serialized layout header",
-                        });
+                        return Err(Error::from_invalid_layout(
+                            "tmux 3.3a needs a unique preset or four-hex serialized layout header",
+                        ));
                     }
                 }
             }

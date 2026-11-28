@@ -1372,10 +1372,7 @@ impl Server {
         self.bound_to(receipt.generation())?
             .session_by_id(&id)
             .await?
-            .ok_or_else(|| Error::ObjectGone {
-                kind: crate::ObjectKind::Session,
-                id: id.to_string(),
-            })
+            .ok_or_else(|| Error::from_object_gone(crate::ObjectKind::Session, id.to_string()))
     }
 
     /// Kill the session recorded in a receipt, including one returned by a failed hook.
@@ -1613,19 +1610,16 @@ impl Server {
             )
             .await?;
         if !result.success() {
-            return Err(Error::CommandFailed {
-                command: "list-buffers",
-                exit_code: result.exit_code(),
-                stderr: result.stderr_lossy().into_owned(),
-            });
+            return Err(Error::from_command_failed(
+                "list-buffers",
+                result.exit_code(),
+                result.stderr_lossy().into_owned(),
+            ));
         }
 
         let rows =
             split_quoted_rows(result.stdout(), ["buffer_name"], dialect).map_err(|detail| {
-                Error::DecodeListing {
-                    list_command: "list-buffers",
-                    detail: ListingDecodeError::new(detail),
-                }
+                Error::from_decode_listing("list-buffers", ListingDecodeError::new(detail))
             })?;
         Ok(rows
             .into_iter()
@@ -1715,11 +1709,11 @@ impl Server {
 
         let result = self.cmd(command).await?;
         if !result.success() {
-            return Err(Error::CommandFailed {
-                command: "list-keys",
-                exit_code: result.exit_code(),
-                stderr: result.stderr_lossy().into_owned(),
-            });
+            return Err(Error::from_command_failed(
+                "list-keys",
+                result.exit_code(),
+                result.stderr_lossy().into_owned(),
+            ));
         }
 
         Ok(result
@@ -2395,11 +2389,11 @@ mod tests {
             let followup = self.followup;
             DispatchFuture::new(async move {
                 if call == 3 && matches!(followup, SessionFollowup::DispatchError) {
-                    return Err(Error::Overloaded {
-                        request_id: request.request_id().get(),
-                        command: request.summary().clone(),
-                        in_flight: 1,
-                    });
+                    return Err(Error::from_overloaded(
+                        request.request_id().get(),
+                        request.summary().clone(),
+                        1,
+                    ));
                 }
 
                 let stdout = match call {
@@ -2654,7 +2648,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                Error::AfterEffect { operation: "rename-session", source }
+                Error::AfterEffect { operation: "rename-session", source, .. }
                     if source.kind() == ErrorKind::Refused && source.is_transient()
             ),
             "the refresh error remains available as the source",
@@ -2686,7 +2680,7 @@ mod tests {
         assert_eq!(executor.calls.load(Ordering::SeqCst), 4);
         assert!(matches!(
             error,
-            Error::AfterEffect { operation: "next-window", source }
+            Error::AfterEffect { operation: "next-window", source, .. }
                 if matches!(*source, Error::ObjectGone { .. })
         ));
     }
@@ -2737,7 +2731,7 @@ mod tests {
         let bad_principal = parse_access_rule("mallory (X,W)")
             .expect_err("an unknown principal letter is rejected");
         assert!(
-            matches!(&bad_principal, Error::UnreadableAccessRule { marker } if marker == "(X,W)"),
+            matches!(&bad_principal, Error::UnreadableAccessRule { marker, .. } if marker == "(X,W)"),
             "the refusal names the marker rather than silently dropping the row: \
              {bad_principal:?}",
         );
@@ -2747,7 +2741,7 @@ mod tests {
             parse_access_rule("mallory (U,X)").expect_err("an unknown mode letter is rejected");
         assert!(matches!(
             &bad_mode,
-            Error::UnreadableAccessRule { marker } if marker == "(U,X)"
+            Error::UnreadableAccessRule { marker, .. } if marker == "(U,X)"
         ));
 
         let no_marker =

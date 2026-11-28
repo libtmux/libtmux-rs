@@ -386,3 +386,22 @@ pub fn fence_command(nonce: CreationNonce) -> Command {
 mod challenge_tests;
 #[cfg(test)]
 mod tests;
+
+/// An observed terminal condition for one pane output stream.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::control::PaneOutputEnd;
+/// assert_eq!(PaneOutputEnd::PaneGone, PaneOutputEnd::PaneGone);
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum PaneOutputEnd {
+    /// A checked server-wide listing no longer contains the watched pane.
+    PaneGone,
+    /// The pane exists but is absent from the control connection's current session.
+    PaneOutsideSession,
+    /// The control connection ended; this does not establish whether the pane lives.
+    ConnectionEnded,
+}

@@ -162,14 +162,16 @@ pub(crate) async fn all(
         ));
     }
 
-    parse_shell_listing(result.stdout()).map_err(|(row, offset)| Error::DecodeListing {
-        list_command: "show-environment",
-        detail: ListingDecodeError::new(FormatCodecError::row_mismatch(
-            row,
-            None,
-            None,
-            Some(offset),
-        )),
+    parse_shell_listing(result.stdout()).map_err(|(row, offset)| {
+        Error::from_decode_listing(
+            "show-environment",
+            ListingDecodeError::new(FormatCodecError::row_mismatch(
+                row,
+                None,
+                None,
+                Some(offset),
+            )),
+        )
     })
 }
 

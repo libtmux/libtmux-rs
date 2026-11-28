@@ -249,10 +249,7 @@ impl<'a> Progress<'a> {
             &self.reported,
             &self.bound,
         );
-        Error::PlanInterrupted {
-            completed: completed.into_boxed_slice(),
-            source: Box::new(source),
-        }
+        Error::from_plan_interrupted(completed.into_boxed_slice(), Box::new(source))
     }
 
     fn finish(self) -> PlanResult {
@@ -480,11 +477,11 @@ impl Execution<'_> {
         let marked = step.is_marked();
         let mut commands = commands.into_iter();
         let Some(first) = commands.next() else {
-            return Err(Error::CommandFailed {
-                command: "plan",
-                exit_code: None,
-                stderr: String::from("a plan step carried no commands"),
-            });
+            return Err(Error::from_command_failed(
+                "plan",
+                None,
+                String::from("a plan step carried no commands"),
+            ));
         };
 
         let result = match commands.next() {
@@ -576,13 +573,15 @@ impl Execution<'_> {
         let mut commands = Vec::with_capacity(step.len() + 2);
         for (position, index) in step.indices().iter().enumerate() {
             let op = &self.steps()[*index];
-            let command = op.render(&resolve).ok_or_else(|| Error::CommandFailed {
-                command: op.name(),
-                exit_code: None,
-                stderr: format!(
-                    "step {index} targets an object no earlier step created; \
+            let command = op.render(&resolve).ok_or_else(|| {
+                Error::from_command_failed(
+                    op.name(),
+                    None,
+                    format!(
+                        "step {index} targets an object no earlier step created; \
                      a plan cannot address what it has not made"
-                ),
+                    ),
+                )
             })?;
             commands.push(command);
             // Mark the new pane straight after creating it, so the
@@ -676,15 +675,15 @@ fn binding_shape_error(
     field_name: Option<&'static str>,
     offset: Option<usize>,
 ) -> Error {
-    Error::DecodeListing {
-        list_command: op.name(),
-        detail: ListingDecodeError::new(FormatCodecError::row_mismatch(
+    Error::from_decode_listing(
+        op.name(),
+        ListingDecodeError::new(FormatCodecError::row_mismatch(
             0,
             Some(field),
             field_name,
             offset,
         )),
-    }
+    )
 }
 
 fn binding_format(scope: Scope) -> &'static str {
@@ -701,11 +700,9 @@ fn decode_binding(bytes: &[u8], scope: Scope) -> Result<OsString, Error> {
         Scope::Window => ("#{window_id}", '@'),
         Scope::Pane => ("#{pane_id}", '%'),
     };
-    let text = std::str::from_utf8(bytes).map_err(|_| Error::UnreadableFormatValue {
-        format,
-        detail: IdParseError::new(sigil),
-    })?;
-    let invalid = |detail| Error::UnreadableFormatValue { format, detail };
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| Error::from_unreadable_format_value(format, IdParseError::new(sigil)))?;
+    let invalid = |detail| Error::from_unreadable_format_value(format, detail);
     let rendered = match scope {
         Scope::Session => SessionId::from_str(text).map_err(invalid)?.to_string(),
         Scope::Window => WindowId::from_str(text).map_err(invalid)?.to_string(),
@@ -824,13 +821,15 @@ impl Execution<'_> {
             let resolve = |slot: usize, part: Part| progress.bound.get(&(slot, part)).cloned();
             let command = op
                 .render(&resolve)
-                .ok_or_else(|| Error::CommandFailed {
-                    command: op.name(),
-                    exit_code: None,
-                    stderr: format!(
-                        "step {index} targets an object no earlier step created; \
+                .ok_or_else(|| {
+                    Error::from_command_failed(
+                        op.name(),
+                        None,
+                        format!(
+                            "step {index} targets an object no earlier step created; \
                      a plan cannot address what it has not made"
-                    ),
+                        ),
+                    )
                 })
                 .map_err(|error| progress.interrupted(error))?;
 
@@ -923,11 +922,11 @@ mod tests {
                 }
 
                 match second {
-                    SecondOutcome::DispatchError => Err(Error::Overloaded {
-                        request_id: request.request_id().get(),
-                        command: request.summary().clone(),
-                        in_flight: 1,
-                    }),
+                    SecondOutcome::DispatchError => Err(Error::from_overloaded(
+                        request.request_id().get(),
+                        request.summary().clone(),
+                        1,
+                    )),
                     SecondOutcome::Refused => Ok(CommandResult::new(
                         request.request_id(),
                         request.summary().clone(),
@@ -1075,7 +1074,7 @@ mod tests {
         assert!(
             matches!(
                 &error,
-                Error::PlanInterrupted { completed, source }
+                Error::PlanInterrupted { completed, source, .. }
                     if completed.len() == 1 && source.kind() == crate::ErrorKind::PartialEffect
             ),
             "{error:?}",

@@ -1,6 +1,5 @@
 use std::io;
 
-#[cfg(feature = "control-mode")]
 use super::ControlModeErrorKind;
 use super::{Error, ErrorKind};
 
@@ -26,57 +25,18 @@ impl Error {
     }
 
     /// Return what this failure means for the caller.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
-    /// use libtmux_tokio::ErrorKind;
-    ///
-    /// // The shape this exists for: use it if it is there, make it if not.
-    /// let session = match server.session("work").await? {
-    ///     Some(session) => session,
-    ///     None => {
-    ///         let receipt = server.new_session("work").await?;
-    ///         server.inspect_session(&receipt).await?
-    ///     }
-    /// };
-    ///
-    /// // And when an operation races something else removing it. The handle
-    /// // is cloned because killing consumes one, which is how the crate
-    /// // stops you from using a window you just destroyed.
-    /// let window = session.new_window("doomed").await?;
-    /// let mut stale = window.clone();
-    /// window.kill().await?;
-    ///
-    /// let error = stale.rename("gone").await.expect_err("the window was killed");
-    /// assert_eq!(error.kind(), ErrorKind::ObjectGone);
-    /// assert!(error.is_object_gone());
-    /// # guard.shutdown().await?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// # })?;
-    /// # Ok(())
-    /// # }
-    /// ```
     #[must_use]
     pub fn kind(&self) -> ErrorKind {
         match self {
-            #[cfg(feature = "control-mode")]
             Self::ControlGap { .. } => ErrorKind::Transport,
-            #[cfg(feature = "control-mode")]
             Self::ControlProtocol { fault } => match fault {
-                libtmux_core::control::ControlFault::Busy { .. } => ErrorKind::Refused,
-                libtmux_core::control::ControlFault::Deadline => ErrorKind::Timeout,
-                libtmux_core::control::ControlFault::Closed
-                | libtmux_core::control::ControlFault::Disconnected
-                | libtmux_core::control::ControlFault::Cancelled => ErrorKind::Transport,
+                crate::control::ControlFault::Busy { .. } => ErrorKind::Refused,
+                crate::control::ControlFault::Deadline => ErrorKind::Timeout,
+                crate::control::ControlFault::Closed
+                | crate::control::ControlFault::Disconnected
+                | crate::control::ControlFault::Cancelled => ErrorKind::Transport,
                 _ => ErrorKind::Decode,
             },
-            #[cfg(feature = "control-mode")]
             Self::PaneOutputEnded { cause } => match cause {
                 crate::control::PaneOutputEnd::PaneGone => ErrorKind::ObjectGone,
                 crate::control::PaneOutputEnd::PaneOutsideSession
@@ -84,7 +44,7 @@ impl Error {
             },
             Self::CoreOperation { source } => super::operation::core_kind(source),
             Self::OperationFailure {
-                effect: libtmux_core::Effect::Created,
+                effect: crate::Effect::Created,
                 ..
             } => ErrorKind::PartialEffect,
             Self::OperationFailure { source, .. } | Self::OperationCleanupPending { source } => {
@@ -141,9 +101,7 @@ impl Error {
             | Self::DecodeListing { .. }
             | Self::UnreadableFormatValue { .. }
             | Self::UnreadableAccessRule { .. } => ErrorKind::Decode,
-            #[cfg(feature = "control-mode")]
             Self::ControlModeFrameTooLarge { .. } => ErrorKind::Decode,
-            #[cfg(feature = "control-mode")]
             Self::ControlMode { kind, .. } => match kind {
                 ControlModeErrorKind::UnrepresentableCommand
                 | ControlModeErrorKind::InvalidSubscriptionName
@@ -190,14 +148,13 @@ impl Error {
     #[must_use]
     pub fn is_transient(&self) -> bool {
         match self {
-            #[cfg(feature = "control-mode")]
             Self::ControlGap { .. }
             | Self::ControlProtocol { .. }
             | Self::PaneOutputEnded { .. } => false,
             Self::OperationFailure { effect, source, .. } => {
                 matches!(
                     effect,
-                    libtmux_core::Effect::NotSubmitted | libtmux_core::Effect::Observation
+                    crate::Effect::NotSubmitted | crate::Effect::Observation
                 ) && source.is_transient()
             }
             Self::CoreOperation { .. }
@@ -260,12 +217,10 @@ impl Error {
             Self::PlanInterrupted { source, .. } => source.is_transient(),
             #[cfg(feature = "plan")]
             Self::InvalidPlan { .. } => false,
-            #[cfg(feature = "control-mode")]
             Self::ControlMode {
                 kind: ControlModeErrorKind::DispatchTimedOut,
                 ..
             } => true,
-            #[cfg(feature = "control-mode")]
             Self::ControlModeFrameTooLarge { .. } | Self::ControlMode { .. } => false,
         }
     }

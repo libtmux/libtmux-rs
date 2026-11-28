@@ -261,7 +261,8 @@ async fn pane_output_yields_a_gap_and_then_the_original_terminal_cause() {
         output.next_chunk().await,
         Some(Err(Error::ControlModeFrameTooLarge {
             frame: "line",
-            limit: 64
+            limit: 64,
+            ..
         }))
     ));
     assert!(output.next_chunk().await.is_none());
@@ -287,7 +288,8 @@ async fn a_failed_pane_watch_drains_buffered_output_and_delivers_the_actor_error
         output.next_chunk().await,
         Some(Err(Error::ControlModeFrameTooLarge {
             frame: "line",
-            limit: 64
+            limit: 64,
+            ..
         }))
     ));
     assert!(output.next_chunk().await.is_none());
