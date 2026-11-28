@@ -33,8 +33,8 @@ Application code can import shared types such as `NewSession`, `PaneKey` and
 `PaneSnapshot` directly from `libtmux`. To validate a known option without opening a server,
 look it up with `libtmux::options::option_schema` and call `check` on the
 returned schema. Transport authors can import
-`CreationNonce`, the ordinary version and identity probes, and the control
-protocol from `libtmux::protocol`. The runtime-independent
+`Operand`, `Capture`, `ObservePane`, `Reply`, receipt markers, version probes and
+the control protocol from `libtmux::protocol`. The runtime-independent
 `libtmux-core` crate also exposes those facilities directly.
 
 ## Request limits

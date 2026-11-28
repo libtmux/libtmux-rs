@@ -23,14 +23,13 @@ pub use libtmux_core::Filterable;
 #[cfg(feature = "plan")]
 pub use libtmux_core::plan;
 pub use libtmux_core::{
-    Availability, Capture, ClientSnapshot, Command, CommandChain, CommandKind, CommandSummary,
+    Availability, ClientSnapshot, Command, CommandChain, CommandKind, CommandSummary,
     CreatedSession, Effect, Error, FormatCodecError, IdParseError, NewSession, ObjectKey,
-    ObservePane, Operand, OperandKind, OptionScope, PaneId, PaneKey, PaneProgressState,
-    PaneSnapshot, PaneTarget, ReleaseSuffix, ReleaseVersion, Reply, ServerGeneration,
-    ServerIdentity, SessionId, SessionKey, SessionName, SessionNameError, SessionSnapshot,
-    SessionTarget, Snapshot, SnapshotList, SplitDirection, TmuxArg, TmuxText, TmuxVersion,
-    VersionError, WindowId, WindowKey, WindowLinkSnapshot, WindowSnapshot, WindowTarget,
-    escape_format, options, since,
+    OptionScope, PaneId, PaneKey, PaneProgressState, PaneSnapshot, PaneTarget, ReleaseSuffix,
+    ReleaseVersion, ServerGeneration, ServerIdentity, SessionId, SessionKey, SessionName,
+    SessionNameError, SessionSnapshot, SessionTarget, Snapshot, SnapshotList, SplitDirection,
+    TmuxArg, TmuxText, TmuxVersion, VersionError, WindowId, WindowKey, WindowLinkSnapshot,
+    WindowSnapshot, WindowTarget, escape_format, options, since,
 };
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};
@@ -47,8 +46,9 @@ pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, qu
 /// ```
 pub mod protocol {
     pub use libtmux_core::{
-        CreationNonce, OrdinaryGenerationProbe, OrdinaryPaneObservation, OrdinaryPaneProbe,
-        OrdinaryVersionProbe, argv_operand, control,
+        Capture, CreationNonce, ObservePane, Operand, OperandKind, OrdinaryGenerationProbe,
+        OrdinaryPaneObservation, OrdinaryPaneProbe, OrdinaryVersionProbe, Reply, argv_operand,
+        control,
     };
 }
 
@@ -75,6 +75,10 @@ pub use libtmux_tokio as tokio;
 ///
 /// ```compile_fail,E0432
 /// use libtmux::CreationNonce;
+/// ```
+///
+/// ```compile_fail,E0432
+/// use libtmux::Reply;
 /// ```
 mod retired_imports {}
 
