@@ -298,7 +298,13 @@ fn completions(
             Some(Completion::Reply { token, reply }) => {
                 let request = take_request(active, token)?;
                 request.phase.store(FINISHED, Ordering::Release);
+                // An observed reply must make its completed slot reusable.
+                drop(request.slot);
                 let _ = request.tx.try_send(Ok(reply));
+                #[cfg(test)]
+                if let Some(gate) = &request.completion_gate {
+                    gate.after_publication();
+                }
             }
             Some(Completion::Drained { token }) => {
                 let request = take_request(active, token)?;
@@ -362,9 +368,21 @@ fn take_request(active: &mut Option<Active>, token: u64) -> Result<Request, Cont
 }
 
 fn fail_request(request: Request, error: ControlError) {
-    let Request { phase, tx, .. } = request;
+    let Request {
+        phase,
+        tx,
+        slot,
+        #[cfg(test)]
+        completion_gate,
+        ..
+    } = request;
     phase.store(FINISHED, Ordering::Release);
+    drop(slot);
     let _ = tx.try_send(Err(error));
+    #[cfg(test)]
+    if let Some(gate) = completion_gate {
+        gate.after_publication();
+    }
 }
 
 fn read_output(pipes: &mut Pipes, shared: &Shared) -> Result<Option<usize>, ControlError> {

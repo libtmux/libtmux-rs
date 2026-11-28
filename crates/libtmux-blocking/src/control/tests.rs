@@ -691,16 +691,37 @@ fn failed_attached_identity_never_exposes_a_sender() {
 
 #[test]
 fn queued_cancellation_retains_admission_until_it_is_proved_unsubmitted() {
+    queued_cancellation(false);
+}
+
+#[test]
+fn discarded_queued_cancellation_releases_admission_before_reporting() {
+    queued_cancellation(true);
+}
+
+fn queued_cancellation(gate_cancelled: bool) {
     let fixture = ProtocolFixture::new("park");
     let mode = fixture.attach(ControlLimits {
         max_pending_requests: 2,
         ..ControlLimits::default()
     });
+    let (reached, dropped) = mpsc::sync_channel(1);
+    let (release, resumed) = mpsc::sync_channel(1);
+    let mut gate = Some(RequestCompletionGate {
+        reached,
+        release: resumed,
+    });
+    if !gate_cancelled {
+        *mode.sender.shared.request_completion_gate.lock().unwrap() = gate.take();
+    }
     let first = mode.sender.clone();
     let active = std::thread::spawn(move || {
         first.send(Command::new("display-message").arg("-p").arg("park"))
     });
     fixture.wait_for("started");
+    if gate_cancelled {
+        *mode.sender.shared.request_completion_gate.lock().unwrap() = gate.take();
+    }
     let options = RequestOptions::default();
     let cancellation = options.cancellation.clone();
     let second = mode.sender.clone();
@@ -737,6 +758,14 @@ fn queued_cancellation_retains_admission_until_it_is_proved_unsubmitted() {
     );
     std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
     assert!(active.join().unwrap().unwrap().succeeded());
+    dropped.recv_timeout(Duration::from_secs(2)).unwrap();
+    let available = mode.sender.shared.available.load(Ordering::Acquire);
+    release.send(()).unwrap();
+    assert_eq!(
+        available,
+        if gate_cancelled { 2 } else { 1 },
+        "a reported completion has released its own admission slot"
+    );
     assert_eq!(
         mode.send(Command::new("display-message").arg("-p").arg("later"))
             .unwrap()

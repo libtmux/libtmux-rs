@@ -131,6 +131,8 @@ impl ControlMode {
             handles: AtomicUsize::new(2),
             next_token: AtomicU64::new(1),
             available: Arc::new(AtomicUsize::new(limits.max_pending_requests)),
+            #[cfg(test)]
+            request_completion_gate: Mutex::new(None),
             limits,
             identity,
         });
@@ -304,7 +306,14 @@ impl ControlSender {
             phase: Arc::clone(&phase),
             options: options.clone(),
             tx,
-            _slot: slot,
+            #[cfg(test)]
+            completion_gate: self
+                .shared
+                .request_completion_gate
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take(),
+            slot,
         };
         self.tx.try_send(request).map_err(|error| match error {
             mpsc::TrySendError::Full(_) => ControlError::protocol(
@@ -494,6 +503,8 @@ struct Shared {
     handles: AtomicUsize,
     next_token: AtomicU64,
     available: Arc<AtomicUsize>,
+    #[cfg(test)]
+    request_completion_gate: Mutex<Option<RequestCompletionGate>>,
     limits: ControlLimits,
     identity: ControlIdentity,
 }
@@ -574,7 +585,23 @@ struct Request {
     phase: Arc<AtomicU8>,
     options: RequestOptions,
     tx: mpsc::SyncSender<Result<ControlReply, ControlError>>,
-    _slot: supervisor::Permit,
+    #[cfg(test)]
+    completion_gate: Option<RequestCompletionGate>,
+    slot: supervisor::Permit,
+}
+
+#[cfg(test)]
+struct RequestCompletionGate {
+    reached: mpsc::SyncSender<()>,
+    release: mpsc::Receiver<()>,
+}
+
+#[cfg(test)]
+impl RequestCompletionGate {
+    fn after_publication(&self) {
+        let _ = self.reached.try_send(());
+        let _ = self.release.recv_timeout(Duration::from_secs(2));
+    }
 }
 
 fn cancel(phase: &AtomicU8) -> bool {
