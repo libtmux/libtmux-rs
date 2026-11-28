@@ -16,9 +16,9 @@ the native object methods the shared `ObjectError` contract. Comments and
 literal bytes retain their original spelling. Discovery lists run in order.
 Runtime-specific paths require a native adapter and stop generation.
 
-The contracts remain in their canonical source. Async examples and unit
-tests stay there; native examples and native transport tests exercise the
-blocking driver separately. No test fixture dependency enters either
+The contracts remain in their canonical source. Runtime-neutral examples
+run for both adapters; async examples and unit tests stay with Tokio. Native
+transport tests exercise the blocking driver separately. No test fixture dependency enters either
 package's normal dependency graph.
 
 `just native-api-check`, included in `just check`, rejects output that differs

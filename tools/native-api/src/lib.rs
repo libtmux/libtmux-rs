@@ -108,15 +108,9 @@ impl<'syntax> Visit<'syntax> for Native {
     }
 
     fn visit_expr_async(&mut self, item: &'syntax syn::ExprAsync) {
-        self.replace_range(
-            item.async_token.span().byte_range().start
-                ..item.block.brace_token.span.open().byte_range().start,
-            if item.capture.is_some() {
-                "move || "
-            } else {
-                "|| "
-            },
-        );
+        self.replace(item.async_token.span(), "");
+        let body = item.block.brace_token.span.open().byte_range().start;
+        self.replace_range(body..body, "|| ");
         self.visit_block(&item.block);
     }
 
@@ -228,6 +222,12 @@ impl<'syntax> Visit<'syntax> for Native {
             visit::visit_item_fn(self, item);
         }
     }
+
+    fn visit_impl_item_fn(&mut self, item: &'syntax syn::ImplItemFn) {
+        if !self.test_item(&item.attrs, item.span()) {
+            visit::visit_impl_item_fn(self, item);
+        }
+    }
 }
 
 /// Adapt API examples to calls on the blocking driver, preserving their assertions.
@@ -325,6 +325,19 @@ pub fn native_documentation(source: &str) -> String {
     output
 }
 
+fn doc_text(line: &str) -> &str {
+    line.trim_start().strip_prefix("///").unwrap_or(line).trim()
+}
+
+fn references_tokio(text: &str) -> bool {
+    text.match_indices("tokio::").any(|(start, _)| {
+        !text[..start]
+            .chars()
+            .next_back()
+            .is_some_and(|character| character.is_alphanumeric() || character == '_')
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{native_documentation, transform};
@@ -406,5 +419,27 @@ async fn send() -> Result<(), Error> {
         assert!(generated.contains("right()?"));
         assert!(generated.contains("/* each list keeps its error */"));
         syn::parse_file(&generated).unwrap();
+    }
+
+    #[test]
+    fn async_block_comments_and_test_only_helpers_are_preserved_selectively() {
+        let generated = transform(
+            "impl Handle { #[cfg(test)] fn witness(&self) {} async fn run(&self) { scoped(async /* owns cleanup */ move { read().await }).await; } }",
+        )
+        .unwrap();
+        assert!(generated.contains("/* owns cleanup */"));
+        assert!(!generated.contains("witness"));
+        assert!(generated.contains("move || { read() }"));
+        syn::parse_file(&generated).unwrap();
+    }
+
+    #[test]
+    fn inert_builder_examples_remain_executable_for_the_native_adapter() {
+        let docs = "/// Build a handle.\n/// # Examples\n/// ```\n/// let server = libtmux_tokio::Server::builder().build()?;\n/// # Ok::<(), libtmux_tokio::Error>(())\n/// ```\npub struct Builder;\n";
+        let native = native_documentation(docs);
+        assert!(native.contains("/// ```"));
+        assert!(native.contains("libtmux_blocking::Server::builder()"));
+        assert!(native.contains("libtmux_blocking::ObjectError"));
+        assert!(!native.contains("libtmux_tokio"));
     }
 }

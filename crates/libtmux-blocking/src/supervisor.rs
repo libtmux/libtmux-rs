@@ -19,7 +19,9 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
-use crate::ActiveRequest;
+#[cfg(feature = "control-mode")]
+use crate::ControlClientLimits;
+use crate::{ActiveRequest, DispatchLimits};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const MAX_CLEANUP_SUMMARY: usize = 1024;
@@ -34,8 +36,11 @@ enum OutputMode {
 pub(super) struct Children {
     ordinary: Arc<Ordinary>,
     limit: usize,
+    acquire_timeout: Option<Duration>,
     #[cfg(feature = "control-mode")]
     persistent_available: Arc<AtomicUsize>,
+    #[cfg(feature = "control-mode")]
+    persistent_limits: ControlClientLimits,
     #[cfg(test)]
     pub(super) reject_pipe_setup: Option<PathBuf>,
     #[cfg(test)]
@@ -61,10 +66,14 @@ struct Ordinary {
 struct OrdinaryState {
     closed: bool,
     active: usize,
+    in_flight: usize,
     failure: Option<String>,
 }
 
-struct OrdinaryPermit(Arc<Ordinary>);
+struct OrdinaryPermit {
+    ordinary: Arc<Ordinary>,
+    in_flight: bool,
+}
 
 impl Ordinary {
     fn lock(&self) -> MutexGuard<'_, OrdinaryState> {
@@ -90,11 +99,14 @@ impl Ordinary {
 impl Drop for OrdinaryPermit {
     fn drop(&mut self) {
         if std::thread::panicking() {
-            self.0.failure(&"subprocess supervisor panicked");
+            self.ordinary.failure(&"subprocess supervisor panicked");
         }
-        let mut state = self.0.lock();
+        let mut state = self.ordinary.lock();
         state.active -= 1;
-        self.0.changed.notify_all();
+        if self.in_flight {
+            state.in_flight -= 1;
+        }
+        self.ordinary.changed.notify_all();
     }
 }
 
@@ -134,11 +146,24 @@ impl Drop for Permit {
 
 impl Children {
     fn with_limit(limit: usize) -> Self {
+        Self::with_limits(
+            DispatchLimits::default()
+                .max_in_flight(limit)
+                .acquire_timeout(Some(Duration::ZERO)),
+        )
+    }
+
+    pub(super) fn with_limits(limits: DispatchLimits) -> Self {
         Self {
             ordinary: Arc::default(),
-            limit,
+            limit: limits.in_flight(),
+            acquire_timeout: limits.admission_timeout(),
             #[cfg(feature = "control-mode")]
-            persistent_available: Arc::new(AtomicUsize::new(4)),
+            persistent_available: Arc::new(AtomicUsize::new(
+                ControlClientLimits::default().clients(),
+            )),
+            #[cfg(feature = "control-mode")]
+            persistent_limits: ControlClientLimits::default(),
             #[cfg(test)]
             reject_pipe_setup: None,
             #[cfg(test)]
@@ -146,10 +171,26 @@ impl Children {
         }
     }
 
+    #[cfg(feature = "control-mode")]
+    pub(super) fn with_control_client_limits(mut self, limits: ControlClientLimits) -> Self {
+        self.persistent_available = Arc::new(AtomicUsize::new(limits.clients()));
+        self.persistent_limits = limits;
+        self
+    }
+
+    pub(super) fn ensure_open(&self) -> Result<(), Error> {
+        if self.ordinary.lock().closed {
+            Err(Error::Closed)
+        } else {
+            Ok(())
+        }
+    }
+
     pub(super) fn close_ordinary(&self) -> Result<(), Error> {
         let deadline = Instant::now() + CLEANUP_ALLOWANCE;
         let mut state = self.ordinary.lock();
         state.closed = true;
+        self.ordinary.changed.notify_all();
         while state.active != 0 {
             let remaining = deadline.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
@@ -172,21 +213,84 @@ impl Children {
         }
     }
 
-    fn reserve_ordinary(&self) -> Result<OrdinaryPermit, Error> {
+    fn reserve_ordinary(&self, options: &ActiveRequest) -> Result<OrdinaryPermit, Error> {
+        let admission_deadline = self
+            .acquire_timeout
+            .and_then(|timeout| Instant::now().checked_add(timeout));
+        let mut state = self.ordinary.lock();
+        loop {
+            if state.closed {
+                return Err(Error::Closed);
+            }
+            check_before_spawn(options)?;
+            if state.in_flight < self.limit {
+                state.active += 1;
+                state.in_flight += 1;
+                return Ok(OrdinaryPermit {
+                    ordinary: Arc::clone(&self.ordinary),
+                    in_flight: true,
+                });
+            }
+            if admission_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Err(Error::Busy { limit: self.limit });
+            }
+            let wait = admission_deadline.map_or(POLL_INTERVAL, |deadline| {
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(POLL_INTERVAL)
+            });
+            state = self
+                .ordinary
+                .changed
+                .wait_timeout(state, options.remaining(wait))
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .0;
+        }
+    }
+
+    fn reserve_parked(&self, options: &ActiveRequest) -> Result<OrdinaryPermit, Error> {
         let mut state = self.ordinary.lock();
         if state.closed {
             return Err(Error::Closed);
         }
-        if state.active == self.limit {
-            return Err(Error::Busy { limit: self.limit });
-        }
+        check_before_spawn(options)?;
         state.active += 1;
-        Ok(OrdinaryPermit(Arc::clone(&self.ordinary)))
+        Ok(OrdinaryPermit {
+            ordinary: Arc::clone(&self.ordinary),
+            in_flight: false,
+        })
     }
 
     #[cfg(feature = "control-mode")]
-    pub(super) fn reserve_persistent(&self) -> Result<Permit, Error> {
-        reserve(&self.persistent_available, 4)
+    pub(super) fn reserve_persistent(&self, options: &ActiveRequest) -> Result<Permit, Error> {
+        let admission_deadline = self
+            .persistent_limits
+            .admission_timeout()
+            .and_then(|timeout| Instant::now().checked_add(timeout));
+        loop {
+            let state = self.ordinary.lock();
+            if state.closed {
+                return Err(Error::Closed);
+            }
+            check_before_spawn(options)?;
+            if let Ok(permit) =
+                reserve(&self.persistent_available, self.persistent_limits.clients())
+            {
+                return Ok(permit);
+            }
+            drop(state);
+            if admission_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Err(Error::Busy {
+                    limit: self.persistent_limits.clients(),
+                });
+            }
+            let wait = admission_deadline.map_or(POLL_INTERVAL, |deadline| {
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(POLL_INTERVAL)
+            });
+            std::thread::sleep(options.remaining(wait));
+        }
     }
 
     #[cfg(test)]
@@ -201,6 +305,7 @@ impl Children {
             options,
             creation_socket.map(CreationReceipt::Control),
             OutputMode::Collect,
+            None,
         )
     }
 
@@ -219,6 +324,22 @@ impl Children {
                 kind,
             }),
             OutputMode::Collect,
+            None,
+        )
+    }
+
+    pub(super) fn dispatch_parked(
+        &self,
+        command: Command,
+        options: ActiveRequest,
+        reservation: Arc<dyn Send + Sync>,
+    ) -> Result<(Output, bool), Error> {
+        self.dispatch_inner(
+            command,
+            options,
+            None,
+            OutputMode::Collect,
+            Some(reservation),
         )
     }
 
@@ -227,7 +348,7 @@ impl Children {
         command: Command,
         options: ActiveRequest,
     ) -> Result<(Output, bool), Error> {
-        self.dispatch_inner(command, options, None, OutputMode::DiscardStdout)
+        self.dispatch_inner(command, options, None, OutputMode::DiscardStdout, None)
     }
 
     fn dispatch_inner(
@@ -236,10 +357,15 @@ impl Children {
         options: ActiveRequest,
         creation: Option<CreationReceipt>,
         output_mode: OutputMode,
+        reservation: Option<Arc<dyn Send + Sync>>,
     ) -> Result<(Output, bool), Error> {
         check_before_spawn(&options)?;
-        let permit = self.reserve_ordinary()?;
-        let budget = options.budget;
+        let permit = if reservation.is_some() {
+            self.reserve_parked(&options)?
+        } else {
+            self.reserve_ordinary(&options)?
+        };
+        let waiter = options.clone();
         let (tx, rx) = mpsc::channel();
         #[cfg(test)]
         let reject_pipe_setup = self.reject_pipe_setup.clone();
@@ -248,6 +374,7 @@ impl Children {
         std::thread::Builder::new()
             .name("libtmux blocking child".into())
             .spawn(move || {
+                let _reservation = reservation;
                 supervise(
                     command,
                     &options,
@@ -260,25 +387,36 @@ impl Children {
                 );
             })
             .map_err(Error::Spawn)?;
-        let latest = budget.deadline.checked_add(CLEANUP_ALLOWANCE);
-        let remaining = || {
-            latest.map_or(CLEANUP_ALLOWANCE, |deadline| {
-                deadline.saturating_duration_since(Instant::now())
-            })
-        };
-        match rx.recv_timeout(remaining()) {
-            Ok(Event::Done(result)) => result,
-            Ok(Event::Failed(primary)) => Err(after_cleanup(
-                primary,
-                rx.recv_timeout(remaining().min(CLEANUP_ALLOWANCE)).ok(),
-            )),
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                Err(Error::CleanupPending(Box::new(Error::Deadline)))
-            }
-            Ok(Event::Cleaned(_)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
-                Err(Error::CleanupPending(Box::new(Error::LostReply(
-                    io::Error::other("subprocess supervisor stopped before reporting completion"),
-                ))))
+        let mut interrupted_at = None;
+        loop {
+            match rx.recv_timeout(POLL_INTERVAL) {
+                Ok(Event::Done(result)) => return result,
+                Ok(Event::Failed(primary)) => {
+                    return Err(after_cleanup(
+                        primary,
+                        rx.recv_timeout(CLEANUP_ALLOWANCE).ok(),
+                    ));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if waiter.cancellation.is_cancelled() || waiter.is_late() {
+                        let since = interrupted_at.get_or_insert_with(Instant::now);
+                        if since.elapsed() >= CLEANUP_ALLOWANCE {
+                            let cause = if waiter.cancellation.is_cancelled() {
+                                Error::Cancelled
+                            } else {
+                                Error::Deadline
+                            };
+                            return Err(Error::CleanupPending(Box::new(cause)));
+                        }
+                    }
+                }
+                Ok(Event::Cleaned(_)) | Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err(Error::CleanupPending(Box::new(Error::LostReply(
+                        io::Error::other(
+                            "subprocess supervisor stopped before reporting completion",
+                        ),
+                    ))));
+                }
             }
         }
     }
@@ -300,7 +438,7 @@ pub(super) fn reserve(available: &Arc<AtomicUsize>, limit: usize) -> Result<Perm
 pub(super) fn check_before_spawn(options: &ActiveRequest) -> Result<(), Error> {
     if options.cancellation.is_cancelled() {
         Err(Error::CancelledBeforeSpawn)
-    } else if Instant::now() >= options.budget.deadline {
+    } else if options.is_late() {
         Err(Error::BeforeSpawn)
     } else {
         Ok(())
@@ -364,10 +502,7 @@ fn supervise(
                     stderr,
                 };
                 drop(child);
-                let _ = tx.send(Event::Done(Ok((
-                    output,
-                    options.budget.is_late(Instant::now()),
-                ))));
+                let _ = tx.send(Event::Done(Ok((output, options.is_late()))));
             }
             Err(errors) => {
                 let cause = Error::LostReply(io::Error::other("subprocess group cleanup failed"));
@@ -453,7 +588,7 @@ impl OwnedChild {
             result
         };
         if let (Some(permit), Err(errors)) = (&self.ordinary, &result) {
-            permit.0.failure(errors);
+            permit.ordinary.failure(errors);
         }
         result
     }
@@ -529,7 +664,7 @@ impl OwnedChild {
                 Err(error) if error.kind() == ErrorKind::Interrupted => {}
                 Err(error) => {
                     if let Some(permit) = &self.ordinary {
-                        permit.0.failure(&CleanupErrors {
+                        permit.ordinary.failure(&CleanupErrors {
                             kill: None,
                             reap: Some(error),
                         });
@@ -610,7 +745,7 @@ fn drain(
 ) -> Result<(), Error> {
     #[cfg(test)]
     if let Some(pid_file) = reject_pipe_setup {
-        while !pid_file.exists() && Instant::now() < options.budget.deadline {
+        while !pid_file.exists() && !options.is_late() {
             std::thread::sleep(POLL_INTERVAL);
         }
         return Err(Error::LostReply(io::Error::other(
@@ -637,11 +772,11 @@ fn drain(
         if options.cancellation.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        if Instant::now() >= options.budget.deadline {
+        if options.is_late() {
             return Err(Error::Deadline);
         }
-        out.read_ready(options.budget, stdout)?;
-        err.read_ready(options.budget, stderr)?;
+        out.read_ready(options.stream_budget("stdout"), stdout)?;
+        err.read_ready(options.stream_budget("stderr"), stderr)?;
         if out.reader.is_none()
             && err.reader.is_none()
             && child.has_exited().map_err(Error::LostReply)?
@@ -653,11 +788,7 @@ fn drain(
             .flatten()
             .map(|reader| PollFd::new(reader, PollFlags::IN))
             .collect();
-        let remaining = options
-            .budget
-            .deadline
-            .saturating_duration_since(Instant::now())
-            .min(POLL_INTERVAL);
+        let remaining = options.remaining(POLL_INTERVAL);
         let timeout = Timespec::try_from(remaining)
             .map_err(|error| Error::LostReply(io::Error::other(error)))?;
         match poll(&mut fds, Some(&timeout)) {

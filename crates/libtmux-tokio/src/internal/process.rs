@@ -1,8 +1,4 @@
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::PermissionsExt as _;
-use std::os::unix::process::CommandExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,122 +22,9 @@ use crate::command::{CommandRequest, CommandSummary, RequestId};
 #[cfg(feature = "control-mode")]
 use crate::limits::ControlClientLimits;
 
-#[derive(Clone)]
-pub(crate) struct LaunchContext {
-    executable: OsString,
-    current_dir: Option<PathBuf>,
-    environment: Vec<(OsString, Option<OsString>)>,
-}
+pub(crate) use super::launch::LaunchContext;
 
 impl LaunchContext {
-    pub(crate) fn new(executable: impl Into<OsString>) -> Self {
-        Self {
-            executable: executable.into(),
-            current_dir: None,
-            environment: Vec::new(),
-        }
-    }
-
-    pub(crate) fn with_current_dir(mut self, current_dir: impl Into<PathBuf>) -> Self {
-        self.current_dir = Some(current_dir.into());
-        self
-    }
-
-    #[cfg(feature = "control-mode")]
-    pub(crate) fn with_executable(mut self, executable: impl Into<OsString>) -> Self {
-        self.executable = executable.into();
-        self
-    }
-
-    pub(crate) fn with_environment(
-        mut self,
-        key: impl Into<OsString>,
-        value: impl Into<OsString>,
-    ) -> Self {
-        self.environment.push((key.into(), Some(value.into())));
-        self
-    }
-
-    pub(crate) fn with_environment_removed(mut self, key: impl Into<OsString>) -> Self {
-        self.environment.push((key.into(), None));
-        self
-    }
-
-    pub(crate) fn command(&self, arguments: &[OsString]) -> std::process::Command {
-        let mut command = std::process::Command::new(&self.executable);
-        command.args(arguments).process_group(0);
-        if let Some(current_dir) = &self.current_dir {
-            command.current_dir(current_dir);
-        }
-        for (key, value) in &self.environment {
-            match value {
-                Some(value) => command.env(key, value),
-                None => command.env_remove(key),
-            };
-        }
-        command
-    }
-
-    pub(crate) fn executable(&self) -> &OsStr {
-        &self.executable
-    }
-
-    pub(crate) fn current_dir(&self) -> Option<&Path> {
-        self.current_dir.as_deref()
-    }
-
-    pub(crate) fn resolved_executable(&self) -> Option<PathBuf> {
-        let working_directory = self.current_dir.as_deref()?;
-        if !working_directory.is_absolute() || !working_directory.is_dir() {
-            return None;
-        }
-        let executable = self.executable.as_os_str();
-        if executable.as_bytes().is_empty() || executable.as_bytes().contains(&0) {
-            return None;
-        }
-
-        if executable.as_bytes().contains(&b'/') {
-            let configured = Path::new(executable);
-            let candidate = if configured.is_absolute() {
-                configured.to_path_buf()
-            } else {
-                working_directory.join(configured)
-            };
-            return runnable_file(&candidate).then_some(candidate);
-        }
-
-        let path = self
-            .environment
-            .iter()
-            .rev()
-            .find(|(key, _)| key == "PATH")
-            .and_then(|(_, value)| value.as_deref())?;
-        if path.as_bytes().contains(&0) {
-            return None;
-        }
-        std::env::split_paths(path).find_map(|directory| {
-            let directory = if directory.is_absolute() {
-                directory
-            } else {
-                working_directory.join(directory)
-            };
-            let candidate = directory.join(executable);
-            runnable_file(&candidate).then_some(candidate)
-        })
-    }
-
-    #[cfg(test)]
-    #[allow(
-        clippy::option_option,
-        reason = "tests distinguish an absent action from removal and assignment"
-    )]
-    pub(crate) fn environment_value(&self, key: &OsStr) -> Option<Option<&OsStr>> {
-        self.environment
-            .iter()
-            .find(|(candidate, _)| candidate == key)
-            .map(|(_, value)| value.as_deref())
-    }
-
     /// Report whether a bare executable resolves through captured `PATH`.
     ///
     /// WSL may return `EIO`, rather than `NotFound`, when it does not.
@@ -163,11 +46,6 @@ impl LaunchContext {
 
         !std::env::split_paths(&path).any(|directory| directory.join(executable).is_file())
     }
-}
-
-fn runnable_file(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
 }
 
 pub(crate) fn validate_request(
@@ -342,7 +220,7 @@ impl PersistentClients {
                 stopped,
                 empty: Notify::new(),
             }),
-            admission: ProcessAdmission::new(limits.max_clients, limits.acquire_timeout),
+            admission: ProcessAdmission::new(limits.clients(), limits.admission_timeout()),
         }
     }
 

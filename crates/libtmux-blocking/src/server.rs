@@ -124,7 +124,7 @@ impl Server {
     /// Return the configured tmux executable.
     #[must_use]
     pub fn tmux_executable(&self) -> &OsStr {
-        &self.core.config.executable
+        self.core.config.executable()
     }
 
     /// Resolve the executable against the working directory and PATH captured at construction.
@@ -136,25 +136,25 @@ impl Server {
     /// Return the timeout used for ordinary object calls.
     #[must_use]
     pub fn default_timeout(&self) -> Duration {
-        self.core.config.timeout
+        self.core.config.timeout()
     }
 
     /// Return the configured socket name, when one was supplied.
     #[must_use]
     pub fn socket_name(&self) -> Option<&OsStr> {
-        self.core.config.socket_name.as_deref()
+        self.core.config.socket_name()
     }
 
     /// Return the tmux configuration file passed to new processes.
     #[must_use]
     pub fn config_file(&self) -> Option<&Path> {
-        self.core.config.config_file.as_deref()
+        self.core.config.config_file()
     }
 
     /// Return the configured client colour count.
     #[must_use]
     pub fn colors(&self) -> Option<u16> {
-        self.core.config.colors
+        self.core.config.colors()
     }
 
     /// Read the version used by the daemon at this endpoint.

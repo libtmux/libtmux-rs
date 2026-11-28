@@ -137,9 +137,7 @@ fn drive(
             return Ok(());
         }
         let ready = shared.lock().ready;
-        if !ready
-            && (options.cancellation.is_cancelled() || Instant::now() >= options.budget.deadline)
-        {
+        if !ready && (options.cancellation.is_cancelled() || options.is_late()) {
             let fault = if options.cancellation.is_cancelled() {
                 ControlFault::Cancelled
             } else {
@@ -217,9 +215,7 @@ fn progress(
 ) -> Result<(), ControlError> {
     if let Some(current) = active {
         if let Some(request) = &current.request {
-            if request.options.cancellation.is_cancelled()
-                || Instant::now() >= request.options.budget.deadline
-            {
+            if request.options.cancellation.is_cancelled() || request.options.is_late() {
                 cancel(&request.phase);
             }
             if request.phase.load(Ordering::Acquire) == DRAINING {
@@ -325,9 +321,7 @@ fn completions(
 }
 
 fn start_request(shared: &Shared, mut request: Request) -> Result<Option<Active>, ControlError> {
-    if request.options.cancellation.is_cancelled()
-        || Instant::now() >= request.options.budget.deadline
-    {
+    if request.options.cancellation.is_cancelled() || request.options.is_late() {
         cancel(&request.phase);
     }
     if request

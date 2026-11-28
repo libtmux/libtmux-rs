@@ -99,7 +99,7 @@ impl ControlMode {
     ) -> Result<Self, ControlError> {
         let options = options.start()?;
         supervisor::check_before_spawn(&options)?;
-        let permit = server.core.children.reserve_persistent()?;
+        let permit = server.core.children.reserve_persistent(&options)?;
         let initial = probe(server, session.clone(), &options)?;
         let endpoint = pin::PinnedEndpoint::new(server.socket_path(), server.tmux_executable())
             .map_err(|error| ControlError::native(error, false))?;
@@ -341,7 +341,7 @@ impl ControlSender {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
-            if options.cancellation.is_cancelled() || Instant::now() >= options.budget.deadline {
+            if options.cancellation.is_cancelled() || options.is_late() {
                 let submitted = cancel(&phase);
                 let fault = if options.cancellation.is_cancelled() {
                     ControlFault::Cancelled
@@ -555,7 +555,7 @@ impl Shared {
                 return Err(reported);
             }
             drop(state);
-            if options.cancellation.is_cancelled() || Instant::now() >= options.budget.deadline {
+            if options.cancellation.is_cancelled() || options.is_late() {
                 let fault = if options.cancellation.is_cancelled() {
                     ControlFault::Cancelled
                 } else {

@@ -1,91 +1,21 @@
 use std::ffi::OsString;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(feature = "control-mode")]
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use libtmux_core::driver::{ProcessStatus, RequestId, feature_policy};
 use libtmux_core::{
-    Command, CommandChain, EngineCapabilities, ObjectKey, ServerGeneration, ServerIdentity,
-    TmuxVersion,
+    Command, CommandChain, EngineCapabilities, ObjectKey, ServerGeneration, TmuxVersion,
 };
 
-use crate::{
-    ActiveRequest, CommandResult, ObjectError, RequestOptions, RequestTimeout, supervisor,
-};
+use crate::{ActiveRequest, CommandResult, ObjectError, supervisor};
 
 use super::channel_waits::ChannelWaits;
 
-#[derive(Clone, Debug)]
-pub(crate) struct CoreConfiguration {
-    identity: ServerIdentity,
-    pub(crate) executable: OsString,
-    cwd: PathBuf,
-    path: Option<OsString>,
-    pub(crate) config_file: Option<PathBuf>,
-    pub(crate) colors: Option<u16>,
-    pub(crate) socket_name: Option<OsString>,
-    pub(crate) timeout: Duration,
-}
-
-impl CoreConfiguration {
-    pub(crate) fn explicit(socket: PathBuf) -> std::io::Result<Self> {
-        Ok(Self {
-            identity: ServerIdentity::from_socket_path(socket),
-            executable: "tmux".into(),
-            cwd: std::env::current_dir()?,
-            path: std::env::var_os("PATH"),
-            config_file: None,
-            colors: None,
-            socket_name: None,
-            timeout: Duration::from_secs(5),
-        })
-    }
-
-    pub(crate) fn identity(&self) -> &ServerIdentity {
-        &self.identity
-    }
-
-    pub(crate) fn resolved_executable(&self) -> Option<PathBuf> {
-        let exe = Path::new(&self.executable);
-        let runnable = |candidate: &Path| {
-            candidate
-                .metadata()
-                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        };
-        if exe.components().count() > 1 || exe.is_absolute() {
-            let full = self.cwd.join(exe);
-            return runnable(&full).then_some(full);
-        }
-        std::env::split_paths(self.path.as_ref()?)
-            .map(|dir| self.cwd.join(dir).join(exe))
-            .find(|candidate| runnable(candidate))
-    }
-
-    pub(crate) fn command(&self) -> std::process::Command {
-        let mut cmd = std::process::Command::new(&self.executable);
-        cmd.current_dir(&self.cwd)
-            .arg("-S")
-            .arg(self.identity.socket_path())
-            .arg("-u");
-        if let Some(config) = &self.config_file {
-            cmd.arg("-f").arg(config);
-        }
-        if self.colors == Some(256) {
-            cmd.arg("-2");
-        }
-        if let Some(path) = &self.path {
-            cmd.env("PATH", path);
-        } else {
-            cmd.env_remove("PATH");
-        }
-        for name in ["TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH"] {
-            cmd.env_remove(name);
-        }
-        cmd
-    }
-}
+pub(crate) use super::configuration::{BuildContext, CoreConfiguration, SocketSelection};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Core {
@@ -99,9 +29,12 @@ pub(crate) struct Core {
 
 impl Core {
     pub(crate) fn new(config: CoreConfiguration) -> Self {
+        let children = supervisor::Children::with_limits(config.dispatch_limits());
+        #[cfg(feature = "control-mode")]
+        let children = children.with_control_client_limits(config.control_client_limits());
         Self {
             config,
-            children: supervisor::Children::default(),
+            children,
             generation: None,
             ids: Arc::new(AtomicU64::new(1)),
             capabilities: Arc::default(),
@@ -110,14 +43,14 @@ impl Core {
     }
 
     pub(crate) fn set_executable(&mut self, executable: OsString) {
-        self.config.executable = executable;
+        self.config.launch.executable = executable;
         self.capabilities = Arc::default();
     }
 
     #[cfg(feature = "control-mode")]
     pub(crate) fn pinned(&self, socket: PathBuf, executable: &std::ffi::OsStr) -> Self {
         let mut pinned = self.clone();
-        pinned.config.identity = ServerIdentity::from_socket_path(socket);
+        pinned.config.pin(socket);
         pinned.set_executable(executable.to_owned());
         pinned
     }
@@ -183,14 +116,17 @@ impl Core {
         &self,
         deadline: Option<Instant>,
     ) -> Result<ActiveRequest, libtmux_core::Error> {
-        RequestOptions {
-            timeout: deadline.map_or(
-                RequestTimeout::After(self.config.timeout),
-                RequestTimeout::At,
-            ),
-            ..RequestOptions::default()
-        }
-        .start()
+        let request = ActiveRequest {
+            budget: libtmux_core::supervision::Budget {
+                deadline: deadline.unwrap_or_else(Instant::now),
+                bytes_per_stream: self.config.output_limits().stdout_bytes(),
+            },
+            output_limits: self.config.output_limits(),
+            unbounded: deadline.is_none(),
+            cancellation: crate::CancellationToken::default(),
+        };
+        supervisor::check_before_spawn(&request)?;
+        Ok(request)
     }
 
     pub(crate) fn format_version_until(
@@ -223,7 +159,7 @@ impl Core {
             ));
         }
         let version =
-            TmuxVersion::parse_executable_output(&self.config.executable, &output.stdout)?;
+            TmuxVersion::parse_executable_output(self.config.executable(), &output.stdout)?;
         version.ensure_supported()?;
         Ok(self
             .capabilities

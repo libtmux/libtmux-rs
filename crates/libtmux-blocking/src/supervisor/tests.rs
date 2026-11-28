@@ -14,8 +14,242 @@ mod fixture;
 fn options(duration: Duration, limit: usize) -> ActiveRequest {
     ActiveRequest {
         budget: fixture::budget(duration, limit),
+        output_limits: crate::OutputLimits::default()
+            .max_stdout_bytes(limit)
+            .max_stderr_bytes(limit),
+        unbounded: false,
         cancellation: CancellationToken::default(),
     }
+}
+
+#[test]
+fn builder_output_limits_apply_to_their_own_streams() {
+    let fixture = fixture::Fixture::new();
+    for (limited, stdout, stderr) in [("stdout", 4, 32), ("stderr", 32, 4)] {
+        let server = Server::builder()
+            .socket_path(fixture.path("socket"))
+            .output_limits(
+                crate::OutputLimits::default()
+                    .max_stdout_bytes(stdout)
+                    .max_stderr_bytes(stderr),
+            )
+            .build()
+            .expect("native builder");
+        let source = if limited == "stdout" {
+            "import os; os.write(1, b'abc'); os.write(2, b'stderr has room')"
+        } else {
+            "import os; os.write(1, b'stdout has room'); os.write(2, b'abc')"
+        };
+        server
+            .core
+            .children
+            .dispatch(
+                fixture.child(source),
+                server
+                    .core
+                    .request(server.core.operation_deadline())
+                    .unwrap(),
+                None,
+            )
+            .expect("independent stream budgets allow the other stream");
+        let source = if limited == "stdout" {
+            "import os; os.write(1, b'abcde')"
+        } else {
+            "import os; os.write(2, b'abcde')"
+        };
+        let error = server
+            .core
+            .children
+            .dispatch(
+                fixture.child(source),
+                server
+                    .core
+                    .request(server.core.operation_deadline())
+                    .unwrap(),
+                None,
+            )
+            .expect_err("configured stream cap");
+        assert!(
+            matches!(error, Error::OutputLimit { stream, limit: 4 } if stream == limited),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn configured_admission_waits_then_reuses_a_reaped_slot() {
+    let fixture = fixture::Fixture::new();
+    let server = Server::builder()
+        .socket_path(fixture.path("socket"))
+        .dispatch_limits(crate::DispatchLimits::default().max_in_flight(1))
+        .build()
+        .unwrap();
+    let children = server.core.children.clone();
+    let request = server
+        .core
+        .request(server.core.operation_deadline())
+        .unwrap();
+    let command = fixture.child(fixture::PARKED);
+    let first = std::thread::spawn(move || children.dispatch(command, request, None));
+    fixture.wait_for("pid");
+    let children = server.core.children.clone();
+    let request = server
+        .core
+        .request(server.core.operation_deadline())
+        .unwrap();
+    let command = fixture.child("import pathlib, sys; pathlib.Path(sys.argv[1], 'ran').touch()");
+    let second = std::thread::spawn(move || children.dispatch(command, request, None));
+    std::thread::sleep(Duration::from_millis(30));
+    let waited = !second.is_finished();
+    let ran_before_release = fixture.path("ran").exists();
+    std::fs::write(fixture.path("release"), b"").unwrap();
+    assert!(first.join().unwrap().unwrap().0.status.success());
+    assert!(second.join().unwrap().unwrap().0.status.success());
+    assert!(waited, "the queued request waits for capacity");
+    assert!(!ran_before_release);
+    assert!(fixture.path("ran").exists());
+    #[cfg(target_os = "linux")]
+    fixture.assert_reaped("pid");
+}
+
+#[test]
+fn admission_timeout_deadline_and_cancellation_do_not_submit_work() {
+    let fixture = fixture::Fixture::new();
+    let children = Children::with_limits(
+        crate::DispatchLimits::default()
+            .max_in_flight(1)
+            .acquire_timeout(Some(Duration::from_millis(50))),
+    );
+    let held = children
+        .reserve_ordinary(&options(Duration::from_secs(3), 1024))
+        .unwrap();
+    let command = || fixture.child("import pathlib, sys; pathlib.Path(sys.argv[1], 'ran').touch()");
+    let started = Instant::now();
+    let error = children
+        .dispatch(command(), options(Duration::from_secs(2), 1024), None)
+        .unwrap_err();
+    assert!(matches!(error, Error::Busy { limit: 1 }), "{error}");
+    assert!(started.elapsed() >= Duration::from_millis(40));
+    assert!(started.elapsed() < Duration::from_secs(1));
+    let children = Children {
+        acquire_timeout: Some(Duration::from_secs(2)),
+        ..children
+    };
+    let started = Instant::now();
+    let error = children
+        .dispatch(command(), options(Duration::from_millis(20), 1024), None)
+        .unwrap_err();
+    assert!(matches!(error, Error::BeforeSpawn), "{error}");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    let request = options(Duration::from_secs(2), 1024);
+    let cancellation = request.cancellation.clone();
+    let cancel = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(20));
+        cancellation.cancel();
+    });
+    let started = Instant::now();
+    let error = children.dispatch(command(), request, None).unwrap_err();
+    cancel.join().unwrap();
+    assert!(matches!(error, Error::CancelledBeforeSpawn), "{error}");
+    assert_eq!(error.effect(), Effect::NotSubmitted);
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert!(!fixture.path("ran").exists());
+    drop(held);
+}
+
+#[test]
+fn an_overflowing_builder_timeout_is_unbounded_and_still_cancellable() {
+    let fixture = fixture::Fixture::new();
+    let server = Server::builder()
+        .socket_path(fixture.path("socket"))
+        .default_timeout(Duration::MAX)
+        .build()
+        .unwrap();
+    let request = server
+        .core
+        .request(server.core.operation_deadline())
+        .unwrap();
+    assert_eq!(request.deadline(), None);
+    let cancellation = request.cancellation.clone();
+    let children = server.core.children.clone();
+    let command = fixture.child(fixture::PARKED);
+    let worker = std::thread::spawn(move || children.dispatch(command, request, None));
+    fixture.wait_for("pid");
+    cancellation.cancel();
+    let error = worker.join().unwrap().unwrap_err();
+    assert!(matches!(error, Error::Cancelled), "{error}");
+    #[cfg(target_os = "linux")]
+    fixture.assert_reaped("pid");
+}
+
+#[test]
+fn parked_clients_leave_ordinary_capacity_available_and_share_the_closed_gate() {
+    let fixture = fixture::Fixture::new();
+    let children = Children::with_limit(1);
+    let parked = children.clone();
+    let command = fixture.child(fixture::PARKED);
+    let first = std::thread::spawn(move || {
+        parked.dispatch_parked(command, options(Duration::from_secs(3), 1024), Arc::new(()))
+    });
+    fixture.wait_for("pid");
+    let command = || fixture.child("import pathlib, sys; pathlib.Path(sys.argv[1], 'ran').touch()");
+    let ordinary = children.dispatch(command(), options(Duration::from_secs(2), 1024), None);
+    std::fs::write(fixture.path("release"), b"").unwrap();
+    first.join().unwrap().unwrap();
+    ordinary.expect("a parked client does not consume ordinary capacity");
+    assert!(fixture.path("ran").exists());
+    children.close_ordinary().unwrap();
+    assert!(matches!(children.ensure_open(), Err(Error::Closed)));
+    let error = children
+        .dispatch_parked(
+            command(),
+            options(Duration::from_secs(2), 1024),
+            Arc::new(()),
+        )
+        .unwrap_err();
+    assert!(matches!(error, Error::Closed), "{error}");
+}
+
+#[test]
+fn parked_reservations_outlive_a_caller_until_owned_cleanup_finishes() {
+    let fixture = fixture::Fixture::new();
+    let gate = Arc::new(CleanupGate::default());
+    let release = ReleaseCleanup(gate.clone());
+    let children = Children {
+        cleanup_gate: Some(gate.clone()),
+        ..Children::with_limit(1)
+    };
+    let reservation = Arc::new(());
+    let retained = Arc::downgrade(&reservation);
+    let request = options(Duration::from_secs(3), 1024);
+    let cancellation = request.cancellation.clone();
+    let worker = children.clone();
+    let command = fixture.child(fixture::PARKED);
+    let caller = std::thread::spawn(move || worker.dispatch_parked(command, request, reservation));
+    fixture.wait_for("pid");
+    cancellation.cancel();
+    gate.wait_for_owner();
+    let result = caller.join().unwrap();
+    let held_during_cleanup = retained.upgrade().is_some();
+    drop(release);
+    children
+        .close_ordinary()
+        .expect("parked child cleanup finishes");
+    let end = Instant::now() + Duration::from_secs(1);
+    while retained.upgrade().is_some() && Instant::now() < end {
+        std::thread::yield_now();
+    }
+    assert!(
+        matches!(result, Err(Error::CleanupPending(_))),
+        "{result:?}"
+    );
+    assert!(
+        held_during_cleanup,
+        "caller loss cannot return a parked slot early"
+    );
+    assert!(retained.upgrade().is_none());
+    #[cfg(target_os = "linux")]
+    fixture.assert_reaped("pid");
 }
 
 #[derive(Debug, Default)]

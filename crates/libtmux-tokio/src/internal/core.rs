@@ -1,7 +1,6 @@
-use std::env;
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::OsStrExt as _;
-use std::path::{Path, PathBuf};
+use std::ffi::OsString;
+#[cfg(test)]
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -12,379 +11,20 @@ use tokio::sync::OnceCell;
 use crate::SessionId;
 use crate::command::{CommandChain, CommandRequest, CommandResult, RequestId};
 use crate::internal::executor::Executor;
-use crate::internal::process::LaunchContext;
 #[cfg(feature = "control-mode")]
 use crate::internal::process::{PersistentChild, PersistentClients};
 use crate::internal::subprocess::SubprocessExecutor;
 use crate::internal::wait_for::ChannelWaits;
-#[cfg(feature = "control-mode")]
+
+use crate::{Command, EngineCapabilities, Error, ServerIdentity, TmuxVersion};
+
+pub(crate) use super::configuration::{BuildContext, CoreConfiguration, SocketSelection};
+#[cfg(test)]
+use super::launch::LaunchContext;
+#[cfg(all(test, feature = "control-mode"))]
 use crate::limits::ControlClientLimits;
+#[cfg(test)]
 use crate::limits::{DispatchLimits, OutputLimits};
-use crate::target::endpoint_resolution::{
-    EndpointInputs, IdentityError, ResolvedSocketSelector, resolve_server_endpoint,
-};
-use crate::{
-    Command, EngineCapabilities, Error, ServerConfigurationErrorKind, ServerIdentity, TmuxVersion,
-};
-
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// The socket path a caller names to every process it starts, as `-S`.
-const SOCKET_PATH_ENV: &str = "LIBTMUX_SOCKET_PATH";
-
-/// The socket name a caller names to every process it starts, as `-L`.
-const SOCKET_NAME_ENV: &str = "LIBTMUX_SOCKET";
-
-pub(crate) enum SocketSelection {
-    Automatic,
-    Name(OsString),
-    Path(PathBuf),
-}
-
-pub(crate) struct BuildContext {
-    working_directory: Option<PathBuf>,
-    path: Option<OsString>,
-    inherited_tmux: Option<OsString>,
-    inherited_tmux_pane: Option<OsString>,
-    socket_root: Option<OsString>,
-    fallback_socket_root: Option<PathBuf>,
-    real_uid: u32,
-    socket_path_env: Option<OsString>,
-    socket_name_env: Option<OsString>,
-}
-
-impl BuildContext {
-    pub(crate) fn new(
-        working_directory: Option<PathBuf>,
-        path: Option<OsString>,
-        inherited_tmux: Option<OsString>,
-        inherited_tmux_pane: Option<OsString>,
-        socket_root: Option<OsString>,
-        fallback_socket_root: Option<PathBuf>,
-        real_uid: u32,
-    ) -> Self {
-        Self {
-            working_directory,
-            path,
-            inherited_tmux,
-            inherited_tmux_pane,
-            socket_root,
-            fallback_socket_root,
-            real_uid,
-            socket_path_env: None,
-            socket_name_env: None,
-        }
-    }
-
-    /// Record what [`SOCKET_PATH_ENV`] and [`SOCKET_NAME_ENV`] held.
-    pub(crate) fn with_socket_environment(
-        mut self,
-        socket_path: Option<OsString>,
-        socket_name: Option<OsString>,
-    ) -> Self {
-        self.socket_path_env = socket_path;
-        self.socket_name_env = socket_name;
-        self
-    }
-
-    pub(crate) fn capture() -> Self {
-        Self::new(
-            env::current_dir().ok(),
-            env::var_os("PATH"),
-            env::var_os("TMUX"),
-            env::var_os("TMUX_PANE"),
-            env::var_os("TMUX_TMPDIR"),
-            Path::new("/tmp").canonicalize().ok(),
-            rustix::process::getuid().as_raw(),
-        )
-        .with_socket_environment(env::var_os(SOCKET_PATH_ENV), env::var_os(SOCKET_NAME_ENV))
-    }
-}
-
-/// The socket the environment names, when the caller named none.
-///
-/// The path wins over the name, as tmux's `-S` does over `-L`. A value that
-/// is empty or only whitespace counts as unset, each one alone.
-fn environment_socket<'a>(
-    path: Option<&'a OsStr>,
-    name: Option<&'a OsStr>,
-) -> (Option<&'a OsStr>, Option<&'a OsStr>) {
-    let used = |value: Option<&'a OsStr>| {
-        value.filter(|value| !value.as_bytes().iter().all(u8::is_ascii_whitespace))
-    };
-    match (used(path), used(name)) {
-        (Some(path), _) => (Some(path), None),
-        (None, name) => (None, name),
-    }
-}
-
-/// The environment tmux runs in. `PATH` and `TMUX_TMPDIR` are the captured
-/// ones, and `TMUX` and `TMUX_PANE` are set only when they name the server.
-fn launch_context(
-    executable: OsString,
-    working_directory: &Path,
-    path: Option<OsString>,
-    tmux: Option<OsString>,
-    tmux_pane: Option<OsString>,
-    socket_root: Option<PathBuf>,
-) -> LaunchContext {
-    let set = |launch: LaunchContext, name: &str, value: Option<OsString>| match value {
-        Some(value) => launch.with_environment(name, value),
-        None => launch.with_environment_removed(name),
-    };
-    let launch = LaunchContext::new(executable).with_current_dir(working_directory);
-    let launch = set(launch, "PATH", path);
-    let launch = set(launch, "TMUX", tmux);
-    let launch = set(launch, "TMUX_PANE", tmux_pane);
-    set(
-        launch,
-        "TMUX_TMPDIR",
-        socket_root.map(PathBuf::into_os_string),
-    )
-}
-
-#[derive(Clone)]
-pub(crate) struct CoreConfiguration {
-    identity: ServerIdentity,
-    socket_name: Option<OsString>,
-    config_file: Option<PathBuf>,
-    colors: Option<u16>,
-    timeout: Duration,
-    global_argv: Vec<OsString>,
-    launch: LaunchContext,
-    output_limits: OutputLimits,
-    dispatch_limits: DispatchLimits,
-    #[cfg(feature = "control-mode")]
-    control_client_limits: ControlClientLimits,
-    #[cfg(feature = "test-support")]
-    synchronous_reap_on_supervisor_drop: bool,
-}
-
-impl CoreConfiguration {
-    /// Replace the budgets this server's dispatches run under.
-    pub(crate) const fn with_limits(
-        mut self,
-        output: OutputLimits,
-        dispatch: DispatchLimits,
-    ) -> Self {
-        self.output_limits = output;
-        self.dispatch_limits = dispatch;
-        self
-    }
-
-    #[cfg(feature = "control-mode")]
-    pub(crate) const fn with_control_client_limits(mut self, limits: ControlClientLimits) -> Self {
-        self.control_client_limits = limits;
-        self
-    }
-
-    pub(crate) fn resolve(
-        selection: &SocketSelection,
-        config_file: Option<PathBuf>,
-        colors: Option<u16>,
-        executable: OsString,
-        timeout: Duration,
-        context: BuildContext,
-    ) -> Result<Self, ServerConfigurationErrorKind> {
-        let working_directory = context
-            .working_directory
-            .filter(|path| path.is_absolute())
-            .ok_or(ServerConfigurationErrorKind::WorkingDirectoryUnavailable)?;
-
-        if !matches!(colors, None | Some(256)) {
-            return Err(ServerConfigurationErrorKind::InvalidColorMode);
-        }
-
-        let (explicit_path, socket_name) = match selection {
-            SocketSelection::Automatic => environment_socket(
-                context.socket_path_env.as_deref(),
-                context.socket_name_env.as_deref(),
-            ),
-            SocketSelection::Name(name) => (None, Some(name.as_os_str())),
-            SocketSelection::Path(path) => (Some(path.as_os_str()), None),
-        };
-        let inputs = EndpointInputs::new(
-            &working_directory,
-            context.socket_root.as_deref(),
-            context.real_uid,
-            context.inherited_tmux.as_deref(),
-        )
-        .with_captured_fallback_socket_root(context.fallback_socket_root.as_deref());
-        let endpoint = resolve_server_endpoint(explicit_path, socket_name, inputs)
-            .map_err(|error| map_identity_error(&error))?;
-        let identity = endpoint.identity;
-        // With nothing chosen, tmux gets neither `-S` nor `-L` and picks the
-        // server itself: the one `TMUX` names, else its default socket.
-        let (socket_name, mut global_argv, inherited, left_to_tmux, socket_root) =
-            match endpoint.selector {
-                ResolvedSocketSelector::Path {
-                    path,
-                    inherited,
-                    left_to_tmux,
-                } => (
-                    None,
-                    if left_to_tmux {
-                        Vec::new()
-                    } else {
-                        vec![OsString::from("-S"), path.into_os_string()]
-                    },
-                    inherited,
-                    left_to_tmux,
-                    None,
-                ),
-                ResolvedSocketSelector::Name {
-                    name,
-                    socket_root,
-                    configured,
-                } => (
-                    configured.then(|| name.clone()),
-                    if configured {
-                        vec![OsString::from("-L"), name]
-                    } else {
-                        Vec::new()
-                    },
-                    false,
-                    false,
-                    Some(socket_root),
-                ),
-            };
-
-        let config_file = config_file
-            .map(|path| capture_config_path(&path, &working_directory))
-            .transpose()?;
-        if let Some(path) = &config_file {
-            global_argv.push(OsString::from("-f"));
-            global_argv.push(path.as_os_str().to_os_string());
-        }
-        if colors == Some(256) {
-            global_argv.push(OsString::from("-2"));
-        }
-        // tmux replaces every byte outside `0x20..=0x7e` with `_` when it does
-        // not believe its client speaks UTF-8, and it decides that from the
-        // client process's own `TMUX`, `LANG`, `LC_ALL`, and `LC_CTYPE`. This
-        // crate unsets `TMUX` unless it names the server, and inherits whatever
-        // locale its caller had, so a listing run from a container or a unit
-        // file returned `______` for a name and no error. `-u` says it
-        // directly instead of hoping.
-        global_argv.push(OsString::from("-u"));
-
-        let launch = launch_context(
-            executable,
-            &working_directory,
-            context.path,
-            left_to_tmux.then_some(context.inherited_tmux).flatten(),
-            inherited.then_some(context.inherited_tmux_pane).flatten(),
-            socket_root,
-        );
-
-        Ok(Self {
-            identity,
-            socket_name,
-            config_file,
-            colors,
-            timeout,
-            global_argv,
-            launch,
-            output_limits: OutputLimits::default(),
-            dispatch_limits: DispatchLimits::default(),
-            #[cfg(feature = "control-mode")]
-            control_client_limits: ControlClientLimits::default(),
-            #[cfg(feature = "test-support")]
-            synchronous_reap_on_supervisor_drop: false,
-        })
-    }
-
-    pub(crate) fn default_timeout() -> Duration {
-        DEFAULT_TIMEOUT
-    }
-
-    #[cfg(feature = "test-support")]
-    pub(crate) fn prevent_server_start(mut self) -> Self {
-        self.global_argv.insert(0, OsString::from("-N"));
-        self.launch = self.launch.with_environment("TERM", "xterm-256color");
-        self.synchronous_reap_on_supervisor_drop = true;
-        self
-    }
-
-    pub(crate) fn identity(&self) -> &ServerIdentity {
-        &self.identity
-    }
-
-    pub(crate) fn socket_name(&self) -> Option<&OsStr> {
-        self.socket_name.as_deref()
-    }
-
-    pub(crate) fn config_file(&self) -> Option<&Path> {
-        self.config_file.as_deref()
-    }
-
-    pub(crate) const fn colors(&self) -> Option<u16> {
-        self.colors
-    }
-
-    pub(crate) fn executable(&self) -> &OsStr {
-        self.launch.executable()
-    }
-
-    pub(crate) fn resolved_executable(&self) -> Option<PathBuf> {
-        self.launch.resolved_executable()
-    }
-
-    pub(crate) const fn timeout(&self) -> Duration {
-        self.timeout
-    }
-
-    #[cfg(test)]
-    pub(crate) fn working_directory(&self) -> &Path {
-        self.launch
-            .current_dir()
-            .expect("resolved Core launch context has a working directory")
-    }
-
-    pub(crate) fn global_argv(&self) -> &[OsString] {
-        &self.global_argv
-    }
-
-    #[cfg(test)]
-    #[allow(
-        clippy::option_option,
-        reason = "tests distinguish an absent action from removal and assignment"
-    )]
-    pub(crate) fn environment_value(&self, key: &OsStr) -> Option<Option<&OsStr>> {
-        self.launch.environment_value(key)
-    }
-}
-
-fn capture_config_path(
-    path: &Path,
-    working_directory: &Path,
-) -> Result<PathBuf, ServerConfigurationErrorKind> {
-    let bytes = path.as_os_str().as_bytes();
-    if bytes.is_empty() || bytes.contains(&0) {
-        return Err(ServerConfigurationErrorKind::InvalidConfigPath);
-    }
-    if path.is_absolute() {
-        Ok(path.to_path_buf())
-    } else {
-        Ok(working_directory.join(path))
-    }
-}
-
-fn map_identity_error(error: &IdentityError) -> ServerConfigurationErrorKind {
-    match error {
-        IdentityError::EmptySocketPath | IdentityError::SocketPathContainsNul => {
-            ServerConfigurationErrorKind::InvalidSocketPath
-        }
-        IdentityError::RelativeWorkingDirectory => {
-            ServerConfigurationErrorKind::WorkingDirectoryUnavailable
-        }
-        IdentityError::ConflictingSelectors => {
-            ServerConfigurationErrorKind::ConflictingSocketSelectors
-        }
-        IdentityError::InvalidSocketName => ServerConfigurationErrorKind::InvalidSocketName,
-        IdentityError::NoSocketRoot => ServerConfigurationErrorKind::SocketRootUnavailable,
-    }
-}
 
 pub(crate) struct Core {
     driver: Arc<DriverState>,
@@ -425,8 +65,8 @@ impl Core {
             configuration.timeout,
         )
         .with_launch_context(configuration.launch.clone())
-        .with_output_limits(configuration.output_limits)
-        .with_dispatch_limits(configuration.dispatch_limits);
+        .with_output_limits(configuration.output_limits())
+        .with_dispatch_limits(configuration.dispatch_limits());
         #[cfg(feature = "test-support")]
         let executor = executor.with_synchronous_reap_on_supervisor_drop(
             configuration.synchronous_reap_on_supervisor_drop,
@@ -435,9 +75,9 @@ impl Core {
     }
 
     fn with_executor(configuration: CoreConfiguration, executor: Arc<dyn Executor>) -> Self {
-        let parked_limit = configuration.dispatch_limits.max_parked;
+        let parked_limit = configuration.dispatch_limits().parked();
         #[cfg(feature = "control-mode")]
-        let control_client_limits = configuration.control_client_limits;
+        let control_client_limits = configuration.control_client_limits();
         let driver = DriverState {
             configuration,
             ordinary_executor: Arc::clone(&executor),
@@ -534,7 +174,7 @@ impl Core {
         };
         let executor = crate::internal::control_executor::ControlModeExecutor::new(
             sender,
-            self.driver.configuration.output_limits,
+            self.driver.configuration.output_limits(),
             Arc::clone(&self.driver.ordinary_executor),
             native_server,
         );
@@ -548,7 +188,7 @@ impl Core {
             server_version: Arc::clone(&self.driver.server_version),
             channel_waits: Arc::clone(&self.driver.channel_waits),
             persistent_clients: PersistentClients::new(
-                self.driver.configuration.control_client_limits,
+                self.driver.configuration.control_client_limits(),
             ),
             // Shared with the parent: a control client this process spawned is
             // the same process whichever handle dispatches through it.
@@ -576,7 +216,7 @@ impl Core {
             socket_name: None,
             config_file: None,
             colors: None,
-            timeout: DEFAULT_TIMEOUT,
+            timeout: CoreConfiguration::default_timeout(),
             output_limits: OutputLimits::default(),
             dispatch_limits: DispatchLimits::default(),
             #[cfg(feature = "control-mode")]
@@ -945,8 +585,8 @@ impl Core {
                 self.driver.configuration.timeout,
             )
             .with_launch_context(self.driver.configuration.launch.clone())
-            .with_output_limits(self.driver.configuration.output_limits)
-            .with_dispatch_limits(self.driver.configuration.dispatch_limits);
+            .with_output_limits(self.driver.configuration.output_limits())
+            .with_dispatch_limits(self.driver.configuration.dispatch_limits());
             let identity = self
                 .control_identity(&native, self.driver.configuration.global_argv(), session)
                 .await?;
@@ -976,8 +616,8 @@ impl Core {
             let pinned_native =
                 SubprocessExecutor::new(executable.path(), self.driver.configuration.timeout)
                     .with_launch_context(launch.clone())
-                    .with_output_limits(self.driver.configuration.output_limits)
-                    .with_dispatch_limits(self.driver.configuration.dispatch_limits);
+                    .with_output_limits(self.driver.configuration.output_limits())
+                    .with_dispatch_limits(self.driver.configuration.dispatch_limits());
             let binary = loop {
                 match pinned_native
                     .execute(CommandRequest::new(
@@ -1125,9 +765,9 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-
     use std::error::Error as StdError;
     use std::ffi::{OsStr, OsString};
+    use std::os::unix::ffi::OsStrExt as _;
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::process;
@@ -1208,8 +848,6 @@ mod tests {
     }
 
     fn argv(configuration: &CoreConfiguration) -> Vec<&[u8]> {
-        use std::os::unix::ffi::OsStrExt as _;
-
         configuration
             .global_argv()
             .iter()

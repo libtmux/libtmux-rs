@@ -1,3 +1,4 @@
+pub(crate) mod configuration;
 #[cfg(feature = "control-mode")]
 pub(crate) mod control_executor;
 #[cfg(feature = "control-mode")]
@@ -6,6 +7,7 @@ pub(crate) mod core;
 pub(crate) mod environment;
 pub(crate) mod executor;
 pub(crate) mod feature_policy;
+pub(crate) mod launch;
 pub(crate) mod listing;
 pub(crate) mod operation;
 pub(crate) mod options;

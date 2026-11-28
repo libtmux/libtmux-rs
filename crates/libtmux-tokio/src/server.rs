@@ -1,7 +1,6 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,8 +12,8 @@ use crate::internal::core::Core;
 use crate::internal::process::PersistentChild;
 use crate::session::Session;
 use crate::{
-    Command, CommandChain, CommandResult, EngineCapabilities, Error, NewSession,
-    ServerConfigurationErrorKind, ServerGeneration, ServerIdentity, TmuxVersion,
+    Command, CommandChain, CommandResult, EngineCapabilities, Error, NewSession, ServerGeneration,
+    ServerIdentity, TmuxVersion,
 };
 
 mod builder;
@@ -398,41 +397,6 @@ impl Server {
         self.core.owns_control_client(pid)
     }
 
-    /// Construct a server whose socket is chosen as [`ServerBuilder::build`]
-    /// describes: from `LIBTMUX_SOCKET_PATH` or `LIBTMUX_SOCKET`, else left to
-    /// tmux.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the working directory or socket root cannot be
-    /// captured.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let server = libtmux_tokio::Server::new()?;
-    /// assert!(server.socket_path().is_absolute());
-    /// # Ok::<(), libtmux_tokio::Error>(())
-    /// ```
-    pub fn new() -> Result<Self, Error> {
-        Self::builder().build()
-    }
-
-    /// Start a consuming server builder.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// let server = libtmux_tokio::Server::builder()
-    ///     .socket_path("/tmp/libtmux-rs-test/builder-example.sock")
-    ///     .build()?;
-    /// assert_eq!(server.socket_path(), std::path::Path::new("/tmp/libtmux-rs-test/builder-example.sock"));
-    /// # Ok::<(), libtmux_tokio::Error>(())
-    /// ```
-    pub fn builder() -> ServerBuilder {
-        ServerBuilder::new()
-    }
-
     /// Return the captured structural endpoint identity.
     ///
     /// # Examples
@@ -784,86 +748,6 @@ impl Server {
     /// ```
     pub async fn shutdown(&self) -> Result<(), Error> {
         crate::internal::operation::finish_shutdown(self.core.shutdown()).await
-    }
-
-    /// Build a server from the `TMUX` variable tmux exports into every pane.
-    ///
-    /// This is how a caller asks for that server by name, as `-S`. [`Server::new`]
-    /// and [`Server::builder`] pass no socket of their own, so tmux picks.
-    ///
-    /// tmux sets `TMUX` to `<socket_path>,<server_pid>,<session_id>`. Only the
-    /// socket path is used: the pid and session id are frozen when the pane
-    /// spawns, and the session id goes stale as soon as the pane's window is
-    /// moved to another session.
-    ///
-    /// Being frozen is what makes the pid worth something to a caller who
-    /// wants to know the daemon has not been replaced since. A server that
-    /// restarts on the same socket answers here just as well, and reissues
-    /// ids from the start, so [`Server::generation`] and
-    /// [`Server::require_generation`] are what tell the two apart. This does
-    /// not check on its own initiative, because that would cost a round trip
-    /// on a call documented as running no tmux command.
-    ///
-    /// This runs no tmux command and does not check that the server is alive;
-    /// use [`Server::is_alive`] for that.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `TMUX` is unset, empty, or not shaped like that
-    /// triple, and when the socket path it names is unusable.
-    ///
-    /// # Examples
-    ///
-    /// ```
-    /// # use std::ffi::OsString;
-    /// let outside = libtmux_tokio::Server::from_env_value(None::<OsString>);
-    /// assert!(outside.is_err(), "a process outside tmux has no TMUX value");
-    ///
-    /// let inside = libtmux_tokio::Server::from_env_value(Some("/tmp/tmux-1000/default,7,$0"))?;
-    /// assert_eq!(inside.socket_path(), std::path::Path::new("/tmp/tmux-1000/default"));
-    /// # Ok::<(), libtmux_tokio::Error>(())
-    /// ```
-    pub fn from_env() -> Result<Self, Error> {
-        Self::from_env_value(std::env::var_os("TMUX"))
-    }
-
-    /// Build a server from an explicit `TMUX` value.
-    ///
-    /// This resolves on behalf of another pane, or in a test, without touching
-    /// the process environment.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the value is absent, empty, or not shaped like
-    /// tmux's triple, and when the socket path it names is unusable.
-    pub fn from_env_value(value: Option<impl Into<OsString>>) -> Result<Self, Error> {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        let value: OsString = value.map(Into::into).ok_or_else(|| {
-            Error::invalid_server_configuration(ServerConfigurationErrorKind::NotInsideTmux)
-        })?;
-
-        // The socket path is everything before the first comma. tmux writes a
-        // path, and a path may itself contain commas only before that split
-        // point is reached, so splitting on the first comma is what tmux's own
-        // consumers do.
-        let bytes = value.as_bytes();
-        let socket = bytes
-            .iter()
-            .position(|byte| *byte == b',')
-            .map(|index| &bytes[..index])
-            .filter(|socket| !socket.is_empty())
-            .ok_or_else(|| {
-                // The variable exists and does not say what tmux says, which
-                // is a different problem from not being inside tmux at all.
-                Error::invalid_server_configuration(
-                    ServerConfigurationErrorKind::MalformedTmuxVariable,
-                )
-            })?;
-
-        Self::builder()
-            .socket_path(PathBuf::from(OsString::from_vec(socket.to_vec())))
-            .build()
     }
 
     /// Create a detached session and return the identities tmux acknowledged.

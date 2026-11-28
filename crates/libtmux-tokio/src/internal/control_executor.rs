@@ -74,22 +74,22 @@ impl Executor for ControlModeExecutor {
             let mut stderr = Vec::new();
             for input in block.blocks() {
                 if input.succeeded() {
-                    if input.output().len() > limits.max_stdout_bytes.saturating_sub(stdout.len()) {
+                    if input.output().len() > limits.stdout_bytes().saturating_sub(stdout.len()) {
                         return Err(crate::Error::from_output_limit_exceeded(
                             request_id.get(),
                             summary,
                             "stdout",
-                            limits.max_stdout_bytes,
+                            limits.stdout_bytes(),
                         ));
                     }
                     stdout.extend_from_slice(input.output());
                 } else {
-                    if input.output().len() > limits.max_stderr_bytes.saturating_sub(stderr.len()) {
+                    if input.output().len() > limits.stderr_bytes().saturating_sub(stderr.len()) {
                         return Err(crate::Error::from_output_limit_exceeded(
                             request_id.get(),
                             summary,
                             "stderr",
-                            limits.max_stderr_bytes,
+                            limits.stderr_bytes(),
                         ));
                     }
                     stderr.extend_from_slice(input.output());

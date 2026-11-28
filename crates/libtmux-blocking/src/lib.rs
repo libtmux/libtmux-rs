@@ -1,4 +1,4 @@
-//! Native blocking subprocess supervision for an explicit tmux socket.
+//! Native blocking tmux requests and subprocess supervision.
 //!
 //! Requests share the validated operations, object IDs and reply decoders in
 //! `libtmux-core`. Ordinary subprocess requests preserve the tmux 3.3a floor
@@ -27,6 +27,8 @@ pub use libtmux_core::driver::{
 };
 pub use libtmux_core::{ChannelWait, Error as OperationError};
 
+#[path = "server/builder.rs"]
+mod builder;
 mod client;
 #[path = "server/discovery.rs"]
 mod discovery;
@@ -39,6 +41,7 @@ mod interactive;
 #[path = "server/keys.rs"]
 mod keys;
 mod layout;
+mod limits;
 mod pane;
 #[cfg(feature = "plan")]
 pub mod plan;
@@ -53,11 +56,14 @@ mod target;
 mod version;
 mod window;
 
+pub use builder::ServerBuilder;
 pub use client::Client;
 pub use discovery::{SessionTree, WindowTree};
 #[cfg(feature = "query")]
 pub use discovery::{SessionTreeFields, WindowTreeFields};
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
+pub use interactive::MenuItem;
+pub use keys::KeyBinding;
 pub use libtmux_core::TmuxText;
 #[cfg(feature = "control-mode")]
 pub use libtmux_core::control::ControlLimits;
@@ -74,6 +80,9 @@ pub use libtmux_core::{
     PaneKey, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane, WindowKey,
     WindowLinkSnapshot, WindowSnapshot,
 };
+#[cfg(feature = "control-mode")]
+pub use limits::ControlClientLimits;
+pub use limits::{DispatchLimits, OutputLimits};
 pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
 pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
@@ -202,6 +211,10 @@ impl RequestOptions {
                 deadline,
                 bytes_per_stream: self.bytes_per_stream,
             },
+            output_limits: OutputLimits::default()
+                .max_stdout_bytes(self.bytes_per_stream)
+                .max_stderr_bytes(self.bytes_per_stream),
+            unbounded: false,
             cancellation: self.cancellation,
         })
     }
@@ -210,10 +223,42 @@ impl RequestOptions {
 #[derive(Clone, Debug)]
 struct ActiveRequest {
     budget: Budget,
+    output_limits: OutputLimits,
+    unbounded: bool,
     cancellation: CancellationToken,
 }
 
-/// A native blocking client bound to one absolute Unix socket path.
+impl ActiveRequest {
+    fn deadline(&self) -> Option<Instant> {
+        (!self.unbounded).then_some(self.budget.deadline)
+    }
+
+    fn is_late(&self) -> bool {
+        self.deadline()
+            .is_some_and(|deadline| Instant::now() >= deadline)
+    }
+
+    fn remaining(&self, maximum: Duration) -> Duration {
+        self.deadline().map_or(maximum, |deadline| {
+            deadline
+                .saturating_duration_since(Instant::now())
+                .min(maximum)
+        })
+    }
+
+    fn stream_budget(&self, stream: &str) -> Budget {
+        Budget {
+            bytes_per_stream: if stream == "stdout" {
+                self.output_limits.stdout_bytes()
+            } else {
+                self.output_limits.stderr_bytes()
+            },
+            ..self.budget
+        }
+    }
+}
+
+/// A native blocking client bound to one captured Unix socket path.
 ///
 /// Clones share subprocess admission and [`Self::close_ordinary`]. No async
 /// runtime is constructed or required. Creation, observation and capture use
@@ -548,7 +593,7 @@ impl Core {
             .into());
         }
         let version =
-            TmuxVersion::parse_executable_output(&self.config.executable, &output.stdout)?;
+            TmuxVersion::parse_executable_output(self.config.executable(), &output.stdout)?;
         version.ensure_supported()?;
         Ok((version, true))
     }

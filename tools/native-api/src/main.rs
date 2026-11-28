@@ -5,6 +5,10 @@ use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
 
 const MODULES: &[&str] = &[
+    "target.rs",
+    "internal/configuration.rs",
+    "internal/launch.rs",
+    "server/builder.rs",
     "client.rs",
     "session.rs",
     "session/settings.rs",

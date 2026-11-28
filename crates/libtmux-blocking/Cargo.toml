@@ -26,6 +26,7 @@ control-mode = ["dep:tempfile"]
 
 [dependencies]
 getrandom = "0.3"
+thiserror.workspace = true
 libtmux-core.workspace = true
 rustix = { version = "1.1.4", features = ["event", "fs", "process"] }
 tempfile = { workspace = true, optional = true }

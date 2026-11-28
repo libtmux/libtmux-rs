@@ -632,8 +632,8 @@ impl ControlSender {
                 .ok_or_else(Error::control_mode_dispatch_timeout)?,
         );
         let reply_limit = limits
-            .max_stdout_bytes
-            .saturating_add(limits.max_stderr_bytes)
+            .stdout_bytes()
+            .saturating_add(limits.stderr_bytes())
             .saturating_add(self.max_reply_blocks.saturating_mul(160))
             .saturating_add(256);
         self.dispatch_until(

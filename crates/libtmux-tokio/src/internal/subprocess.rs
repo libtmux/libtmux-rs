@@ -189,7 +189,7 @@ impl SubprocessExecutor {
                 cleanup_failure: None,
             }),
             empty: Notify::new(),
-            admission: ProcessAdmission::new(limits.max_in_flight, limits.acquire_timeout),
+            admission: ProcessAdmission::new(limits.in_flight(), limits.admission_timeout()),
         });
         self
     }
@@ -1251,7 +1251,7 @@ impl ReaderTasks {
         } else {
             spawn_reader(
                 stdout,
-                limits.max_stdout_bytes,
+                limits.stdout_bytes(),
                 prefix,
                 hooks.reader_failure,
                 hooks.reader_failure_release.clone(),
@@ -1261,13 +1261,13 @@ impl ReaderTasks {
         let stdout = if stdout_discarded {
             tokio::spawn(std::future::ready(Ok(Vec::new())))
         } else {
-            spawn_reader(stdout, limits.max_stdout_bytes, prefix)
+            spawn_reader(stdout, limits.stdout_bytes(), prefix)
         };
 
         #[cfg(test)]
-        let stderr = spawn_reader(stderr, limits.max_stderr_bytes, None, None, None);
+        let stderr = spawn_reader(stderr, limits.stderr_bytes(), None, None, None);
         #[cfg(not(test))]
-        let stderr = spawn_reader(stderr, limits.max_stderr_bytes, None);
+        let stderr = spawn_reader(stderr, limits.stderr_bytes(), None);
 
         Self {
             stdout: Some(stdout),
