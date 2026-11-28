@@ -9,6 +9,7 @@ use libtmux_core::{
 };
 
 mod capture;
+mod channels;
 mod inspect;
 mod operations;
 pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
@@ -198,7 +199,8 @@ impl Server {
     ///
     /// Reports unfinished cleanup or a retained cleanup error.
     pub fn shutdown(&self) -> Result<(), ObjectError> {
-        Ok(self.close_ordinary()?)
+        let parked = self.core.channel_waits().shutdown();
+        ObjectError::after_cleanup(parked, self.close_ordinary().map_err(Into::into))
     }
 
     /// Execute one tmux command and collect its status and byte streams.

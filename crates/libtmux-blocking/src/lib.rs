@@ -21,11 +21,11 @@ use libtmux_core::{
 
 #[cfg(feature = "control-mode")]
 pub mod control;
-pub use libtmux_core::Error as OperationError;
 pub use libtmux_core::driver::{
     CommandResult, Error, Error as ObjectError, ErrorKind, ListingDecodeError, ObjectKind,
     OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
 };
+pub use libtmux_core::{ChannelWait, Error as OperationError};
 
 mod client;
 #[path = "server/discovery.rs"]

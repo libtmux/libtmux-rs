@@ -75,6 +75,7 @@ pub use receipt::{
     ObservePane, PaneKey, SessionKey, WindowKey,
 };
 pub use reply::Reply;
+pub use server_types::ChannelWait;
 #[doc(inline)]
 pub use snapshot::list::{Snapshot, SnapshotList};
 #[doc(inline)]

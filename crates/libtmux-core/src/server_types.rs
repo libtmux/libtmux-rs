@@ -158,3 +158,13 @@ impl Chooser {
         }
     }
 }
+
+/// Whether tmux signalled the requested channel within the caller’s deadline.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[non_exhaustive]
+pub enum ChannelWait {
+    /// Something signalled the channel, or a signal was already waiting.
+    Signalled,
+    /// The time ran out with the channel unsignalled.
+    TimedOut,
+}

@@ -804,3 +804,24 @@ fn client_version_and_invalid_operands_need_no_daemon() {
     assert!(!err.to_string().contains("unprintable"));
     assert!(!fixture.root.path().join("s").exists());
 }
+
+#[test]
+fn parked_channels_keep_a_signal_and_release_scoped_locks() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ChannelWait;
+    let fixture = Fixture::new();
+    let server = &fixture.server;
+    let channel = "release #;native";
+    assert_eq!(server.wait_for_channel(channel, Duration::from_millis(120))?, ChannelWait::TimedOut);
+    server.signal_channel(channel)?;
+    assert_eq!(server.clone().wait_for_channel(channel, Duration::from_secs(2))?, ChannelWait::Signalled);
+    assert_eq!(server.wait_for_channel(channel, Duration::from_millis(80))?, ChannelWait::TimedOut);
+    let value = server.with_channel_lock("build", |_| Ok::<_, std::io::Error>(42))?;
+    assert_eq!(value, 42);
+    let body = server.with_channel_lock("build", |_| Err::<(), _>("body error"));
+    assert!(matches!(body, Err(crate::ScopeError::Operation("body error"))));
+    server.lock_channel("build")?;
+    server.unlock_channel("build")?;
+    server.shutdown()?;
+    assert!(server.wait_for_channel("closed", Duration::from_millis(50)).is_err());
+    Ok(())
+}

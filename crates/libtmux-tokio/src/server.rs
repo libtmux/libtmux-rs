@@ -322,32 +322,7 @@ pub struct Server {
     core: Arc<Core>,
 }
 
-/// What came of waiting on a `wait-for` channel.
-///
-/// Running out of time is an outcome rather than an error, because a caller
-/// retries "nothing signalled it" and "tmux could not be reached" differently,
-/// and an error kind would make them look alike.
-///
-/// # Examples
-///
-/// ```
-/// use libtmux_tokio::ChannelWait;
-///
-/// fn keep_waiting(outcome: ChannelWait) -> bool {
-///     matches!(outcome, ChannelWait::TimedOut)
-/// }
-///
-/// assert!(keep_waiting(ChannelWait::TimedOut));
-/// assert!(!keep_waiting(ChannelWait::Signalled));
-/// ```
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[non_exhaustive]
-pub enum ChannelWait {
-    /// Something signalled the channel, or a signal was already waiting.
-    Signalled,
-    /// The time ran out with the channel unsignalled.
-    TimedOut,
-}
+pub use libtmux_core::ChannelWait;
 
 impl Server {
     /// Build a handle onto a connection an object already holds.

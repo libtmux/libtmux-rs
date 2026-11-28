@@ -126,6 +126,10 @@ impl Core {
         &self.config
     }
 
+    pub(crate) fn weak_channel_waits(&self) -> std::sync::Weak<ChannelWaits> {
+        Arc::downgrade(&self.channel_waits)
+    }
+
     pub(crate) fn channel_waits(&self) -> &ChannelWaits {
         &self.channel_waits
     }
