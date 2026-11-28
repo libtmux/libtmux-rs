@@ -12,6 +12,7 @@ use crate::{CreatedSession, PaneId};
 /// assert_eq!(CommandKind::NewSession.to_string(), "new-session");
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum CommandKind {
     /// Create a detached session and its first window and pane.
     NewSession,
@@ -64,6 +65,7 @@ impl fmt::Display for CommandKind {
 /// assert_eq!(Error::Deadline.effect(), Effect::Unknown);
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
 pub enum Effect {
     /// The request was not submitted, so retrying cannot repeat it.
     NotSubmitted,
@@ -102,6 +104,7 @@ impl Effect {
 /// assert_eq!(failure.effect(), Effect::NotSubmitted);
 /// ```
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// All subprocess slots are occupied; the request was not submitted.
     #[error("all {limit} subprocess slots are in use")]
