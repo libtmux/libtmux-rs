@@ -557,7 +557,7 @@ impl Server {
         self.core.fixture_pid().await
     }
 
-    #[cfg(feature = "control-mode")]
+    #[cfg(all(feature = "control-mode", feature = "plan"))]
     pub(crate) fn native_source(&self) -> &Self {
         self.core.native_server().unwrap_or(self)
     }

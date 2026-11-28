@@ -45,6 +45,7 @@ fn reply(wire: &[u8]) -> BlockResult {
 
 fn sender(commands: mpsc::Sender<super::Request>, timeout: Duration) -> ControlSender {
     let generation = crate::ServerGeneration::from_raw(123, 456);
+    #[cfg(feature = "plan")]
     let native_server = crate::Server::builder()
         .socket_path("/tmp/libtmux-rs-test/control-unit")
         .build()
@@ -53,6 +54,7 @@ fn sender(commands: mpsc::Sender<super::Request>, timeout: Duration) -> ControlS
         .unwrap();
     ControlSender {
         generation,
+        #[cfg(feature = "plan")]
         native_server,
         max_line_bytes: ControlLimits::DEFAULT_LINE_BYTES,
         max_reply_blocks: 256,

@@ -250,33 +250,28 @@ impl ControlMode {
         let child = server.spawn_control(session, deadline).await?;
         let identity = child.identity().clone();
         let generation = identity.generation();
+        #[cfg(feature = "plan")]
         let native_server = server.native_source().bound_to(generation)?;
         let version = child.version().clone();
-        let pane_off_is_safe = version.has_behavior(&CONTROL_PANE_OFF);
-        let actor::OpenedConnection {
-            commands,
-            admission,
-            events,
-            stop,
-            connection,
-        } = actor::open(child, session.clone(), limits, deadline).await?;
+        let opened = actor::open(child, session.clone(), limits, deadline).await?;
 
         let sender = ControlSender {
-            commands,
-            admission,
+            commands: opened.commands,
+            admission: opened.admission,
             timeout,
-            pane_off_is_safe,
+            pane_off_is_safe: version.has_behavior(&CONTROL_PANE_OFF),
             version,
             max_line_bytes: limits.max_line_bytes,
             max_reply_blocks: limits.max_reply_blocks,
             generation,
+            #[cfg(feature = "plan")]
             native_server,
             identity: server.identity().clone(),
         };
         let events = ControlEvents {
-            events,
-            stop,
-            connection: Some(connection),
+            events: opened.events,
+            stop: opened.stop,
+            connection: Some(opened.connection),
         };
 
         let challenge = libtmux_core::control::ControlProbe::new(
@@ -472,6 +467,7 @@ pub struct ControlSender {
     max_line_bytes: usize,
     max_reply_blocks: usize,
     generation: crate::ServerGeneration,
+    #[cfg(feature = "plan")]
     native_server: Server,
     /// Whether this tmux can take a pane out of the stream with `off`.
     ///
@@ -494,6 +490,7 @@ impl ControlSender {
     pub(crate) const fn generation(&self) -> crate::ServerGeneration {
         self.generation
     }
+    #[cfg(feature = "plan")]
     pub(crate) const fn native_server(&self) -> &Server {
         &self.native_server
     }
