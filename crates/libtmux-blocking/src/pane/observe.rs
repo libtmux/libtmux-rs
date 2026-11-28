@@ -150,14 +150,13 @@ impl Pane {
     ) -> Result<(bool, Vec<u8>), Error> {
         let command = options.lower(self.id().as_ref(), version)?;
         let server = crate::Server::from_core(Arc::clone(&self.core));
-        if !options.join_wrapped || options.pending_escape {
-            let start = options.start.map(|bound| bound.to_string());
-            let end = options.end.map(|bound| bound.to_string());
+        if !options.is_joined() || options.is_pending_escape() {
+            let (start, end) = options.range_arguments();
             let bytes = server.capture_ordinary_until(
                 self.key(),
                 &command,
                 (start.as_deref(), end.as_deref()),
-                options.pending_escape,
+                options.is_pending_escape(),
                 deadline,
             )?;
             return Ok((false, bytes));

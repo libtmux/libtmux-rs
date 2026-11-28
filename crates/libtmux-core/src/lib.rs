@@ -10,6 +10,7 @@ pub mod control;
 mod creation_wire;
 /// Command results and classified errors shared by native clients.
 pub mod driver;
+mod environment_value;
 mod error;
 #[path = "formats/catalog.rs"]
 mod format_catalog;
@@ -25,6 +26,7 @@ pub mod options;
 mod ordinary_capture;
 mod ordinary_creation;
 mod ordinary_read;
+mod pane_values;
 mod placement;
 #[cfg(feature = "plan")]
 pub mod plan;
@@ -42,6 +44,7 @@ mod target;
 mod text;
 mod version;
 mod window_link;
+mod window_values;
 #[cfg(feature = "serde")]
 mod wire_arg;
 
@@ -50,10 +53,12 @@ pub use libtmux_macros::Filterable;
 
 pub use capabilities::EngineCapabilities;
 pub use command::{Command, CommandChain, CommandSummary};
+pub use environment_value::EnvironmentEntry;
 pub use error::{CommandKind, Effect, Error};
 #[doc(inline)]
 pub use formats::FormatCodecError;
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
+pub use layout::Layout;
 pub use new_session::NewSession;
 pub use new_window::{NewWindow, WindowPlacement};
 pub use operand::{Operand, OperandKind, argv_operand};
@@ -61,6 +66,7 @@ pub use operand::{Operand, OperandKind, argv_operand};
 pub use ordinary_capture::OrdinaryCapturePrefix;
 pub use ordinary_creation::CreationNonce;
 pub use ordinary_read::{OrdinaryGenerationProbe, OrdinaryPaneObservation, OrdinaryPaneProbe};
+pub use pane_values::{CaptureOptions, CapturedLine, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;
 pub use placement::{OptionScope, SplitDirection};
@@ -88,6 +94,7 @@ pub use version::{
     OrdinaryVersionProbe, ReleaseSuffix, ReleaseVersion, TmuxVersion, VersionError, since,
 };
 pub use window_link::WindowLinkSnapshot;
+pub use window_values::{LayoutSpec, PaneDirection, ResizeDirection, Respawn, Rotation};
 
 fn parse_number<T: std::str::FromStr>(digits: &str) -> Option<T> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
