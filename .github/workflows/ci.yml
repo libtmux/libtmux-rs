@@ -205,6 +205,8 @@ jobs:
         with:
           tool: just,uv
       - run: just api-check
+      - name: Require full declared runtime API parity
+        run: just api-parity-check
       # Same toolchain and the same rustdoc JSON, so it rides along here
       # rather than paying for a second nightly build.
       - run: just example-coverage-check

@@ -484,6 +484,17 @@ recipe runs it yet. Because any `0.1.N` release may break the API, a break it
 reports is not a failure; it has to be marked `**Breaking.**` in the
 changelog.
 
+**Runtime parity is a separate requirement.** `just api-parity` records the
+grouped comparison of those four baselines in
+[`api-parity.md`](../crates/libtmux/docs/api-parity.md) and its JSON companion.
+Review both the raw path differences and the individually verified mappings
+in `scripts/api-parity/mappings.json`; shared Cargo types and runtime adapters
+do not count as missing operations. `just api-parity-inventory-check` checks
+freshness only. `just api-parity-check`, run in CI, requires full declared
+parity and fails while callable, type, feature or proof gaps remain. Neither
+command proves runtime behaviour equivalence. The maintainer workflow and
+mapping rules are in [`api-parity/README.md`](../scripts/api-parity/README.md).
+
 **Every crate-root type has a runnable example.**
 `just example-coverage-check` fails on a type added without one. It reads
 rustdoc's JSON for all four runtime crates and takes every `struct`, `enum`,

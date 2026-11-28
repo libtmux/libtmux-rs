@@ -191,6 +191,21 @@ _api-check crate: (_runtime-json crate)
         --check crates/{{ crate }}/docs/public-api.txt \
         target/doc/{{ replace(crate, "-", "_") }}.json
 
+# Record the grouped native API comparison after reviewing the public baselines
+[group: 'release']
+api-parity:
+    uv run scripts/api-parity/api_parity.py --record
+
+# Check inventory freshness without claiming full API parity
+[group: 'release']
+api-parity-inventory-check:
+    uv run scripts/api-parity/api_parity.py --check-inventory
+
+# Require complete declared API parity, including feature and type proof
+[group: 'release']
+api-parity-check:
+    uv run scripts/api-parity/api_parity.py --require-parity
+
 # Nightly and a sanitizer, so `fuzz/` is not a workspace member and this is not
 # part of `just check`. The seeds matter: random bytes rarely produce a line
 # beginning with `%`, so without them the control-mode target spends its whole
