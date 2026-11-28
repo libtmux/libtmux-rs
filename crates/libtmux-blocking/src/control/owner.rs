@@ -13,7 +13,7 @@ use super::{
     Request, Shared, WRITING, cancel, wire,
 };
 use crate::supervisor::{OwnedChild, Permit, nonblocking_file};
-use crate::{RequestOptions, fresh_nonce};
+use crate::{ActiveRequest, fresh_nonce};
 
 struct Pipes {
     input: File,
@@ -33,7 +33,7 @@ pub(super) fn run(
     _permit: Permit,
     shared: &Shared,
     rx: &mpsc::Receiver<Request>,
-    options: &RequestOptions,
+    options: &ActiveRequest,
 ) {
     let mut child = match start_client(&mut command, &shared.stop, options) {
         Ok(child) => child,
@@ -82,7 +82,7 @@ pub(super) fn run(
 fn start_client(
     command: &mut Command,
     stopped: &AtomicBool,
-    options: &RequestOptions,
+    options: &ActiveRequest,
 ) -> Result<OwnedChild, ControlError> {
     crate::supervisor::check_before_spawn(options)?;
     if stopped.load(Ordering::Acquire) {
@@ -126,7 +126,7 @@ fn drive(
     pipes: &mut Pipes,
     shared: &Shared,
     rx: &mpsc::Receiver<Request>,
-    options: &RequestOptions,
+    options: &ActiveRequest,
     active: &mut Option<Active>,
 ) -> Result<(), ControlError> {
     let mut stderr_bytes = 0usize;
@@ -260,7 +260,7 @@ fn progress(
 
 fn completions(
     shared: &Shared,
-    options: &RequestOptions,
+    options: &ActiveRequest,
     active: &mut Option<Active>,
     ready: bool,
 ) -> Result<(), ControlError> {
@@ -447,14 +447,18 @@ mod tests {
 
     #[test]
     fn a_delayed_control_owner_checks_the_opening_state_before_spawn() {
-        let mut expired = RequestOptions::default();
+        let mut expired = crate::RequestOptions::default().start().unwrap();
         expired.budget.deadline = Instant::now();
-        let cancelled = RequestOptions::default();
+        let cancelled = crate::RequestOptions::default().start().unwrap();
         cancelled.cancellation.cancel();
         for (cause, options, stopped) in [
             ("deadline", expired, false),
             ("cancellation", cancelled, false),
-            ("shutdown", RequestOptions::default(), true),
+            (
+                "shutdown",
+                crate::RequestOptions::default().start().unwrap(),
+                true,
+            ),
         ] {
             let mut command = Command::new("/bin/true");
             command.process_group(0);

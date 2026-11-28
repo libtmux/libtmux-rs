@@ -8,16 +8,6 @@ pub struct Budget {
     pub bytes_per_stream: usize,
 }
 
-impl Budget {
-    #[must_use]
-    pub fn starting_at(now: Instant) -> Self {
-        Self {
-            deadline: now + Duration::from_secs(5),
-            bytes_per_stream: 1024 * 1024,
-        }
-    }
-}
-
 /// Maximum outstanding subprocesses shared by clones of one server.
 pub const MAX_IN_FLIGHT: usize = 16;
 
@@ -91,7 +81,10 @@ mod tests {
     #[test]
     fn late_reply_never_implies_rejection_before_submission() {
         let start = Instant::now();
-        let budget = Budget::starting_at(start);
+        let budget = Budget {
+            deadline: start + Duration::from_secs(5),
+            bytes_per_stream: 1024 * 1024,
+        };
         assert!(!budget.is_late(start));
         assert!(budget.is_late(budget.deadline));
         let pending = after_cleanup::<()>(Error::Deadline, None);

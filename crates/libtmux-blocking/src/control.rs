@@ -14,7 +14,7 @@ use libtmux_core::control::{
 };
 use libtmux_core::{Command, CreationNonce, SessionId};
 
-use crate::{RequestOptions, Server, fresh_nonce, supervisor};
+use crate::{ActiveRequest, RequestOptions, Server, fresh_nonce, supervisor};
 
 mod error;
 mod owner;
@@ -100,6 +100,7 @@ impl ControlMode {
         limits: ControlLimits,
         options: RequestOptions,
     ) -> Result<Self, ControlError> {
+        let options = options.start()?;
         supervisor::check_before_spawn(&options)?;
         let permit = server.children.reserve_persistent()?;
         let initial = probe(server, session.clone(), &options)?;
@@ -258,13 +259,13 @@ impl ControlSender {
         command: Command,
         options: RequestOptions,
     ) -> Result<ControlReply, ControlError> {
-        self.send_kind(&command, &options, RequestKind::Ordinary)
+        self.send_kind(&command, &options.start()?, RequestKind::Ordinary)
     }
 
     fn send_kind(
         &self,
         command: &Command,
-        options: &RequestOptions,
+        options: &ActiveRequest,
         kind: RequestKind,
     ) -> Result<ControlReply, ControlError> {
         supervisor::check_before_spawn(options)?;
@@ -374,7 +375,7 @@ impl ControlSender {
             &Command::new("refresh-client")
                 .arg("-A")
                 .arg(format!("{pane}:pause")),
-            &RequestOptions::default(),
+            &RequestOptions::default().start()?,
             RequestKind::Pause(pane),
         )
     }
@@ -389,7 +390,7 @@ impl ControlSender {
             &Command::new("refresh-client")
                 .arg("-A")
                 .arg(format!("{pane}:continue")),
-            &RequestOptions::default(),
+            &RequestOptions::default().start()?,
             RequestKind::Continue(pane),
         )
     }
@@ -528,7 +529,7 @@ impl Shared {
             .wait_timeout(self.lock(), duration)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
-    fn await_opening(&self, options: &RequestOptions) -> Result<(), ControlError> {
+    fn await_opening(&self, options: &ActiveRequest) -> Result<(), ControlError> {
         loop {
             let state = self.lock();
             if state.ready {
@@ -583,7 +584,7 @@ struct Request {
     kind: RequestKind,
     bytes: Vec<u8>,
     phase: Arc<AtomicU8>,
-    options: RequestOptions,
+    options: ActiveRequest,
     tx: mpsc::SyncSender<Result<ControlReply, ControlError>>,
     #[cfg(test)]
     completion_gate: Option<RequestCompletionGate>,
@@ -647,7 +648,7 @@ fn wire(command: &Command, nonce: CreationNonce, limit: usize) -> Result<Vec<u8>
 }
 
 fn run_probe(
-    options: &RequestOptions,
+    options: &ActiveRequest,
     mut dispatch: impl FnMut() -> Result<(std::process::Output, bool), libtmux_core::Error>,
 ) -> Result<(std::process::Output, bool), libtmux_core::Error> {
     loop {
@@ -671,7 +672,7 @@ fn run_probe(
     }
 }
 
-fn qualify_client(server: &Server, options: &RequestOptions) -> Result<(), ControlError> {
+fn qualify_client(server: &Server, options: &ActiveRequest) -> Result<(), ControlError> {
     let (output, late) = run_probe(options, || server.output(["-V"], options.clone(), None))?;
     if late || !output.status.success() {
         return Err(ControlError::protocol(ControlFault::AttachRejected, false));
@@ -688,7 +689,7 @@ fn qualify_client(server: &Server, options: &RequestOptions) -> Result<(), Contr
 fn probe(
     server: &Server,
     session: SessionId,
-    options: &RequestOptions,
+    options: &ActiveRequest,
 ) -> Result<ControlIdentity, ControlError> {
     let probe = ControlProbe::new(session, fresh_nonce(options)?);
     let (output, late) = run_probe(options, || {

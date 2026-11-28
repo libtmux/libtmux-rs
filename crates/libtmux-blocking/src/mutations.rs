@@ -43,7 +43,7 @@ impl Server {
         if endpoint.socket_path() != self.socket {
             return Err(Error::WrongEndpoint);
         }
-        let options = RequestOptions::default();
+        let options = RequestOptions::default().start()?;
         let (version, _) = self.creation_version(&options).map_err(before_submission)?;
         let (args, _) = queue.into_argv(&["-N".into()]);
         let (output, late) = self.output(version.fence_ordinary_argv(args), options, None)?;

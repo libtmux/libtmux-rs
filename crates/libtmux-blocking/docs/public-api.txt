@@ -1,3 +1,4 @@
+enum libtmux_blocking::RequestTimeout
 enum libtmux_blocking::control::ControlCommandRefusal = libtmux_core::control::policy::ControlCommandRefusal
 enum libtmux_blocking::control::ControlFault = libtmux_core::control::ControlFault
 enum libtmux_blocking::control::ControlNotice = libtmux_core::control::ControlNotice
@@ -40,11 +41,14 @@ function libtmux_blocking::control::ControlSender::send_with: fn(&self, command:
 function libtmux_blocking::control::ControlSender::shutdown: fn(&self) -> Result<(), libtmux_blocking::control::ControlError>
 impl Clone for libtmux_blocking::CancellationToken
 impl Clone for libtmux_blocking::RequestOptions
+impl Clone for libtmux_blocking::RequestTimeout
 impl Clone for libtmux_blocking::Server
 impl Clone for libtmux_blocking::control::ControlError
 impl Clone for libtmux_blocking::control::ControlSender
+impl Copy for libtmux_blocking::RequestTimeout
 impl Debug for libtmux_blocking::CancellationToken
 impl Debug for libtmux_blocking::RequestOptions
+impl Debug for libtmux_blocking::RequestTimeout
 impl Debug for libtmux_blocking::Server
 impl Debug for libtmux_blocking::control::ControlError
 impl Debug for libtmux_blocking::control::ControlEvents
@@ -55,9 +59,12 @@ impl Default for libtmux_blocking::RequestOptions
 impl Display for libtmux_blocking::control::ControlError
 impl Drop for libtmux_blocking::control::ControlEvents
 impl Drop for libtmux_blocking::control::ControlSender
+impl Eq for libtmux_blocking::RequestTimeout
 impl Error for libtmux_blocking::control::ControlError
 impl From<Error> for libtmux_blocking::control::ControlError
 impl From<libtmux_blocking::control::ControlCommandRefusal> for libtmux_blocking::control::ControlError
+impl PartialEq for libtmux_blocking::RequestTimeout
+impl TrivialClone for libtmux_blocking::RequestTimeout
 module libtmux_blocking::control
 struct libtmux_blocking::CancellationToken
 struct libtmux_blocking::RequestOptions
@@ -69,5 +76,10 @@ struct libtmux_blocking::control::ControlLimits = libtmux_core::control::Control
 struct libtmux_blocking::control::ControlMode
 struct libtmux_blocking::control::ControlReply = libtmux_core::control::ControlReply
 struct libtmux_blocking::control::ControlSender
-struct_field libtmux_blocking::RequestOptions::budget: libtmux_core::supervision::Budget
+struct_field libtmux_blocking::RequestOptions::bytes_per_stream: usize
 struct_field libtmux_blocking::RequestOptions::cancellation: libtmux_blocking::CancellationToken
+struct_field libtmux_blocking::RequestOptions::timeout: libtmux_blocking::RequestTimeout
+struct_field libtmux_blocking::RequestTimeout::After::0: std::time::Duration
+struct_field libtmux_blocking::RequestTimeout::At::0: std::time::Instant
+variant libtmux_blocking::RequestTimeout::After
+variant libtmux_blocking::RequestTimeout::At

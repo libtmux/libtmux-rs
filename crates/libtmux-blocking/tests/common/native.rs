@@ -227,7 +227,7 @@ fn a_resized_viewport_fails_the_same_queue_extent_guard() {
     let key = fixture.screen();
     let observed = fixture
         .server
-        .probe_pane(key.id(), RequestOptions::default())
+        .probe_pane(key.id(), RequestOptions::default().start().unwrap())
         .unwrap();
     fixture.checked(["resize-window", "-t", "screen:", "-y", "7"]);
     let (output, late) = fixture
@@ -236,7 +236,7 @@ fn a_resized_viewport_fails_the_same_queue_extent_guard() {
             observed
                 .capture_arguments(&fixture.server.socket, &key)
                 .unwrap(),
-            RequestOptions::default(),
+            RequestOptions::default().start().unwrap(),
             None,
         )
         .unwrap();
@@ -345,7 +345,7 @@ fn a_stale_version_witness_cannot_create_on_the_replacement_version() {
         .server
         .create_qualified(
             NewSession::new("must-not-exist").command("exec sleep 30"),
-            RequestOptions::default(),
+            RequestOptions::default().start().unwrap(),
             &expected,
             false,
         )
@@ -370,10 +370,8 @@ fn a_parked_creation_hook_preserves_the_real_ordinary_receipt() {
         "wait-for ordinary-receipt-gate",
     ]);
     let options = RequestOptions {
-        budget: libtmux_core::supervision::Budget {
-            deadline: Instant::now() + Duration::from_millis(500),
-            bytes_per_stream: 65_536,
-        },
+        timeout: crate::RequestTimeout::After(Duration::from_millis(500)),
+        bytes_per_stream: 65_536,
         cancellation: crate::CancellationToken::default(),
     };
     let result = fixture.server.new_session_with(

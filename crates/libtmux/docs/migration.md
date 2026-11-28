@@ -57,8 +57,9 @@ commands, the capture can return a read error and discard the bytes.
 
 A capture larger than one MiB can therefore succeed with the default Tokio
 client and exceed the blocking client's limit. For a blocking call, pass
-`RequestOptions` to `capture_with` and set `budget.deadline` and
-`budget.bytes_per_stream`. The byte limit applies separately to each pipe.
+`RequestOptions` to `capture_with` and set `bytes_per_stream` for each pipe.
+The default `RequestTimeout::After` starts when each call begins. Use
+`RequestTimeout::At` to share one absolute deadline across several calls.
 For Tokio, configure `ServerBuilder::default_timeout` and
 `ServerBuilder::output_limits` when constructing the client.
 Both drivers give a failed child a separate one-second cleanup allowance.

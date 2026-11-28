@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use libtmux_core::supervision::Budget;
 use libtmux_core::{
@@ -56,50 +56,89 @@ impl CancellationToken {
     }
 }
 
-/// The absolute deadline, stream byte limits and cancellation of one request.
-///
-/// The deadline includes dispatch and collection. Cleanup has a separate,
-/// bounded reporting allowance; an unreaped child retains its admission slot.
+/// When a blocking request must finish. A relative timeout starts on each call.
 ///
 /// # Examples
 ///
 /// ```
+/// use libtmux_blocking::{RequestOptions, RequestTimeout};
 /// use std::time::{Duration, Instant};
-/// use libtmux_blocking::RequestOptions;
 ///
-/// let mut request = RequestOptions::default();
-/// assert_eq!(request.budget.bytes_per_stream, 1024 * 1024);
-/// request.budget.deadline = Instant::now() + Duration::from_secs(2);
-/// request.budget.bytes_per_stream = 64 * 1024;
-/// request.cancellation.cancel();
-/// assert!(request.cancellation.is_cancelled());
+/// let end = Instant::now() + Duration::from_secs(2);
+/// let options = RequestOptions { timeout: RequestTimeout::At(end), ..Default::default() };
+/// assert!(matches!(options.timeout, RequestTimeout::At(deadline) if deadline == end));
 /// ```
-#[derive(Clone)]
-pub struct RequestOptions {
-    /// The deadline and maximum number of bytes collected from each stream.
-    pub budget: Budget,
-    /// The signal that interrupts collection and starts process cleanup.
-    pub cancellation: CancellationToken,
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RequestTimeout {
+    /// Give each call this much time from entry through collection.
+    After(Duration),
+    /// Share one absolute deadline across calls, including queue admission.
+    At(Instant),
 }
 
-impl std::fmt::Debug for RequestOptions {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("RequestOptions")
-            .field("deadline", &self.budget.deadline)
-            .field("bytes_per_stream", &self.budget.bytes_per_stream)
-            .field("cancellation", &self.cancellation)
-            .finish()
-    }
+/// Time, byte and cancellation limits for a blocking call.
+///
+/// The default gives each call five seconds and each output pipe one MiB.
+/// Clones share the cancellation token. Once a call starts, its probes, queued
+/// work and reads share one deadline. Cleanup has a separate reporting allowance.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_blocking::{RequestOptions, RequestTimeout};
+/// use std::time::Duration;
+///
+/// let request = RequestOptions {
+///     timeout: RequestTimeout::After(Duration::from_secs(2)),
+///     bytes_per_stream: 64 * 1024,
+///     ..Default::default()
+/// };
+/// let other = request.clone();
+/// request.cancellation.cancel();
+/// assert!(other.cancellation.is_cancelled());
+/// ```
+#[derive(Clone, Debug)]
+pub struct RequestOptions {
+    /// A timeout per call or a shared absolute deadline.
+    pub timeout: RequestTimeout,
+    /// The maximum number of bytes collected from each output pipe.
+    pub bytes_per_stream: usize,
+    /// The signal that interrupts collection and starts process cleanup.
+    pub cancellation: CancellationToken,
 }
 
 impl Default for RequestOptions {
     fn default() -> Self {
         Self {
-            budget: Budget::starting_at(Instant::now()),
+            timeout: RequestTimeout::After(Duration::from_secs(5)),
+            bytes_per_stream: 1024 * 1024,
             cancellation: CancellationToken::default(),
         }
     }
+}
+
+impl RequestOptions {
+    fn start(self) -> Result<ActiveRequest, Error> {
+        let deadline = match self.timeout {
+            RequestTimeout::After(duration) => Instant::now()
+                .checked_add(duration)
+                .ok_or(Error::InvalidRequestTimeout)?,
+            RequestTimeout::At(deadline) => deadline,
+        };
+        Ok(ActiveRequest {
+            budget: Budget {
+                deadline,
+                bytes_per_stream: self.bytes_per_stream,
+            },
+            cancellation: self.cancellation,
+        })
+    }
+}
+
+#[derive(Clone, Debug)]
+struct ActiveRequest {
+    budget: Budget,
+    cancellation: CancellationToken,
 }
 
 /// A native blocking client bound to one absolute Unix socket path.
@@ -210,6 +249,7 @@ impl Server {
         request: NewSession,
         options: RequestOptions,
     ) -> Result<CreatedSession, Error> {
+        let options = options.start()?;
         let (version, allow_start) = self.creation_version(&options).map_err(before_submission)?;
         self.create_qualified(request, options, &version, allow_start)
     }
@@ -217,7 +257,7 @@ impl Server {
     fn create_qualified(
         &self,
         request: NewSession,
-        options: RequestOptions,
+        options: ActiveRequest,
         version: &TmuxVersion,
         allow_start: bool,
     ) -> Result<CreatedSession, Error> {
@@ -237,7 +277,7 @@ impl Server {
         .ordinary_creation(request, &self.socket, nonce)
     }
 
-    fn creation_version(&self, options: &RequestOptions) -> Result<(TmuxVersion, bool), Error> {
+    fn creation_version(&self, options: &ActiveRequest) -> Result<(TmuxVersion, bool), Error> {
         let probe = OrdinaryVersionProbe::new(fresh_nonce(options)?);
         let (output, late) = self
             .children
@@ -280,6 +320,7 @@ impl Server {
         &self,
         options: RequestOptions,
     ) -> Result<libtmux_core::ServerGeneration, Error> {
+        let options = options.start()?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
         let (version, _) = self
             .creation_version(&options)
@@ -315,6 +356,7 @@ impl Server {
         &self,
         options: RequestOptions,
     ) -> Result<Vec<S>, Error> {
+        let options = options.start()?;
         let (version, _) = self
             .creation_version(&options)
             .map_err(|error| error.during_read(S::COMMAND))?;
@@ -350,7 +392,7 @@ impl Server {
         pane: PaneId,
         options: RequestOptions,
     ) -> Result<PaneKey, Error> {
-        self.probe_pane(pane, options)
+        self.probe_pane(pane, options.start()?)
             .map(|observed| observed.key().clone())
     }
 
@@ -396,6 +438,7 @@ impl Server {
         if pane.server_identity().socket_path() != self.socket {
             return Err(Error::WrongEndpoint);
         }
+        let options = options.start()?;
         let observed = self.probe_pane(pane.id(), options.clone())?;
         let (output, late) = self
             .output(
@@ -410,7 +453,7 @@ impl Server {
     fn probe_pane(
         &self,
         pane: PaneId,
-        options: RequestOptions,
+        options: ActiveRequest,
     ) -> Result<OrdinaryPaneObservation, Error> {
         let probe = OrdinaryPaneProbe::new(pane, fresh_nonce(&options)?);
         let (output, late) = self
@@ -428,7 +471,7 @@ impl Server {
     fn output(
         &self,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
-        options: RequestOptions,
+        options: ActiveRequest,
         creation_nonce: Option<CreationNonce>,
     ) -> Result<(Output, bool), Error> {
         let command = self.command(args);
@@ -464,7 +507,7 @@ fn before_submission(source: Error) -> Error {
     }
 }
 
-fn fresh_nonce(options: &RequestOptions) -> Result<CreationNonce, Error> {
+fn fresh_nonce(options: &ActiveRequest) -> Result<CreationNonce, Error> {
     supervisor::check_before_spawn(options)?;
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
@@ -484,6 +527,37 @@ mod tests {
     fn relative_socket_cannot_select_an_ambient_server() {
         let error = Server::at("relative/socket").expect_err("relative socket is refused");
         assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
+
+    #[test]
+    fn cloning_options_restarts_a_timeout_and_preserves_an_absolute_deadline() {
+        let options = RequestOptions::default();
+        let started = options.clone().start().unwrap();
+        let after_first = Instant::now();
+        let next = options.start().unwrap();
+        assert!(next.budget.deadline >= after_first + Duration::from_secs(5));
+        assert!(next.budget.deadline >= started.budget.deadline);
+
+        let limited = RequestOptions {
+            timeout: RequestTimeout::At(after_first),
+            ..Default::default()
+        };
+        for request in [limited.clone(), limited] {
+            let active = request.start().unwrap();
+            assert_eq!(active.budget.deadline, after_first);
+            assert!(matches!(
+                supervisor::check_before_spawn(&active),
+                Err(Error::BeforeSpawn)
+            ));
+        }
+        let excessive = RequestOptions {
+            timeout: RequestTimeout::After(Duration::MAX),
+            ..Default::default()
+        };
+        assert!(matches!(
+            excessive.start(),
+            Err(Error::InvalidRequestTimeout)
+        ));
     }
 
     #[test]

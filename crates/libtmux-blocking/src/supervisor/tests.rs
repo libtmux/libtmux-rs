@@ -6,13 +6,13 @@ use std::time::{Duration, Instant};
 use libtmux_core::{Effect, Error};
 
 use super::Children;
-use crate::{CancellationToken, RequestOptions, Server};
+use crate::{ActiveRequest, CancellationToken, Server};
 
 #[path = "../../tests/common/supervision.rs"]
 mod fixture;
 
-fn options(duration: Duration, limit: usize) -> RequestOptions {
-    RequestOptions {
+fn options(duration: Duration, limit: usize) -> ActiveRequest {
+    ActiveRequest {
         budget: fixture::budget(duration, limit),
         cancellation: CancellationToken::default(),
     }

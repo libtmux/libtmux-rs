@@ -19,7 +19,7 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
 
-use crate::RequestOptions;
+use crate::ActiveRequest;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const MAX_CLEANUP_SUMMARY: usize = 1024;
@@ -188,7 +188,7 @@ impl Children {
     fn dispatch(
         &self,
         command: Command,
-        options: RequestOptions,
+        options: ActiveRequest,
         creation_socket: Option<PathBuf>,
     ) -> Result<(Output, bool), Error> {
         self.dispatch_inner(
@@ -202,7 +202,7 @@ impl Children {
     pub(super) fn dispatch_ordinary(
         &self,
         command: Command,
-        options: RequestOptions,
+        options: ActiveRequest,
         creation: Option<(PathBuf, CreationNonce)>,
     ) -> Result<(Output, bool), Error> {
         self.dispatch_inner(
@@ -216,7 +216,7 @@ impl Children {
     pub(super) fn dispatch_probe(
         &self,
         command: Command,
-        options: RequestOptions,
+        options: ActiveRequest,
     ) -> Result<(Output, bool), Error> {
         self.dispatch_inner(command, options, None, OutputMode::DiscardStdout)
     }
@@ -224,7 +224,7 @@ impl Children {
     fn dispatch_inner(
         &self,
         command: Command,
-        options: RequestOptions,
+        options: ActiveRequest,
         creation: Option<CreationReceipt>,
         output_mode: OutputMode,
     ) -> Result<(Output, bool), Error> {
@@ -288,7 +288,7 @@ pub(super) fn reserve(available: &Arc<AtomicUsize>, limit: usize) -> Result<Perm
     }
 }
 
-pub(super) fn check_before_spawn(options: &RequestOptions) -> Result<(), Error> {
+pub(super) fn check_before_spawn(options: &ActiveRequest) -> Result<(), Error> {
     if options.cancellation.is_cancelled() {
         Err(Error::CancelledBeforeSpawn)
     } else if Instant::now() >= options.budget.deadline {
@@ -300,7 +300,7 @@ pub(super) fn check_before_spawn(options: &RequestOptions) -> Result<(), Error> 
 
 fn supervise(
     mut command: Command,
-    options: &RequestOptions,
+    options: &ActiveRequest,
     creation: Option<&CreationReceipt>,
     output_mode: OutputMode,
     permit: OrdinaryPermit,
@@ -593,7 +593,7 @@ impl Pipe {
 
 fn drain(
     child: &mut OwnedChild,
-    options: &RequestOptions,
+    options: &ActiveRequest,
     stdout: &mut Vec<u8>,
     stderr: &mut Vec<u8>,
     output_mode: OutputMode,

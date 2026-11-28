@@ -121,6 +121,9 @@ pub enum Error {
     /// Child cleanup failed while shutting down.
     #[error("child cleanup failed during shutdown: {0}")]
     Shutdown(String),
+    /// The requested duration exceeds the range of the monotonic clock.
+    #[error("request timeout exceeds the monotonic clock range")]
+    InvalidRequestTimeout,
     /// The request deadline elapsed before a process could start.
     #[error("deadline elapsed before spawn")]
     BeforeSpawn,
@@ -349,6 +352,7 @@ impl Error {
             Self::Cleanup { primary, .. } | Self::CleanupPending(primary) => primary.effect(),
             Self::Busy { .. }
             | Self::Closed
+            | Self::InvalidRequestTimeout
             | Self::BeforeSpawn
             | Self::CancelledBeforeSpawn
             | Self::UnsupportedVersion

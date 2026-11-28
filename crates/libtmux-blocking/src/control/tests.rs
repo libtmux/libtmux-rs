@@ -86,8 +86,12 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
         executable: endpoint.executable().as_os_str().to_owned(),
         children: fixture.server.children.clone(),
     };
-    let mut options = RequestOptions::default();
-    options.budget.deadline = Instant::now() + Duration::from_millis(30);
+    let options = RequestOptions {
+        timeout: crate::RequestTimeout::After(Duration::from_millis(30)),
+        ..Default::default()
+    }
+    .start()
+    .unwrap();
     let error = qualify_client(&pinned, &options).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
     assert!(
@@ -99,7 +103,7 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
         "{error:?}"
     );
     drop(writer);
-    qualify_client(&pinned, &RequestOptions::default()).unwrap();
+    qualify_client(&pinned, &RequestOptions::default().start().unwrap()).unwrap();
 }
 
 #[test]
@@ -416,7 +420,7 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
     let identity = probe(
         &fixture.server,
         "$0".parse().unwrap(),
-        &RequestOptions::default(),
+        &RequestOptions::default().start().unwrap(),
     );
     if identity.is_err() {
         return;
@@ -599,8 +603,10 @@ impl ProtocolFixture {
 fn cancelled_reply_flood_still_closes_at_the_original_byte_limit() {
     let fixture = ProtocolFixture::new("flood");
     let mode = fixture.attach(ControlLimits::default());
-    let mut options = RequestOptions::default();
-    options.budget.bytes_per_stream = 512;
+    let options = RequestOptions {
+        bytes_per_stream: 512,
+        ..Default::default()
+    };
     let cancellation = options.cancellation.clone();
     let sender = mode.sender.clone();
     let task = std::thread::spawn(move || {

@@ -131,7 +131,7 @@ pub(super) fn core_kind(error: &libtmux_core::Error) -> ErrorKind {
         | CoreError::InvalidKey
         | CoreError::FramedRead
         | CoreError::UnconfirmedCreation { .. } => ErrorKind::Decode,
-        CoreError::WrongEndpoint => ErrorKind::InvalidInput,
+        CoreError::WrongEndpoint | CoreError::InvalidRequestTimeout => ErrorKind::InvalidInput,
         CoreError::PaneNotFound(_) | CoreError::StalePane => ErrorKind::ObjectGone,
         CoreError::ObservationFailed { source, .. } | CoreError::AdmissionFailed { source } => {
             core_kind(source)
