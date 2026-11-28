@@ -37,6 +37,16 @@ returned schema. Transport authors can import
 the control protocol from `libtmux::protocol`. The runtime-independent
 `libtmux-core` crate also exposes those facilities directly.
 
+## Pane capture
+
+An ordinary full-screen capture launches two short-lived tmux clients. The
+first reads the pane identity, daemon version and viewport. The second checks
+the generation, pane and viewport in the same queue as `capture-pane`. The
+decoder uses the observed height to separate screen bytes from text printed
+by an `after-capture-pane` hook. If the viewport changes between the two
+commands, the capture can return a read error and discard the bytes.
+[Native capture contract](contracts.md)
+
 ## Request limits
 
 | Ordinary subprocess default | Native blocking | Tokio |
