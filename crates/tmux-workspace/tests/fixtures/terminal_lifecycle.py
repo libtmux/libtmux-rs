@@ -35,8 +35,21 @@ def run_supervisor(argv):
     try:
         deadline = time.monotonic() + 6
         while child.poll() is None and time.monotonic() < deadline:
+            if (directory / "pause-stop-read").exists():
+                (directory / "stop-read-paused").touch()
+                while (
+                    not (directory / "continue-stop-read").exists() and time.monotonic() < deadline
+                ):
+                    time.sleep(0.005)
+                assert (directory / "continue-stop-read").exists()
             # Wait for the kernel to report each job stop to the parent.
-            stop = os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOHANG)
+            try:
+                stop = os.waitid(os.P_PID, child.pid, os.WSTOPPED | os.WNOHANG)
+            except ChildProcessError:
+                # A child exiting after poll has no stop event to report.
+                if child.poll() is None:
+                    raise
+                break
             if stop is not None:
                 stops.append(stop.si_status)
                 (directory / f"cli-stop-{len(stops)}").touch()
@@ -222,6 +235,7 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
     before = {}
     descriptors = {}
     retained_leader = None
+    stop_read_exit_fd = None
     terminal_text = bytearray()
     report = None
     deadline = time.monotonic() + 8
@@ -301,6 +315,19 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
             ):
                 os.kill(int((directory / "cli.pid").read_text()), signal.SIGTERM)
                 sent_signal = True
+            if pids and action == "exit-before-stop":
+                (directory / "pause-stop-read").touch()
+                cli_pid = int((directory / "cli.pid").read_text())
+                if not sent_signal and (directory / "stop-read-paused").exists():
+                    stop_read_exit_fd = os.pidfd_open(cli_pid)
+                    pidfds.append((cli_pid, stop_read_exit_fd))
+                    os.kill(cli_pid, signal.SIGINT)
+                    sent_signal = True
+                if (
+                    stop_read_exit_fd is not None
+                    and select.select([stop_read_exit_fd], [], [], 0)[0]
+                ):
+                    (directory / "continue-stop-read").touch()
             if pids and not sent_signal and action in ("INT", "TERM", "terminal-INT"):
                 cli_pid = int((directory / "cli.pid").read_text())
                 if action == "terminal-INT":

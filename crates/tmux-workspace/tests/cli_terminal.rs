@@ -14,6 +14,13 @@ async fn bootstrap_terminal_signals_preserve_owned_and_borrowed_sessions() {
 }
 
 #[tokio::test]
+async fn bootstrap_exit_between_status_and_stop_reads_keeps_report() {
+    for append in [false, true] {
+        terminal_case("exit-before-stop", append, false).await;
+    }
+}
+
+#[tokio::test]
 async fn bootstrap_stop_resume_keeps_foreground_ownership() {
     for action in ["terminal-TSTP", "background-resume", "background-read"] {
         for append in [false, true] {
