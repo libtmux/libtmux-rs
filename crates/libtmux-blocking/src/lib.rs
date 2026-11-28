@@ -218,6 +218,7 @@ impl RequestOptions {
                 .max_stderr_bytes(self.bytes_per_stream),
             unbounded: false,
             cancellation: self.cancellation,
+            owner_cancellation: CancellationToken::default(),
         })
     }
 }
@@ -228,9 +229,14 @@ struct ActiveRequest {
     output_limits: OutputLimits,
     unbounded: bool,
     cancellation: CancellationToken,
+    owner_cancellation: CancellationToken,
 }
 
 impl ActiveRequest {
+    fn is_cancelled(&self) -> bool {
+        self.cancellation.is_cancelled() || self.owner_cancellation.is_cancelled()
+    }
+
     fn deadline(&self) -> Option<Instant> {
         (!self.unbounded).then_some(self.budget.deadline)
     }

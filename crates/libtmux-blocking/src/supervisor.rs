@@ -60,6 +60,7 @@ pub(super) struct Permit(Arc<AtomicUsize>);
 struct Ordinary {
     state: Mutex<OrdinaryState>,
     changed: Condvar,
+    cancellation: crate::CancellationToken,
 }
 
 #[derive(Debug, Default)]
@@ -187,9 +188,20 @@ impl Children {
     }
 
     pub(super) fn close_ordinary(&self) -> Result<(), Error> {
+        self.stop(false)
+    }
+
+    pub(super) fn shutdown(&self) -> Result<(), Error> {
+        self.stop(true)
+    }
+
+    fn stop(&self, cancel: bool) -> Result<(), Error> {
         let deadline = Instant::now() + CLEANUP_ALLOWANCE;
         let mut state = self.ordinary.lock();
         state.closed = true;
+        if cancel {
+            self.ordinary.cancellation.cancel();
+        }
         self.ordinary.changed.notify_all();
         while state.active != 0 {
             let remaining = deadline.saturating_duration_since(Instant::now());
@@ -354,7 +366,7 @@ impl Children {
     fn dispatch_inner(
         &self,
         command: Command,
-        options: ActiveRequest,
+        mut options: ActiveRequest,
         creation: Option<CreationReceipt>,
         output_mode: OutputMode,
         reservation: Option<Arc<dyn Send + Sync>>,
@@ -365,6 +377,7 @@ impl Children {
         } else {
             self.reserve_ordinary(&options)?
         };
+        options.owner_cancellation = self.ordinary.cancellation.clone();
         let waiter = options.clone();
         let (tx, rx) = mpsc::channel();
         #[cfg(test)]
@@ -398,10 +411,10 @@ impl Children {
                     ));
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if waiter.cancellation.is_cancelled() || waiter.is_late() {
+                    if waiter.is_cancelled() || waiter.is_late() {
                         let since = interrupted_at.get_or_insert_with(Instant::now);
                         if since.elapsed() >= CLEANUP_ALLOWANCE {
-                            let cause = if waiter.cancellation.is_cancelled() {
+                            let cause = if waiter.is_cancelled() {
                                 Error::Cancelled
                             } else {
                                 Error::Deadline
@@ -436,7 +449,7 @@ pub(super) fn reserve(available: &Arc<AtomicUsize>, limit: usize) -> Result<Perm
 }
 
 pub(super) fn check_before_spawn(options: &ActiveRequest) -> Result<(), Error> {
-    if options.cancellation.is_cancelled() {
+    if options.is_cancelled() {
         Err(Error::CancelledBeforeSpawn)
     } else if options.is_late() {
         Err(Error::BeforeSpawn)
@@ -769,7 +782,7 @@ fn drain(
     };
     let mut err = Pipe::new(process.stderr.take().ok_or_else(missing_pipe)?, "stderr")?;
     loop {
-        if options.cancellation.is_cancelled() {
+        if options.is_cancelled() {
             return Err(Error::Cancelled);
         }
         if options.is_late() {

@@ -19,6 +19,7 @@ fn options(duration: Duration, limit: usize) -> ActiveRequest {
             .max_stderr_bytes(limit),
         unbounded: false,
         cancellation: CancellationToken::default(),
+        owner_cancellation: CancellationToken::default(),
     }
 }
 
@@ -140,22 +141,8 @@ fn default_public_requests_use_the_builders_output_limits() {
 
 #[test]
 fn default_public_requests_share_the_builders_deadline() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let fixture = fixture::Fixture::new();
-    let executable = fixture.path("tmux-stalled");
-    std::fs::write(
-        &executable,
-        b"#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let server = Server::builder()
-        .socket_path(fixture.path("socket"))
-        .tmux_executable(executable)
-        .default_timeout(Duration::from_millis(100))
-        .build()
-        .unwrap();
+    let server = stalled_native_server(&fixture, Duration::from_millis(100));
     let started = Instant::now();
     let error = server.generation().unwrap_err();
     assert!(started.elapsed() < Duration::from_secs(2), "{error}");
@@ -166,6 +153,24 @@ fn default_public_requests_share_the_builders_deadline() {
     if fixture.path("pid").exists() {
         fixture.assert_reaped("pid");
     }
+}
+
+fn stalled_native_server(fixture: &fixture::Fixture, timeout: Duration) -> Server {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let executable = fixture.path("tmux-stalled");
+    std::fs::write(
+        &executable,
+        b"#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    Server::builder()
+        .socket_path(fixture.path("socket"))
+        .tmux_executable(executable)
+        .default_timeout(timeout)
+        .build()
+        .unwrap()
 }
 
 #[test]
@@ -340,6 +345,120 @@ fn parked_reservations_outlive_a_caller_until_owned_cleanup_finishes() {
         "caller loss cannot return a parked slot early"
     );
     assert!(retained.upgrade().is_none());
+    #[cfg(target_os = "linux")]
+    fixture.assert_reaped("pid");
+}
+
+#[test]
+fn shutdown_cancels_unbounded_ordinary_and_parked_children_without_cancelling_callers() {
+    let ordinary = fixture::Fixture::new();
+    let parked = fixture::Fixture::new();
+    let server = Server::builder()
+        .socket_path(ordinary.path("socket"))
+        .default_timeout(Duration::MAX)
+        .dispatch_limits(crate::DispatchLimits::default().max_in_flight(1))
+        .build()
+        .unwrap();
+    let request = server.core.request(None).unwrap();
+    let first_cancellation = request.cancellation.clone();
+    let children = server.core.children.clone();
+    let command = ordinary.child(fixture::PARKED);
+    let first = std::thread::spawn(move || children.dispatch(command, request, None));
+    ordinary.wait_for("pid");
+    let request = server.core.request(None).unwrap();
+    let second_cancellation = request.cancellation.clone();
+    let children = server.core.children.clone();
+    let command = parked.child(fixture::PARKED);
+    let second =
+        std::thread::spawn(move || children.dispatch_parked(command, request, Arc::new(())));
+    parked.wait_for("pid");
+    let request = server.core.request(None).unwrap();
+    let children = server.core.children.clone();
+    let command = ordinary.child("import pathlib, sys; pathlib.Path(sys.argv[1], 'ran').touch()");
+    let queued = std::thread::spawn(move || children.dispatch(command, request, None));
+    let result = server.core.children.shutdown();
+    if result.is_err() {
+        first_cancellation.cancel();
+        second_cancellation.cancel();
+    }
+    let first = first.join().unwrap();
+    let second = second.join().unwrap();
+    let queued = queued.join().unwrap();
+    result.expect("shutdown cancels and reaps unbounded children");
+    assert!(matches!(first, Err(Error::Cancelled)), "{first:?}");
+    assert!(matches!(second, Err(Error::Cancelled)), "{second:?}");
+    assert!(matches!(queued, Err(Error::Closed)), "{queued:?}");
+    assert!(!first_cancellation.is_cancelled());
+    assert!(!second_cancellation.is_cancelled());
+    assert!(!ordinary.path("ran").exists());
+    server
+        .core
+        .children
+        .shutdown()
+        .expect("shutdown is repeatable");
+    #[cfg(target_os = "linux")]
+    {
+        ordinary.assert_reaped("pid");
+        parked.assert_reaped("pid");
+    }
+}
+
+#[test]
+fn shutdown_interrupts_a_public_unbounded_generation_lookup() {
+    let fixture = fixture::Fixture::new();
+    let server = stalled_native_server(&fixture, Duration::MAX);
+    let worker = server.clone();
+    let caller = std::thread::spawn(move || worker.generation());
+    fixture.wait_for("pid");
+    let shutdown = server.shutdown();
+    if shutdown.is_err() {
+        server.core.children.ordinary.cancellation.cancel();
+    }
+    let error = caller.join().unwrap().unwrap_err();
+    shutdown.expect("shutdown interrupts the unbounded lookup");
+    assert_eq!(error.effect(), Effect::Observation);
+    assert!(
+        matches!(error, Error::ObservationFailed { ref source, .. } if matches!(source.as_ref(), Error::Cancelled)),
+        "{error}"
+    );
+    #[cfg(target_os = "linux")]
+    fixture.assert_reaped("pid");
+}
+
+#[test]
+fn shutdown_reports_delayed_reaping_and_keeps_the_parked_reservation() {
+    let fixture = fixture::Fixture::new();
+    let gate = Arc::new(CleanupGate::default());
+    let release = ReleaseCleanup(gate.clone());
+    let children = Children {
+        cleanup_gate: Some(gate.clone()),
+        ..Children::with_limit(1)
+    };
+    let reservation = Arc::new(());
+    let retained = Arc::downgrade(&reservation);
+    let mut request = options(Duration::from_secs(3), 1024);
+    request.unbounded = true;
+    let backup = request.cancellation.clone();
+    let worker = children.clone();
+    let command = fixture.child(fixture::PARKED);
+    let caller = std::thread::spawn(move || worker.dispatch_parked(command, request, reservation));
+    fixture.wait_for("pid");
+    let pending = children.shutdown();
+    if pending.is_err() {
+        backup.cancel();
+    }
+    gate.wait_for_owner();
+    let held_during_cleanup = retained.upgrade().is_some();
+    drop(release);
+    let finished = children.shutdown();
+    let caller = caller.join().unwrap();
+    assert!(
+        matches!(pending, Err(Error::CleanupPending(_))),
+        "{pending:?}"
+    );
+    assert!(held_during_cleanup);
+    finished.expect("repeated shutdown confirms actual reaping");
+    assert!(caller.is_err(), "{caller:?}");
     #[cfg(target_os = "linux")]
     fixture.assert_reaped("pid");
 }

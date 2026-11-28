@@ -124,6 +124,7 @@ impl Core {
             output_limits: self.config.output_limits(),
             unbounded: deadline.is_none(),
             cancellation: crate::CancellationToken::default(),
+            owner_cancellation: crate::CancellationToken::default(),
         };
         supervisor::check_before_spawn(&request)?;
         Ok(request)
