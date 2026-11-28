@@ -9,7 +9,7 @@ imports can pass a `libtmux::PaneKey` between them. Offline tools can depend on
 | --- | --- |
 | Root `Server` with async methods | `libtmux::tokio::Server` |
 | `blocking::Runtime::run` around session creation, listing or pane capture | `blocking::Server::new_session`, `snapshots`, `observe_pane` and `capture` |
-| `blocking::Runtime::run` around pane input, a window split or a plan | Use the Tokio client's pane, window or plan API on your application's runtime |
+| `blocking::Runtime::run` around pane input, a window split or a plan | Call blocking `Pane::send_keys`, `Window::split` or `Server::run_plan` directly. Enable `plan` for plan execution. |
 | `NewSessionOptions` or `plan::NewSession` | Shared `NewSession` |
 | Session handle returned by creation | `CreatedSession` with the three IDs and daemon generation |
 | `plan.run(&server, planner)` | `server.run_plan(&plan, planner).await` on a Tokio server |
@@ -22,10 +22,16 @@ left behind. Use that receipt for inspection or cleanup. An unknown effect
 means the session may already exist, so replaying creation can duplicate
 the action. [Architecture decision](adr/0001-native-blocking-and-tokio.md)
 
-The typed receipt covers session creation. A failing `after-new-window` or
-`after-split-window` hook can leave a new window or pane behind. The immediate
-call or plan step can report failure without returning its ID. Inspect the
-bound daemon before issuing another creation request.
+Window creation and pane splitting also return generation-bound receipts.
+A failing hook can leave the object alive. Use the verified `CreatedWindow`
+or `CreatedPane` on the error to inspect or remove that object. Without a
+verified receipt the effect remains unknown.
+
+To use a blocking session as a live handle, call `server.inspect_session(&receipt)?`.
+Use `session.new_window("build")?` and `window.split(SplitDirection::Below)?`
+to get a window and pane. `pane.send_keys("Space")?` sends five literal bytes.
+`pane.send_key_names(["Enter"])?` sends the named key.
+`pane.wait_for_text(needle, timeout)?` returns a `PaneWait` outcome.
 
 ## Shared types and transport APIs
 

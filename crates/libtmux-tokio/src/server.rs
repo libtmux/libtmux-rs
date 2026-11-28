@@ -13,9 +13,8 @@ use crate::internal::core::Core;
 use crate::internal::process::PersistentChild;
 use crate::session::Session;
 use crate::{
-    Command, CommandChain, CommandResult, EngineCapabilities, Error,
-    NewSession, ServerConfigurationErrorKind, ServerGeneration, ServerIdentity,
-    TmuxVersion,
+    Command, CommandChain, CommandResult, EngineCapabilities, Error, NewSession,
+    ServerConfigurationErrorKind, ServerGeneration, ServerIdentity, TmuxVersion,
 };
 
 mod builder;
@@ -23,6 +22,7 @@ mod capture;
 mod channels;
 mod creation;
 mod discovery;
+mod inspect;
 mod interactive;
 mod operations;
 pub use interactive::MenuItem;
@@ -982,7 +982,7 @@ impl Server {
                 crate::internal::operation::OperationContext::observation(deadline),
             )
             .await?;
-        if let Some(error) = crate::CommandResult::server_gone_for_observation(
+        if let Some(error) = CommandResult::server_gone_for_observation(
             self.socket_path(),
             match S::COMMAND {
                 libtmux_core::CommandKind::ListSessions => "list-sessions",
@@ -1034,11 +1034,17 @@ impl Server {
         self.capture_grid(key, false).await
     }
 
-    pub(crate) async fn create_session_receipt(&self, request: NewSession) -> Result<libtmux_core::CreatedSession, Error> {
+    pub(crate) async fn create_session_receipt(
+        &self,
+        request: NewSession,
+    ) -> Result<libtmux_core::CreatedSession, Error> {
         self.new_session(request).await
     }
 
-    pub(crate) async fn cleanup_session_receipt(&self, receipt: &libtmux_core::CreatedSession) -> Result<(), Error> {
+    pub(crate) async fn cleanup_session_receipt(
+        &self,
+        receipt: &libtmux_core::CreatedSession,
+    ) -> Result<(), Error> {
         self.kill_created_session(receipt).await
     }
 

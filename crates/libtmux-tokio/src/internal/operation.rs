@@ -132,8 +132,6 @@ pub(crate) fn nonce() -> Result<CreationNonce, Error> {
     Ok(CreationNonce::from_bytes(bytes))
 }
 
-
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;

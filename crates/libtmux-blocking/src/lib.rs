@@ -31,16 +31,18 @@ mod client;
 mod discovery;
 mod error;
 mod formats;
+/// Typed hook arrays and sparse option values.
 pub mod hooks;
-#[cfg(feature = "plan")]
-pub mod plan;
 #[path = "server/interactive.rs"]
 mod interactive;
 #[path = "server/keys.rs"]
 mod keys;
 mod layout;
 mod pane;
+#[cfg(feature = "plan")]
+pub mod plan;
 #[cfg(feature = "query")]
+/// Typed predicates over tmux listings and snapshots.
 pub mod query;
 mod session;
 #[path = "server/settings.rs"]
@@ -51,7 +53,8 @@ mod version;
 mod window;
 
 pub use client::Client;
-pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
+#[cfg(feature = "query")]
+pub use snapshot::{ClientFields, PaneFields, SessionFields, WindowFields};
 pub use discovery::{SessionTree, WindowTree};
 #[cfg(feature = "query")]
 pub use discovery::{SessionTreeFields, WindowTreeFields};
@@ -67,11 +70,13 @@ pub use libtmux_core::options::{
     option_schema,
 };
 pub use libtmux_core::{
-    Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewWindow, SplitPane,
-    EngineCapabilities, NewSession, PaneKey, PaneProgressState, PaneSnapshot, SessionKey,
-    SessionSnapshot, WindowKey, WindowLinkSnapshot, WindowSnapshot,
+    Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedPane,
+    CreatedSession, CreatedWindow, CreationReceipt, EngineCapabilities, NewSession, NewWindow,
+    PaneKey, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane, WindowKey,
+    WindowLinkSnapshot, WindowSnapshot,
 };
 pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
+pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
 pub use target::{
     PaneId, PaneTarget, ServerGeneration, ServerIdentity, SessionId, SessionName, SessionNameError,
@@ -83,8 +88,8 @@ pub use window::{
     SplitDirection, SplitOptions, Window, WindowLink,
 };
 
-mod internal;
 mod creation;
+mod internal;
 mod mutations;
 mod server;
 use internal::core::{Core, CoreConfiguration};
@@ -296,8 +301,8 @@ impl Server {
     ///
     /// A dispatched failure preserves its submission, creation and cleanup
     /// evidence in [`Error`]. Entropy and startup failures precede submission.
-    pub fn new_session(&self, request: NewSession) -> Result<CreatedSession, Error> {
-        self.new_session_with(request, RequestOptions::default())
+    pub fn new_session(&self, request: impl Into<NewSession>) -> Result<CreatedSession, Error> {
+        self.new_session_with(request.into(), RequestOptions::default())
     }
 
     /// Create a detached session under an explicit deadline and cancellation.
@@ -585,7 +590,13 @@ impl Core {
         self.children.dispatch_ordinary(
             command,
             options,
-            creation_nonce.map(|nonce| (self.socket_path().to_owned(), nonce, libtmux_core::CreationKind::Session)),
+            creation_nonce.map(|nonce| {
+                (
+                    self.socket_path().to_owned(),
+                    nonce,
+                    libtmux_core::CreationKind::Session,
+                )
+            }),
         )
     }
 

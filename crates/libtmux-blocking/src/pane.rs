@@ -248,6 +248,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 pub struct Pane {
     pub(crate) core: Arc<Core>,
     key: crate::PaneKey,
+    creation: Option<libtmux_core::CreatedPane>,
     projection: PaneProjection,
 }
 
@@ -275,6 +276,7 @@ impl Pane {
             core,
             key,
             projection,
+            creation: None,
         })
     }
 
@@ -282,6 +284,17 @@ impl Pane {
     #[must_use]
     pub const fn key(&self) -> &crate::PaneKey {
         &self.key
+    }
+
+    /// The receipt retained by a handle returned from a pane split.
+    #[must_use]
+    pub const fn creation_receipt(&self) -> Option<&libtmux_core::CreatedPane> {
+        self.creation.as_ref()
+    }
+
+    pub(crate) fn with_creation(mut self, receipt: libtmux_core::CreatedPane) -> Self {
+        self.creation = Some(receipt);
+        self
     }
 
     /// Find the pane this process is running in.
@@ -585,12 +598,9 @@ impl Pane {
     /// window without returning its ID. Inspect the window before retrying.
     ///
     pub fn split(&self, options: impl Into<crate::SplitOptions>) -> Result<Self, Error> {
-        let options = options.into();
-        let pane = self.id().to_string();
-        let projection =
-            listing::create_pane(&self.core, |format| options.into_command(&pane, format))?;
-
-        Self::new(Arc::clone(&self.core), projection)
+        let server = crate::Server::from_core(Arc::clone(&self.core));
+        let receipt = server.split_pane(self.key(), options)?;
+        server.inspect_pane(&receipt)
     }
 
     /// Move one edge of the pane by a number of cells.

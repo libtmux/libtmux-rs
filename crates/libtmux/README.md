@@ -25,11 +25,12 @@ Drive tmux with a native blocking or Tokio client.
 
 </div>
 
-Use the default `libtmux::blocking::Server` to create sessions, list snapshots
-and capture panes. For window creation, pane splitting, literal input, waits
-or plans, enable `tokio` and use `libtmux::tokio::Server`. Both clients
-accept the same pane keys. With default features disabled the facade exports
-the shared domain types alone.
+The default `libtmux::blocking::Server` creates sessions and windows, splits
+panes, sends text and named keys, waits for output and captures pane contents.
+Enable `plan` to run a plan through that client. For async applications, enable
+`tokio` and use `libtmux::tokio::Server`. Both clients accept the same pane
+keys and creation receipts. Disabling default features leaves the shared
+domain types available on their own.
 
 ## Create and clean a session
 

@@ -1,4 +1,4 @@
-use crate::{Command, Error, Server, TmuxVersion};
+use crate::{Error, Server, TmuxVersion};
 
 pub(crate) use libtmux_core::layout::{prepare, resolve};
 
@@ -6,76 +6,11 @@ pub(crate) async fn version(server: &Server) -> Result<TmuxVersion, Error> {
     server.endpoint_version().await
 }
 
-/// A version probe that fires no user hook.
-///
-/// `display-message` runs the `after-display-message` hook on every release,
-/// so asking the daemon its version with it already had effects. `run-shell
-/// -C` has no `after-` hook, and it parses its argument in a timer callback
-/// after `exec` returned, so tmux never queues `command-error` for it either.
-/// The argument is not a command: tmux expands the format, fails to parse
-/// `<marker><version>`, and reports `unknown command: <marker><version>` on
-/// stderr with exit status 1.
-pub(crate) struct VersionProbe {
-    marker: String,
-}
-
-impl VersionProbe {
-    pub(crate) fn new() -> Self {
-        use std::hash::{BuildHasher as _, Hasher as _};
-
-        // `RandomState` is seeded by the operating system, so a hook, alias
-        // or session name cannot guess the marker to forge a version report.
-        let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-        hasher.write_u32(std::process::id());
-        Self {
-            marker: format!("libtmux-version-{:016x}-", hasher.finish()),
-        }
-    }
-
-    pub(crate) fn command(&self) -> Command {
-        self.command_for("#{version}")
-    }
-
-    /// The probe for a format of the caller's own. tmux reports only the first
-    /// word of what it fails to parse, so the format must contain no space.
-    pub(crate) fn command_for(&self, format: &str) -> Command {
-        Command::new("run-shell")
-            .arg("-C")
-            .arg(format!("{}{format}", self.marker))
-    }
-
-    /// The text tmux expanded after the marker, when `stderr` is this probe's
-    /// refusal.
-    pub(crate) fn report<'a>(&self, stderr: &'a [u8]) -> Option<&'a [u8]> {
-        stderr
-            .trim_ascii()
-            .strip_prefix(b"unknown command: ")?
-            .strip_prefix(self.marker.as_bytes())
-    }
-
-    /// Read the daemon's version from the probe's refusal.
-    ///
-    /// Returns `Ok(None)` when `stderr` is not this probe's report, so the
-    /// caller can tell an unrelated failure from an unparseable version. A
-    /// report that names no release is [`Error::UnrecognizedTmuxVersion`].
-    pub(crate) fn parse(&self, stderr: &[u8]) -> Result<Option<TmuxVersion>, Error> {
-        let Some(version) = self.report(stderr) else {
-            return Ok(None);
-        };
-        let mut framed = b"tmux ".to_vec();
-        framed.extend_from_slice(version);
-        framed.push(b'\n');
-        TmuxVersion::parse_report(&framed, stderr.len())
-            .map(Some)
-            .map_err(Into::into)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::ffi::OsStr;
     use libtmux_core::layout::accepts;
+    use std::ffi::OsStr;
 
     fn serialized(body: &[u8]) -> Vec<u8> {
         let checksum = body.iter().fold(0_u16, |sum, byte| {

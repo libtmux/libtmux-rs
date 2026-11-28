@@ -1,5 +1,4 @@
 use std::ffi::OsStr;
-use std::sync::Arc;
 
 use libtmux_core::{
     CreatedPane, CreatedWindow, CreationKind, CreationNonce, CreationReceipt, NewWindow, PaneKey,
@@ -7,8 +6,8 @@ use libtmux_core::{
 };
 
 use super::Server;
-use crate::internal::{listing, operation};
-use crate::{CommandResult, CommandSummary, Error, ObjectKind, Pane, Window};
+use crate::internal::operation;
+use crate::{CommandResult, CommandSummary, Error};
 
 impl Server {
     /// Create a window on the session's observed daemon generation.
@@ -132,57 +131,6 @@ impl Server {
         )
         .ordinary_creation_as(kind, self.socket_path(), nonce, result.stderr())?;
         Ok((result, receipt))
-    }
-
-    /// Read a handle for the window acknowledged by either native client.
-    ///
-    /// # Errors
-    ///
-    /// Refuses another endpoint, a replacement daemon, or a failed refresh.
-    /// The error retains the supplied creation receipt.
-    pub async fn inspect_window(&self, receipt: &CreatedWindow) -> Result<Window, Error> {
-        self.inspect_created_window(receipt)
-            .await
-            .map_err(|error| error.after_creation(receipt.clone()))
-    }
-
-    async fn inspect_created_window(&self, receipt: &CreatedWindow) -> Result<Window, Error> {
-        self.core
-            .require_same_server(receipt.pane().server_identity(), "inspect-window")?;
-        let server = self.bound_to(receipt.generation())?;
-        let projection = listing::window_by_id(&server.core, &receipt.window(), None)
-            .await?
-            .ok_or_else(|| {
-                Error::from_object_gone(ObjectKind::Window, receipt.window().to_string())
-            })?;
-        Window::new(Arc::clone(&server.core), projection)
-            .map(|window| window.with_creation(receipt.clone()))
-    }
-
-    /// Read a handle for the pane acknowledged by either native client.
-    ///
-    /// # Errors
-    ///
-    /// Refuses another endpoint, a replacement daemon, or a failed refresh.
-    /// The error retains the supplied creation receipt.
-    pub async fn inspect_pane(&self, receipt: &CreatedPane) -> Result<Pane, Error> {
-        self.inspect_created_pane(receipt)
-            .await
-            .map_err(|error| error.after_creation(receipt.clone()))
-    }
-
-    async fn inspect_created_pane(&self, receipt: &CreatedPane) -> Result<Pane, Error> {
-        self.core
-            .require_same_server(receipt.pane().server_identity(), "inspect-pane")?;
-        let server = self.bound_to(receipt.generation())?;
-        let target = receipt.pane().id().to_string();
-        let projection = listing::panes(&server.core, listing::Scope::Target(&target), None)
-            .await?
-            .into_iter()
-            .find(|projection| projection.pane().pane_id() == &receipt.pane().id())
-            .ok_or_else(|| Error::from_object_gone(ObjectKind::Pane, target))?;
-        Pane::new(Arc::clone(&server.core), projection)
-            .map(|pane| pane.with_creation(receipt.clone()))
     }
 
     /// Kill a created window only on the daemon that acknowledged it.

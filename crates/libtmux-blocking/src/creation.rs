@@ -131,36 +131,68 @@ impl Server {
             return Err(Error::WrongEndpoint);
         }
         let options = options.start()?;
-        let (version, _) = self.core
+        let (version, _) = self
+            .core
             .qualified_version(&options, false)
             .map_err(before_submission)?;
         let nonce = fresh_nonce(&options)?;
-        self.collect_creation(
+        self.dispatch_creation(
             kind,
             version.fence_ordinary_argv(arguments(nonce)),
             options,
             nonce,
         )
+        .map(|(_, receipt)| receipt)
     }
 
+    #[cfg(feature = "plan")]
     pub(crate) fn collect_creation(
+        &self,
+        kind: CreationKind,
+        arguments: Vec<std::ffi::OsString>,
+        summary: libtmux_core::CommandSummary,
+        nonce: CreationNonce,
+    ) -> Result<(crate::CommandResult, CreationReceipt), crate::ObjectError> {
+        let options = self.core.request(self.core.operation_deadline())?;
+        let (version, _) = self
+            .core
+            .qualified_version(&options, false)
+            .map_err(before_submission)?;
+        let arguments = self.core.fence_generation(arguments);
+        let id = self.core.next_request_id();
+        let (output, receipt) =
+            self.dispatch_creation(kind, version.fence_ordinary_argv(arguments), options, nonce)?;
+        Ok((
+            crate::CommandResult::new(
+                id,
+                summary,
+                libtmux_core::driver::ProcessStatus::from_exit_status(output.status),
+                output.stdout,
+                output.stderr,
+            ),
+            receipt,
+        ))
+    }
+
+    fn dispatch_creation(
         &self,
         kind: CreationKind,
         arguments: Vec<std::ffi::OsString>,
         options: ActiveRequest,
         nonce: CreationNonce,
-    ) -> Result<CreationReceipt, Error> {
+    ) -> Result<(std::process::Output, CreationReceipt), Error> {
         let (output, late) = self.core.children.dispatch_ordinary(
             self.core.command(arguments),
             options,
             Some((self.socket_path().to_owned(), nonce, kind)),
         )?;
-        Reply::new(
+        let receipt = Reply::new(
             output.status.code(),
-            output.stdout,
+            output.stdout.clone(),
             output.stderr.len(),
             late,
         )
-        .ordinary_creation_as(kind, self.socket_path(), nonce, &output.stderr)
+        .ordinary_creation_as(kind, self.socket_path(), nonce, &output.stderr)?;
+        Ok((output, receipt))
     }
 }

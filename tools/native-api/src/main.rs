@@ -20,6 +20,7 @@ const MODULES: &[&str] = &[
     "server/keys.rs",
     "server/operations.rs",
     "server/capture.rs",
+    "server/inspect.rs",
     "plan/run.rs",
     "server/interactive.rs",
     "layout.rs",

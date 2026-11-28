@@ -347,7 +347,7 @@ impl Execution<'_> {
             if let [index] = step.indices() {
                 if let Op::NewSession(request) = &self.steps()[*index] {
                     let receipt = server
-                        .new_session(request.clone())
+                        .create_session_receipt(request.clone())
                         .await
                         .map_err(|error| progress.interrupted(error))?;
                     let generation = receipt.generation();

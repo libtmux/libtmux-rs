@@ -361,8 +361,8 @@ mod window;
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
 pub fn __fuzz_layout(input: &[u8]) {
-    let _ = layout::accepts(input, 1, false);
-    let _ = layout::accepts(input, 2, true);
+    let _ = libtmux_core::layout::accepts(input, 1, false);
+    let _ = libtmux_core::layout::accepts(input, 2, true);
 }
 
 #[cfg(feature = "test-support")]

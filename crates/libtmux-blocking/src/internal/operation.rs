@@ -24,6 +24,18 @@ pub(crate) fn nonce() -> Result<CreationNonce, ObjectError> {
 }
 
 impl Core {
+    pub(crate) fn require_same_server(
+        &self,
+        other: &libtmux_core::ServerIdentity,
+        operation: &'static str,
+    ) -> Result<(), ObjectError> {
+        if other == self.configuration().identity() {
+            Ok(())
+        } else {
+            Err(ObjectError::server_mismatch(operation))
+        }
+    }
+
     pub(crate) fn execute_operation(
         &self,
         arguments: Vec<OsString>,
@@ -31,17 +43,32 @@ impl Core {
         operation: OperationContext,
     ) -> Result<(CommandResult, bool), ObjectError> {
         let options = self.request(operation.deadline)?;
-        let (version, _) = self.qualified_version(&options, false).map_err(crate::before_submission)?;
-        let mut args = Vec::new();
-        if let Some(generation) = self.expected_generation() {
-            args.push("-N".into());
-            generation.queue_guard().extend_argv(&mut args);
-            args.push(";".into());
-            args.extend(arguments.into_iter().skip_while(|arg| arg == "-N"));
-        } else {
-            args.extend(arguments);
-        }
-        self.collect_observation(version.fence_ordinary_argv(args), summary, options)
+        let (version, _) = self
+            .qualified_version(&options, false)
+            .map_err(crate::before_submission)?;
+        self.collect_observation(
+            version.fence_ordinary_argv(self.fence_generation(arguments)),
+            summary,
+            options,
+        )
+    }
+
+    pub(crate) fn fence_generation(&self, arguments: Vec<OsString>) -> Vec<OsString> {
+        let Some(generation) = self.expected_generation() else {
+            return arguments;
+        };
+        let mut args = vec!["-N".into()];
+        let (flags, commands) = arguments.split_at(
+            arguments
+                .iter()
+                .take_while(|arg| *arg == "-N" || *arg == "-C")
+                .count(),
+        );
+        args.extend(flags.iter().filter(|arg| *arg != "-N").cloned());
+        generation.queue_guard().extend_argv(&mut args);
+        args.push(";".into());
+        args.extend_from_slice(commands);
+        args
     }
 
     pub(crate) fn execute_guarded_observation(
@@ -60,9 +87,24 @@ impl Core {
         options: ActiveRequest,
     ) -> Result<(CommandResult, bool), ObjectError> {
         let request = self.next_request_id();
-        let kind = if summary.subcommand() == "capture-pane" { CommandKind::CapturePane } else { CommandKind::ListPanes };
-        let (out, late) = self.output(arguments, options, None).map_err(|error| error.during_read(kind))?;
-        Ok((CommandResult::new(request, summary, ProcessStatus::from_exit_status(out.status), out.stdout, out.stderr), late))
+        let kind = if summary.subcommand() == "capture-pane" {
+            CommandKind::CapturePane
+        } else {
+            CommandKind::ListPanes
+        };
+        let (out, late) = self
+            .output(arguments, options, None)
+            .map_err(|error| error.during_read(kind))?;
+        Ok((
+            CommandResult::new(
+                request,
+                summary,
+                ProcessStatus::from_exit_status(out.status),
+                out.stdout,
+                out.stderr,
+            ),
+            late,
+        ))
     }
 
     pub(crate) fn kill_server(&self) -> Result<CommandResult, ObjectError> {
@@ -71,7 +113,13 @@ impl Core {
         let version = match self.qualified_version(&options, false) {
             Ok((version, _)) => version,
             Err(libtmux_core::Error::ServerGone) if self.expected_generation().is_none() => {
-                return Ok(CommandResult::new(self.next_request_id(), command.summary(), ProcessStatus::from_block_outcome(true), Vec::new(), Vec::new()));
+                return Ok(CommandResult::new(
+                    self.next_request_id(),
+                    command.summary(),
+                    ProcessStatus::from_block_outcome(true),
+                    Vec::new(),
+                    Vec::new(),
+                ));
             }
             Err(error) => return Err(error.into()),
         };
@@ -83,7 +131,15 @@ impl Core {
         command.extend_argv(&mut args);
         let request = self.next_request_id();
         let (out, late) = self.output(version.fence_ordinary_argv(args), options, None)?;
-        if late { return Err(libtmux_core::Error::Deadline.into()); }
-        Ok(CommandResult::new(request, command.summary(), ProcessStatus::from_exit_status(out.status), out.stdout, out.stderr))
+        if late {
+            return Err(libtmux_core::Error::Deadline.into());
+        }
+        Ok(CommandResult::new(
+            request,
+            command.summary(),
+            ProcessStatus::from_exit_status(out.status),
+            out.stdout,
+            out.stderr,
+        ))
     }
 }

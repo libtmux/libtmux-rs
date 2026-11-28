@@ -9,12 +9,15 @@ use libtmux_core::{
 };
 
 mod capture;
+mod inspect;
 mod operations;
 pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 
 impl Server {
     pub(crate) fn endpoint_version(&self) -> Result<TmuxVersion, ObjectError> {
-        let (version, _) = self.core.qualified_version(&self.core.request(self.core.operation_deadline())?, true)?;
+        let (version, _) = self
+            .core
+            .qualified_version(&self.core.request(self.core.operation_deadline())?, true)?;
         Ok(version)
     }
 
@@ -23,18 +26,30 @@ impl Server {
     /// # Errors
     ///
     /// Returns an error for an invalid layout or a daemon unable to apply it.
-    pub fn validate_layouts<'a>(&self, layouts: impl IntoIterator<Item = (&'a OsStr, usize)>) -> Result<(), ObjectError> {
-        let pending = libtmux_core::layout::prepare(layouts)?;
-        libtmux_core::layout::resolve(&pending, &self.endpoint_version()?)?;
+    pub fn validate_layouts<'a>(
+        &self,
+        layouts: impl IntoIterator<Item = (&'a OsStr, usize)>,
+    ) -> Result<(), ObjectError> {
+        let pending = crate::layout::prepare(layouts)?;
+        crate::layout::resolve(&pending, &crate::layout::version(self)?)?;
         Ok(())
     }
 
-    pub(crate) fn for_peer(&self, peer: Option<&Core>, operation: &'static str) -> Result<Self, ObjectError> {
-        let Some(peer) = peer else { return Ok(self.clone()) };
+    pub(crate) fn for_peer(
+        &self,
+        peer: Option<&Core>,
+        operation: &'static str,
+    ) -> Result<Self, ObjectError> {
+        let Some(peer) = peer else {
+            return Ok(self.clone());
+        };
         if self.identity() != peer.configuration().identity() {
             return Err(ObjectError::server_mismatch(operation));
         }
-        self.bound_to(peer.expected_generation().ok_or(libtmux_core::Error::InvalidKey)?)
+        self.bound_to(
+            peer.expected_generation()
+                .ok_or(libtmux_core::Error::InvalidKey)?,
+        )
     }
 
     /// Read the live session named in a creation receipt from either driver.
@@ -42,20 +57,32 @@ impl Server {
     /// # Errors
     ///
     /// Rejects another endpoint, a replaced daemon, or a discarded session.
-    pub fn inspect_session(&self, receipt: &libtmux_core::CreatedSession) -> Result<crate::Session, ObjectError> {
+    pub fn inspect_session(
+        &self,
+        receipt: &libtmux_core::CreatedSession,
+    ) -> Result<crate::Session, ObjectError> {
         if receipt.pane().server_identity() != self.identity() {
             return Err(ObjectError::server_mismatch("inspect-session"));
         }
         let id = receipt.session();
-        self.bound_to(receipt.generation())?.session_by_id(&id)?
-            .ok_or_else(|| ObjectError::from_object_gone(crate::ObjectKind::Session, id.to_string()))
+        self.bound_to(receipt.generation())?
+            .session_by_id(&id)?
+            .ok_or_else(|| {
+                ObjectError::from_object_gone(crate::ObjectKind::Session, id.to_string())
+            })
     }
 
-    pub(crate) fn create_session_receipt(&self, request: libtmux_core::NewSession) -> Result<libtmux_core::CreatedSession, ObjectError> {
+    pub(crate) fn create_session_receipt(
+        &self,
+        request: libtmux_core::NewSession,
+    ) -> Result<libtmux_core::CreatedSession, ObjectError> {
         Ok(self.new_session(request)?)
     }
 
-    pub(crate) fn cleanup_session_receipt(&self, receipt: &libtmux_core::CreatedSession) -> Result<(), ObjectError> {
+    pub(crate) fn cleanup_session_receipt(
+        &self,
+        receipt: &libtmux_core::CreatedSession,
+    ) -> Result<(), ObjectError> {
         Ok(self.kill_created_session(receipt)?)
     }
 
@@ -66,7 +93,11 @@ impl Server {
     /// Returns a generation mismatch or the error that prevented the observation.
     pub fn require_generation(&self, expected: ServerGeneration) -> Result<(), ObjectError> {
         let found = self.generation()?;
-        if found == expected { Ok(()) } else { Err(ObjectError::ServerGenerationChanged { expected, found }) }
+        if found == expected {
+            Ok(())
+        } else {
+            Err(ObjectError::ServerGenerationChanged { expected, found })
+        }
     }
 
     pub(crate) fn from_core(core: Arc<Core>) -> Self {
@@ -141,6 +172,33 @@ impl Server {
     /// Returns an error if the executable cannot run or reports an unsupported version.
     pub fn capabilities(&self) -> Result<&EngineCapabilities, ObjectError> {
         self.core.capabilities()
+    }
+
+    /// Report whether a daemon answers at this endpoint.
+    pub fn is_alive(&self) -> bool {
+        self.check_alive().is_ok()
+    }
+
+    /// Contact the daemon and check its generation when the handle is bound.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the daemon or executable is unavailable or the generation changed.
+    pub fn check_alive(&self) -> Result<(), ObjectError> {
+        if let Some(generation) = self.core.expected_generation() {
+            self.require_generation(generation)
+        } else {
+            self.generation().map(|_| ()).map_err(Into::into)
+        }
+    }
+
+    /// Close ordinary command admission across clones and join their child owners.
+    ///
+    /// # Errors
+    ///
+    /// Reports unfinished cleanup or a retained cleanup error.
+    pub fn shutdown(&self) -> Result<(), ObjectError> {
+        Ok(self.close_ordinary()?)
     }
 
     /// Execute one tmux command and collect its status and byte streams.
