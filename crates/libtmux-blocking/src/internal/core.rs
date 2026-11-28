@@ -221,9 +221,12 @@ impl Core {
     }
 
     pub(crate) fn execute_chain(&self, chain: CommandChain) -> Result<CommandResult, ObjectError> {
-        let options = self.request(self.operation_deadline())?;
+        let deadline = self.operation_deadline();
         let id = self.next_request_id();
         let summary = chain.summary();
+        let options = self
+            .request(deadline)
+            .map_err(|error| self.command_error(id, &summary, error, true))?;
         let launcher = self.config.command();
         let globals = launcher.get_args();
         let first = globals.len();
@@ -245,7 +248,7 @@ impl Core {
             Some(version) => version,
             None => {
                 self.qualified_version(&options, self.generation.is_none())
-                    .map_err(crate::before_submission)?
+                    .map_err(|error| self.command_error(id, &summary, error, true))?
                     .0
             }
         };
@@ -273,6 +276,32 @@ impl Core {
         self.collect_command(id, summary, version.fence_ordinary_argv(args), options)
     }
 
+    fn command_error(
+        &self,
+        id: RequestId,
+        summary: &libtmux_core::CommandSummary,
+        error: libtmux_core::Error,
+        before_dispatch: bool,
+    ) -> ObjectError {
+        use libtmux_core::Error;
+        match error {
+            Error::Busy { limit } => ObjectError::from_overloaded(id.get(), summary.clone(), limit),
+            Error::Closed => ObjectError::executor_shutdown(id.get(), summary.clone()),
+            Error::BeforeSpawn => {
+                ObjectError::timeout_before_dispatch(id.get(), summary.clone(), self.config.timeout)
+            }
+            Error::Deadline if before_dispatch => {
+                ObjectError::timeout_before_dispatch(id.get(), summary.clone(), self.config.timeout)
+            }
+            Error::Deadline => ObjectError::timeout(id.get(), summary.clone(), self.config.timeout),
+            Error::CleanupPending(source) => ObjectError::OperationCleanupPending {
+                source: Box::new(self.command_error(id, summary, *source, before_dispatch)),
+            },
+            other if before_dispatch => crate::before_submission(other).into(),
+            other => other.into(),
+        }
+    }
+
     fn collect_command(
         &self,
         id: RequestId,
@@ -280,9 +309,11 @@ impl Core {
         args: Vec<OsString>,
         options: ActiveRequest,
     ) -> Result<CommandResult, ObjectError> {
-        let (result, late) = self.output(args, options, None)?;
+        let (result, late) = self
+            .output(args, options, None)
+            .map_err(|error| self.command_error(id, &summary, error, false))?;
         if late {
-            return Err(libtmux_core::Error::Deadline.into());
+            return Err(ObjectError::timeout(id.get(), summary, self.config.timeout));
         }
         Ok(CommandResult::new(
             id,

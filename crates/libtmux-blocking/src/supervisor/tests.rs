@@ -1025,3 +1025,47 @@ fn receipt_shaped_capture_bytes_remain_an_observation_failure() {
     assert_eq!(error.effect(), Effect::Observation);
     assert!(matches!(error, Error::ObservationFailed { .. }));
 }
+
+#[test]
+fn raw_requests_report_the_command_and_whether_it_was_submitted() {
+    let fixture = fixture::Fixture::new();
+    let server = Server::builder()
+        .socket_path(fixture.path("socket"))
+        .dispatch_limits(
+            crate::DispatchLimits::default()
+                .max_in_flight(1)
+                .acquire_timeout(Some(Duration::from_millis(10))),
+        )
+        .build()
+        .unwrap();
+    let permit = server
+        .core
+        .children
+        .reserve_ordinary(&options(Duration::from_secs(2), 1024))
+        .unwrap();
+    let error = server
+        .cmd(crate::Command::new("list-sessions"))
+        .unwrap_err();
+    assert!(
+        matches!(error, crate::Error::Overloaded { in_flight: 1, .. }),
+        "{error:?}"
+    );
+    drop(permit);
+    server.shutdown().unwrap();
+    let error = server
+        .cmd(crate::Command::new("list-sessions"))
+        .unwrap_err();
+    assert!(
+        matches!(error, crate::Error::ExecutorShutdown { .. }),
+        "{error:?}"
+    );
+
+    let server = stalled_native_server(&fixture, Duration::from_millis(90));
+    for (name, before) in [("list-sessions", true), ("-V", false)] {
+        let error = server.cmd(crate::Command::new(name)).unwrap_err();
+        assert!(
+            matches!(error, crate::Error::Timeout { before_dispatch, .. } if before_dispatch == before),
+            "{error:?}"
+        );
+    }
+}
