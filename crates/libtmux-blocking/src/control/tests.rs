@@ -12,7 +12,7 @@ fn managed() -> Option<(Fixture, ControlMode)> {
     if !version.managed_control_eligible(true) {
         return None;
     }
-    let mode = ControlMode::attach(&fixture.server, "$0".parse().unwrap()).unwrap();
+    let mode = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap();
     Some((fixture, mode))
 }
 
@@ -30,7 +30,7 @@ fn ordinary_close_preserves_attached_control_and_refuses_new_qualification() {
         )
         .unwrap();
     assert_eq!(reply.blocks()[0].output(), b"still attached\n");
-    let error = ControlMode::attach(&fixture.server.clone(), "$0".parse().unwrap()).unwrap_err();
+    let error = ControlMode::attach(&fixture.server.clone(), &"$0".parse().unwrap()).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
     assert!(matches!(
         std::error::Error::source(&error)
@@ -52,7 +52,7 @@ fn initial_control_probe_waits_for_a_busy_executable() {
         std::thread::sleep(Duration::from_millis(40));
         drop(writer);
     });
-    let result = ControlMode::attach(&fixture.server, "$0".parse().unwrap());
+    let result = ControlMode::attach(&fixture.server, &"$0".parse().unwrap());
     release.join().unwrap();
     result
         .expect("probe runs once the writer closes")
@@ -144,7 +144,7 @@ fn native_attachment_keeps_session_environment() {
     for name in [VARIABLE, ABSENT] {
         fixture.checked(["set-environment", "-t", "$0", name, "session"]);
     }
-    let mode = ControlMode::attach(&fixture.server, "$0".parse().unwrap()).unwrap();
+    let mode = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap();
     assert_eq!(
         fixture
             .checked(["show-environment", "-t", "$0", VARIABLE])
@@ -226,12 +226,15 @@ fn normal_remote_exit_is_the_last_notice() {
     let (_sender, mut events) = mode.split();
     fixture.checked(["detach-client", "-s", "$0"]);
     let mut saw_exit = false;
-    while let Some(notice) = events.next_event().unwrap() {
+    for notice in events.by_ref() {
+        let notice = notice.unwrap();
         assert!(!saw_exit, "a notice arrived after %exit");
         saw_exit = matches!(notice, ControlNotice::Event(Event::Exit { .. }));
     }
     assert!(saw_exit);
+    assert!(events.next().is_none());
     assert!(events.next_event().unwrap().is_none());
+    assert!(events.next().is_none());
     events.shutdown().unwrap();
 }
 
@@ -254,6 +257,52 @@ fn buffered_output_precedes_a_remote_exit_after_the_child_exits() {
 }
 
 #[test]
+fn buffered_output_precedes_one_abnormal_eof_error() {
+    let fixture = ProtocolFixture::new("buffered-eof");
+    let (_sender, mut events) = fixture.attach(ControlLimits::default()).split();
+    std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while events.shared.lock().cleanup.is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "the producer finishes before iteration"
+        );
+        std::thread::sleep(INTERVAL);
+    }
+    let mut bytes = Vec::new();
+    loop {
+        match events.next() {
+            Some(Ok(ControlNotice::Event(Event::Output { pane, bytes: chunk }))) => {
+                assert_eq!(pane.as_ref(), "%3");
+                bytes.extend(chunk);
+            }
+            Some(Ok(_)) => {}
+            Some(Err(error)) => {
+                assert_eq!(error.fault(), Some(ControlFault::Disconnected));
+                break;
+            }
+            None => panic!("an abnormal EOF must report its terminal error"),
+        }
+    }
+    let expected = [b"before-abnormal-eof:".as_slice(), &vec![b'x'; 32 * 1024]].concat();
+    assert!(
+        bytes == expected,
+        "buffered output missing or changed ({} of {} bytes)",
+        bytes.len(),
+        expected.len()
+    );
+    assert!(events.next().is_none());
+    assert!(events.next_event().unwrap().is_none());
+    assert!(events.next().is_none());
+    assert_eq!(
+        events.shutdown().unwrap_err().fault(),
+        Some(ControlFault::Disconnected)
+    );
+    #[cfg(target_os = "linux")]
+    fixture.reaped();
+}
+
+#[test]
 fn an_idle_eof_yields_one_terminal_error() {
     let fixture = ProtocolFixture::new("ordinary");
     let mode = fixture.attach(ControlLimits::default());
@@ -268,16 +317,24 @@ fn an_idle_eof_yields_one_terminal_error() {
     )
     .unwrap();
     loop {
-        match events.next_event() {
-            Ok(Some(_)) => {}
-            Err(error) => {
+        match events.next() {
+            Some(Ok(_)) => {}
+            Some(Err(error)) => {
                 assert_eq!(error.fault(), Some(ControlFault::Disconnected));
                 break;
             }
-            Ok(None) => panic!("unexpected EOF needs a terminal error"),
+            None => panic!("unexpected EOF needs a terminal error"),
         }
     }
+    assert!(events.next().is_none());
     assert!(events.next_event().unwrap().is_none());
+    assert!(events.next().is_none());
+    for _ in 0..2 {
+        assert_eq!(
+            events.shutdown().unwrap_err().fault(),
+            Some(ControlFault::Disconnected)
+        );
+    }
 }
 
 #[test]
@@ -368,7 +425,7 @@ fn managed_control_accepts_a_compatible_client_older_than_the_daemon_floor() {
         "the test needs an older client"
     );
     let transport = fixture.server.clone().with_executable(client);
-    let mode = ControlMode::attach(&transport, "$0".parse().unwrap()).unwrap();
+    let mode = ControlMode::attach(&transport, &"$0".parse().unwrap()).unwrap();
     let reply = mode
         .send(
             Command::new("display-message")
@@ -391,7 +448,7 @@ fn managed_control_refuses_the_ordinary_supported_floor() {
     if version.managed_control_eligible(true) {
         return;
     }
-    let error = ControlMode::attach(&fixture.server, "$0".parse().unwrap()).unwrap_err();
+    let error = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
 }
 
@@ -427,7 +484,7 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
     }
     let mode = ControlMode::attach_with_limits(
         &fixture.server,
-        "$0".parse().unwrap(),
+        &"$0".parse().unwrap(),
         ControlLimits {
             max_events: 0,
             max_event_bytes: 0,
@@ -577,7 +634,7 @@ impl ProtocolFixture {
     }
 
     fn attach(&self, limits: ControlLimits) -> ControlMode {
-        ControlMode::attach_with_limits(&self.server, "$0".parse().unwrap(), limits).unwrap()
+        ControlMode::attach_with_limits(&self.server, &"$0".parse().unwrap(), limits).unwrap()
     }
 
     fn wait_for(&self, name: &str) {
@@ -688,7 +745,7 @@ fn last_handle_drop_stops_the_owned_client() {
 #[test]
 fn failed_attached_identity_never_exposes_a_sender() {
     let fixture = ProtocolFixture::new("wrong-generation");
-    let error = ControlMode::attach(&fixture.server, "$0".parse().unwrap()).unwrap_err();
+    let error = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap_err();
     assert_eq!(error.fault(), Some(ControlFault::InvalidChallenge));
     assert_eq!(error.effect(), Effect::NotSubmitted);
     #[cfg(target_os = "linux")]
@@ -821,10 +878,12 @@ for line in sys.stdin:
     elif fence:
         block()
         os.write(1, f'unknown command: libtmux-control-fence:{fence.group(1)}\n'.encode())
-        if challenged and scenario == 'buffered-exit':
+        if challenged and scenario in ('buffered-exit', 'buffered-eof'):
             while not (root / 'release').exists():
                 time.sleep(0.002)
-            os.write(1, b'%output %3 ' + b'x' * 32768 + b'\n%exit done\n')
+            named = b'before-abnormal-eof:' if scenario == 'buffered-eof' else b''
+            ending = b'%exit done\n' if scenario == 'buffered-exit' else b''
+            os.write(1, b'%output %3 ' + named + b'x' * 32768 + b'\n' + ending)
             sys.exit(0)
         if challenged and scenario == 'stall-writes':
             sys.stdin.read(1)

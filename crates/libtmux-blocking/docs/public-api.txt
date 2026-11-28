@@ -27,9 +27,9 @@ function libtmux_blocking::control::ControlError::is_cleanup_pending: fn(&self) 
 function libtmux_blocking::control::ControlError::policy_refusal: fn(&self) -> Option<libtmux_blocking::control::ControlCommandRefusal>
 function libtmux_blocking::control::ControlEvents::next_event: fn(&mut self) -> Result<Option<libtmux_blocking::control::ControlNotice>, libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlEvents::shutdown: fn(&self) -> Result<(), libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::attach: fn(server: &libtmux_blocking::Server, session: SessionId) -> Result<Self, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::attach_with_limits: fn(server: &libtmux_blocking::Server, session: SessionId, limits: libtmux_blocking::control::ControlLimits) -> Result<Self, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::attach_with_options: fn(server: &libtmux_blocking::Server, session: SessionId, limits: libtmux_blocking::control::ControlLimits, options: libtmux_blocking::RequestOptions) -> Result<Self, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::attach: fn(server: &libtmux_blocking::Server, session: &SessionId) -> Result<Self, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::attach_with_limits: fn(server: &libtmux_blocking::Server, session: &SessionId, limits: libtmux_blocking::control::ControlLimits) -> Result<Self, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::attach_with_options: fn(server: &libtmux_blocking::Server, session: &SessionId, limits: libtmux_blocking::control::ControlLimits, options: libtmux_blocking::RequestOptions) -> Result<Self, libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlMode::next_event: fn(&mut self) -> Result<Option<libtmux_blocking::control::ControlNotice>, libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlMode::send: fn(&self, command: Command) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlMode::shutdown: fn(&self) -> Result<(), libtmux_blocking::control::ControlError>
@@ -63,6 +63,8 @@ impl Eq for libtmux_blocking::RequestTimeout
 impl Error for libtmux_blocking::control::ControlError
 impl From<Error> for libtmux_blocking::control::ControlError
 impl From<libtmux_blocking::control::ControlCommandRefusal> for libtmux_blocking::control::ControlError
+impl FusedIterator for libtmux_blocking::control::ControlEvents
+impl Iterator for libtmux_blocking::control::ControlEvents
 impl PartialEq for libtmux_blocking::RequestTimeout
 impl TrivialClone for libtmux_blocking::RequestTimeout
 module libtmux_blocking::control

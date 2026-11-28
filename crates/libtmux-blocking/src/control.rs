@@ -44,7 +44,8 @@ const FINISHED: u8 = 4;
 /// use libtmux_blocking::{Server, control::ControlMode};
 /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
 /// let server = Server::at("/tmp/libtmux-rs-dev/example/socket")?;
-/// let control = ControlMode::attach(&server, "$0".parse()?)?;
+/// let session = "$0".parse()?;
+/// let control = ControlMode::attach(&server, &session)?;
 /// control.shutdown()?;
 /// # Ok(())
 /// # }
@@ -62,7 +63,7 @@ impl ControlMode {
     ///
     /// Refuses unsupported versions, failed probes, changed endpoints,
     /// incompatible protocol behaviour and incomplete attachment or cleanup.
-    pub fn attach(server: &Server, session: SessionId) -> Result<Self, ControlError> {
+    pub fn attach(server: &Server, session: &SessionId) -> Result<Self, ControlError> {
         Self::attach_with_options(
             server,
             session,
@@ -78,7 +79,7 @@ impl ControlMode {
     /// Returns the same qualification and cleanup failures as [`Self::attach`].
     pub fn attach_with_limits(
         server: &Server,
-        session: SessionId,
+        session: &SessionId,
         limits: ControlLimits,
     ) -> Result<Self, ControlError> {
         Self::attach_with_options(server, session, limits, RequestOptions::default())
@@ -90,13 +91,9 @@ impl ControlMode {
     ///
     /// Qualification failures precede caller command submission. A spawned
     /// control child remains owned until process-group cleanup and reaping.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "attachment consumes one session and request policy for the owned connection"
-    )]
     pub fn attach_with_options(
         server: &Server,
-        session: SessionId,
+        session: &SessionId,
         limits: ControlLimits,
         options: RequestOptions,
     ) -> Result<Self, ControlError> {
@@ -417,14 +414,18 @@ impl Drop for ControlSender {
 /// The sole consumer of bounded notifications and explicit loss boundaries.
 ///
 /// Slow or dropped subscribers never stop reply collection.
+/// Iteration waits for each notice and returns a terminal error once, after
+/// queued notices. Further iteration is exhausted. Explicit shutdown still
+/// reports the retained connection or cleanup result.
 ///
 /// # Examples
 ///
 /// ```no_run
 /// use libtmux_blocking::control::ControlEvents;
 /// # fn example(events: &mut ControlEvents) -> Result<(), Box<dyn std::error::Error>> {
-/// let next = events.next_event()?;
-/// # let _ = next;
+/// for notice in events.by_ref() {
+///     println!("{:?}", notice?);
+/// }
 /// # Ok(())
 /// # }
 /// ```
@@ -480,11 +481,23 @@ impl ControlEvents {
     ///
     /// # Errors
     ///
-    /// Returns signal, reap or pending-cleanup errors.
+    /// Returns the retained terminal connection or cleanup error, including
+    /// one already delivered by [`Self::next_event`] or iteration. Cleanup may
+    /// still be pending.
     pub fn shutdown(&self) -> Result<(), ControlError> {
         self.shared.shutdown()
     }
 }
+
+impl Iterator for ControlEvents {
+    type Item = Result<ControlNotice, ControlError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.next_event().transpose()
+    }
+}
+
+impl std::iter::FusedIterator for ControlEvents {}
 
 impl Drop for ControlEvents {
     fn drop(&mut self) {
