@@ -407,6 +407,9 @@ async fn outcome_after_stream_loss(pane: &Pane) -> Result<WaitOutcome, Error> {
     match pane.refreshed().await {
         Ok(current) if !current.is_dead() => Ok(WaitOutcome::StreamLost),
         Ok(_) => Ok(WaitOutcome::PaneClosed),
+        Err(
+            error @ (Error::OperationAndCleanup { .. } | Error::OperationCleanupPending { .. }),
+        ) => Err(error),
         Err(error)
             if matches!(
                 error.kind(),
@@ -675,24 +678,18 @@ async fn wait_on_output(
                 // not that the pane stopped: a detached control client ends
                 // it too. Only a pane that cannot be read, or one tmux holds
                 // dead, has closed.
-                outcome = outcome_after_stream_loss(pane).await?;
+                outcome = match outcome_after_stream_loss(pane).await {
+                    Ok(observed) => observed,
+                    Err(error) => return Error::after_cleanup(Err(error), output.shutdown().await),
+                };
                 break;
             }
             Ok(Some(Err(primary))) => {
-                if pipe_disconnected(&primary)
-                    && let Ok(Ok(observed)) =
-                        tokio::time::timeout_at(deadline, outcome_after_stream_loss(pane)).await
-                {
-                    outcome = observed;
-                    break;
+                match resolve_wait_error(pane, primary, deadline).await {
+                    Ok(observed) => outcome = observed,
+                    Err(error) => return Error::after_cleanup(Err(error), output.shutdown().await),
                 }
-                return Err(match output.shutdown().await {
-                    Ok(()) => primary,
-                    Err(cleanup) => Error::OperationAndCleanup {
-                        primary: Box::new(primary),
-                        cleanup: Box::new(cleanup),
-                    },
-                });
+                break;
             }
             Err(_) => break,
         }
@@ -738,6 +735,42 @@ fn pipe_disconnected(error: &Error) -> bool {
         source: Some(source),
         ..
     } if matches!(source.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
+}
+
+async fn resolve_wait_error(
+    pane: &Pane,
+    primary: Error,
+    deadline: tokio::time::Instant,
+) -> Result<WaitOutcome, Error> {
+    if !pipe_disconnected(&primary) {
+        return Err(primary);
+    }
+    match tokio::time::timeout_at(deadline, outcome_after_stream_loss(pane)).await {
+        Ok(Ok(observed)) => Ok(observed),
+        Ok(Err(lookup)) => Err(with_lookup_cleanup(primary, lookup)),
+        Err(_) => Err(primary),
+    }
+}
+
+// A failed look cannot establish pane loss. Preserve any cleanup the supervisor
+// already reported when it returned that look.
+fn with_lookup_cleanup(primary: Error, lookup: Error) -> Error {
+    match lookup {
+        Error::OperationAndCleanup { cleanup, .. } => Error::OperationAndCleanup {
+            primary: Box::new(primary),
+            cleanup,
+        },
+        Error::OperationCleanupPending { .. } | Error::ShutdownPending => {
+            Error::OperationCleanupPending {
+                source: Box::new(primary),
+            }
+        }
+        cleanup @ Error::WaitChild { .. } => Error::OperationAndCleanup {
+            primary: Box::new(primary),
+            cleanup: Box::new(cleanup),
+        },
+        _ => primary,
+    }
 }
 
 /// Preserve the observed end if the connection's last write also lost its peer.

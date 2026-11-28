@@ -9,6 +9,42 @@ use std::process::{Command, Stdio};
 
 const FRAME_PREFIX: &str = "__LIBTMUX_MCP_DONE_";
 
+#[test]
+fn failed_pane_lookup_preserves_the_stream_error_and_child_cleanup() {
+    let stream = || Error::ControlGap {
+        dropped: 2,
+        included_pause: true,
+    };
+    let lookup = || Error::ServerGone {
+        command: "list-panes",
+        kind: libtmux_tokio::ServerGoneKind::Stopped,
+    };
+    let is_stream = |error: &Error| matches!(error, Error::ControlGap { dropped: 2, .. });
+
+    assert!(is_stream(&with_lookup_cleanup(stream(), lookup())));
+
+    let failed = Error::OperationAndCleanup {
+        primary: Box::new(lookup()),
+        cleanup: Box::new(Error::ControlGap {
+            dropped: 7,
+            included_pause: false,
+        }),
+    };
+    assert!(matches!(
+        with_lookup_cleanup(stream(), failed),
+        Error::OperationAndCleanup { primary, cleanup }
+            if is_stream(&primary) && matches!(*cleanup, Error::ControlGap { dropped: 7, .. })
+    ));
+
+    let pending = Error::OperationCleanupPending {
+        source: Box::new(lookup()),
+    };
+    assert!(matches!(
+        with_lookup_cleanup(stream(), pending),
+        Error::OperationCleanupPending { source } if is_stream(&source)
+    ));
+}
+
 struct NativeFrameFixture {
     root: std::path::PathBuf,
     socket: std::path::PathBuf,
