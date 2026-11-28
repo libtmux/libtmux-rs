@@ -2,7 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use libtmux_core::{CreatedSession, CreationNonce, Effect, Reply};
+use libtmux_core::{CreationNonce, CreationReceipt, Effect, Reply};
 use tokio::time::Instant;
 
 use crate::Error;
@@ -64,7 +64,7 @@ impl OperationContext {
             .map(|creation| Arc::clone(&creation.stdout))
     }
 
-    fn receipt(&self) -> Option<CreatedSession> {
+    fn receipt(&self) -> Option<CreationReceipt> {
         let creation = self.creation.as_ref()?;
         let bytes = creation
             .stdout

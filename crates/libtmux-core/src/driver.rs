@@ -312,7 +312,7 @@ pub enum Error {
         /// Evidence about whether the operation ran.
         effect: crate::Effect,
         /// A verified creation receipt, when one was collected.
-        receipt: Option<Box<crate::CreatedSession>>,
+        receipt: Option<Box<crate::CreationReceipt>>,
         /// The failure from the existing supervised executor.
         #[source]
         source: Box<Error>,

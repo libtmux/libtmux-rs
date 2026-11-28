@@ -1122,7 +1122,7 @@ fn created_from_reply(
     }
     if !reply.succeeded() {
         return Err(libtmux_core::Error::CreationFollowup {
-            receipt: Some(Box::new(receipt)),
+            receipt: Some(Box::new(receipt.into())),
             status: None,
             late: false,
         }

@@ -1,4 +1,4 @@
-use crate::{CreatedSession, Effect};
+use crate::{CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, Effect};
 
 use super::{Error, ErrorKind};
 
@@ -37,30 +37,50 @@ impl Error {
 
     /// Preserve the acknowledged IDs when a later step fails.
     #[must_use]
-    pub fn after_creation(self, receipt: CreatedSession) -> Self {
+    pub fn after_creation(self, receipt: impl Into<CreationReceipt>) -> Self {
         Self::OperationFailure {
             effect: Effect::Created,
-            receipt: Some(Box::new(receipt)),
+            receipt: Some(Box::new(receipt.into())),
             source: Box::new(self),
         }
     }
 
     /// Borrow a creation receipt verified before a later failure.
     #[must_use]
-    pub fn creation_receipt(&self) -> Option<&CreatedSession> {
+    pub fn creation_evidence(&self) -> Option<&CreationReceipt> {
         match self {
-            Self::CoreOperation { source } => source.creation_receipt(),
+            Self::CoreOperation { source } => source.creation_evidence(),
             Self::OperationFailure {
                 receipt, source, ..
-            } => receipt.as_deref().or_else(|| source.creation_receipt()),
+            } => receipt.as_deref().or_else(|| source.creation_evidence()),
             #[cfg(feature = "plan")]
-            Self::PlanInterrupted { source, .. } => source.creation_receipt(),
-            Self::OperationAndCleanup { primary, .. } => primary.creation_receipt(),
+            Self::PlanInterrupted { source, .. } => source.creation_evidence(),
+            Self::OperationAndCleanup { primary, .. } => primary.creation_evidence(),
             Self::OperationCleanupPending { source } | Self::AfterEffect { source, .. } => {
-                source.creation_receipt()
+                source.creation_evidence()
             }
             _ => None,
         }
+    }
+
+    /// Borrow the receipt for an acknowledged session creation.
+    #[must_use]
+    pub fn creation_receipt(&self) -> Option<&CreatedSession> {
+        self.creation_evidence()
+            .and_then(CreationReceipt::as_session)
+    }
+
+    /// Borrow the receipt for an acknowledged window creation.
+    #[must_use]
+    pub fn created_window(&self) -> Option<&CreatedWindow> {
+        self.creation_evidence()
+            .and_then(CreationReceipt::as_window)
+    }
+
+    /// Borrow the receipt for an acknowledged pane split.
+    #[must_use]
+    pub fn created_pane(&self) -> Option<&CreatedPane> {
+        self.creation_evidence().and_then(CreationReceipt::as_pane)
     }
 
     /// Return the effect evidence for a shared typed operation failure.
@@ -190,7 +210,7 @@ mod tests {
             .unwrap();
         let primary = || {
             Error::from(crate::Error::CreationFollowup {
-                receipt: Some(Box::new(receipt.clone())),
+                receipt: Some(Box::new(receipt.clone().into())),
                 status: Some(1),
                 late: false,
             })
