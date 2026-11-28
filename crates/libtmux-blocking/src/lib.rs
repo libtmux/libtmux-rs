@@ -586,7 +586,10 @@ impl Server {
         observed.decode_capture(output.status.code(), output.stdout, &output.stderr, late)
     }
 
-    fn request_options(&self, options: Option<RequestOptions>) -> Result<ActiveRequest, Error> {
+    fn request_options(
+        &self,
+        options: Option<RequestOptions>,
+    ) -> Result<ActiveRequest, OperationError> {
         match options {
             Some(options) => options.start(),
             None => self.core.request(self.core.operation_deadline()),
