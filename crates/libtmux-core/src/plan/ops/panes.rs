@@ -229,8 +229,8 @@ impl SplitWindow {
 
     /// Start the new pane in this directory.
     ///
-    /// tmux expands this as a format, so [`crate::escape_format`] belongs
-    /// around text a program did not write.
+    /// The path is literal. Pass the original text; the plan escapes tmux
+    /// format markers before dispatch.
     #[must_use]
     pub fn start_directory(mut self, directory: impl Into<OsString>) -> Self {
         self.start_directory = Some(directory.into());

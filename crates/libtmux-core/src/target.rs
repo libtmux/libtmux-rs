@@ -77,9 +77,9 @@ impl std::error::Error for IdParseError {}
 /// itself -- which also makes a directory whose name really contains `#`
 /// reachable, where passing it through unescaped does not.
 ///
-/// Every typed argument that tmux expands takes [`TmuxArg`], which applies
-/// this on conversion, so a caller reaches for this directly only when
-/// building raw tmux command arguments.
+/// [`TmuxArg`] converts ordinary text, and plan builders lower names and
+/// start directories, with this escaping already applied. Use this function
+/// directly when building raw tmux command arguments.
 ///
 /// # Examples
 ///
