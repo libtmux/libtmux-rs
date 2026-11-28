@@ -590,9 +590,9 @@ guard.shutdown()?;
     /// # Errors
     ///
     /// Returns an error when tmux refuses the command or its output cannot be
-    /// decoded. A failing `after-new-window` hook can leave the new window
-    /// in this session without returning its ID. Inspect the session before
-    /// repeating the request.
+    /// decoded. A later hook or refresh can fail after creation. Inspect
+    /// [`Error::created_window`] for its verified receipt before deciding
+    /// whether to repeat the request.
     pub fn new_window(&self, options: impl Into<NewWindowOptions>) -> Result<Window, Error> {
         let server = crate::Server::from_core(Arc::clone(&self.core));
         let receipt = server.new_window(self.key(), options)?;
