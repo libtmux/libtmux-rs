@@ -71,7 +71,7 @@ fn ordinary_close_confirms_delayed_cleanup_across_clones() {
         ..Children::with_limit(1)
     };
     let mut server = Server::at(fixture.path("socket")).unwrap();
-    server.children = children.clone();
+    Arc::make_mut(&mut server.core).children = children.clone();
     let clone = server.clone();
     let worker = children.clone();
     let command = fixture.child(fixture::PARKED);
@@ -104,6 +104,7 @@ fn ordinary_close_confirms_delayed_cleanup_across_clones() {
     assert!(std::path::Path::new("/proc").join(pid.trim()).exists());
     assert!(matches!(
         clone
+            .core
             .children
             .dispatch(side_effect(), options(Duration::from_secs(3), 4096), None),
         Err(Error::Closed)
@@ -139,7 +140,7 @@ fn ordinary_close_retains_cleanup_failure_after_the_caller_returns() {
         ..Children::with_limit(1)
     };
     let mut server = Server::at(fixture.path("socket")).unwrap();
-    server.children = children.clone();
+    Arc::make_mut(&mut server.core).children = children.clone();
     let command = fixture.child(fixture::PARKED);
     let request = options(Duration::from_secs(5), 4096);
     let cancellation = request.cancellation.clone();
@@ -186,7 +187,7 @@ fn ordinary_close_retains_ownership_and_failure_when_the_worker_panics() {
         ..Children::with_limit(1)
     };
     let mut server = Server::at(fixture.path("socket")).unwrap();
-    server.children = children.clone();
+    Arc::make_mut(&mut server.core).children = children.clone();
     let command = fixture.child(fixture::PARKED);
     let request = options(Duration::from_secs(5), 4096);
     let cancellation = request.cancellation.clone();
@@ -226,7 +227,7 @@ fn ordinary_close_allows_an_admitted_request_to_finish() {
     });
     fixture.wait_for("pid");
     let mut server = Server::at(fixture.path("socket")).unwrap();
-    server.children = children.clone();
+    Arc::make_mut(&mut server.core).children = children.clone();
     let closer = server.clone();
     let close = std::thread::spawn(move || closer.close_ordinary());
     let end = Instant::now() + Duration::from_secs(3);
@@ -266,7 +267,7 @@ fn ordinary_close_allows_an_admitted_request_to_finish() {
 fn ordinary_close_and_concurrent_admission_have_one_order_across_clones() {
     let fixture = fixture::Fixture::new();
     let mut server = Server::at(fixture.path("socket")).unwrap();
-    server.children = Children::with_limit(8);
+    Arc::make_mut(&mut server.core).children = Children::with_limit(8);
     let start = Arc::new(std::sync::Barrier::new(9));
     let workers: Vec<_> = (0..8)
         .map(|index| {
@@ -278,6 +279,7 @@ fn ordinary_close_and_concurrent_admission_have_one_order_across_clones() {
             std::thread::spawn(move || {
                 start.wait();
                 clone
+                    .core
                     .children
                     .dispatch(command, options(Duration::from_secs(3), 4096), None)
             })

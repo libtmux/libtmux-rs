@@ -40,15 +40,18 @@ impl Server {
         queue: CommandChain,
         operation: CommandKind,
     ) -> Result<(), Error> {
-        if endpoint.socket_path() != self.socket {
+        if endpoint.socket_path() != self.socket_path() {
             return Err(Error::WrongEndpoint);
         }
         let options = RequestOptions::default().start()?;
         let (version, _) = self
+            .core
             .qualified_version(&options, false)
             .map_err(before_submission)?;
         let (args, _) = queue.into_argv(&["-N".into()]);
-        let (output, late) = self.output(version.fence_ordinary_argv(args), options, None)?;
+        let (output, late) = self
+            .core
+            .output(version.fence_ordinary_argv(args), options, None)?;
         if output.status.success() && !late {
             return Ok(());
         }

@@ -46,7 +46,7 @@ fn initial_control_probe_waits_for_a_busy_executable() {
     let fixture = ProtocolFixture::new("ordinary");
     let writer = std::fs::OpenOptions::new()
         .write(true)
-        .open(&fixture.server.executable)
+        .open(fixture.server.tmux_executable())
         .unwrap();
     let release = std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(40));
@@ -65,8 +65,11 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let fixture = Fixture::new();
-    let endpoint =
-        pin::PinnedEndpoint::new(&fixture.server.socket, &fixture.server.executable).unwrap();
+    let endpoint = pin::PinnedEndpoint::new(
+        fixture.server.socket_path(),
+        fixture.server.tmux_executable(),
+    )
+    .unwrap();
     std::fs::set_permissions(
         endpoint.executable(),
         std::fs::Permissions::from_mode(0o700),
@@ -81,11 +84,12 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
         std::fs::Permissions::from_mode(0o500),
     )
     .unwrap();
-    let pinned = Server {
-        socket: endpoint.socket(),
-        executable: endpoint.executable().as_os_str().to_owned(),
-        children: fixture.server.children.clone(),
-    };
+    let pinned = Server::from_core(Arc::new(
+        fixture
+            .server
+            .core
+            .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
+    ));
     let options = RequestOptions {
         timeout: crate::RequestTimeout::After(Duration::from_millis(30)),
         ..Default::default()

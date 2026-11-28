@@ -288,14 +288,16 @@ fn a_resized_viewport_fails_the_same_queue_extent_guard() {
     let key = fixture.screen();
     let observed = fixture
         .server
+        .core
         .probe_pane(key.id(), RequestOptions::default().start().unwrap())
         .unwrap();
     fixture.checked(["resize-window", "-t", "screen:", "-y", "7"]);
     let (output, late) = fixture
         .server
+        .core
         .output(
             observed
-                .capture_arguments(&fixture.server.socket, &key)
+                .capture_arguments(fixture.server.socket_path(), &key)
                 .unwrap(),
             RequestOptions::default().start().unwrap(),
             None,
@@ -548,4 +550,38 @@ fn snapshots_keep_the_observed_session_name_and_count_a_linked_window_once() {
             .unwrap()
             .is_empty()
     );
+}
+
+#[test]
+fn ordinary_commands_preserve_status_arguments_and_shared_request_ids() {
+    use libtmux_core::{Command, CommandChain};
+
+    let f = Fixture::new();
+    let first = f
+        .server
+        .cmd(
+            Command::new("set-buffer")
+                .arg("-b")
+                .arg("parity")
+                .arg("--")
+                .sensitive_arg("a;#"),
+        )
+        .unwrap();
+    assert!(first.success());
+    let show = Command::new("show-buffer").arg("-b").arg("parity");
+    assert_eq!(f.server.cmd(show).unwrap().stdout(), b"a;#");
+    let message = Command::new("display-message").arg("-p");
+    let second = f
+        .server
+        .clone()
+        .chain(CommandChain::new(message.clone().arg("first")).then(message.arg("second")))
+        .unwrap();
+    assert_eq!(second.stdout(), b"first\nsecond\n");
+    assert!(second.request_id() > first.request_id());
+    let failure = f
+        .server
+        .cmd(Command::new("show-buffer").arg("-b").arg("missing"))
+        .unwrap();
+    assert!(!failure.success());
+    assert!(failure.refusal_for("show-buffer").is_some());
 }

@@ -99,15 +99,15 @@ impl ControlMode {
     ) -> Result<Self, ControlError> {
         let options = options.start()?;
         supervisor::check_before_spawn(&options)?;
-        let permit = server.children.reserve_persistent()?;
+        let permit = server.core.children.reserve_persistent()?;
         let initial = probe(server, session.clone(), &options)?;
-        let endpoint = pin::PinnedEndpoint::new(&server.socket, &server.executable)
+        let endpoint = pin::PinnedEndpoint::new(server.socket_path(), server.tmux_executable())
             .map_err(|error| ControlError::native(error, false))?;
-        let pinned = Server {
-            socket: endpoint.socket(),
-            executable: endpoint.executable().as_os_str().to_owned(),
-            children: server.children.clone(),
-        };
+        let pinned = Server::from_core(Arc::new(
+            server
+                .core
+                .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
+        ));
         qualify_client(&pinned, &options)?;
         let identity = probe(&pinned, session.clone(), &options)?;
         if identity != initial {
@@ -135,7 +135,7 @@ impl ControlMode {
             identity,
         });
         let (tx, rx) = mpsc::sync_channel(limits.max_pending_requests);
-        let mut command = pinned.command([
+        let mut command = pinned.core.command([
             "-N",
             "-C",
             "attach-session",
@@ -686,13 +686,17 @@ fn run_probe(
 }
 
 fn qualify_client(server: &Server, options: &ActiveRequest) -> Result<(), ControlError> {
-    let (output, late) = run_probe(options, || server.output(["-V"], options.clone(), None))?;
+    let (output, late) = run_probe(options, || {
+        server.core.output(["-V"], options.clone(), None)
+    })?;
     if late || !output.status.success() {
         return Err(ControlError::protocol(ControlFault::AttachRejected, false));
     }
-    let client =
-        libtmux_core::TmuxVersion::parse_executable_output(&server.executable, &output.stdout)
-            .map_err(libtmux_core::Error::from)?;
+    let client = libtmux_core::TmuxVersion::parse_executable_output(
+        server.tmux_executable(),
+        &output.stdout,
+    )
+    .map_err(libtmux_core::Error::from)?;
     client
         .ensure_supported()
         .map_err(libtmux_core::Error::from)?;
@@ -707,8 +711,9 @@ fn probe(
     let probe = ControlProbe::new(session, fresh_nonce(options)?);
     let (output, late) = run_probe(options, || {
         server
+            .core
             .children
-            .dispatch_probe(server.command(probe.arguments()), options.clone())
+            .dispatch_probe(server.core.command(probe.arguments()), options.clone())
     })?;
     Ok(probe.decode_ordinary(output.status.code(), &output.stdout, &output.stderr, late)?)
 }

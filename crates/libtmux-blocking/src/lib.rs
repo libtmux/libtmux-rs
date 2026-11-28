@@ -7,7 +7,7 @@
 #![doc = include_str!("../README.md")]
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Output;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,7 +26,10 @@ pub use libtmux_core::driver::{
     OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
 };
 
+mod internal;
 mod mutations;
+mod server;
+use internal::core::{Core, CoreConfiguration};
 mod supervisor;
 
 /// A cancellation signal shared by the caller and its native subprocess.
@@ -163,9 +166,7 @@ struct ActiveRequest {
 /// ```
 #[derive(Clone, Debug)]
 pub struct Server {
-    socket: PathBuf,
-    executable: OsString,
-    children: supervisor::Children,
+    pub(crate) core: Arc<Core>,
 }
 
 impl Server {
@@ -183,16 +184,14 @@ impl Server {
             ));
         }
         Ok(Self {
-            socket: socket.to_owned(),
-            executable: "tmux".into(),
-            children: supervisor::Children::default(),
+            core: Arc::new(Core::new(CoreConfiguration::explicit(socket.to_owned())?)),
         })
     }
 
     /// Choose the tmux client executable for subsequent requests.
     #[must_use]
     pub fn with_executable(mut self, executable: impl Into<OsString>) -> Self {
-        self.executable = executable.into();
+        Arc::make_mut(&mut self.core).set_executable(executable.into());
         self
     }
 
@@ -230,7 +229,7 @@ impl Server {
     /// # Ok::<_, Box<dyn std::error::Error>>(())
     /// ```
     pub fn close_ordinary(&self) -> Result<(), Error> {
-        self.children.close_ordinary()
+        self.core.children.close_ordinary()
     }
 
     /// Create a detached session and retain its generated object identities.
@@ -256,6 +255,7 @@ impl Server {
     ) -> Result<CreatedSession, Error> {
         let options = options.start()?;
         let (version, allow_start) = self
+            .core
             .qualified_version(&options, true)
             .map_err(before_submission)?;
         self.create_qualified(request, options, &version, allow_start)
@@ -274,57 +274,19 @@ impl Server {
             arguments.insert(0, "-N".into());
         }
         let arguments = version.fence_ordinary_argv(arguments);
-        let (output, late) = self.output(arguments, options, Some(nonce))?;
+        let (output, late) = self.core.output(arguments, options, Some(nonce))?;
         Reply::new(
             output.status.code(),
             output.stdout,
             output.stderr.len(),
             late,
         )
-        .ordinary_creation_with_diagnostic(request, &self.socket, nonce, &output.stderr)
-    }
-
-    fn qualified_version(
-        &self,
-        options: &ActiveRequest,
-        allow_cold: bool,
-    ) -> Result<(TmuxVersion, bool), Error> {
-        let probe = OrdinaryVersionProbe::new(fresh_nonce(options)?);
-        let (output, late) = self
-            .children
-            .dispatch_probe(self.command(probe.arguments()), options.clone())?;
-        if let Some(version) =
-            probe.decode(output.status.code(), &output.stdout, &output.stderr, late)?
-        {
-            return Ok((version, false));
-        }
-        if !allow_cold {
-            return Err(Error::absent_socket(
-                &self.socket,
-                output.status.code(),
-                &output.stdout,
-                &output.stderr,
-                late,
-            )
-            .unwrap_or(Error::VersionProbeFailed {
-                status: output.status.code(),
-                diagnostic_len: output.stdout.len().saturating_add(output.stderr.len()),
-                late,
-            }));
-        }
-        let (output, late) = self.output(["-V"], options.clone(), None)?;
-        if late {
-            return Err(Error::Deadline);
-        }
-        if !output.status.success() {
-            return Err(VersionError::InvalidVersionOutput {
-                output_len: output.stdout.len(),
-            }
-            .into());
-        }
-        let version = TmuxVersion::parse_executable_output(&self.executable, &output.stdout)?;
-        version.ensure_supported()?;
-        Ok((version, true))
+        .ordinary_creation_with_diagnostic(
+            request,
+            self.socket_path(),
+            nonce,
+            &output.stderr,
+        )
     }
 
     /// Read the current daemon's PID and whole-second start time.
@@ -348,9 +310,10 @@ impl Server {
         let options = options.start()?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
         let (version, _) = self
+            .core
             .qualified_version(&options, false)
             .map_err(|error| error.during_read(CommandKind::ServerGeneration))?;
-        let (output, late) = self.read_output(
+        let (output, late) = self.core.read_output(
             CommandKind::ServerGeneration,
             version.fence_ordinary_argv(probe.arguments()),
             options,
@@ -381,10 +344,13 @@ impl Server {
     ) -> Result<Vec<S>, Error> {
         let options = options.start()?;
         let (version, _) = self
+            .core
             .qualified_version(&options, false)
             .map_err(|error| error.during_read(S::COMMAND))?;
         let request = libtmux_core::SnapshotList::<S>::new(&version, fresh_nonce(&options)?);
-        let (output, late) = self.read_output(S::COMMAND, request.arguments(), options)?;
+        let (output, late) = self
+            .core
+            .read_output(S::COMMAND, request.arguments(), options)?;
         request.decode(
             output.status.code(),
             &output.stdout,
@@ -413,7 +379,8 @@ impl Server {
         pane: PaneId,
         options: RequestOptions,
     ) -> Result<PaneKey, Error> {
-        self.probe_pane(pane, options.start()?)
+        self.core
+            .probe_pane(pane, options.start()?)
             .map(|observed| observed.key().clone())
     }
 
@@ -456,17 +423,63 @@ impl Server {
     ///
     /// Returns the same classified failures as [`Self::capture`].
     pub fn capture_with(&self, pane: &PaneKey, options: RequestOptions) -> Result<Vec<u8>, Error> {
-        if pane.server_identity().socket_path() != self.socket {
+        if pane.server_identity().socket_path() != self.socket_path() {
             return Err(Error::WrongEndpoint);
         }
         let options = options.start()?;
-        let observed = self.probe_pane(pane.id(), options.clone())?;
-        let (output, late) = self.read_output(
+        let observed = self.core.probe_pane(pane.id(), options.clone())?;
+        let (output, late) = self.core.read_output(
             CommandKind::CapturePane,
-            observed.capture_arguments(&self.socket, pane)?,
+            observed.capture_arguments(self.socket_path(), pane)?,
             options,
         )?;
         observed.decode_capture(output.status.code(), output.stdout, &output.stderr, late)
+    }
+}
+
+impl Core {
+    fn qualified_version(
+        &self,
+        options: &ActiveRequest,
+        allow_cold: bool,
+    ) -> Result<(TmuxVersion, bool), Error> {
+        let probe = OrdinaryVersionProbe::new(fresh_nonce(options)?);
+        let (output, late) = self
+            .children
+            .dispatch_probe(self.command(probe.arguments()), options.clone())?;
+        if let Some(version) =
+            probe.decode(output.status.code(), &output.stdout, &output.stderr, late)?
+        {
+            return Ok((version, false));
+        }
+        if !allow_cold {
+            return Err(Error::absent_socket(
+                self.socket_path(),
+                output.status.code(),
+                &output.stdout,
+                &output.stderr,
+                late,
+            )
+            .unwrap_or(Error::VersionProbeFailed {
+                status: output.status.code(),
+                diagnostic_len: output.stdout.len().saturating_add(output.stderr.len()),
+                late,
+            }));
+        }
+        let (output, late) = self.output(["-V"], options.clone(), None)?;
+        if late {
+            return Err(Error::Deadline);
+        }
+        if !output.status.success() {
+            return Err(VersionError::InvalidVersionOutput {
+                output_len: output.stdout.len(),
+            }
+            .into());
+        }
+        let version =
+            TmuxVersion::parse_executable_output(&self.config.executable, &output.stdout)?;
+        version.ensure_supported()?;
+        Ok((version, true))
     }
 
     fn probe_pane(
@@ -478,7 +491,7 @@ impl Server {
         let (output, late) =
             self.read_output(CommandKind::ListPanes, probe.arguments(), options)?;
         probe.decode(
-            &self.socket,
+            self.socket_path(),
             output.status.code(),
             &output.stdout,
             &output.stderr,
@@ -496,7 +509,7 @@ impl Server {
             .output(args, options, None)
             .map_err(|error| error.during_read(operation))?;
         if let Some(error) = Error::absent_socket(
-            &self.socket,
+            self.socket_path(),
             output.status.code(),
             &output.stdout,
             &output.stderr,
@@ -517,21 +530,13 @@ impl Server {
         self.children.dispatch_ordinary(
             command,
             options,
-            creation_nonce.map(|nonce| (self.socket.clone(), nonce)),
+            creation_nonce.map(|nonce| (self.socket_path().to_owned(), nonce)),
         )
     }
 
     fn command(&self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> std::process::Command {
-        let mut command = std::process::Command::new(&self.executable);
-        command
-            .arg("-S")
-            .arg(&self.socket)
-            .arg("-u")
-            .args(args)
-            .env_remove("TMUX")
-            .env_remove("TMUX_PANE")
-            .env_remove("LIBTMUX_SOCKET")
-            .env_remove("LIBTMUX_SOCKET_PATH");
+        let mut command = self.configuration().command();
+        command.args(args);
         command
     }
 }
