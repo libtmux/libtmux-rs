@@ -59,7 +59,8 @@ pub use ordinary_read::{OrdinaryGenerationProbe, OrdinaryPaneObservation, Ordina
 pub use placement::assignment;
 pub use placement::{OptionScope, SplitDirection};
 pub use receipt::{
-    Capture, CreatedSession, ObjectKey, ObservePane, PaneKey, SessionKey, WindowKey,
+    Capture, CreatedPane, CreatedSession, CreatedWindow, CreationKind, CreationReceipt, ObjectKey,
+    ObservePane, PaneKey, SessionKey, WindowKey,
 };
 pub use reply::Reply;
 #[doc(inline)]

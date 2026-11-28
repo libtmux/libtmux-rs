@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::{CreatedSession, PaneId};
+use crate::{CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, PaneId};
 
 /// The tmux operation identified by a failed native-driver reply.
 ///
@@ -160,39 +160,39 @@ pub enum Error {
     Deadline,
     /// The creation reply arrived after the request deadline.
     #[error("{}", if receipt.is_some() {
-        "tmux acknowledged session creation after the deadline"
+        "tmux acknowledged creation after the deadline"
     } else {
         "the late creation reply had no verified receipt; creation may have run; inspect the server before repeating"
     })]
     LateCreation {
         /// Object identities, when the receipt was readable.
-        receipt: Option<Box<CreatedSession>>,
+        receipt: Option<Box<CreationReceipt>>,
     },
     /// A creation frame preceded a failed hook, client exit or trailing frame.
     #[error("{} ({}; late={late})", if receipt.is_some() {
-        "session created; follow-up failed or was incomplete"
+        "creation acknowledged; follow-up failed or was incomplete"
     } else {
         "creation was not acknowledged; it may have run; inspect the server before repeating"
     }, creation_status(*status))]
     CreationFollowup {
         /// Object identities, when the receipt was readable.
-        receipt: Option<Box<CreatedSession>>,
+        receipt: Option<Box<CreationReceipt>>,
         /// The client exit status, if one was observed.
         status: Option<i32>,
         /// Whether completion was observed after the deadline.
         late: bool,
     },
     /// A complete creation receipt arrived before the client was interrupted.
-    #[error("tmux acknowledged session creation before the client was interrupted: {source}")]
+    #[error("tmux acknowledged creation before the client was interrupted: {source}")]
     CreationInterrupted {
         /// Identities from the unique, complete initial action frame.
-        receipt: Box<CreatedSession>,
+        receipt: Box<CreationReceipt>,
         /// The original failure, including any cleanup failure.
         #[source]
         source: Box<Error>,
     },
     /// No complete, unambiguous initial action frame confirmed creation.
-    #[error("session creation was not acknowledged ({}; late={late}); creation may have run; inspect the server before repeating", creation_status(*status))]
+    #[error("creation was not acknowledged ({}; late={late}); creation may have run; inspect the server before repeating", creation_status(*status))]
     UnconfirmedCreation {
         /// The client exit status, if one was observed.
         status: Option<i32>,
@@ -353,7 +353,7 @@ impl Error {
     /// let receipt = NewSession::new("work")
     ///     .decode(Path::new("/example/socket"), b"123 456 %7 $8 @9\n")?;
     /// let error = Error::CleanupPending(Box::new(Error::LateCreation {
-    ///     receipt: Some(Box::new(receipt.clone())),
+    ///     receipt: Some(Box::new(receipt.clone().into())),
     /// }));
     /// assert_eq!(error.creation_receipt(), Some(&receipt));
     /// assert!(Error::AfterCreate.creation_receipt().is_none());
@@ -361,19 +361,39 @@ impl Error {
     /// ```
     #[must_use]
     pub fn creation_receipt(&self) -> Option<&CreatedSession> {
+        self.creation_evidence()
+            .and_then(CreationReceipt::as_session)
+    }
+
+    /// Borrow verified creation evidence of any supported operation kind.
+    #[must_use]
+    pub fn creation_evidence(&self) -> Option<&CreationReceipt> {
         match self {
             Self::CreationInterrupted { receipt, .. } => Some(receipt),
             Self::LateCreation { receipt } | Self::CreationFollowup { receipt, .. } => {
                 receipt.as_deref()
             }
             Self::Cleanup { primary, .. } | Self::CleanupPending(primary) => {
-                primary.creation_receipt()
+                primary.creation_evidence()
             }
             Self::AdmissionFailed { source } | Self::ObservationFailed { source, .. } => {
-                source.creation_receipt()
+                source.creation_evidence()
             }
             _ => None,
         }
+    }
+
+    /// Borrow a window receipt verified before a later failure.
+    #[must_use]
+    pub fn created_window(&self) -> Option<&CreatedWindow> {
+        self.creation_evidence()
+            .and_then(CreationReceipt::as_window)
+    }
+
+    /// Borrow a split pane receipt verified before a later failure.
+    #[must_use]
+    pub fn created_pane(&self) -> Option<&CreatedPane> {
+        self.creation_evidence().and_then(CreationReceipt::as_pane)
     }
 
     /// Classify a read failure while preserving pre-dispatch rejections.
@@ -492,15 +512,15 @@ mod tests {
             .unwrap();
         for error in [
             Error::LateCreation {
-                receipt: Some(Box::new(receipt.clone())),
+                receipt: Some(Box::new(receipt.clone().into())),
             },
             Error::CreationFollowup {
-                receipt: Some(Box::new(receipt.clone())),
+                receipt: Some(Box::new(receipt.clone().into())),
                 status: Some(1),
                 late: false,
             },
             Error::CreationInterrupted {
-                receipt: Box::new(receipt.clone()),
+                receipt: Box::new(receipt.clone().into()),
                 source: Box::new(Error::Cancelled),
             },
         ] {

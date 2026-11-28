@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use crate::{
-    Capture, CommandKind, CreatedSession, CreationNonce, Error, NewSession, ObservePane, PaneId,
-    PaneKey, framed,
+    Capture, CommandKind, CreatedSession, CreationKind, CreationNonce, CreationReceipt, Error,
+    NewSession, ObservePane, PaneId, PaneKey, framed,
 };
 
 /// A native driver's collected reply before operation-specific verification.
@@ -62,7 +62,7 @@ impl Reply {
         }
         match NewSession::new("").decode(socket, action.bytes) {
             Ok(receipt) => Error::CreationInterrupted {
-                receipt: Box::new(receipt),
+                receipt: Box::new(receipt.into()),
                 source: Box::new(cause),
             },
             Err(_) => cause,
@@ -111,14 +111,14 @@ impl Reply {
         }
         if !saw_exit || self.status != Some(0) || !rest.followups_succeeded(action.number) {
             return Err(Error::CreationFollowup {
-                receipt: receipt.ok().map(Box::new),
+                receipt: receipt.ok().map(|receipt| Box::new(receipt.into())),
                 status: self.status,
                 late: self.late,
             });
         }
         if self.late {
             return Err(Error::LateCreation {
-                receipt: receipt.ok().map(Box::new),
+                receipt: receipt.ok().map(|receipt| Box::new(receipt.into())),
             });
         }
         receipt
@@ -183,6 +183,38 @@ impl Reply {
         nonce: CreationNonce,
         diagnostic: &[u8],
     ) -> Result<CreatedSession, Error> {
+        let receipt = self.ordinary_creation_decode(nonce, diagnostic, |row| {
+            request.decode(socket, row).map(CreationReceipt::Session)
+        })?;
+        match receipt {
+            CreationReceipt::Session(receipt) => Ok(receipt),
+            _ => Err(Error::AfterCreate),
+        }
+    }
+
+    /// Verify the first ordinary creation receipt without losing its operation kind.
+    ///
+    /// # Errors
+    ///
+    /// Missing or malformed receipts retain an unknown effect. Verified identities
+    /// survive a failed follow-up, late reply, or diagnostic from a hook.
+    #[doc(hidden)]
+    pub fn ordinary_creation_as(
+        self,
+        kind: CreationKind,
+        socket: &Path,
+        nonce: CreationNonce,
+        diagnostic: &[u8],
+    ) -> Result<CreationReceipt, Error> {
+        self.ordinary_creation_decode(nonce, diagnostic, |row| kind.decode(socket, row))
+    }
+
+    fn ordinary_creation_decode(
+        self,
+        nonce: CreationNonce,
+        diagnostic: &[u8],
+        decode: impl FnOnce(&[u8]) -> Result<CreationReceipt, Error>,
+    ) -> Result<CreationReceipt, Error> {
         let Some(row) = nonce.receipt_row(&self.stdout) else {
             if self.status == Some(1)
                 && !self.late
@@ -196,7 +228,7 @@ impl Reply {
                 late: self.late,
             });
         };
-        let receipt = request.decode(socket, &row);
+        let receipt = decode(&row);
         if self.status != Some(0) {
             return Err(Error::CreationFollowup {
                 receipt: receipt.ok().map(Box::new),
@@ -224,12 +256,25 @@ impl Reply {
         stdout: &[u8],
         cause: Error,
     ) -> Error {
+        Self::interrupted_ordinary_creation_as(CreationKind::Session, socket, nonce, stdout, cause)
+    }
+
+    /// Retain a typed window, pane or session receipt collected before interruption.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn interrupted_ordinary_creation_as(
+        kind: CreationKind,
+        socket: &Path,
+        nonce: CreationNonce,
+        stdout: &[u8],
+        cause: Error,
+    ) -> Error {
         let Some(row) = nonce.receipt_row(stdout) else {
             return cause;
         };
-        match NewSession::new("").decode(socket, &row) {
+        match kind.decode(socket, &row) {
             Ok(receipt) => Error::CreationInterrupted {
-                receipt: Box::new(receipt),
+                receipt: Box::new(receipt.into()),
                 source: Box::new(cause),
             },
             Err(_) => cause,

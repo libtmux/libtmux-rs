@@ -200,6 +200,212 @@ impl CreatedSession {
     }
 }
 
+/// A newly created window and its first pane on one daemon generation.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::CreationKind;
+/// let evidence = CreationKind::Window.decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// assert_eq!(evidence.as_window().unwrap().window().to_string(), "@9");
+/// # Ok::<(), libtmux_core::Error>(())
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CreatedWindow(CreatedSession);
+
+/// A pane created by splitting an observed window or pane.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::CreationKind;
+/// let evidence = CreationKind::Pane.decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// assert_eq!(evidence.as_pane().unwrap().pane().id().to_string(), "%7");
+/// # Ok::<(), libtmux_core::Error>(())
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CreatedPane(CreatedSession);
+
+macro_rules! created_identity {
+    ($receipt:ty) => {
+        impl $receipt {
+            /// The session reported by the creation action.
+            #[must_use]
+            pub fn session(&self) -> SessionId {
+                self.0.session()
+            }
+            /// The window reported by the creation action.
+            #[must_use]
+            pub fn window(&self) -> WindowId {
+                self.0.window()
+            }
+            /// The session bound to the daemon that acknowledged creation.
+            #[must_use]
+            pub fn session_key(&self) -> SessionKey {
+                self.0.session_key()
+            }
+            /// The window bound to the daemon that acknowledged creation.
+            #[must_use]
+            pub fn window_key(&self) -> WindowKey {
+                self.0.window_key()
+            }
+            /// The created pane bound to its daemon generation.
+            #[must_use]
+            pub const fn pane(&self) -> &PaneKey {
+                self.0.pane()
+            }
+            /// The daemon generation from the creation action.
+            #[must_use]
+            pub const fn generation(&self) -> ServerGeneration {
+                self.0.generation()
+            }
+        }
+    };
+}
+created_identity!(CreatedWindow);
+created_identity!(CreatedPane);
+
+impl CreatedWindow {
+    /// Prepare removal of this window, guarded against a replacement daemon.
+    #[must_use]
+    pub fn kill_window_command(&self) -> crate::CommandChain {
+        crate::CommandChain::new(self.generation().queue_guard()).then(
+            crate::Command::new("kill-window")
+                .arg("-t")
+                .arg(self.window().as_ref()),
+        )
+    }
+}
+
+impl CreatedPane {
+    /// Prepare removal of this pane, guarded against a replacement daemon.
+    #[must_use]
+    pub fn kill_pane_command(&self) -> crate::CommandChain {
+        crate::CommandChain::new(self.generation().queue_guard()).then(
+            crate::Command::new("kill-pane")
+                .arg("-t")
+                .arg(self.pane().id().as_ref()),
+        )
+    }
+}
+
+/// The operation whose verified receipt supplied creation evidence.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CreationReceipt {
+    /// A session and its initial window and pane.
+    Session(CreatedSession),
+    /// A window and its initial pane.
+    Window(CreatedWindow),
+    /// A newly split pane.
+    Pane(CreatedPane),
+}
+
+impl CreationReceipt {
+    /// The session context reported by the creation action.
+    #[must_use]
+    pub fn session(&self) -> SessionId {
+        match self {
+            Self::Session(receipt) => receipt.session(),
+            Self::Window(receipt) => receipt.session(),
+            Self::Pane(receipt) => receipt.session(),
+        }
+    }
+    /// The window context reported by the creation action.
+    #[must_use]
+    pub fn window(&self) -> WindowId {
+        match self {
+            Self::Session(receipt) => receipt.window(),
+            Self::Window(receipt) => receipt.window(),
+            Self::Pane(receipt) => receipt.window(),
+        }
+    }
+    /// Borrow a session creation receipt, preserving its operation kind.
+    #[must_use]
+    pub const fn as_session(&self) -> Option<&CreatedSession> {
+        if let Self::Session(receipt) = self {
+            Some(receipt)
+        } else {
+            None
+        }
+    }
+    /// Borrow a window creation receipt.
+    #[must_use]
+    pub const fn as_window(&self) -> Option<&CreatedWindow> {
+        if let Self::Window(receipt) = self {
+            Some(receipt)
+        } else {
+            None
+        }
+    }
+    /// Borrow a split pane creation receipt.
+    #[must_use]
+    pub const fn as_pane(&self) -> Option<&CreatedPane> {
+        if let Self::Pane(receipt) = self {
+            Some(receipt)
+        } else {
+            None
+        }
+    }
+    /// The pane whose ID the creation action acknowledged.
+    #[must_use]
+    pub const fn pane(&self) -> &PaneKey {
+        match self {
+            Self::Session(receipt) => receipt.pane(),
+            Self::Window(receipt) => receipt.pane(),
+            Self::Pane(receipt) => receipt.pane(),
+        }
+    }
+    /// The daemon generation that acknowledged creation.
+    #[must_use]
+    pub const fn generation(&self) -> ServerGeneration {
+        self.pane().generation()
+    }
+}
+
+impl From<CreatedSession> for CreationReceipt {
+    fn from(receipt: CreatedSession) -> Self {
+        Self::Session(receipt)
+    }
+}
+impl From<CreatedWindow> for CreationReceipt {
+    fn from(receipt: CreatedWindow) -> Self {
+        Self::Window(receipt)
+    }
+}
+impl From<CreatedPane> for CreationReceipt {
+    fn from(receipt: CreatedPane) -> Self {
+        Self::Pane(receipt)
+    }
+}
+
+/// Selects the decoder for a native creation collection.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CreationKind {
+    /// Session creation.
+    Session,
+    /// Window creation.
+    Window,
+    /// Pane creation.
+    Pane,
+}
+
+impl CreationKind {
+    /// Decode one complete identity row from the selected creation action.
+    ///
+    /// # Errors
+    ///
+    /// Refuses malformed or incomplete generation and object identities.
+    pub fn decode(self, socket: &Path, row: &[u8]) -> Result<CreationReceipt, Error> {
+        let receipt = NewSession::new("").decode(socket, row)?;
+        Ok(match self {
+            Self::Session => CreationReceipt::Session(receipt),
+            Self::Window => CreationReceipt::Window(CreatedWindow(receipt)),
+            Self::Pane => CreationReceipt::Pane(CreatedPane(receipt)),
+        })
+    }
+}
+
 impl NewSession {
     /// Decode an identity row after the caller has verified action success.
     ///

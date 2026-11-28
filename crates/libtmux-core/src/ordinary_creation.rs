@@ -38,7 +38,7 @@ impl CreationNonce {
         encoded
     }
 
-    fn projection(self) -> String {
+    pub(crate) fn projection(self) -> String {
         format!(
             "libtmux-create:{} {} :end",
             self.encoded(),
@@ -117,6 +117,27 @@ mod tests {
             Path::new("/socket"),
             NONCE,
         )
+    }
+
+    #[test]
+    fn window_and_split_receipts_retain_their_creation_kind() {
+        use crate::{CreationKind, CreationReceipt};
+
+        let window = Reply::new(Some(0), RECEIPT.to_vec(), 0, false)
+            .ordinary_creation_as(CreationKind::Window, Path::new("/socket"), NONCE, b"")
+            .unwrap();
+        assert!(matches!(window, CreationReceipt::Window(_)));
+        let pane = Reply::new(Some(0), RECEIPT.to_vec(), 0, false)
+            .ordinary_creation_as(CreationKind::Pane, Path::new("/socket"), NONCE, b"")
+            .unwrap();
+        assert!(matches!(pane, CreationReceipt::Pane(_)));
+        let failure = Reply::new(Some(1), RECEIPT.to_vec(), 3, false)
+            .ordinary_creation_as(CreationKind::Window, Path::new("/socket"), NONCE, b"bad")
+            .unwrap_err();
+        assert_eq!(failure.effect(), Effect::Created);
+        assert!(failure.created_window().is_some());
+        assert!(failure.creation_receipt().is_none());
+        assert!(failure.creation_evidence().is_some());
     }
 
     #[test]
