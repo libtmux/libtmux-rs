@@ -40,7 +40,7 @@ enum libtmux_tokio::WindowTarget = libtmux_core::target::WindowTarget
 enum libtmux_tokio::control::ControlNotice = libtmux_core::control::ControlNotice
 enum libtmux_tokio::control::Event = libtmux_core::control::events::Event
 enum libtmux_tokio::control::PaneOutputEnd = libtmux_core::control::PaneOutputEnd
-enum libtmux_tokio::control::Subscription
+enum libtmux_tokio::control::Subscription = libtmux_core::control::Subscription
 enum libtmux_tokio::hooks::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux_tokio::test::DaemonState
 enum libtmux_tokio::test::TestServerErrorKind
@@ -477,7 +477,6 @@ impl Clone for libtmux_tokio::WindowLink
 impl Clone for libtmux_tokio::WindowTree
 impl Clone for libtmux_tokio::control::BlockResult
 impl Clone for libtmux_tokio::control::ControlSender
-impl Clone for libtmux_tokio::control::Subscription
 impl Clone for libtmux_tokio::plan::PlanResult
 impl Clone for libtmux_tokio::plan::StepOutcome
 impl Clone for libtmux_tokio::test::DaemonState
@@ -506,7 +505,6 @@ impl Debug for libtmux_tokio::control::ControlEvents
 impl Debug for libtmux_tokio::control::ControlMode
 impl Debug for libtmux_tokio::control::ControlSender
 impl Debug for libtmux_tokio::control::PaneOutput
-impl Debug for libtmux_tokio::control::Subscription
 impl Debug for libtmux_tokio::plan::PlanResult
 impl Debug for libtmux_tokio::plan::StepOutcome
 impl Debug for libtmux_tokio::test::DaemonState
@@ -520,7 +518,6 @@ impl Display for libtmux_tokio::Client
 impl Display for libtmux_tokio::Pane
 impl Display for libtmux_tokio::Session
 impl Display for libtmux_tokio::Window
-impl Display for libtmux_tokio::control::Subscription
 impl Display for libtmux_tokio::test::DaemonState
 impl Display for libtmux_tokio::test::RetryTimeout
 impl Display for libtmux_tokio::test::TestServerError
@@ -534,7 +531,6 @@ impl Eq for libtmux_tokio::Server
 impl Eq for libtmux_tokio::Session
 impl Eq for libtmux_tokio::Window
 impl Eq for libtmux_tokio::control::BlockResult
-impl Eq for libtmux_tokio::control::Subscription
 impl Eq for libtmux_tokio::test::DaemonState
 impl Eq for libtmux_tokio::test::RetryTimeout
 impl Eq for libtmux_tokio::test::TestServerErrorKind
@@ -568,7 +564,6 @@ impl PartialEq for libtmux_tokio::Server
 impl PartialEq for libtmux_tokio::Session
 impl PartialEq for libtmux_tokio::Window
 impl PartialEq for libtmux_tokio::control::BlockResult
-impl PartialEq for libtmux_tokio::control::Subscription
 impl PartialEq for libtmux_tokio::test::DaemonState
 impl PartialEq for libtmux_tokio::test::RetryTimeout
 impl PartialEq for libtmux_tokio::test::TestServerErrorKind
@@ -667,8 +662,6 @@ struct_field libtmux_tokio::WindowTree::panes: Vec<libtmux_tokio::Pane>
 struct_field libtmux_tokio::WindowTree::window: libtmux_tokio::Window
 struct_field libtmux_tokio::WindowTreeFields::panes: crate::query::ManyRelation<libtmux_tokio::WindowTree, libtmux_tokio::Pane>
 struct_field libtmux_tokio::WindowTreeFields::window: libtmux_tokio::WindowFields<libtmux_tokio::WindowTree>
-struct_field libtmux_tokio::control::Subscription::Pane::0: libtmux_tokio::PaneId
-struct_field libtmux_tokio::control::Subscription::Window::0: libtmux_tokio::WindowId
 struct_field libtmux_tokio::test::DaemonState::Gone::0: std::process::ExitStatus
 trait libtmux_tokio::query::ReadField = libtmux_core::snapshot::ReadField
 type_alias libtmux_tokio::IndexedHooks = libtmux_core::hooks::IndexedHooks
@@ -678,11 +671,6 @@ type_alias libtmux_tokio::WindowKey = libtmux_core::receipt::WindowKey
 type_alias libtmux_tokio::hooks::IndexedHooks = libtmux_core::hooks::IndexedHooks
 use libtmux_tokio::plan::* = libtmux_core::plan::*
 use libtmux_tokio::query::* = libtmux_core::query::*
-variant libtmux_tokio::control::Subscription::AllPanes
-variant libtmux_tokio::control::Subscription::AllWindows
-variant libtmux_tokio::control::Subscription::Pane
-variant libtmux_tokio::control::Subscription::Session
-variant libtmux_tokio::control::Subscription::Window
 variant libtmux_tokio::test::DaemonState::Gone
 variant libtmux_tokio::test::DaemonState::Running
 variant libtmux_tokio::test::DaemonState::Unreadable

@@ -275,6 +275,7 @@ enum libtmux_core::control::ControlFault
 enum libtmux_core::control::ControlNotice
 enum libtmux_core::control::Event
 enum libtmux_core::control::PaneOutputEnd
+enum libtmux_core::control::Subscription
 enum libtmux_core::driver::ControlModeErrorKind
 enum libtmux_core::driver::Error
 enum libtmux_core::driver::ErrorKind
@@ -988,6 +989,7 @@ impl Clone for libtmux_core::control::ControlReply
 impl Clone for libtmux_core::control::Event
 impl Clone for libtmux_core::control::FrameHeader
 impl Clone for libtmux_core::control::PaneOutputEnd
+impl Clone for libtmux_core::control::Subscription
 impl Clone for libtmux_core::driver::ControlModeErrorKind
 impl Clone for libtmux_core::driver::ErrorKind
 impl Clone for libtmux_core::driver::ListingDecodeError
@@ -1204,6 +1206,7 @@ impl Debug for libtmux_core::control::ControlReply
 impl Debug for libtmux_core::control::Event
 impl Debug for libtmux_core::control::FrameHeader
 impl Debug for libtmux_core::control::PaneOutputEnd
+impl Debug for libtmux_core::control::Subscription
 impl Debug for libtmux_core::driver::CommandResult
 impl Debug for libtmux_core::driver::ControlModeErrorKind
 impl Debug for libtmux_core::driver::Error
@@ -1297,6 +1300,7 @@ impl Display for libtmux_core::VersionError
 impl Display for libtmux_core::WindowId
 impl Display for libtmux_core::control::ControlCommandRefusal
 impl Display for libtmux_core::control::ControlFault
+impl Display for libtmux_core::control::Subscription
 impl Display for libtmux_core::driver::Error
 impl Display for libtmux_core::driver::ListingDecodeError
 impl Display for libtmux_core::driver::ObjectKind
@@ -1374,6 +1378,7 @@ impl Eq for libtmux_core::control::ControlReply
 impl Eq for libtmux_core::control::Event
 impl Eq for libtmux_core::control::FrameHeader
 impl Eq for libtmux_core::control::PaneOutputEnd
+impl Eq for libtmux_core::control::Subscription
 impl Eq for libtmux_core::driver::ControlModeErrorKind
 impl Eq for libtmux_core::driver::ErrorKind
 impl Eq for libtmux_core::driver::ListingDecodeError
@@ -1631,6 +1636,7 @@ impl PartialEq for libtmux_core::control::ControlReply
 impl PartialEq for libtmux_core::control::Event
 impl PartialEq for libtmux_core::control::FrameHeader
 impl PartialEq for libtmux_core::control::PaneOutputEnd
+impl PartialEq for libtmux_core::control::Subscription
 impl PartialEq for libtmux_core::driver::ControlModeErrorKind
 impl PartialEq for libtmux_core::driver::ErrorKind
 impl PartialEq for libtmux_core::driver::ListingDecodeError
@@ -2288,6 +2294,8 @@ struct_field libtmux_core::control::Event::WindowRenamed::window: libtmux_core::
 struct_field libtmux_core::control::FrameHeader::flags: u64
 struct_field libtmux_core::control::FrameHeader::number: u64
 struct_field libtmux_core::control::FrameHeader::timestamp: u64
+struct_field libtmux_core::control::Subscription::Pane::0: libtmux_core::PaneId
+struct_field libtmux_core::control::Subscription::Window::0: libtmux_core::WindowId
 struct_field libtmux_core::driver::Error::AfterEffect::operation: &'static str
 struct_field libtmux_core::driver::Error::AfterEffect::source: Box<libtmux_core::driver::Error>
 struct_field libtmux_core::driver::Error::AmbiguousLayout::candidates: Vec<&'static str>
@@ -2618,6 +2626,11 @@ variant libtmux_core::control::Event::WindowRenamed
 variant libtmux_core::control::PaneOutputEnd::ConnectionEnded
 variant libtmux_core::control::PaneOutputEnd::PaneGone
 variant libtmux_core::control::PaneOutputEnd::PaneOutsideSession
+variant libtmux_core::control::Subscription::AllPanes
+variant libtmux_core::control::Subscription::AllWindows
+variant libtmux_core::control::Subscription::Pane
+variant libtmux_core::control::Subscription::Session
+variant libtmux_core::control::Subscription::Window
 variant libtmux_core::driver::ControlModeErrorKind::BlockingCommand
 variant libtmux_core::driver::ControlModeErrorKind::Closed
 variant libtmux_core::driver::ControlModeErrorKind::DispatchTimedOut
