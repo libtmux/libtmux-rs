@@ -153,8 +153,11 @@ fn an_absent_endpoint_is_classified_for_every_shared_read() {
             .unwrap_err(),
         server.observe_pane("%0".parse().unwrap()).unwrap_err(),
     ] {
-        assert!(matches!(error, Error::ServerGone));
-        assert_eq!(error.effect(), libtmux_core::Effect::Observation);
+        assert!(matches!(error.operation_error(), Some(Error::ServerGone)));
+        assert_eq!(
+            error.operation_effect(),
+            Some(libtmux_core::Effect::Observation)
+        );
     }
     fixture.start();
     let key = server.observe_pane("%0".parse().unwrap()).unwrap();
@@ -165,8 +168,11 @@ fn an_absent_endpoint_is_classified_for_every_shared_read() {
             .unwrap_err(),
         server.capture(&key).unwrap_err(),
     ] {
-        assert!(matches!(error, Error::ServerGone));
-        assert_eq!(error.effect(), libtmux_core::Effect::Observation);
+        assert!(matches!(error.operation_error(), Some(Error::ServerGone)));
+        assert_eq!(
+            error.operation_effect(),
+            Some(libtmux_core::Effect::Observation)
+        );
     }
 }
 
@@ -177,8 +183,14 @@ fn a_duplicate_name_is_refused_without_a_replay_guarantee() {
         .server
         .new_session(NewSession::new("fixture"))
         .unwrap_err();
-    assert!(matches!(error, Error::SessionNameInUse));
-    assert_eq!(error.effect(), libtmux_core::Effect::Unknown);
+    assert!(matches!(
+        error.operation_error(),
+        Some(Error::SessionNameInUse)
+    ));
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Unknown)
+    );
     fixture.checked([
         "set-hook",
         "-g",
@@ -189,7 +201,10 @@ fn a_duplicate_name_is_refused_without_a_replay_guarantee() {
         .server
         .new_session(NewSession::new("created").command("sleep 30"))
         .unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
     let receipt = error.creation_receipt().unwrap();
     assert!(
         fixture
@@ -271,9 +286,12 @@ fn failed_capture_hook_returns_an_observation_error_without_screen_bytes() {
         "display-message -p 'private-hook-output' ; if-shell -F 1 '}'",
     ]);
     let error = fixture.server.capture(&key).unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::Observation);
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Observation)
+    );
     assert!(matches!(
-        error,
+        error.operation_error().unwrap(),
         Error::Command {
             operation: CommandKind::CapturePane,
             ..
@@ -340,7 +358,7 @@ fn a_replacement_daemon_cannot_reuse_an_observed_pane_key() {
     assert_ne!(key.generation(), replacement.generation());
     assert!(matches!(
         fixture.server.capture(&key),
-        Err(Error::StalePane)
+        Err(ref error) if matches!(error.operation_error(), Some(Error::StalePane))
     ));
 }
 
@@ -371,8 +389,11 @@ fn a_pre_floor_executable_report_is_refused_before_creation() {
     let error = server
         .new_session(NewSession::new("must-not-exist"))
         .unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::NotSubmitted);
-    assert!(matches!(error, Error::Version(_)));
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::NotSubmitted)
+    );
+    assert!(matches!(error.operation_error(), Some(Error::Version(_))));
     assert!(!fixture.root.path().join("s").exists());
 }
 
@@ -387,8 +408,14 @@ fn a_probe_error_is_not_permission_to_start_a_new_daemon() {
     let error = server
         .new_session(NewSession::new("must-not-exist"))
         .unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::NotSubmitted);
-    assert!(!matches!(error, Error::UnconfirmedCreation { .. }));
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::NotSubmitted)
+    );
+    assert!(!matches!(
+        error.operation_error(),
+        Some(Error::UnconfirmedCreation { .. })
+    ));
 }
 
 #[test]
@@ -655,7 +682,10 @@ fn window_and_split_hook_failures_keep_their_typed_receipts() {
             NewWindow::new("created").command("sleep 30"),
         )
         .unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
     assert!(error.creation_receipt().is_none());
     let window = error.created_window().unwrap();
     assert_eq!(
@@ -673,7 +703,10 @@ fn window_and_split_hook_failures_keep_their_typed_receipts() {
         .server
         .split_pane(window.pane(), SplitDirection::Right)
         .unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
     let pane = error.created_pane().unwrap();
     assert_eq!(pane.window(), window.window());
     fixture.server.kill_created_pane(pane).unwrap();

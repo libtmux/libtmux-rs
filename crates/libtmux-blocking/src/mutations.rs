@@ -12,12 +12,13 @@ impl Server {
     ///
     /// Rejects a receipt for another endpoint before contacting tmux. A daemon
     /// replacement stops the queue before it reaches the session.
-    pub fn kill_created_session(&self, receipt: &CreatedSession) -> Result<(), Error> {
+    pub fn kill_created_session(&self, receipt: &CreatedSession) -> Result<(), crate::Error> {
         self.mutate(
             receipt.pane().server_identity(),
             receipt.kill_session_command(),
             CommandKind::KillSession,
         )
+        .map_err(Into::into)
     }
 
     /// Kill a created window only on the daemon that acknowledged it.
@@ -25,12 +26,13 @@ impl Server {
     /// # Errors
     ///
     /// Refuses another endpoint or a daemon replacement before the kill command.
-    pub fn kill_created_window(&self, receipt: &CreatedWindow) -> Result<(), Error> {
+    pub fn kill_created_window(&self, receipt: &CreatedWindow) -> Result<(), crate::Error> {
         self.mutate(
             receipt.pane().server_identity(),
             receipt.kill_window_command(),
             CommandKind::KillWindow,
         )
+        .map_err(Into::into)
     }
 
     /// Kill a created pane only on the daemon that acknowledged it.
@@ -38,12 +40,13 @@ impl Server {
     /// # Errors
     ///
     /// Refuses another endpoint or a daemon replacement before the kill command.
-    pub fn kill_created_pane(&self, receipt: &CreatedPane) -> Result<(), Error> {
+    pub fn kill_created_pane(&self, receipt: &CreatedPane) -> Result<(), crate::Error> {
         self.mutate(
             receipt.pane().server_identity(),
             receipt.kill_pane_command(),
             CommandKind::KillPane,
         )
+        .map_err(Into::into)
     }
 
     /// Unlink the window at its observed session index.

@@ -120,7 +120,7 @@ fn default_public_requests_use_the_builders_output_limits() {
         server.kill_created_session(&receipt).unwrap_err(),
     ];
     for error in errors {
-        let mut cause = &error;
+        let mut cause = error.operation_error().unwrap();
         loop {
             cause = match cause {
                 Error::OutputLimit {
@@ -416,9 +416,9 @@ fn shutdown_interrupts_a_public_unbounded_generation_lookup() {
     }
     let error = caller.join().unwrap().unwrap_err();
     shutdown.expect("shutdown interrupts the unbounded lookup");
-    assert_eq!(error.effect(), Effect::Observation);
+    assert_eq!(error.operation_effect(), Some(Effect::Observation));
     assert!(
-        matches!(error, Error::ObservationFailed { ref source, .. } if matches!(source.as_ref(), Error::Cancelled)),
+        matches!(error.operation_error().unwrap(), Error::ObservationFailed { source, .. } if matches!(source.as_ref(), Error::Cancelled)),
         "{error}"
     );
     #[cfg(target_os = "linux")]
@@ -698,12 +698,17 @@ fn ordinary_close_allows_an_admitted_request_to_finish() {
         .join()
         .unwrap()
         .expect("admitted child finishes without cancellation");
-    assert!(matches!(server.generation(), Err(Error::Closed)));
+    assert!(matches!(
+        server.generation().unwrap_err().operation_error(),
+        Some(Error::Closed)
+    ));
     assert!(matches!(
         server
             .clone()
-            .new_session(libtmux_core::NewSession::new("closed")),
-        Err(Error::Closed)
+            .new_session(libtmux_core::NewSession::new("closed"))
+            .unwrap_err()
+            .operation_error(),
+        Some(Error::Closed)
     ));
     server.close_ordinary().unwrap();
 }

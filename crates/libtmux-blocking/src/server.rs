@@ -190,7 +190,7 @@ impl Server {
         if let Some(generation) = self.core.expected_generation() {
             self.require_generation(generation)
         } else {
-            self.generation().map(|_| ()).map_err(Into::into)
+            self.generation().map(|_| ())
         }
     }
 

@@ -355,7 +355,7 @@ impl Server {
     /// let server = Server::at("/tmp/libtmux-rs-dev/closed/socket")?;
     /// let clone = server.clone();
     /// server.close_ordinary()?;
-    /// assert!(matches!(clone.generation(), Err(Error::Closed)));
+    /// assert!(matches!(clone.generation().unwrap_err().operation_error(), Some(Error::Closed)));
     /// clone.close_ordinary()?;
     /// # Ok::<_, Box<dyn std::error::Error>>(())
     /// ```
@@ -368,12 +368,10 @@ impl Server {
     /// # Errors
     ///
     /// A dispatched failure preserves its submission, creation and cleanup
-    /// evidence in [`OperationError`]. Entropy and startup failures precede submission.
-    pub fn new_session(
-        &self,
-        request: impl Into<NewSession>,
-    ) -> Result<CreatedSession, OperationError> {
+    /// evidence in [`Error::operation_effect`] and [`Error::creation_evidence`]. Entropy and startup failures precede submission.
+    pub fn new_session(&self, request: impl Into<NewSession>) -> Result<CreatedSession, Error> {
         self.new_session_request(request.into(), None)
+            .map_err(Into::into)
     }
 
     /// Create a detached session under an explicit deadline and cancellation.
@@ -436,8 +434,8 @@ impl Server {
     /// # Errors
     ///
     /// Fails if the endpoint is absent or tmux cannot report its generation.
-    pub fn generation(&self) -> Result<ServerGeneration, OperationError> {
-        self.generation_request(None)
+    pub fn generation(&self) -> Result<ServerGeneration, Error> {
+        self.generation_request(None).map_err(Into::into)
     }
 
     /// Read the daemon generation within the supplied deadline and byte budget.
@@ -478,8 +476,8 @@ impl Server {
     /// # Errors
     ///
     /// Returns an error when the daemon, listing, or a complete row cannot be read.
-    pub fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, OperationError> {
-        self.snapshots_request(None)
+    pub fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, Error> {
+        self.snapshots_request(None).map_err(Into::into)
     }
 
     /// Read snapshots within one deadline and cancellation budget.
@@ -521,10 +519,11 @@ impl Server {
     ///
     /// Returns an observation failure when the exact pane, supported daemon
     /// version or complete metadata reply cannot be established.
-    pub fn observe_pane(&self, pane: PaneId) -> Result<PaneKey, OperationError> {
+    pub fn observe_pane(&self, pane: PaneId) -> Result<PaneKey, Error> {
         self.core
             .probe_pane(pane, self.request_options(None)?)
             .map(|observed| observed.key().clone())
+            .map_err(Into::into)
     }
 
     /// Observe an exact pane under an explicit deadline and cancellation.
@@ -571,8 +570,8 @@ impl Server {
     ///     Ok(())
     /// }
     /// ```
-    pub fn capture(&self, pane: &PaneKey) -> Result<Vec<u8>, OperationError> {
-        self.capture_request(pane, None)
+    pub fn capture(&self, pane: &PaneKey) -> Result<Vec<u8>, Error> {
+        self.capture_request(pane, None).map_err(Into::into)
     }
 
     /// Capture a generation-checked pane under explicit request limits.

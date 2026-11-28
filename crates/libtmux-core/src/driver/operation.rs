@@ -45,6 +45,24 @@ impl Error {
         }
     }
 
+    /// Borrow the core operation failure when the driver received one.
+    ///
+    /// For a combined operation and cleanup failure this follows the original
+    /// operation. The enclosing error retains its independent cleanup evidence.
+    #[must_use]
+    pub fn operation_error(&self) -> Option<&crate::Error> {
+        match self {
+            Self::CoreOperation { source } => Some(source),
+            Self::OperationFailure { source, .. }
+            | Self::OperationCleanupPending { source }
+            | Self::AfterEffect { source, .. } => source.operation_error(),
+            Self::OperationAndCleanup { primary, .. } => primary.operation_error(),
+            #[cfg(feature = "plan")]
+            Self::PlanInterrupted { source, .. } => source.operation_error(),
+            _ => None,
+        }
+    }
+
     /// Borrow a creation receipt verified before a later failure.
     #[must_use]
     pub fn creation_evidence(&self) -> Option<&CreationReceipt> {

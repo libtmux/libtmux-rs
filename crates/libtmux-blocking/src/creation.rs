@@ -16,8 +16,9 @@ impl Server {
         &self,
         session: &SessionKey,
         request: impl Into<NewWindow>,
-    ) -> Result<CreatedWindow, Error> {
+    ) -> Result<CreatedWindow, crate::Error> {
         self.new_window_request(session, request.into(), None)
+            .map_err(Into::into)
     }
 
     /// Create a window within the supplied deadline and byte budget.
@@ -62,8 +63,9 @@ impl Server {
         &self,
         window: &WindowKey,
         request: impl Into<SplitPane>,
-    ) -> Result<CreatedPane, Error> {
+    ) -> Result<CreatedPane, crate::Error> {
         self.split_window_request(window, request.into(), None)
+            .map_err(Into::into)
     }
 
     /// Split a window within the supplied deadline and byte budget.
@@ -108,8 +110,9 @@ impl Server {
         &self,
         pane: &PaneKey,
         request: impl Into<SplitPane>,
-    ) -> Result<CreatedPane, Error> {
+    ) -> Result<CreatedPane, crate::Error> {
         self.split_pane_request(pane, request.into(), None)
+            .map_err(Into::into)
     }
 
     /// Split a pane within the supplied deadline and byte budget.
