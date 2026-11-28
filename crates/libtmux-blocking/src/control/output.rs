@@ -259,7 +259,7 @@ impl PaneOutput {
     /// Returns connection or cleanup evidence, including a terminal error
     /// already delivered by iteration and pending cleanup after its allowance.
     pub fn shutdown(self) -> Result<(), Error> {
-        self.events.shutdown().map_err(Into::into)
+        self.events.shutdown()
     }
 }
 

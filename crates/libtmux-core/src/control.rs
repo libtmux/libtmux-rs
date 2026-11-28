@@ -377,6 +377,27 @@ pub enum ControlNotice {
     },
 }
 
+impl ControlNotice {
+    /// Return the notification or the number of notices lost before it.
+    ///
+    /// # Errors
+    ///
+    /// A gap reports whether a missing notice included a pause. The next
+    /// event can still be read from the same connection.
+    pub fn into_event(self) -> Result<Event, crate::driver::Error> {
+        match self {
+            Self::Event(event) => Ok(event),
+            Self::Gap {
+                dropped,
+                included_pause,
+            } => Err(crate::driver::Error::ControlGap {
+                dropped,
+                included_pause,
+            }),
+        }
+    }
+}
+
 /// The flow-control acknowledgement attached to a typed request.
 #[doc(hidden)]
 #[derive(Clone, Debug, Eq, PartialEq)]

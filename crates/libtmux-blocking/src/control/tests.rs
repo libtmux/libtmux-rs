@@ -16,6 +16,16 @@ pub(super) fn managed() -> Option<(Fixture, ControlMode)> {
     Some((fixture, mode))
 }
 
+fn terminal_fault(error: &crate::Error) -> Option<ControlFault> {
+    match error {
+        crate::Error::ControlProtocol { fault } => Some(*fault),
+        crate::Error::OperationFailure { source, .. }
+        | crate::Error::OperationCleanupPending { source } => terminal_fault(source),
+        crate::Error::OperationAndCleanup { primary, .. } => terminal_fault(primary),
+        _ => None,
+    }
+}
+
 #[test]
 fn ordinary_close_preserves_attached_control_and_refuses_new_qualification() {
     let Some((fixture, mode)) = managed() else {
@@ -233,11 +243,11 @@ fn normal_remote_exit_is_the_last_notice() {
     for notice in events.by_ref() {
         let notice = notice.unwrap();
         assert!(!saw_exit, "a notice arrived after %exit");
-        saw_exit = matches!(notice, ControlNotice::Event(Event::Exit { .. }));
+        saw_exit = matches!(notice, Event::Exit { .. });
     }
     assert!(saw_exit);
     assert!(events.next().is_none());
-    assert!(events.next_event().unwrap().is_none());
+    assert!(events.next_event().is_none());
     assert!(events.next().is_none());
     events.shutdown().unwrap();
 }
@@ -249,10 +259,10 @@ fn buffered_output_precedes_a_remote_exit_after_the_child_exits() {
     std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
     let mut bytes = Vec::new();
     let mut saw_exit = false;
-    while let Some(notice) = events.next_event().unwrap() {
-        match notice {
-            ControlNotice::Event(Event::Output { bytes: chunk, .. }) => bytes.extend(chunk),
-            ControlNotice::Event(Event::Exit { .. }) => saw_exit = true,
+    while let Some(notice) = events.next_event() {
+        match notice.unwrap() {
+            Event::Output { bytes: chunk, .. } => bytes.extend(chunk),
+            Event::Exit { .. } => saw_exit = true,
             _ => {}
         }
     }
@@ -276,13 +286,13 @@ fn buffered_output_precedes_one_abnormal_eof_error() {
     let mut bytes = Vec::new();
     loop {
         match events.next() {
-            Some(Ok(ControlNotice::Event(Event::Output { pane, bytes: chunk }))) => {
+            Some(Ok(Event::Output { pane, bytes: chunk })) => {
                 assert_eq!(pane.as_ref(), "%3");
                 bytes.extend(chunk);
             }
             Some(Ok(_)) => {}
             Some(Err(error)) => {
-                assert_eq!(error.fault(), Some(ControlFault::Disconnected));
+                assert_eq!(terminal_fault(&error), Some(ControlFault::Disconnected));
                 break;
             }
             None => panic!("an abnormal EOF must report its terminal error"),
@@ -296,12 +306,9 @@ fn buffered_output_precedes_one_abnormal_eof_error() {
         expected.len()
     );
     assert!(events.next().is_none());
-    assert!(events.next_event().unwrap().is_none());
+    assert!(events.next_event().is_none());
     assert!(events.next().is_none());
-    assert_eq!(
-        events.shutdown().unwrap_err().fault(),
-        Some(ControlFault::Disconnected)
-    );
+    events.shutdown().unwrap();
     #[cfg(target_os = "linux")]
     fixture.reaped();
 }
@@ -324,21 +331,16 @@ fn an_idle_eof_yields_one_terminal_error() {
         match events.next() {
             Some(Ok(_)) => {}
             Some(Err(error)) => {
-                assert_eq!(error.fault(), Some(ControlFault::Disconnected));
+                assert_eq!(terminal_fault(&error), Some(ControlFault::Disconnected));
                 break;
             }
             None => panic!("unexpected EOF needs a terminal error"),
         }
     }
     assert!(events.next().is_none());
-    assert!(events.next_event().unwrap().is_none());
+    assert!(events.next_event().is_none());
     assert!(events.next().is_none());
-    for _ in 0..2 {
-        assert_eq!(
-            events.shutdown().unwrap_err().fault(),
-            Some(ControlFault::Disconnected)
-        );
-    }
+    events.shutdown().unwrap();
 }
 
 #[test]
@@ -686,7 +688,10 @@ fn cancelled_reply_flood_still_closes_at_the_original_byte_limit() {
         std::thread::sleep(INTERVAL);
     }
     let error = mode.shutdown().unwrap_err();
-    assert_eq!(error.fault(), Some(ControlFault::ReplyLimit { limit: 512 }));
+    assert_eq!(
+        terminal_fault(&error),
+        Some(ControlFault::ReplyLimit { limit: 512 })
+    );
     #[cfg(target_os = "linux")]
     fixture.reaped();
 }
@@ -718,7 +723,7 @@ fn partial_writes_cancel_then_close_and_reap_without_replay() {
         std::thread::sleep(INTERVAL);
     }
     assert_eq!(
-        mode.shutdown().unwrap_err().fault(),
+        terminal_fault(&mode.shutdown().unwrap_err()),
         Some(ControlFault::Deadline)
     );
     #[cfg(target_os = "linux")]

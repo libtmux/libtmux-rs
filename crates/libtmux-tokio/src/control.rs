@@ -1252,21 +1252,8 @@ impl Stream for ControlEvents {
     type Item = Result<Event, Error>;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        self.poll_notice(context).map(|notice| {
-            notice.map(|notice| {
-                notice.and_then(|notice| match notice {
-                    ControlNotice::Event(event) => Ok(event),
-                    ControlNotice::Gap {
-                        dropped,
-                        included_pause,
-                    } => Err(Error::ControlGap {
-                        dropped,
-                        included_pause,
-                    }),
-                    _ => Err(Error::control_mode_closed()),
-                })
-            })
-        })
+        self.poll_notice(context)
+            .map(|notice| notice.map(|item| item.and_then(ControlNotice::into_event)))
     }
 }
 

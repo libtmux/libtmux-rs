@@ -233,7 +233,7 @@ impl ControlMode {
     /// # Errors
     ///
     /// A failed connection returns its retained cause after queued notices.
-    pub fn next_event(&mut self) -> Result<Option<ControlNotice>, ControlError> {
+    pub fn next_event(&mut self) -> Option<Result<Event, crate::Error>> {
         self.events.next_event()
     }
 
@@ -242,8 +242,9 @@ impl ControlMode {
     /// # Errors
     ///
     /// Reports signal, reap or bounded cleanup-reporting failures.
-    pub fn shutdown(&self) -> Result<(), ControlError> {
-        self.sender.shutdown()
+    pub fn shutdown(self) -> Result<(), crate::Error> {
+        drop(self.sender);
+        self.events.shutdown()
     }
 }
 
@@ -516,8 +517,8 @@ impl Drop for ControlSender {
 ///
 /// Slow or dropped subscribers never stop reply collection.
 /// Iteration waits for each notice and returns a terminal error once, after
-/// queued notices. Further iteration is exhausted. Explicit shutdown still
-/// reports the retained connection or cleanup result.
+/// queued notices. Further iteration is exhausted. Shutdown reports a connection or
+/// cleanup error when iteration has yet to deliver it.
 ///
 /// # Examples
 ///
@@ -555,9 +556,12 @@ impl std::fmt::Debug for ControlEvents {
 
 impl ControlEvents {
     pub(crate) fn shutdown_after_error(self, primary: crate::ObjectError) -> crate::ObjectError {
-        match self.shutdown() {
+        if self.finished {
+            return primary;
+        }
+        match self.shared.shutdown() {
             Err(error) => error.after(primary),
-            _ => primary,
+            Ok(()) => primary,
         }
     }
 
@@ -566,8 +570,13 @@ impl ControlEvents {
     /// # Errors
     ///
     /// Returns the retained terminal failure once after queued notices.
-    pub fn next_notice(&mut self) -> Option<Result<ControlNotice, ControlError>> {
-        self.next()
+    pub fn next_notice(&mut self) -> Option<Result<ControlNotice, crate::Error>> {
+        loop {
+            if let Some(result) = self.try_notice() {
+                return result.map_err(Into::into).transpose();
+            }
+            self.shared.wait(INTERVAL);
+        }
     }
 
     fn try_notice(&mut self) -> Option<Result<Option<ControlNotice>, ControlError>> {
@@ -584,38 +593,36 @@ impl ControlEvents {
         }
         None
     }
-    /// Wait for the next notice, gap, clean shutdown or terminal error.
+    /// Wait for a tmux event. A discarded notice yields a recoverable gap.
     ///
     /// # Errors
     ///
-    /// Returns the terminal connection or cleanup error once, after queued
-    /// notices. Subsequent calls return `Ok(None)`.
-    pub fn next_event(&mut self) -> Result<Option<ControlNotice>, ControlError> {
-        loop {
-            if let Some(result) = self.try_notice() {
-                return result;
-            }
-            self.shared.wait(INTERVAL);
-        }
+    /// A connection failure follows queued events once. Further calls return
+    /// `None`.
+    pub fn next_event(&mut self) -> Option<Result<Event, crate::Error>> {
+        self.next_notice()
+            .map(|notice| notice.and_then(ControlNotice::into_event))
     }
 
-    /// Stop the shared connection and wait for bounded cleanup evidence.
+    /// Stop the connection and confirm cleanup.
     ///
     /// # Errors
     ///
-    /// Returns the retained terminal connection or cleanup error, including
-    /// one already delivered by [`Self::next_event`] or iteration. Cleanup may
-    /// still be pending.
-    pub fn shutdown(&self) -> Result<(), ControlError> {
-        self.shared.shutdown()
+    /// Returns a connection or cleanup error that iteration has yet to deliver.
+    pub fn shutdown(self) -> Result<(), crate::Error> {
+        if self.finished {
+            Ok(())
+        } else {
+            self.shared.shutdown().map_err(Into::into)
+        }
     }
 }
 
 impl Iterator for ControlEvents {
-    type Item = Result<ControlNotice, ControlError>;
+    type Item = Result<Event, crate::Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        self.next_event().transpose()
+        self.next_event()
     }
 }
 
