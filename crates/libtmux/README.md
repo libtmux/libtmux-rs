@@ -25,10 +25,11 @@ Drive tmux with a native blocking or Tokio client.
 
 </div>
 
-The default client is `libtmux::blocking::Server`. Enable the `tokio` feature
-to use `libtmux::tokio::Server`. Both clients use the same types for tmux IDs,
-creation requests and receipts. With default features disabled the facade
-exports the shared domain types alone.
+Use the default `libtmux::blocking::Server` to create sessions, list snapshots
+and capture panes. For window creation, pane splitting, literal input, waits
+or plans, enable `tokio` and use `libtmux::tokio::Server`. Both clients
+accept the same pane keys. With default features disabled the facade exports
+the shared domain types alone.
 
 ## Create and clean a session
 

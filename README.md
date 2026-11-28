@@ -31,10 +31,10 @@ share session, window and pane IDs, creation requests and receipts.
 
 </div>
 
-[Type into a pane][`Pane::send_line`], [query][Typed field handles] what a
-server holds with typed expressions, [load tmuxp workspaces][workspace-cli-load]
-from YAML, and [let an agent drive tmux][mcp-tools] over the Model Context
-Protocol.
+The default blocking client creates sessions, lists snapshots and captures panes.
+Use Tokio to split windows, [send input][`Pane::send_line`], wait for output or
+run a plan. You can also [query stored fields][Typed field handles], [load tmuxp
+workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 
 > Releases are numbered `0.1.N`, and each release increments `N`. The API is
 > not settled: any release may change or remove exported identifiers, and the
