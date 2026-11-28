@@ -2,7 +2,9 @@
 
 //! Window handles and their snapshot getters.
 
-pub use libtmux_core::{LayoutSpec, PaneDirection, ResizeDirection, Respawn, Rotation};
+pub use libtmux_core::{
+    JoinOptions, LayoutSpec, PaneDirection, ResizeDirection, Respawn, Rotation,
+};
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -1075,63 +1077,6 @@ impl SavedLayout {
 }
 
 pub use libtmux_core::SplitDirection;
-
-/// Where a pane lands when it is moved into another window.
-///
-/// [`Pane::break_out`] takes a pane out into a window of its own and this puts
-/// one back, so between them a pane can be moved anywhere. tmux spawns nothing
-/// here, which is why this carries none of the command, directory, or
-/// environment a [`SplitOptions`] does: the pane already exists and keeps
-/// everything running in it.
-///
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct JoinOptions {
-    direction: SplitDirection,
-    size: Option<PaneSize>,
-    full: bool,
-}
-
-impl JoinOptions {
-    /// Land the pane in one direction from the pane it joins.
-    #[must_use]
-    pub const fn new(direction: SplitDirection) -> Self {
-        Self {
-            direction,
-            size: None,
-            full: false,
-        }
-    }
-
-    /// Ask for a size rather than letting tmux halve the space.
-    #[must_use]
-    pub const fn size(mut self, size: PaneSize) -> Self {
-        self.size = Some(size);
-        self
-    }
-
-    /// Span the window rather than only the pane being joined.
-    #[must_use]
-    pub const fn full(mut self) -> Self {
-        self.full = true;
-        self
-    }
-
-    /// Add this placement to a `join-pane` command.
-    pub(crate) fn apply(self, command: Command) -> Command {
-        let (axis, before) = self.direction.flags();
-        let mut command = command.arg(axis);
-        if before {
-            command = command.arg("-b");
-        }
-        if self.full {
-            command = command.arg("-f");
-        }
-        if let Some(size) = self.size {
-            command = command.arg("-l").arg(size.to_string());
-        }
-        command
-    }
-}
 
 pub use libtmux_core::PaneSize;
 

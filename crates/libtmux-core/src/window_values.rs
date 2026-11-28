@@ -1,4 +1,4 @@
-use crate::{Layout, TmuxText};
+use crate::{Command, Layout, PaneSize, SplitDirection, TmuxText};
 use std::ffi::{OsStr, OsString};
 
 /// Which way to move focus among a window's panes.
@@ -220,5 +220,87 @@ impl ResizeDirection {
             Self::Left => "-L",
             Self::Right => "-R",
         }
+    }
+}
+
+/// Where a pane lands when it is moved into another window.
+///
+/// A pane break operation takes a pane out into a window of its own and this puts
+/// one back, so between them a pane can be moved anywhere. tmux spawns nothing
+/// here, which is why this carries none of the command, directory, or
+/// environment a [`crate::SplitPane`] does: the pane already exists and keeps
+/// everything running in it.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{JoinOptions, PaneSize, SplitDirection};
+///
+/// let joined = JoinOptions::new(SplitDirection::Below).size(PaneSize::Cells(12));
+/// assert_ne!(joined, JoinOptions::new(SplitDirection::Below));
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct JoinOptions {
+    direction: SplitDirection,
+    size: Option<PaneSize>,
+    full: bool,
+}
+
+impl JoinOptions {
+    /// Land the pane in one direction from the pane it joins.
+    #[must_use]
+    pub const fn new(direction: SplitDirection) -> Self {
+        Self {
+            direction,
+            size: None,
+            full: false,
+        }
+    }
+
+    /// Ask for a size rather than letting tmux halve the space.
+    #[must_use]
+    pub const fn size(mut self, size: PaneSize) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Span the window rather than only the pane being joined.
+    #[must_use]
+    pub const fn full(mut self) -> Self {
+        self.full = true;
+        self
+    }
+
+    /// Add this placement to a `join-pane` command.
+    #[doc(hidden)]
+    pub fn apply(self, command: Command) -> Command {
+        let (axis, before) = self.direction.flags();
+        let mut command = command.arg(axis);
+        if before {
+            command = command.arg("-b");
+        }
+        if self.full {
+            command = command.arg("-f");
+        }
+        if let Some(size) = self.size {
+            command = command.arg("-l").arg(size.to_string());
+        }
+        command
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn joining_preserves_direction_size_and_full_window() {
+        let command = JoinOptions::new(SplitDirection::Left)
+            .size(PaneSize::Cells(12))
+            .full()
+            .apply(Command::new("join-pane"));
+        let mut argv = Vec::new();
+        command.extend_argv(&mut argv);
+        assert_eq!(argv, ["join-pane", "-h", "-b", "-f", "-l", "12"]);
     }
 }

@@ -94,7 +94,9 @@ pub use version::{
     OrdinaryVersionProbe, ReleaseSuffix, ReleaseVersion, TmuxVersion, VersionError, since,
 };
 pub use window_link::WindowLinkSnapshot;
-pub use window_values::{LayoutSpec, PaneDirection, ResizeDirection, Respawn, Rotation};
+pub use window_values::{
+    JoinOptions, LayoutSpec, PaneDirection, ResizeDirection, Respawn, Rotation,
+};
 
 fn parse_number<T: std::str::FromStr>(digits: &str) -> Option<T> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
