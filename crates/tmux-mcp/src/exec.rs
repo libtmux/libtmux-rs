@@ -605,24 +605,14 @@ async fn wait_on_output(
     let mut filter = TextFilter::new();
     let mut text: Vec<u8> = Vec::new();
     let mut bytes = 0usize;
-    let mut outcome = WaitOutcome::Deadline;
+    let outcome;
     let mut matched_index = None;
     let mut matched_pattern = None;
     let mut sticky_echoes: Vec<Vec<u8>> = Vec::new();
     let deadline = tokio::time::Instant::now() + timeout;
 
     loop {
-        let chunk = tokio::select! {
-            biased;
-            // Checked first so a request cancelled while output is already
-            // waiting still stops, rather than reading one more chunk.
-            () = cancelled.cancelled() => {
-                outcome = WaitOutcome::Cancelled;
-                break;
-            }
-            chunk = tokio::time::timeout_at(deadline, output.next_chunk()) => chunk,
-        };
-        match chunk {
+        match before_wait_ends(cancelled, deadline, output.next_chunk()).await {
             Ok(Some(Ok(chunk))) => {
                 bytes = bytes.saturating_add(chunk.len());
                 filter.push(&chunk, &mut text);
@@ -649,7 +639,15 @@ async fn wait_on_output(
                     // Confirmed only once the *current* screen shows the
                     // pattern above that row, discounting a line this server
                     // has itself recently submitted there.
-                    let confirmed = confirmed_above(pane, patterns, echo, &mut sticky_echoes).await;
+                    let confirmation = confirmed_above(pane, patterns, echo, &mut sticky_echoes);
+                    let confirmed = match before_wait_ends(cancelled, deadline, confirmation).await
+                    {
+                        Ok(confirmed) => confirmed,
+                        Err(ended) => {
+                            outcome = ended;
+                            break;
+                        }
+                    };
                     if confirmed {
                         outcome = WaitOutcome::Matched;
                         matched_index = Some(index);
@@ -674,47 +672,28 @@ async fn wait_on_output(
                 break;
             }
             Ok(Some(Err(Error::PaneOutputEnded { .. })) | None) => {
-                // The stream ending says the wait can no longer see the pane,
-                // not that the pane stopped: a detached control client ends
-                // it too. Only a pane that cannot be read, or one tmux holds
-                // dead, has closed.
-                outcome = match outcome_after_stream_loss(pane).await {
+                outcome = match resolve_stream_end(pane, None, deadline, cancelled).await {
                     Ok(observed) => observed,
                     Err(error) => return Error::after_cleanup(Err(error), output.shutdown().await),
                 };
                 break;
             }
             Ok(Some(Err(primary))) => {
-                match resolve_wait_error(pane, primary, deadline).await {
-                    Ok(observed) => outcome = observed,
+                outcome = match resolve_stream_end(pane, Some(primary), deadline, cancelled).await {
+                    Ok(observed) => observed,
                     Err(error) => return Error::after_cleanup(Err(error), output.shutdown().await),
-                }
+                };
                 break;
             }
-            Err(_) => break,
+            Err(ended) => {
+                outcome = ended;
+                break;
+            }
         }
     }
 
     let pane_id = output.pane().to_string();
     finish_wait_stream(output, outcome).await?;
-
-    // A chunk can arrive in the same instant the deadline elapses; without
-    // this, that race would report `Deadline` while `text` already holds a
-    // match, the same shape the .NET port hit.
-    let (mut outcome, mut matched_index, mut matched_pattern) =
-        reconcile_deadline(outcome, matched_index, matched_pattern, patterns, &text);
-    // `reconcile_deadline` reads the same accumulated buffer the main loop
-    // does, and is subject to the same trap: the promotion it just made can
-    // still be the pane's own not-yet-submitted line racing the deadline,
-    // not a genuine match. Confirmed the same way, against the row still
-    // being typed into, or the promotion is undone.
-    if matches!(outcome, WaitOutcome::Matched)
-        && !confirmed_above(pane, patterns, echo, &mut sticky_echoes).await
-    {
-        outcome = WaitOutcome::Deadline;
-        matched_index = None;
-        matched_pattern = None;
-    }
 
     Ok(WaitView {
         pane: pane_id,
@@ -737,18 +716,46 @@ fn pipe_disconnected(error: &Error) -> bool {
     } if matches!(source.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
 }
 
-async fn resolve_wait_error(
-    pane: &Pane,
-    primary: Error,
+/// Stop polling both the stream and its follow-up reads when the wait ends.
+async fn before_wait_ends<T>(
+    cancelled: &CancellationToken,
     deadline: tokio::time::Instant,
-) -> Result<WaitOutcome, Error> {
-    if !pipe_disconnected(&primary) {
-        return Err(primary);
+    read: impl Future<Output = T>,
+) -> Result<T, WaitOutcome> {
+    if cancelled.is_cancelled() {
+        return Err(WaitOutcome::Cancelled);
     }
-    match tokio::time::timeout_at(deadline, outcome_after_stream_loss(pane)).await {
+    if tokio::time::Instant::now() >= deadline {
+        return Err(WaitOutcome::Deadline);
+    }
+    tokio::select! {
+        biased;
+        () = cancelled.cancelled() => Err(WaitOutcome::Cancelled),
+        () = tokio::time::sleep_until(deadline) => Err(WaitOutcome::Deadline),
+        result = read => Ok(result),
+    }
+}
+
+async fn resolve_stream_end(
+    pane: &Pane,
+    primary: Option<Error>,
+    deadline: tokio::time::Instant,
+    cancelled: &CancellationToken,
+) -> Result<WaitOutcome, Error> {
+    let primary = match primary {
+        Some(error) if !pipe_disconnected(&error) => return Err(error),
+        other => other,
+    };
+    match before_wait_ends(cancelled, deadline, outcome_after_stream_loss(pane)).await {
         Ok(Ok(observed)) => Ok(observed),
-        Ok(Err(lookup)) => Err(with_lookup_cleanup(primary, lookup)),
-        Err(_) => Err(primary),
+        Ok(Err(lookup)) => Err(match primary {
+            Some(error) => with_lookup_cleanup(error, lookup),
+            None => lookup,
+        }),
+        Err(ended) => match primary {
+            Some(error) => Err(error),
+            None => Ok(ended),
+        },
     }
 }
 
@@ -791,27 +798,6 @@ async fn finish_wait_stream(
             Ok(())
         }
         Err(error) => Err(error),
-    }
-}
-
-/// Reclassify a timed-out wait as matched when the buffer it is about to
-/// report already contains a pattern.
-///
-/// Only `Deadline` is reconsidered: `Stopped`, `PaneClosed`, and `Cancelled`
-/// already carry their own reason and are returned unchanged.
-fn reconcile_deadline(
-    outcome: WaitOutcome,
-    matched_index: Option<usize>,
-    matched_pattern: Option<String>,
-    patterns: &Patterns,
-    text: &[u8],
-) -> (WaitOutcome, Option<usize>, Option<String>) {
-    if !matches!(outcome, WaitOutcome::Deadline) {
-        return (outcome, matched_index, matched_pattern);
-    }
-    match patterns.first_match(text) {
-        Some((index, source)) => (WaitOutcome::Matched, Some(index), Some(source.to_owned())),
-        None => (outcome, matched_index, matched_pattern),
     }
 }
 
