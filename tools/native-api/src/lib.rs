@@ -325,19 +325,6 @@ pub fn native_documentation(source: &str) -> String {
     output
 }
 
-fn doc_text(line: &str) -> &str {
-    line.trim_start().strip_prefix("///").unwrap_or(line).trim()
-}
-
-fn references_tokio(text: &str) -> bool {
-    text.match_indices("tokio::").any(|(start, _)| {
-        !text[..start]
-            .chars()
-            .next_back()
-            .is_some_and(|character| character.is_alphanumeric() || character == '_')
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::{native_documentation, transform};
@@ -439,7 +426,7 @@ async fn send() -> Result<(), Error> {
         let native = native_documentation(docs);
         assert!(native.contains("/// ```"));
         assert!(native.contains("libtmux_blocking::Server::builder()"));
-        assert!(native.contains("libtmux_blocking::ObjectError"));
+        assert!(native.contains("libtmux_blocking::Error"));
         assert!(!native.contains("libtmux_tokio"));
     }
 }
