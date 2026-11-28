@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use rmcp::handler::server::wrapper::{Json, Parameters};
-use rmcp::model::ErrorData;
+use rmcp::model::{ErrorCode, ErrorData};
 use rmcp::{tool, tool_router};
 
 use crate::exec::{self, Patterns};
@@ -93,6 +93,13 @@ fn run_route(server: &libtmux_tokio::Server, plan: &PaneInputPlan) -> Result<Run
 /// Translate a request-owned run failure at the protocol boundary.
 fn run_error(error: run_request::RunError) -> ToolError {
     match error {
+        run_request::RunError::Tmux(error) if error.is_object_gone() => {
+            // Initial preflight already found the target. Keep the stale-object
+            // details when it disappears during watcher setup or dispatch.
+            let mut observed = tmux_error(&error).into_error_data();
+            observed.code = ErrorCode::INTERNAL_ERROR;
+            observed.into()
+        }
         run_request::RunError::Tmux(error) => tmux_error(&error),
         run_request::RunError::DispatchUnknown(cause) => ErrorData::internal_error(
             format!(
