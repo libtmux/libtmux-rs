@@ -516,9 +516,8 @@ impl Window {
     /// # Errors
     ///
     /// Returns an error when tmux refuses the split, which includes a target
-    /// pane that is too small to divide. A failing `after-split-window` hook
-    /// can leave the new pane in this window without returning its ID. Inspect
-    /// the window before repeating the split.
+    /// pane that is too small to divide. A later hook or refresh can fail
+    /// after creation. [`Error::created_pane`] retains its verified receipt.
     pub async fn split(&self, options: impl Into<SplitOptions>) -> Result<Pane, Error> {
         let server = crate::Server::from_core(Arc::clone(&self.core));
         let receipt = server.split_window(self.key(), options).await?;
