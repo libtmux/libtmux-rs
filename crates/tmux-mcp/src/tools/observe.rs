@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use rmcp::handler::server::wrapper::{Json, Parameters};
-use rmcp::model::{ErrorCode, ErrorData};
+use rmcp::model::ErrorData;
 use rmcp::{tool, tool_router};
 
 use crate::exec::{self, Patterns};
@@ -97,7 +97,7 @@ fn run_error(error: run_request::RunError) -> ToolError {
             // Initial preflight already found the target. Keep the stale-object
             // details when it disappears during watcher setup or dispatch.
             let mut observed = tmux_error(&error).into_error_data();
-            observed.code = ErrorCode::INTERNAL_ERROR;
+            observed.code = rmcp::model::ErrorCode::INTERNAL_ERROR;
             observed.into()
         }
         run_request::RunError::Tmux(error) => tmux_error(&error),
