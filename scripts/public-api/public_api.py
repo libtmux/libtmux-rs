@@ -496,6 +496,8 @@ def public_paths(index: dict, root, crate: str) -> dict:
                         continue
                     here = f"{prefix}::{used.get('name')}"
                     best.setdefault(str(target), here)
+                    if aliased is None:
+                        best[str(child_id)] = here
                     if aliased and "module" in (aliased.get("inner") or {}):
                         following.append((target, here))
                     continue
@@ -635,7 +637,9 @@ def external_reexports(index: dict, paths: dict, reachable: dict) -> set[str]:
                 source = "::".join(summary["path"])
                 lines.add(f"use {name} = {source}::*")
             continue
-        if item is not None:
+        if used:
+            identifier = used.get("id")
+        elif item is not None:
             continue
         summary = lookup(paths, identifier) or {}
         kind = summary.get("kind")

@@ -221,12 +221,22 @@ def test_records_external_reexports_even_when_the_definition_is_not_in_the_index
         "path": ["libtmux_core", "new_session", "NewSession"],
         "kind": "struct",
     }
+    doc["index"]["0"]["inner"]["module"]["items"].append(22)
+    doc["index"]["22"] = {
+        "id": 22,
+        "visibility": "public",
+        "inner": {"use": {"id": 21, "name": "SessionOptions", "is_glob": False}},
+    }
     source = tmp_path / "rustdoc.json"
     source.write_text(json.dumps(doc), encoding="utf-8")
     result = run(str(source))
     assert result.returncode == 0, result.stdout + result.stderr
     assert (
         "struct libtmux::NewSession = libtmux_core::new_session::NewSession"
+        in result.stdout.splitlines()
+    )
+    assert (
+        "struct libtmux::SessionOptions = libtmux_core::new_session::NewSession"
         in result.stdout.splitlines()
     )
 

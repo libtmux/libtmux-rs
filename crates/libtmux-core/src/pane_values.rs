@@ -171,7 +171,7 @@ impl CaptureOptions {
 
     /// Ask tmux for the per-line flags, which mark where prompts begin.
     ///
-    /// Only [`Pane::capture_lines`] reads these; a plain capture would carry
+    /// Only `Pane::capture_lines` reads these; a plain capture would carry
     /// them as text at the front of every line.
     /// Include the per-line markers tmux records for prompts and output.
     #[doc(hidden)]
