@@ -568,6 +568,45 @@ impl Pane {
         .await
     }
 
+    async fn ended_after_failed_look(&self, deadline: tokio::time::Instant) -> bool {
+        let Ok(nonce) = crate::internal::operation::nonce() else {
+            return false;
+        };
+        let probe = libtmux_core::OrdinaryPaneProbe::new(self.id().clone(), nonce);
+        let Ok((result, late)) = self
+            .core
+            .execute_guarded_observation(
+                probe.arguments(),
+                Command::new("run-shell").summary(),
+                crate::internal::operation::OperationContext::observation(Some(deadline)),
+            )
+            .await
+        else {
+            return false;
+        };
+        if crate::internal::operation::server_gone_for_observation(
+            self.key().server_identity().socket_path(),
+            "pane wait",
+            &result,
+            late,
+        )
+        .is_some()
+        {
+            return true;
+        }
+        match probe.decode(
+            self.key().server_identity().socket_path(),
+            result.exit_code(),
+            result.stdout(),
+            result.stderr(),
+            late,
+        ) {
+            Ok(observed) => observed.key() != self.key(),
+            Err(libtmux_core::Error::PaneNotFound(_) | libtmux_core::Error::StalePane) => true,
+            Err(_) => false,
+        }
+    }
+
     /// The shared loop: look, decide, sleep, repeat until the deadline.
     async fn look_until(
         &self,
@@ -589,7 +628,15 @@ impl Pane {
             {
                 Ok(result) => result,
                 Err(error) if is_gone(&error) => return Ok(PaneWait::Dead),
-                Err(error) => return Err(error),
+                Err(error) => {
+                    if let Some(end) = confirmation_deadline(&error, observation_deadline, deadline)
+                    {
+                        if self.ended_after_failed_look(end).await {
+                            return Ok(PaneWait::Dead);
+                        }
+                    }
+                    return Err(error);
+                }
             };
 
             let now = tokio::time::Instant::now();
@@ -612,6 +659,26 @@ impl Pane {
             observation_deadline = self.core.operation_deadline();
         }
     }
+}
+
+fn confirmation_deadline(
+    error: &Error,
+    observation: Option<tokio::time::Instant>,
+    wait: Option<tokio::time::Instant>,
+) -> Option<tokio::time::Instant> {
+    // A disappearing daemon can end a control read without a complete block.
+    // Only an independent, timely metadata read may settle that ambiguity.
+    if !matches!(error, Error::CoreOperation { source } if matches!(source.as_ref(),
+        libtmux_core::Error::FramedRead
+        | libtmux_core::Error::Command { operation: libtmux_core::CommandKind::CapturePane, late: false, .. }
+    )) {
+        return None;
+    }
+    observation
+        .into_iter()
+        .chain(wait)
+        .min()
+        .filter(|deadline| tokio::time::Instant::now() < *deadline)
 }
 
 /// Whether a failed look means the pane, or the server holding it, ended.
@@ -667,5 +734,82 @@ fn trim_wrap_padding(line: TmuxText) -> TmuxText {
         line
     } else {
         TmuxText::from(bytes[..content_len].to_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_ambiguous_capture_errors_get_an_absence_check() {
+        use libtmux_core::{CommandKind, Error as CoreError};
+
+        let end = Some(tokio::time::Instant::now() + Duration::from_secs(5));
+        for error in [
+            CoreError::FramedRead,
+            CoreError::Command {
+                operation: CommandKind::CapturePane,
+                status: Some(1),
+                diagnostic_len: 0,
+                late: false,
+            },
+        ] {
+            assert_eq!(confirmation_deadline(&error.into(), end, end), end);
+        }
+        for error in [
+            CoreError::Command {
+                operation: CommandKind::CapturePane,
+                status: Some(1),
+                diagnostic_len: 0,
+                late: true,
+            },
+            CoreError::Command {
+                operation: CommandKind::NewSession,
+                status: Some(1),
+                diagnostic_len: 0,
+                late: false,
+            },
+            CoreError::Command {
+                operation: CommandKind::ListPanes,
+                status: Some(1),
+                diagnostic_len: 0,
+                late: false,
+            },
+            CoreError::LateObservation {
+                operation: CommandKind::CapturePane,
+            },
+            CoreError::Deadline,
+            CoreError::Cancelled,
+        ] {
+            assert_eq!(confirmation_deadline(&error.into(), end, end), None);
+        }
+        let timeout = Error::timeout(
+            1,
+            Command::new("capture-pane").summary(),
+            Duration::from_secs(5),
+        );
+        assert_eq!(confirmation_deadline(&timeout, end, end), None);
+    }
+
+    #[test]
+    fn an_absence_check_needs_an_unexpired_finite_original_bound() {
+        let now = tokio::time::Instant::now();
+        let early = Some(now + Duration::from_secs(5));
+        let later = Some(now + Duration::from_secs(10));
+        let elapsed = Some(now - Duration::from_secs(1));
+        let error = libtmux_core::Error::FramedRead.into();
+        for (observation, wait, expected) in [
+            (early, later, early),
+            (later, early, early),
+            (None, early, early),
+            (early, None, early),
+            (None, None, None),
+            (elapsed, early, None),
+            (early, elapsed, None),
+            (None, elapsed, None),
+        ] {
+            assert_eq!(confirmation_deadline(&error, observation, wait), expected);
+        }
     }
 }
