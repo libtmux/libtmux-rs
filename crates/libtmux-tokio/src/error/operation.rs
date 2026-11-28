@@ -116,14 +116,16 @@ pub(super) fn core_kind(error: &libtmux_core::Error) -> ErrorKind {
             libtmux_core::VersionError::InvalidVersionOutput { .. } => ErrorKind::Decode,
             _ => ErrorKind::UnsupportedVersion,
         },
-        CoreError::Busy { .. } | CoreError::Command { .. } | CoreError::JoinedCaptureHook => {
-            ErrorKind::Refused
-        }
+        CoreError::Busy { .. }
+        | CoreError::Command { .. }
+        | CoreError::JoinedCaptureHook
+        | CoreError::SessionNameInUse => ErrorKind::Refused,
         CoreError::BeforeSpawn
         | CoreError::Deadline
         | CoreError::LateObservation { .. }
         | CoreError::LateCreation { receipt: None } => ErrorKind::Timeout,
         CoreError::UnsupportedVersion => ErrorKind::UnsupportedVersion,
+        CoreError::ServerGone => ErrorKind::ServerGone,
         CoreError::Spawn(_) => ErrorKind::Unreachable,
         CoreError::SnapshotRow(_)
         | CoreError::AfterCreate
@@ -154,6 +156,7 @@ mod tests {
 
         for (source, kind) in [
             (CoreError::AfterCreate, ErrorKind::Decode),
+            (CoreError::SessionNameInUse, ErrorKind::Refused),
             (
                 CoreError::CreationFollowup {
                     receipt: None,

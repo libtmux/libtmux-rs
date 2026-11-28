@@ -250,7 +250,9 @@ impl Server {
         options: RequestOptions,
     ) -> Result<CreatedSession, Error> {
         let options = options.start()?;
-        let (version, allow_start) = self.creation_version(&options).map_err(before_submission)?;
+        let (version, allow_start) = self
+            .qualified_version(&options, true)
+            .map_err(before_submission)?;
         self.create_qualified(request, options, &version, allow_start)
     }
 
@@ -274,10 +276,14 @@ impl Server {
             output.stderr.len(),
             late,
         )
-        .ordinary_creation(request, &self.socket, nonce)
+        .ordinary_creation_with_diagnostic(request, &self.socket, nonce, &output.stderr)
     }
 
-    fn creation_version(&self, options: &ActiveRequest) -> Result<(TmuxVersion, bool), Error> {
+    fn qualified_version(
+        &self,
+        options: &ActiveRequest,
+        allow_cold: bool,
+    ) -> Result<(TmuxVersion, bool), Error> {
         let probe = OrdinaryVersionProbe::new(fresh_nonce(options)?);
         let (output, late) = self
             .children
@@ -286,6 +292,20 @@ impl Server {
             probe.decode(output.status.code(), &output.stdout, &output.stderr, late)?
         {
             return Ok((version, false));
+        }
+        if !allow_cold {
+            return Err(Error::absent_socket(
+                &self.socket,
+                output.status.code(),
+                &output.stdout,
+                &output.stderr,
+                late,
+            )
+            .unwrap_or(Error::VersionProbeFailed {
+                status: output.status.code(),
+                diagnostic_len: output.stdout.len().saturating_add(output.stderr.len()),
+                late,
+            }));
         }
         let (output, late) = self.output(["-V"], options.clone(), None)?;
         if late {
@@ -323,15 +343,13 @@ impl Server {
         let options = options.start()?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
         let (version, _) = self
-            .creation_version(&options)
+            .qualified_version(&options, false)
             .map_err(|error| error.during_read(CommandKind::ServerGeneration))?;
-        let (output, late) = self
-            .output(
-                version.fence_ordinary_argv(probe.arguments()),
-                options,
-                None,
-            )
-            .map_err(|error| error.during_read(CommandKind::ServerGeneration))?;
+        let (output, late) = self.read_output(
+            CommandKind::ServerGeneration,
+            version.fence_ordinary_argv(probe.arguments()),
+            options,
+        )?;
         probe.decode(output.status.code(), &output.stdout, &output.stderr, late)
     }
 
@@ -358,12 +376,10 @@ impl Server {
     ) -> Result<Vec<S>, Error> {
         let options = options.start()?;
         let (version, _) = self
-            .creation_version(&options)
+            .qualified_version(&options, false)
             .map_err(|error| error.during_read(S::COMMAND))?;
         let request = libtmux_core::SnapshotList::<S>::new(&version, fresh_nonce(&options)?);
-        let (output, late) = self
-            .output(request.arguments(), options, None)
-            .map_err(|error| error.during_read(S::COMMAND))?;
+        let (output, late) = self.read_output(S::COMMAND, request.arguments(), options)?;
         request.decode(
             output.status.code(),
             &output.stdout,
@@ -440,13 +456,11 @@ impl Server {
         }
         let options = options.start()?;
         let observed = self.probe_pane(pane.id(), options.clone())?;
-        let (output, late) = self
-            .output(
-                observed.capture_arguments(&self.socket, pane)?,
-                options,
-                None,
-            )
-            .map_err(|error| error.during_read(CommandKind::CapturePane))?;
+        let (output, late) = self.read_output(
+            CommandKind::CapturePane,
+            observed.capture_arguments(&self.socket, pane)?,
+            options,
+        )?;
         observed.decode_capture(output.status.code(), output.stdout, &output.stderr, late)
     }
 
@@ -456,9 +470,8 @@ impl Server {
         options: ActiveRequest,
     ) -> Result<OrdinaryPaneObservation, Error> {
         let probe = OrdinaryPaneProbe::new(pane, fresh_nonce(&options)?);
-        let (output, late) = self
-            .output(probe.arguments(), options, None)
-            .map_err(|error| error.during_read(CommandKind::ListPanes))?;
+        let (output, late) =
+            self.read_output(CommandKind::ListPanes, probe.arguments(), options)?;
         probe.decode(
             &self.socket,
             output.status.code(),
@@ -466,6 +479,27 @@ impl Server {
             &output.stderr,
             late,
         )
+    }
+
+    fn read_output(
+        &self,
+        operation: CommandKind,
+        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+        options: ActiveRequest,
+    ) -> Result<(Output, bool), Error> {
+        let (output, late) = self
+            .output(args, options, None)
+            .map_err(|error| error.during_read(operation))?;
+        if let Some(error) = Error::absent_socket(
+            &self.socket,
+            output.status.code(),
+            &output.stdout,
+            &output.stderr,
+            late,
+        ) {
+            return Err(error);
+        }
+        Ok((output, late))
     }
 
     fn output(

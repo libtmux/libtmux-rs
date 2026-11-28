@@ -126,24 +126,16 @@ pub(crate) fn server_gone_for_observation(
     result: &crate::CommandResult,
     late: bool,
 ) -> Option<Error> {
-    if late || result.exit_code() != Some(1) || !result.stdout().is_empty() {
-        return None;
-    }
-    let diagnostic = result.stderr().strip_suffix(b"\n")?;
-    let socket = socket.as_os_str().as_encoded_bytes();
-    let kind = if diagnostic.strip_prefix(b"no server running on ") == Some(socket) {
+    libtmux_core::Error::absent_socket(
+        socket,
+        result.exit_code(),
+        result.stdout(),
+        result.stderr(),
+        late,
+    )?;
+    let kind = if result.stderr().starts_with(b"no server running on ") {
         crate::ServerGoneKind::NotRunning
     } else {
-        let path = diagnostic.strip_prefix(b"error connecting to ")?;
-        if ![
-            b" (No such file or directory)".as_slice(),
-            b" (Connection refused)",
-        ]
-        .iter()
-        .any(|suffix| path.strip_suffix(*suffix) == Some(socket))
-        {
-            return None;
-        }
         crate::ServerGoneKind::Unreachable
     };
     Some(Error::ServerGone { command, kind })

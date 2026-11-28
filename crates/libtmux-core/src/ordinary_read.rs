@@ -169,6 +169,9 @@ impl OrdinaryPaneProbe {
         stderr: &[u8],
         late: bool,
     ) -> Result<OrdinaryPaneObservation, Error> {
+        if let Some(error) = Error::absent_socket(socket, status, stdout, stderr, late) {
+            return Err(error);
+        }
         if late {
             return Err(Error::LateObservation {
                 operation: CommandKind::ListPanes,
@@ -495,6 +498,60 @@ mod tests {
 
     fn probe() -> OrdinaryPaneProbe {
         OrdinaryPaneProbe::new("%7".parse().unwrap(), CreationNonce::from_bytes([0x12; 16]))
+    }
+
+    #[test]
+    fn a_clean_absent_endpoint_is_not_a_malformed_pane_key() {
+        for stderr in [
+            b"no server running on /socket\n".as_slice(),
+            b"error connecting to /socket (No such file or directory)\n",
+            b"error connecting to /socket (Connection refused)\n",
+        ] {
+            let error = probe()
+                .decode(Path::new("/socket"), Some(1), b"", stderr, false)
+                .unwrap_err();
+            assert!(matches!(error, Error::ServerGone));
+            assert_eq!(error.effect(), crate::Effect::Observation);
+        }
+    }
+
+    #[test]
+    fn unrelated_or_incomplete_diagnostics_do_not_establish_server_absence() {
+        for (status, stdout, stderr, late) in [
+            (
+                Some(0),
+                b"".as_slice(),
+                b"no server running on /socket\n".as_slice(),
+                false,
+            ),
+            (Some(1), b"", b"no server running on /socket\n", true),
+            (
+                Some(1),
+                b"hook bytes",
+                b"no server running on /socket\n",
+                false,
+            ),
+            (Some(1), b"", b"no server running on /other\n", false),
+            (Some(1), b"", b"no server running on /socket\nmore\n", false),
+            (Some(1), b"", b"no server running on /socket\r\n", false),
+            (Some(1), b"", b"no server running on /socket", false),
+            (
+                Some(1),
+                b"",
+                b"error connecting to /socket (Permission denied)\n",
+                false,
+            ),
+            (Some(1), b"", b"server exited unexpectedly\n", false),
+        ] {
+            assert!(
+                Error::absent_socket(Path::new("/socket"), status, stdout, stderr, late).is_none()
+            );
+        }
+        let malformed = b"unknown command: libtmux-pane:12121212121212121212121212121212:bad,456,%7,24,3.4,0,0\n";
+        assert!(matches!(
+            probe().decode(Path::new("/socket"), Some(1), b"", malformed, false),
+            Err(Error::InvalidKey)
+        ));
     }
 
     fn observation(height: u32) -> OrdinaryPaneObservation {

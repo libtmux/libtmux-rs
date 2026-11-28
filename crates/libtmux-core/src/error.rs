@@ -199,6 +199,11 @@ pub enum Error {
         /// Whether completion was observed after the deadline.
         late: bool,
     },
+    /// A clean native reply reports a duplicate name without a verified receipt.
+    #[error(
+        "tmux reports the session name is in use. Check the server before repeating the request."
+    )]
+    SessionNameInUse,
     /// An observation lost its reply after dispatch.
     #[error("{operation} failed: {source}")]
     ObservationFailed {
@@ -267,6 +272,9 @@ pub enum Error {
     /// An observation returned an unreadable or inconsistent pane key.
     #[error("tmux returned an unreadable pane key")]
     InvalidKey,
+    /// An observation found no daemon at its selected endpoint.
+    #[error("no tmux server is listening at the selected endpoint")]
+    ServerGone,
     /// An observation returned incomplete or ambiguous control framing.
     #[error("tmux returned an ambiguous or incomplete read frame")]
     FramedRead,
@@ -294,6 +302,43 @@ fn creation_status(status: Option<i32>) -> String {
 }
 
 impl Error {
+    /// Classify a timely observation's exact no-server diagnostic.
+    ///
+    /// The selected endpoint and single diagnostic line must match. This
+    /// classifies a read failure; it establishes no mutation replay guarantee.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn absent_socket(
+        socket: &std::path::Path,
+        status: Option<i32>,
+        stdout: &[u8],
+        stderr: &[u8],
+        late: bool,
+    ) -> Option<Self> {
+        if late || status != Some(1) || !stdout.is_empty() {
+            return None;
+        }
+        let diagnostic = stderr.strip_suffix(b"\n")?;
+        if diagnostic.contains(&b'\n') || diagnostic.contains(&b'\r') {
+            return None;
+        }
+        let socket = socket.as_os_str().as_encoded_bytes();
+        if socket.is_empty() {
+            return None;
+        }
+        if diagnostic.strip_prefix(b"no server running on ") == Some(socket) {
+            return Some(Self::ServerGone);
+        }
+        let path = diagnostic.strip_prefix(b"error connecting to ")?;
+        [
+            b" (No such file or directory)".as_slice(),
+            b" (Connection refused)",
+        ]
+        .iter()
+        .any(|suffix| path.strip_suffix(*suffix) == Some(socket))
+        .then_some(Self::ServerGone)
+    }
+
     /// Borrow a creation receipt verified before a later failure.
     ///
     /// Wrapping an error for admission, observation or child cleanup retains
@@ -372,6 +417,7 @@ impl Error {
             | Self::FramedRead
             | Self::JoinedCaptureHook
             | Self::InvalidKey
+            | Self::ServerGone
             | Self::PaneNotFound(_)
             | Self::StalePane
             | Self::Command {
@@ -389,6 +435,7 @@ impl Error {
             | Self::LateCreation { receipt: None }
             | Self::UncertainStart(_)
             | Self::UnconfirmedCreation { .. }
+            | Self::SessionNameInUse
             | Self::Shutdown(_)
             | Self::Deadline
             | Self::OutputLimit { .. }

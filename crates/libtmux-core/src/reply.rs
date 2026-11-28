@@ -136,22 +136,66 @@ impl Reply {
     /// Returns an unknown effect for absent, incomplete or ambiguous markers
     /// or unreadable identity fields. A verified receipt retains creation
     /// evidence across process failure, a failed follow-up or a late reply.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "the reply consumes the submitted operation together with its result"
-    )]
     pub fn ordinary_creation(
         self,
         request: NewSession,
         socket: &Path,
         nonce: CreationNonce,
     ) -> Result<CreatedSession, Error> {
-        let row = nonce
-            .receipt_row(&self.stdout)
-            .ok_or(Error::UnconfirmedCreation {
+        self.ordinary_creation_with_diagnostic(request, socket, nonce, b"")
+    }
+
+    /// Verify ordinary creation while classifying a clean native refusal.
+    ///
+    /// Diagnostic bytes are inspected without being retained. A verified
+    /// receipt takes precedence; a refusal without one keeps an unknown effect.
+    /// tmux may normalize names, so the diagnostic is not an identity proof.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::path::Path;
+    /// use libtmux_core::{CreationNonce, Effect, Error, NewSession, Reply};
+    ///
+    /// let diagnostic = b"duplicate session: work\n";
+    /// let error = Reply::new(Some(1), Vec::new(), diagnostic.len(), false)
+    ///     .ordinary_creation_with_diagnostic(
+    ///         NewSession::new("work"), Path::new("/socket"),
+    ///         CreationNonce::from_bytes([0x42; 16]), diagnostic,
+    ///     ).unwrap_err();
+    /// assert!(matches!(error, Error::SessionNameInUse));
+    /// assert_eq!(error.effect(), Effect::Unknown);
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns the receipt failures of [`Self::ordinary_creation`]. A timely,
+    /// empty reply with one duplicate-session diagnostic returns
+    /// [`Error::SessionNameInUse`].
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the reply consumes the submitted operation together with its result"
+    )]
+    pub fn ordinary_creation_with_diagnostic(
+        self,
+        request: NewSession,
+        socket: &Path,
+        nonce: CreationNonce,
+        diagnostic: &[u8],
+    ) -> Result<CreatedSession, Error> {
+        let Some(row) = nonce.receipt_row(&self.stdout) else {
+            if self.status == Some(1)
+                && !self.late
+                && self.stdout.is_empty()
+                && duplicate_session_diagnostic(diagnostic)
+            {
+                return Err(Error::SessionNameInUse);
+            }
+            return Err(Error::UnconfirmedCreation {
                 status: self.status,
                 late: self.late,
-            })?;
+            });
+        };
         let receipt = request.decode(socket, &row);
         if self.status != Some(0) {
             return Err(Error::CreationFollowup {
@@ -245,6 +289,17 @@ impl Reply {
             result => result,
         }
     }
+}
+
+fn duplicate_session_diagnostic(diagnostic: &[u8]) -> bool {
+    let Some(line) = diagnostic.strip_suffix(b"\n") else {
+        return false;
+    };
+    !line.contains(&b'\n')
+        && !line.contains(&b'\r')
+        && line
+            .strip_prefix(b"duplicate session: ")
+            .is_some_and(|name| !name.is_empty())
 }
 
 #[cfg(test)]

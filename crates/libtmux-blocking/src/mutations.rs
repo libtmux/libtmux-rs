@@ -44,7 +44,9 @@ impl Server {
             return Err(Error::WrongEndpoint);
         }
         let options = RequestOptions::default().start()?;
-        let (version, _) = self.creation_version(&options).map_err(before_submission)?;
+        let (version, _) = self
+            .qualified_version(&options, false)
+            .map_err(before_submission)?;
         let (args, _) = queue.into_argv(&["-N".into()]);
         let (output, late) = self.output(version.fence_ordinary_argv(args), options, None)?;
         if output.status.success() && !late {

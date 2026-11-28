@@ -120,6 +120,96 @@ mod tests {
     }
 
     #[test]
+    fn a_clean_duplicate_session_is_a_refusal_with_unknown_effect() {
+        let diagnostic = b"duplicate session: work\n";
+        let error = Reply::new(Some(1), Vec::new(), diagnostic.len(), false)
+            .ordinary_creation_with_diagnostic(
+                NewSession::new("work"),
+                Path::new("/socket"),
+                NONCE,
+                diagnostic,
+            )
+            .unwrap_err();
+        assert!(matches!(error, Error::SessionNameInUse));
+        assert_eq!(error.effect(), Effect::Unknown);
+        assert!(error.creation_receipt().is_none());
+        assert!(!format!("{error:?} {error}").contains("work"));
+    }
+
+    #[test]
+    fn a_normalized_native_duplicate_does_not_need_the_original_name() {
+        let diagnostic = b"duplicate session: normalized_name\n";
+        let error = Reply::new(Some(1), Vec::new(), diagnostic.len(), false)
+            .ordinary_creation_with_diagnostic(
+                NewSession::new("normalized.name"),
+                Path::new("/socket"),
+                NONCE,
+                diagnostic,
+            )
+            .unwrap_err();
+        assert!(matches!(error, Error::SessionNameInUse));
+        assert_eq!(error.effect(), Effect::Unknown);
+        assert!(!format!("{error:?} {error}").contains("normalized"));
+    }
+
+    #[test]
+    fn a_receipt_precedes_duplicate_session_text_from_a_failed_hook() {
+        let diagnostic = b"duplicate session: work\n";
+        let error = Reply::new(Some(1), RECEIPT.to_vec(), diagnostic.len(), false)
+            .ordinary_creation_with_diagnostic(
+                NewSession::new("work"),
+                Path::new("/socket"),
+                NONCE,
+                diagnostic,
+            )
+            .unwrap_err();
+        assert_eq!(error.effect(), Effect::Created);
+        assert!(error.creation_receipt().is_some());
+        assert!(matches!(
+            error,
+            Error::CreationFollowup {
+                receipt: Some(_),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn ambiguous_duplicate_session_diagnostics_do_not_change_creation_evidence() {
+        for (status, stdout, stderr, late) in [
+            (
+                Some(0),
+                b"".as_slice(),
+                b"duplicate session: work\n".as_slice(),
+                false,
+            ),
+            (Some(2), b"", b"duplicate session: work\n", false),
+            (Some(1), b"", b"duplicate session: work\n", true),
+            (
+                Some(1),
+                b"hook output\n",
+                b"duplicate session: work\n",
+                false,
+            ),
+            (Some(1), b"", b"duplicate session: work\nmore\n", false),
+            (Some(1), b"", b"duplicate session: work\r\n", false),
+            (Some(1), b"", b"duplicate session: \n", false),
+            (Some(1), b"", b"duplicate session: work", false),
+        ] {
+            let error = Reply::new(status, stdout.to_vec(), stderr.len(), late)
+                .ordinary_creation_with_diagnostic(
+                    NewSession::new("work"),
+                    Path::new("/socket"),
+                    NONCE,
+                    stderr,
+                )
+                .unwrap_err();
+            assert!(matches!(error, Error::UnconfirmedCreation { .. }));
+            assert_eq!(error.effect(), Effect::Unknown);
+        }
+    }
+
+    #[test]
     fn ordinary_creation_binds_the_projection_to_this_request() {
         let request = NewSession::new("work;")
             .environment("TOKEN", "secret;")

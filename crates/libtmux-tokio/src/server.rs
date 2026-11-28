@@ -1140,7 +1140,7 @@ impl Server {
         let status = result.exit_code();
         let (stdout, stderr) = result.into_streams();
         libtmux_core::Reply::new(status, stdout, stderr.len(), late)
-            .ordinary_creation(options, self.socket_path(), nonce)
+            .ordinary_creation_with_diagnostic(options, self.socket_path(), nonce, &stderr)
             .map_err(Into::into)
     }
 
@@ -1172,6 +1172,20 @@ impl Server {
                 crate::internal::operation::OperationContext::observation(deadline),
             )
             .await?;
+        if let Some(error) = crate::internal::operation::server_gone_for_observation(
+            self.socket_path(),
+            match S::COMMAND {
+                libtmux_core::CommandKind::ListSessions => "list-sessions",
+                libtmux_core::CommandKind::ListWindows => "list-windows",
+                libtmux_core::CommandKind::ListPanes => "list-panes",
+                libtmux_core::CommandKind::ListClients => "list-clients",
+                _ => "snapshot listing",
+            },
+            &result,
+            late,
+        ) {
+            return Err(error);
+        }
         request
             .decode(
                 result.exit_code(),

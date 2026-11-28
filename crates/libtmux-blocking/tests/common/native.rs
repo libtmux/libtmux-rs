@@ -140,6 +140,67 @@ impl Drop for Fixture {
 }
 
 #[test]
+fn an_absent_endpoint_is_classified_for_every_shared_read() {
+    let fixture = Fixture::empty();
+    let server = fixture
+        .server
+        .clone()
+        .with_executable(fixture.isolated_client(Some("3.3")));
+    for error in [
+        server.generation().unwrap_err(),
+        server
+            .snapshots::<libtmux_core::SessionSnapshot>()
+            .unwrap_err(),
+        server.observe_pane("%0".parse().unwrap()).unwrap_err(),
+    ] {
+        assert!(matches!(error, Error::ServerGone));
+        assert_eq!(error.effect(), libtmux_core::Effect::Observation);
+    }
+    fixture.start();
+    let key = server.observe_pane("%0".parse().unwrap()).unwrap();
+    fixture.checked(["kill-server"]);
+    for error in [
+        server
+            .snapshots::<libtmux_core::SessionSnapshot>()
+            .unwrap_err(),
+        server.capture(&key).unwrap_err(),
+    ] {
+        assert!(matches!(error, Error::ServerGone));
+        assert_eq!(error.effect(), libtmux_core::Effect::Observation);
+    }
+}
+
+#[test]
+fn a_duplicate_name_is_refused_without_a_replay_guarantee() {
+    let fixture = Fixture::new();
+    let error = fixture
+        .server
+        .new_session(NewSession::new("fixture"))
+        .unwrap_err();
+    assert!(matches!(error, Error::SessionNameInUse));
+    assert_eq!(error.effect(), libtmux_core::Effect::Unknown);
+    fixture.checked([
+        "set-hook",
+        "-g",
+        "after-new-session",
+        "new-session -d -s created",
+    ]);
+    let error = fixture
+        .server
+        .new_session(NewSession::new("created").command("sleep 30"))
+        .unwrap_err();
+    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    let receipt = error.creation_receipt().unwrap();
+    assert!(
+        fixture
+            .checked(["list-sessions", "-F", "#{session_id}"])
+            .stdout
+            .split(|byte| *byte == b'\n')
+            .any(|row| row == receipt.session().to_string().as_bytes())
+    );
+}
+
+#[test]
 fn real_tmux_creation_observation_and_capture_share_object_identity() {
     let fixture = Fixture::new();
     let key = fixture.screen();
