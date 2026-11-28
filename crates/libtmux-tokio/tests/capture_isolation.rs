@@ -216,10 +216,11 @@ async fn joined_capture_checks_hooks_for_an_unqualified_client_pair() {
             .expect("fixture path is UTF-8")
             .replace('\'', "'\\''")
     );
-    let report = if native.daemon_version().await.expect("daemon version").raw() == "3.3a" {
-        "3.8"
+    // Both client versions fall outside the qualified cross-version pairs.
+    let report = if native.daemon_version().await.expect("daemon version").raw() == "3.5a" {
+        "3.6b"
     } else {
-        "3.3a"
+        "3.5a"
     };
     libtmux_tokio::test::install_executable(&wrapper, &format!("#!/bin/sh\nif [ \"$1\" = -V ]; then printf 'tmux {report}\\n'; exit 0; fi\nexec {quoted} \"$@\"\n")).expect("wrapper is executable");
     let server = Server::builder()
