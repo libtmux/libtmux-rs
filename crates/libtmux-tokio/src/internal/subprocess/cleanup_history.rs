@@ -17,6 +17,9 @@ use crate::{Command, Error, Server};
 const BUDGET: Duration = Duration::from_millis(200);
 const LIMIT: Duration = Duration::from_secs(5);
 
+#[cfg(feature = "test-support")]
+mod polling;
+
 struct Release(Arc<Notify>);
 
 impl Drop for Release {

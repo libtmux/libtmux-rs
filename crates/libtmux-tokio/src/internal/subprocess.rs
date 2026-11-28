@@ -162,6 +162,7 @@ pub(crate) struct TestHooks {
     reader_failure: Option<ReaderFailure>,
     reader_failure_release: Option<Arc<Notify>>,
     reported_group_signal_failure: Option<io::ErrorKind>,
+    cleanup_release: Option<Arc<Notify>>,
     wait_failure_release: Option<Arc<Notify>>,
     supervisor_failure_reached: Option<Arc<Notify>>,
     supervisor_failure_release: Option<Arc<Notify>>,
@@ -963,6 +964,10 @@ async fn supervise_outer(
             stderr,
         )),
         InnerOutcome::Failed(error) => {
+            #[cfg(test)]
+            if let Some(release) = &hooks.cleanup_release {
+                release.notified().await;
+            }
             let cleanup = cleanup_child(
                 &mut ownership.child,
                 &mut ownership.readers,

@@ -568,22 +568,19 @@ impl Pane {
         .await
     }
 
-    async fn ended_after_failed_look(&self, deadline: tokio::time::Instant) -> bool {
+    async fn ended_after_failed_look(&self, deadline: tokio::time::Instant) -> Result<bool, Error> {
         let Ok(nonce) = crate::internal::operation::nonce() else {
-            return false;
+            return Ok(false);
         };
         let probe = libtmux_core::OrdinaryPaneProbe::new(self.id().clone(), nonce);
-        let Ok((result, late)) = self
+        let (result, late) = self
             .core
             .execute_guarded_observation(
                 probe.arguments(),
                 Command::new("run-shell").summary(),
                 crate::internal::operation::OperationContext::observation(Some(deadline)),
             )
-            .await
-        else {
-            return false;
-        };
+            .await?;
         if crate::internal::operation::server_gone_for_observation(
             self.key().server_identity().socket_path(),
             "pane wait",
@@ -592,19 +589,21 @@ impl Pane {
         )
         .is_some()
         {
-            return true;
+            return Ok(true);
         }
-        match probe.decode(
-            self.key().server_identity().socket_path(),
-            result.exit_code(),
-            result.stdout(),
-            result.stderr(),
-            late,
-        ) {
-            Ok(observed) => observed.key() != self.key(),
-            Err(libtmux_core::Error::PaneNotFound(_) | libtmux_core::Error::StalePane) => true,
-            Err(_) => false,
-        }
+        Ok(
+            match probe.decode(
+                self.key().server_identity().socket_path(),
+                result.exit_code(),
+                result.stdout(),
+                result.stderr(),
+                late,
+            ) {
+                Ok(observed) => observed.key() != self.key(),
+                Err(libtmux_core::Error::PaneNotFound(_) | libtmux_core::Error::StalePane) => true,
+                Err(_) => false,
+            },
+        )
     }
 
     /// The shared loop: look, decide, sleep, repeat until the deadline.
@@ -631,9 +630,7 @@ impl Pane {
                 Err(error) => {
                     if let Some(end) = confirmation_deadline(&error, observation_deadline, deadline)
                     {
-                        if self.ended_after_failed_look(end).await {
-                            return Ok(PaneWait::Dead);
-                        }
+                        return finish_confirmation(error, self.ended_after_failed_look(end).await);
                     }
                     return Err(error);
                 }
@@ -661,6 +658,25 @@ impl Pane {
     }
 }
 
+fn finish_confirmation(
+    primary: Error,
+    confirmation: Result<bool, Error>,
+) -> Result<PaneWait, Error> {
+    match confirmation {
+        Ok(true) => Ok(PaneWait::Dead),
+        Err(Error::OperationAndCleanup { cleanup, .. }) => {
+            Error::after_cleanup(Err(primary), Err(*cleanup))
+        }
+        Err(cleanup @ Error::WaitChild { .. }) => Error::after_cleanup(Err(primary), Err(cleanup)),
+        Err(Error::OperationCleanupPending { .. } | Error::ShutdownPending) => {
+            Err(Error::OperationCleanupPending {
+                source: Box::new(primary),
+            })
+        }
+        Ok(false) | Err(_) => Err(primary),
+    }
+}
+
 fn confirmation_deadline(
     error: &Error,
     observation: Option<tokio::time::Instant>,
@@ -685,7 +701,23 @@ fn confirmation_deadline(
 ///
 /// Waiting longer cannot change either, so both answer [`PaneWait::Dead`].
 fn is_gone(error: &Error) -> bool {
-    error.is_object_gone() || matches!(error, Error::ServerGone { .. })
+    match error {
+        Error::ObjectGone { .. }
+        | Error::ServerGenerationChanged { .. }
+        | Error::ServerGone { .. } => true,
+        Error::OperationFailure { source, .. } => is_gone(source),
+        Error::CoreOperation { source } => core_is_gone(source),
+        _ => false,
+    }
+}
+
+fn core_is_gone(error: &libtmux_core::Error) -> bool {
+    match error {
+        libtmux_core::Error::PaneNotFound(_) | libtmux_core::Error::StalePane => true,
+        libtmux_core::Error::ObservationFailed { source, .. }
+        | libtmux_core::Error::AdmissionFailed { source } => core_is_gone(source),
+        _ => false,
+    }
 }
 
 fn capture_pair_qualified(client: &TmuxVersion, daemon: &TmuxVersion) -> bool {
@@ -738,8 +770,127 @@ fn trim_wrap_padding(line: TmuxText) -> TmuxText {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_objects_do_not_hide_nested_cleanup_evidence() {
+        let gone = || Error::from(libtmux_core::Error::StalePane);
+        let cleanup = || {
+            Error::wait_child(
+                1,
+                Command::new("capture-pane").summary(),
+                std::io::ErrorKind::PermissionDenied.into(),
+            )
+        };
+        for error in [
+            Error::after_cleanup::<()>(Err(gone()), Err(cleanup())).unwrap_err(),
+            Error::OperationCleanupPending {
+                source: Box::new(gone()),
+            },
+            Error::from(libtmux_core::Error::CleanupPending(Box::new(
+                libtmux_core::Error::StalePane,
+            ))),
+            Error::from(libtmux_core::Error::ObservationFailed {
+                operation: libtmux_core::CommandKind::CapturePane,
+                source: Box::new(libtmux_core::Error::Cleanup {
+                    primary: Box::new(libtmux_core::Error::StalePane),
+                    errors: libtmux_core::supervision::CleanupErrors {
+                        kill: Some(std::io::ErrorKind::PermissionDenied.into()),
+                        reap: None,
+                    },
+                }),
+            }),
+        ] {
+            assert!(
+                error.is_object_gone(),
+                "the public kind follows the primary"
+            );
+            assert!(
+                !is_gone(&error),
+                "a wait must retain cleanup evidence: {error:?}"
+            );
+            assert!(!is_gone(&Error::OperationFailure {
+                effect: libtmux_core::Effect::Observation,
+                receipt: None,
+                source: Box::new(error)
+            }));
+        }
+        assert!(is_gone(&gone()));
+    }
+
+    #[test]
+    fn confirmation_cleanup_preserves_each_original_capture_cause() {
+        let timeout = || {
+            Error::timeout(
+                2,
+                Command::new("run-shell").summary(),
+                Duration::from_secs(5),
+            )
+        };
+        let cleanup = || {
+            Error::wait_child(
+                2,
+                Command::new("run-shell").summary(),
+                std::io::ErrorKind::PermissionDenied.into(),
+            )
+        };
+        for command in [false, true] {
+            let primary = || {
+                if command {
+                    libtmux_core::Error::Command {
+                        operation: libtmux_core::CommandKind::CapturePane,
+                        status: Some(1),
+                        diagnostic_len: 0,
+                        late: false,
+                    }
+                    .into()
+                } else {
+                    libtmux_core::Error::FramedRead.into()
+                }
+            };
+            let assert_primary = |error: &Error| {
+                assert!(
+                    matches!(error, Error::CoreOperation { source } if match source.as_ref() {
+                        libtmux_core::Error::FramedRead => !command,
+                        libtmux_core::Error::Command { operation: libtmux_core::CommandKind::CapturePane, status: Some(1), late: false, .. } => command,
+                        _ => false,
+                    })
+                );
+            };
+            for confirmation in [
+                Error::after_cleanup::<()>(Err(timeout()), Err(cleanup())).unwrap_err(),
+                cleanup(),
+            ] {
+                let error = finish_confirmation(primary(), Err(confirmation)).unwrap_err();
+                let Error::OperationAndCleanup { primary, cleanup } = error else {
+                    unreachable!()
+                };
+                assert_primary(&primary);
+                assert!(matches!(*cleanup, Error::WaitChild { request_id: 2, .. }));
+            }
+            for confirmation in [
+                Error::OperationCleanupPending {
+                    source: Box::new(timeout()),
+                },
+                Error::ShutdownPending,
+            ] {
+                let error = finish_confirmation(primary(), Err(confirmation)).unwrap_err();
+                let Error::OperationCleanupPending { source } = error else {
+                    unreachable!()
+                };
+                assert_primary(&source);
+            }
+            for confirmation in [
+                Ok(false),
+                Err(timeout()),
+                Err(libtmux_core::Error::InvalidKey.into()),
+            ] {
+                assert_primary(&finish_confirmation(primary(), confirmation).unwrap_err());
+            }
+        }
+    }
 
     #[test]
     fn only_ambiguous_capture_errors_get_an_absence_check() {

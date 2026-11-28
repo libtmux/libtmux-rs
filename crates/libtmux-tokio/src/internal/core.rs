@@ -459,6 +459,14 @@ impl Core {
         }
     }
 
+    #[cfg(all(test, feature = "test-support"))]
+    pub(crate) fn with_configured_test_executor(
+        configuration: CoreConfiguration,
+        executor: Arc<dyn Executor>,
+    ) -> Self {
+        Self::with_executor(configuration, executor)
+    }
+
     pub(crate) const fn expected_generation(&self) -> Option<crate::ServerGeneration> {
         self.generation
     }
