@@ -67,7 +67,12 @@ fn resolve_core_path(override_path: Option<Path>, span: Span) -> syn::Result<Tok
     if let Some(path) = override_path {
         return Ok(quote!(#path));
     }
-    for package in ["libtmux-core", "libtmux-tokio", "libtmux"] {
+    for package in [
+        "libtmux-core",
+        "libtmux-blocking",
+        "libtmux-tokio",
+        "libtmux",
+    ] {
         let name = match crate_name(package) {
             Ok(FoundCrate::Itself) => package.to_owned(),
             Ok(FoundCrate::Name(name)) => name,

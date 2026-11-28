@@ -241,6 +241,28 @@ def test_records_external_reexports_even_when_the_definition_is_not_in_the_index
     )
 
 
+def test_records_reexported_derive_macros(tmp_path: pathlib.Path) -> None:
+    doc = fixture()
+    doc["index"]["0"]["inner"]["module"]["items"].append(20)
+    doc["index"]["20"] = {
+        "id": 20,
+        "visibility": "public",
+        "inner": {"use": {"id": 21, "name": "Filterable", "is_glob": False}},
+    }
+    doc["paths"]["21"] = {
+        "crate_id": 2,
+        "path": ["libtmux_macros", "Filterable"],
+        "kind": "proc_derive",
+    }
+    source = tmp_path / "rustdoc.json"
+    source.write_text(json.dumps(doc))
+    result = run(str(source))
+    assert result.returncode == 0, result.stderr
+    assert (
+        "proc_macro libtmux::Filterable = libtmux_macros::Filterable" in result.stdout.splitlines()
+    )
+
+
 def test_records_external_globs_and_module_aliases(tmp_path: pathlib.Path) -> None:
     doc = fixture()
     for identifier, source_name, exported, glob in (

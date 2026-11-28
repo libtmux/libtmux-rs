@@ -643,6 +643,8 @@ def external_reexports(index: dict, paths: dict, reachable: dict) -> set[str]:
             continue
         summary = lookup(paths, identifier) or {}
         kind = summary.get("kind")
+        if kind in {"proc_derive", "proc_attribute"}:
+            kind = "proc_macro"
         if kind in KINDS | {"module"} and summary.get("path"):
             source = "::".join(summary["path"])
             lines.add(f"{kind} {name} = {source}")

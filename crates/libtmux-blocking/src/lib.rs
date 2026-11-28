@@ -70,6 +70,10 @@ pub use internal::environment::__fuzz_environment_listing;
 #[doc(hidden)]
 pub use keys::__fuzz_parse_key_bindings;
 pub use keys::KeyBinding;
+/// Derive typed query fields for a downstream struct.
+#[cfg(feature = "derive")]
+#[doc(inline)]
+pub use libtmux_core::Filterable;
 pub use libtmux_core::TmuxText;
 #[cfg(feature = "control-mode")]
 pub use libtmux_core::control::ControlLimits;
