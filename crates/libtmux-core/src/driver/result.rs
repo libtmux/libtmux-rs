@@ -246,3 +246,35 @@ impl CommandResult {
         Some(super::Error::ServerGone { command, kind })
     }
 }
+
+/// Validate Unix process inputs before probing the daemon.
+///
+/// # Errors
+///
+/// Identifies the position of a NUL-containing operand without exposing its bytes.
+#[doc(hidden)]
+pub fn validate_argv<'a>(
+    request_id: RequestId,
+    executable: &std::ffi::OsStr,
+    args: impl IntoIterator<Item = &'a std::ffi::OsStr>,
+    subcommand_index: usize,
+) -> Result<(), super::Error> {
+    use std::os::unix::ffi::OsStrExt as _;
+    if executable.as_bytes().contains(&0) {
+        return Err(super::Error::invalid_command_input(
+            request_id.get(),
+            "tmux executable",
+        ));
+    }
+    for (index, arg) in args.into_iter().enumerate() {
+        if arg.as_bytes().contains(&0) {
+            let field = match index.cmp(&subcommand_index) {
+                std::cmp::Ordering::Less => "tmux global argument",
+                std::cmp::Ordering::Equal => "tmux subcommand",
+                std::cmp::Ordering::Greater => "tmux argument",
+            };
+            return Err(super::Error::invalid_command_input(request_id.get(), field));
+        }
+    }
+    Ok(())
+}

@@ -736,26 +736,71 @@ fn blocking_handles_can_drive_a_shell_and_run_a_plan() -> Result<(), Box<dyn std
     let created = server.new_session("native-workflow")?;
     let session = server.inspect_session(&created)?;
     session.set_typed_option("mouse", true)?;
-    assert_eq!(session.options()?.get("mouse"), Some(&crate::OptionValue::Flag(true)));
+    assert_eq!(
+        session.options()?.get("mouse"),
+        Some(&crate::OptionValue::Flag(true))
+    );
     let window = session.new_window("build")?;
     let split = SplitPane::new(SplitDirection::Below).command(
         "stty -echo; printf 'ready-for-input\\n'; IFS= read -r line; printf 'received=<%s>\\n' \"$line\"; exec sleep 30",
     );
     let pane = window.split(split)?;
     let within = Duration::from_secs(3);
-    assert_eq!(pane.wait_for_text("ready-for-input", within)?, PaneWait::Arrived);
+    assert_eq!(
+        pane.wait_for_text("ready-for-input", within)?,
+        PaneWait::Arrived
+    );
     pane.send_keys("Space")?;
     pane.send_key_names(["Enter"])?;
-    assert_eq!(pane.wait_for_text("received=<Space>", within)?, PaneWait::Arrived);
+    assert_eq!(
+        pane.wait_for_text("received=<Space>", within)?,
+        PaneWait::Arrived
+    );
     let lines = pane.capture()?;
-    assert!(lines.iter().any(|line| line.as_bytes() == b"received=<Space>"));
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.as_bytes() == b"received=<Space>")
+    );
     let mut plan = Plan::new();
     plan.add(CapturePane::new(pane.id().clone()));
     let result = server.run_plan(&plan, Planner::Sequential)?;
     assert_eq!(result.operations().len(), 1);
-    assert!(result.steps()[0].stdout().windows(16).any(|part| part == b"received=<Space>"));
+    assert!(
+        result.steps()[0]
+            .stdout()
+            .windows(16)
+            .any(|part| part == b"received=<Space>")
+    );
     server.kill_created_session(&created)?;
     assert!(server.session_by_id(&created.session())?.is_none());
     server.shutdown()?;
     Ok(())
+}
+
+#[test]
+fn client_version_and_invalid_operands_need_no_daemon() {
+    use crate::{Command as TmuxCommand, ObjectError};
+
+    let fixture = Fixture::empty();
+    let expected = Command::new(&fixture.executable)
+        .arg("-V")
+        .output()
+        .unwrap();
+    let version = fixture.server.cmd(TmuxCommand::new("-V")).unwrap();
+    assert!(version.success());
+    assert_eq!(version.stdout(), expected.stdout);
+    let missing = fixture.server.clone().with_executable("/no-such-tmux");
+    let err = missing
+        .cmd(TmuxCommand::new("display-message").arg("unprintable\0value"))
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        ObjectError::InvalidCommandInput {
+            input: "tmux argument",
+            ..
+        }
+    ));
+    assert!(!err.to_string().contains("unprintable"));
+    assert!(!fixture.root.path().join("s").exists());
 }

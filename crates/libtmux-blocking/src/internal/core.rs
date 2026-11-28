@@ -241,6 +241,22 @@ impl Core {
         let options = self.request(self.operation_deadline())?;
         let id = self.next_request_id();
         let summary = chain.summary();
+        let launcher = self.config.command();
+        let globals = launcher.get_args();
+        let first = globals.len();
+        let words = chain.commands().flat_map(Command::logical_words);
+        libtmux_core::driver::validate_argv(
+            id,
+            launcher.get_program(),
+            globals.chain(words),
+            first,
+        )?;
+        let mut words = chain.commands().flat_map(Command::logical_words);
+        if let (Some(flag), None) = (words.next(), words.next()) {
+            if flag == "-V" || flag == "-h" {
+                return self.collect_command(id, summary, vec![flag.to_owned()], options);
+            }
+        }
         let (version, _) = self
             .qualified_version(&options, self.generation.is_none())
             .map_err(crate::before_submission)?;
@@ -261,7 +277,17 @@ impl Core {
             prefix.push(";".into());
         }
         let (args, _) = chain.into_argv(&prefix);
-        let (result, late) = self.output(version.fence_ordinary_argv(args), options, None)?;
+        self.collect_command(id, summary, version.fence_ordinary_argv(args), options)
+    }
+
+    fn collect_command(
+        &self,
+        id: RequestId,
+        summary: libtmux_core::CommandSummary,
+        args: Vec<OsString>,
+        options: ActiveRequest,
+    ) -> Result<CommandResult, ObjectError> {
+        let (result, late) = self.output(args, options, None)?;
         if late {
             return Err(libtmux_core::Error::Deadline.into());
         }

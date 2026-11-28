@@ -53,8 +53,6 @@ mod version;
 mod window;
 
 pub use client::Client;
-#[cfg(feature = "query")]
-pub use snapshot::{ClientFields, PaneFields, SessionFields, WindowFields};
 pub use discovery::{SessionTree, WindowTree};
 #[cfg(feature = "query")]
 pub use discovery::{SessionTreeFields, WindowTreeFields};
@@ -78,6 +76,8 @@ pub use libtmux_core::{
 pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
 pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
+#[cfg(feature = "query")]
+pub use snapshot::{ClientFields, PaneFields, SessionFields, WindowFields};
 pub use target::{
     PaneId, PaneTarget, ServerGeneration, ServerIdentity, SessionId, SessionName, SessionNameError,
     SessionTarget, TmuxArg, WindowId, WindowTarget, escape_format,
@@ -227,7 +227,7 @@ struct ActiveRequest {
 /// # let _ = server;
 /// # Ok::<_, std::io::Error>(())
 /// ```
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Server {
     pub(crate) core: Arc<Core>,
 }

@@ -174,26 +174,12 @@ pub(crate) fn validate_request(
     launch: &LaunchContext,
     request: &CommandRequest,
 ) -> Result<(), Error> {
-    use std::os::unix::ffi::OsStrExt as _;
-
-    let request_id = request.request_id();
-    if launch.executable().as_bytes().contains(&0) {
-        return Err(Error::invalid_command_input(
-            request_id.get(),
-            "tmux executable",
-        ));
-    }
-    for (index, argument) in request.argv().iter().enumerate() {
-        if argument.as_os_str().as_bytes().contains(&0) {
-            let input = match index.cmp(&request.logical_subcommand_index()) {
-                std::cmp::Ordering::Less => "tmux global argument",
-                std::cmp::Ordering::Equal => "tmux subcommand",
-                std::cmp::Ordering::Greater => "tmux argument",
-            };
-            return Err(Error::invalid_command_input(request_id.get(), input));
-        }
-    }
-    Ok(())
+    libtmux_core::driver::validate_argv(
+        request.request_id(),
+        launch.executable(),
+        request.argv().iter().map(OsString::as_os_str),
+        request.logical_subcommand_index(),
+    )
 }
 
 #[derive(Clone)]

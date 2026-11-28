@@ -16,7 +16,7 @@ mod operation;
 mod refusal;
 mod result;
 mod scoped;
-pub use result::{CommandResult, ProcessStatus, RequestId};
+pub use result::{CommandResult, ProcessStatus, RequestId, validate_argv};
 
 pub use scoped::ScopeError;
 
