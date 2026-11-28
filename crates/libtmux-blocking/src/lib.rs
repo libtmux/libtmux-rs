@@ -67,7 +67,7 @@ pub use libtmux_core::options::{
     option_schema,
 };
 pub use libtmux_core::{
-    Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedSession,
+    Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewWindow, SplitPane,
     EngineCapabilities, NewSession, PaneKey, PaneProgressState, PaneSnapshot, SessionKey,
     SessionSnapshot, WindowKey, WindowLinkSnapshot, WindowSnapshot,
 };
@@ -84,6 +84,7 @@ pub use window::{
 };
 
 mod internal;
+mod creation;
 mod mutations;
 mod server;
 use internal::core::{Core, CoreConfiguration};
@@ -584,7 +585,7 @@ impl Core {
         self.children.dispatch_ordinary(
             command,
             options,
-            creation_nonce.map(|nonce| (self.socket_path().to_owned(), nonce)),
+            creation_nonce.map(|nonce| (self.socket_path().to_owned(), nonce, libtmux_core::CreationKind::Session)),
         )
     }
 

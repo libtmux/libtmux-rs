@@ -19,6 +19,7 @@ mod framed;
 pub mod hooks;
 pub mod layout;
 mod new_session;
+mod new_window;
 mod operand;
 pub mod options;
 mod ordinary_capture;
@@ -34,6 +35,7 @@ mod reply;
 pub mod server_types;
 #[doc(hidden)]
 pub mod snapshot;
+mod split_pane;
 #[doc(hidden)]
 pub mod supervision;
 mod target;
@@ -53,6 +55,7 @@ pub use error::{CommandKind, Effect, Error};
 pub use formats::FormatCodecError;
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 pub use new_session::NewSession;
+pub use new_window::{NewWindow, WindowPlacement};
 pub use operand::{Operand, OperandKind, argv_operand};
 #[doc(hidden)]
 pub use ordinary_capture::OrdinaryCapturePrefix;
@@ -75,6 +78,7 @@ pub use snapshot::{
 #[cfg(feature = "query")]
 #[doc(inline)]
 pub use snapshot::{ClientFields, PaneFields, SessionFields, WindowFields};
+pub use split_pane::{PaneSize, SplitPane};
 pub use target::{
     IdParseError, PaneId, PaneTarget, ServerGeneration, ServerIdentity, SessionId, SessionName,
     SessionNameError, SessionTarget, TmuxArg, WindowId, WindowTarget, escape_format,

@@ -290,6 +290,7 @@ pub struct Window {
     core: Arc<Core>,
     projection: WindowProjection,
     key: crate::WindowKey,
+    creation: Option<libtmux_core::CreatedWindow>,
 }
 
 impl Window {
@@ -306,6 +307,7 @@ impl Window {
             core,
             projection,
             key,
+            creation: None,
         })
     }
 
@@ -313,6 +315,17 @@ impl Window {
     #[must_use]
     pub const fn key(&self) -> &crate::WindowKey {
         &self.key
+    }
+
+    /// The receipt retained by a handle returned from window creation.
+    #[must_use]
+    pub const fn creation_receipt(&self) -> Option<&libtmux_core::CreatedWindow> {
+        self.creation.as_ref()
+    }
+
+    pub(crate) fn with_creation(mut self, receipt: libtmux_core::CreatedWindow) -> Self {
+        self.creation = Some(receipt);
+        self
     }
 
     /// The placement through which this handle observed the window.
@@ -559,13 +572,9 @@ impl Window {
     /// can leave the new pane in this window without returning its ID. Inspect
     /// the window before repeating the split.
     pub async fn split(&self, options: impl Into<SplitOptions>) -> Result<Pane, Error> {
-        let options = options.into();
-        let window = self.id().to_string();
-        let projection =
-            listing::create_pane(&self.core, |format| options.into_command(&window, format))
-                .await?;
-
-        Pane::new(Arc::clone(&self.core), projection)
+        let server = crate::Server::from_core(Arc::clone(&self.core));
+        let receipt = server.split_window(self.key(), options).await?;
+        server.inspect_pane(&receipt).await
     }
 
     /// Rename the window and update this handle.
@@ -1693,57 +1702,7 @@ impl JoinOptions {
     }
 }
 
-/// How much space a new pane gets.
-///
-/// # Examples
-///
-/// ```
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-/// # runtime.block_on(async {
-/// use libtmux_tokio::{PaneSize, SplitDirection, SplitOptions};
-///
-/// // A size renders as tmux's own `-l` argument, cells bare and shares suffixed.
-/// assert_eq!(PaneSize::Cells(20).to_string(), "20");
-/// assert_eq!(PaneSize::Percent(25).to_string(), "25%");
-///
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let session = guard.session("work").await?;
-/// let window = session.active_window().await?.expect("a session has a window");
-///
-/// let pane = window
-///     .split(SplitOptions::new(SplitDirection::Below).size(PaneSize::Percent(25)))
-///     .await?;
-/// assert!(pane.height() > 0);
-///
-/// guard.shutdown().await?;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// # })?;
-/// # Ok(())
-/// # }
-/// ```
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum PaneSize {
-    /// A number of rows or columns, depending on the split direction.
-    Cells(
-        /// Requested row or column count, according to the split direction.
-        u32,
-    ),
-    /// A share of the space being divided, as a percentage.
-    Percent(
-        /// Requested share of the space being divided, in whole percent.
-        u32,
-    ),
-}
-
-impl fmt::Display for PaneSize {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Cells(cells) => write!(formatter, "{cells}"),
-            Self::Percent(percent) => write!(formatter, "{percent}%"),
-        }
-    }
-}
+pub use libtmux_core::PaneSize;
 
 /// Which edge a resize moves.
 ///
@@ -1795,177 +1754,7 @@ impl ResizeDirection {
     }
 }
 
-/// Options for splitting a window or pane into a new pane.
-///
-/// A bare [`SplitDirection`] is accepted wherever this is:
-/// `window.split(SplitDirection::Below)`.
-///
-/// # Examples
-///
-/// ```
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-/// # runtime.block_on(async {
-/// use libtmux_tokio::{SplitDirection, SplitOptions};
-///
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let session = guard.session("split").await?;
-/// let window = session.active_window().await?.expect("a session has a window");
-///
-/// // Splitting leaves focus where it was unless asked otherwise, so a caller
-/// // that wants the new pane selected says so.
-/// let pane = window
-///     .split(SplitOptions::new(SplitDirection::Right).select())
-///     .await?;
-/// assert_eq!(window.active_pane().await?.map(|active| active.id().to_string()),
-///            Some(pane.id().to_string()));
-///
-/// guard.shutdown().await?;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// # })?;
-/// # Ok(())
-/// # }
-/// ```
-#[must_use = "options describe a split but do not perform one"]
-#[derive(Clone)]
-pub struct SplitOptions {
-    direction: SplitDirection,
-    start_directory: Option<TmuxArg>,
-    command: Option<OsString>,
-    size: Option<PaneSize>,
-    environment: Vec<(OsString, OsString)>,
-    full: bool,
-    zoom: bool,
-    select: bool,
-}
-
-impl fmt::Debug for SplitOptions {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("SplitOptions")
-            .field("direction", &self.direction)
-            .field("has_start_directory", &self.start_directory.is_some())
-            .field("has_command", &self.command.is_some())
-            .field("size", &self.size)
-            .field("environment_count", &self.environment.len())
-            .field("full", &self.full)
-            .field("zoom", &self.zoom)
-            .field("select", &self.select)
-            .finish()
-    }
-}
-
-impl SplitOptions {
-    /// Describe a split placing the new pane in one direction.
-    pub const fn new(direction: SplitDirection) -> Self {
-        Self {
-            direction,
-            start_directory: None,
-            command: None,
-            size: None,
-            environment: Vec::new(),
-            full: false,
-            zoom: false,
-            select: false,
-        }
-    }
-
-    /// Set the new pane's working directory.
-    ///
-    /// The directory is sent literally. [`TmuxArg::format`] opts into
-    /// expansion, which is how `#{pane_current_path}` is asked for.
-    pub fn start_directory(mut self, directory: impl Into<TmuxArg>) -> Self {
-        self.start_directory = Some(directory.into());
-        self
-    }
-
-    /// Run a command instead of the default shell.
-    pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
-        self
-    }
-
-    /// Give the new pane a size, in cells or as a share of the space.
-    pub const fn size(mut self, size: PaneSize) -> Self {
-        self.size = Some(size);
-        self
-    }
-
-    /// Set an environment variable for the process the new pane starts.
-    ///
-    /// Call this more than once for more than one variable. tmux applies
-    /// these to the new process only, not to the session.
-    pub fn environment(mut self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self {
-        self.environment.push((name.into(), value.into()));
-        self
-    }
-
-    /// Span the full width or height of the window rather than of the pane.
-    pub const fn full(mut self) -> Self {
-        self.full = true;
-        self
-    }
-
-    /// Zoom the new pane, filling the window until it is unzoomed.
-    pub const fn zoom(mut self) -> Self {
-        self.zoom = true;
-        self
-    }
-
-    /// Make the new pane active.
-    pub const fn select(mut self) -> Self {
-        self.select = true;
-        self
-    }
-
-    /// Lower these options into a `split-window` command for one target.
-    ///
-    /// `print_format` is placed with the other flags because tmux stops
-    /// parsing flags at the first positional, and the shell command is one.
-    pub(crate) fn into_command(self, target: &str, print_format: &str) -> Command {
-        let (axis, before) = self.direction.flags();
-        let mut command = Command::new("split-window")
-            .arg("-P")
-            .arg("-F")
-            .arg(print_format)
-            .arg("-t")
-            .arg(target)
-            .arg(axis);
-        if before {
-            command = command.arg("-b");
-        }
-        if !self.select {
-            command = command.arg("-d");
-        }
-        if self.full {
-            command = command.arg("-f");
-        }
-        if self.zoom {
-            command = command.arg("-Z");
-        }
-        if let Some(size) = self.size {
-            command = command.arg("-l").arg(size.to_string());
-        }
-        if let Some(directory) = self.start_directory {
-            command = command.arg("-c").arg(directory.into_os_string());
-        }
-        for (name, value) in self.environment {
-            command = command.arg("-e").sensitive_arg(assignment(&name, &value));
-        }
-        if let Some(shell_command) = self.command {
-            command = command.arg("--").sensitive_arg(shell_command);
-        }
-        command
-    }
-}
-
-impl From<SplitDirection> for SplitOptions {
-    fn from(direction: SplitDirection) -> Self {
-        Self::new(direction)
-    }
-}
-
-pub(crate) use libtmux_core::assignment;
+pub use libtmux_core::SplitPane as SplitOptions;
 
 /// Renders `session:id`, the form tmux targets one of a window's links by.
 ///
@@ -1993,7 +1782,9 @@ mod split_option_tests {
             .command(secret);
         assert!(!format!("{options:?}").contains(secret));
 
-        let summary = options.into_command("@1", "#{pane_id}").summary();
+        let summary = options
+            .command_for_target("@1".as_ref(), "#{pane_id}")
+            .summary();
         assert_eq!(summary.sensitive_argument_count(), 2);
         assert!(!summary.to_string().contains(secret));
     }

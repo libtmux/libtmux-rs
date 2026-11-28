@@ -19,8 +19,8 @@ use crate::control::ControlSender;
 use crate::error::ListingDecodeError;
 use crate::formats::FormatCodecError;
 use crate::{
-    Command, CommandChain, CreatedSession, Error, IdParseError, PaneId, Server, SessionId,
-    TmuxText, WindowId,
+    Command, CommandChain, CreatedSession, CreationReceipt, Error, IdParseError, PaneId, Server,
+    SessionId, TmuxText, WindowId,
 };
 
 /// What one dispatched invocation produced.
@@ -31,7 +31,7 @@ pub struct StepOutcome {
     attribution: Attribution,
     command: &'static str,
     sensitive_input: bool,
-    creation: Option<CreatedSession>,
+    creation: Option<CreationReceipt>,
     stdout: Vec<u8>,
     stderr: Vec<u8>,
 }
@@ -69,7 +69,7 @@ impl StepOutcome {
             command: "new-session",
             outcomes: vec![Outcome::Complete],
             attribution: Attribution::PerCommand,
-            creation: Some(receipt),
+            creation: Some(receipt.into()),
             sensitive_input: false,
             stdout: Vec::new(),
             stderr: Vec::new(),
@@ -374,7 +374,7 @@ impl Execution<'_> {
                     continue;
                 }
             }
-            let (result, marked_creation) = self
+            let (result, creation) = self
                 .dispatch(&server, &step, &progress.bound)
                 .await
                 .map_err(|error| progress.interrupted(error))?;
@@ -386,15 +386,19 @@ impl Execution<'_> {
                         .get(*index)
                         .is_some_and(|op| !op.effects().read_only)
                 }))
-                || (marked_creation && !result.stdout().is_empty());
+                || creation.is_some();
             progress.effect_seen |= step_committed;
             let step_outcomes = attribute(step.indices().len(), succeeded);
             for (position, index) in step.indices().iter().enumerate() {
                 progress.outcomes[*index] = step_outcomes[position];
             }
-            if succeeded || (marked_creation && !result.stdout().is_empty()) {
-                bind(&mut progress.bound, self.steps(), &step, result.stdout())
-                    .map_err(|error| progress.interrupted(error))?;
+            if succeeded || creation.is_some() {
+                if let Some(receipt) = &creation {
+                    bind_creation(&mut progress.bound, step.indices()[0], receipt);
+                } else {
+                    bind(&mut progress.bound, self.steps(), &step, result.stdout())
+                        .map_err(|error| progress.interrupted(error))?;
+                }
                 // A merged step reports `Unknown` because nothing distinguishes
                 // its members. A creation whose id came back is distinguished:
                 // tmux prints the id only once it has made the object, so the
@@ -407,7 +411,7 @@ impl Execution<'_> {
             }
 
             progress.reported.push(StepOutcome {
-                creation: None,
+                creation,
                 attribution: if step.indices().len() == 1 {
                     Attribution::PerCommand
                 } else {
@@ -472,9 +476,17 @@ impl Execution<'_> {
         server: &Server,
         step: &Step,
         bound: &HashMap<(usize, Part), OsString>,
-    ) -> Result<(crate::CommandResult, bool), Error> {
-        let commands = self.render_step(step, bound)?;
-        let marked = step.is_marked();
+    ) -> Result<(crate::CommandResult, Option<CreationReceipt>), Error> {
+        let creation = step
+            .indices()
+            .first()
+            .and_then(|index| self.steps().get(*index))
+            .and_then(Op::creation_kind);
+        let nonce = creation
+            .map(|_| crate::internal::operation::nonce())
+            .transpose()?;
+        let projection = nonce.map(libtmux_core::CreationNonce::projection);
+        let commands = self.render_step_with_projection(step, bound, projection.as_deref())?;
         let mut commands = commands.into_iter();
         let Some(first) = commands.next() else {
             return Err(Error::from_command_failed(
@@ -483,6 +495,19 @@ impl Execution<'_> {
                 String::from("a plan step carried no commands"),
             ));
         };
+
+        if let (Some(kind), Some(nonce)) = (creation, nonce) {
+            let mut chain = CommandChain::new(first);
+            for command in commands {
+                chain = chain.then(command);
+            }
+            let summary = chain.summary();
+            let arguments = chain.into_argv(&["-N".into()]).0;
+            let (result, receipt) = server
+                .collect_creation(kind, arguments, summary, nonce)
+                .await?;
+            return Ok((result, Some(receipt)));
+        }
 
         let result = match commands.next() {
             None => server.cmd(first).await?,
@@ -494,7 +519,7 @@ impl Execution<'_> {
                 server.chain(chain).await?
             }
         };
-        Ok((result, marked))
+        Ok((result, None))
     }
 
     /// Refuse a plan that writes an option where tmux would not keep it.
@@ -544,10 +569,11 @@ impl Execution<'_> {
     }
 
     /// Lower one invocation's operations into commands.
-    fn render_step(
+    fn render_step_with_projection(
         &self,
         step: &Step,
         bound: &HashMap<(usize, Part), OsString>,
+        projection: Option<&str>,
     ) -> Result<Vec<Command>, Error> {
         // In a marked fold the decorations address a pane that has no id yet,
         // so they resolve to tmux's `{marked}` register instead of to a bound
@@ -573,7 +599,14 @@ impl Execution<'_> {
         let mut commands = Vec::with_capacity(step.len() + 2);
         for (position, index) in step.indices().iter().enumerate() {
             let op = &self.steps()[*index];
-            let command = op.render(&resolve).ok_or_else(|| {
+            let rendered = if position == 0 {
+                projection
+                    .and_then(|projection| op.render_creation(&resolve, projection))
+                    .or_else(|| op.render(&resolve))
+            } else {
+                op.render(&resolve)
+            };
+            let command = rendered.ok_or_else(|| {
                 Error::from_command_failed(
                     op.name(),
                     None,
@@ -611,6 +644,33 @@ fn attribute(members: usize, succeeded: bool) -> Vec<Outcome> {
         return vec![Outcome::Failed];
     }
     vec![Outcome::Unknown; members]
+}
+
+fn bind_creation(
+    bound: &mut HashMap<(usize, Part), OsString>,
+    index: usize,
+    receipt: &CreationReceipt,
+) {
+    match receipt {
+        CreationReceipt::Session(receipt) => {
+            bound.insert((index, Part::Created), receipt.session().as_ref().into());
+            bound.insert((index, Part::FirstWindow), receipt.window().as_ref().into());
+            bound.insert(
+                (index, Part::FirstPane),
+                receipt.pane().id().as_ref().into(),
+            );
+        }
+        CreationReceipt::Window(receipt) => {
+            bound.insert((index, Part::Created), receipt.window().as_ref().into());
+            bound.insert(
+                (index, Part::FirstPane),
+                receipt.pane().id().as_ref().into(),
+            );
+        }
+        CreationReceipt::Pane(receipt) => {
+            bound.insert((index, Part::Created), receipt.pane().id().as_ref().into());
+        }
+    }
 }
 
 const WINDOW_BINDINGS: &[(Part, Scope)] = &[
@@ -716,7 +776,7 @@ fn operation_reports(
     ops: &[Op],
     outcomes: &[Outcome],
     steps: &[StepOutcome],
-    bound: &HashMap<(usize, Part), OsString>,
+    _bound: &HashMap<(usize, Part), OsString>,
 ) -> Vec<OperationReport> {
     let mut dispatches = vec![None; ops.len()];
     for step in steps {
@@ -734,45 +794,42 @@ fn operation_reports(
                 op.kind(),
                 outcome,
                 dispatches[index].map(StepOutcome::attribution),
-                operation_value(index, op, outcome, dispatches[index], bound),
+                operation_value(op, outcome, dispatches[index]),
             )
         })
         .collect()
 }
 
 fn operation_value(
-    index: usize,
     op: &Op,
     outcome: Outcome,
     dispatch: Option<&StepOutcome>,
-    bound: &HashMap<(usize, Part), OsString>,
 ) -> Option<OperationValue> {
     match op {
         Op::NewSession(_) => dispatch?
             .creation
-            .clone()
+            .as_ref()?
+            .as_session()
+            .cloned()
             .map(OperationValue::CreatedSession),
-        Op::NewWindow(_) => Some(OperationValue::CreatedWindow {
-            window: bound_id(bound, index, Part::Created)?,
-            pane: bound_id(bound, index, Part::FirstPane)?,
-        }),
-        Op::SplitWindow(_) => Some(OperationValue::CreatedPane {
-            pane: bound_id(bound, index, Part::Created)?,
-        }),
+        Op::NewWindow(_) => dispatch?
+            .creation
+            .as_ref()?
+            .as_window()
+            .cloned()
+            .map(OperationValue::CreatedWindow),
+        Op::SplitWindow(_) => dispatch?
+            .creation
+            .as_ref()?
+            .as_pane()
+            .cloned()
+            .map(OperationValue::CreatedPane),
         Op::CapturePane(_) if outcome.is_complete() => Some(OperationValue::CapturedPane(
             TmuxText::from_bytes(dispatch?.stdout().to_vec()),
         )),
         _ if outcome.is_complete() => Some(OperationValue::Acknowledged),
         _ => None,
     }
-}
-
-fn bound_id<T: std::str::FromStr>(
-    bound: &HashMap<(usize, Part), OsString>,
-    index: usize,
-    part: Part,
-) -> Option<T> {
-    bound.get(&(index, part))?.to_str()?.parse().ok()
 }
 
 #[cfg(feature = "control-mode")]
@@ -816,6 +873,30 @@ impl Execution<'_> {
                     .await
                     .map_err(|error| progress.interrupted(error))?;
                 progress.record_session(index, receipt);
+                continue;
+            }
+            if op.creation_kind().is_some() {
+                let step = Step::single(index);
+                let (result, creation) = self
+                    .dispatch(&server, &step, &progress.bound)
+                    .await
+                    .map_err(|error| progress.interrupted(error))?;
+                let receipt = creation.ok_or(libtmux_core::Error::AfterCreate)?;
+                bind_creation(&mut progress.bound, index, &receipt);
+                progress.outcomes[index] = Outcome::Complete;
+                progress.effect_seen = true;
+                let sensitive_input = result.command().sensitive_argument_count() > 0;
+                let (stdout, stderr) = result.into_streams();
+                progress.reported.push(StepOutcome {
+                    creation: Some(receipt),
+                    step,
+                    command: op.name(),
+                    sensitive_input,
+                    outcomes: vec![Outcome::Complete],
+                    attribution: Attribution::PerCommand,
+                    stdout,
+                    stderr,
+                });
                 continue;
             }
             let resolve = |slot: usize, part: Part| progress.bound.get(&(slot, part)).cloned();

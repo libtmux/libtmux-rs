@@ -858,6 +858,33 @@ impl Op {
         }
     }
 
+    /// The receipt kind produced by this creating operation.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn creation_kind(&self) -> Option<crate::CreationKind> {
+        match self {
+            Self::NewSession(_) => Some(crate::CreationKind::Session),
+            Self::NewWindow(_) => Some(crate::CreationKind::Window),
+            Self::SplitWindow(_) => Some(crate::CreationKind::Pane),
+            _ => None,
+        }
+    }
+
+    /// Render creation with the driver-supplied nonce projection.
+    #[doc(hidden)]
+    pub fn render_creation(
+        &self,
+        resolve: &dyn Fn(usize, Part) -> Option<OsString>,
+        projection: &str,
+    ) -> Option<Command> {
+        match self {
+            Self::NewSession(op) => Some(Command::new_session(op, projection)),
+            Self::NewWindow(op) => op.render_with_projection(resolve, projection),
+            Self::SplitWindow(op) => op.render_with_projection(resolve, projection),
+            _ => None,
+        }
+    }
+
     /// Lower this operation into the tmux command that performs it.
     ///
     /// `resolve` supplies the concrete id for a target that names an earlier

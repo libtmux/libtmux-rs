@@ -1,5 +1,5 @@
 use super::OperationKind;
-use crate::{CreatedSession, PaneId, TmuxText, WindowId};
+use crate::{CreatedPane, CreatedSession, CreatedWindow, TmuxText};
 
 /// How an operation ended.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,17 +45,9 @@ pub enum OperationValue {
     /// A session and the first window and pane it created.
     CreatedSession(CreatedSession),
     /// A window and its first pane.
-    CreatedWindow {
-        /// The created window.
-        window: WindowId,
-        /// The window's first pane.
-        pane: PaneId,
-    },
+    CreatedWindow(CreatedWindow),
     /// A pane created by splitting another pane.
-    CreatedPane {
-        /// The created pane.
-        pane: PaneId,
-    },
+    CreatedPane(CreatedPane),
     /// Pane contents, exactly as tmux wrote them.
     CapturedPane(
         /// The viewport bytes, excluding hook output and without UTF-8 conversion.

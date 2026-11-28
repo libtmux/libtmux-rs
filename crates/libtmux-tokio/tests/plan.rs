@@ -552,18 +552,14 @@ fn assert_operation_reports(result: &PlanResult, planner: Planner, marker: &str)
         expected_attributions(planner),
     );
 
-    let Some(OperationValue::CreatedWindow {
-        window: created_window,
-        pane,
-    }) = reports[0].value()
-    else {
+    let Some(OperationValue::CreatedWindow(receipt)) = reports[0].value() else {
         panic!("the creating operation carries typed bindings: {reports:?}");
     };
     assert_eq!(
         result.created(0).and_then(|id| id.to_str()),
-        Some(created_window.as_ref()),
+        Some(receipt.window().as_ref()),
     );
-    assert!(pane.as_ref().starts_with('%'));
+    assert!(receipt.pane().id().as_ref().starts_with('%'));
     assert!(matches!(
         reports[1].value(),
         Some(OperationValue::Acknowledged)
@@ -696,11 +692,10 @@ async fn planned_capture_keeps_exact_viewport_bytes_and_excludes_hooks() {
         capture_hook(server, None).await;
         let result = result.expect("the capture plan completes");
         assert!(result.is_complete(), "{planner:?}: {result:?}");
-        let Some(OperationValue::CreatedWindow { pane, .. }) = result.operations()[0].value()
-        else {
+        let Some(OperationValue::CreatedWindow(receipt)) = result.operations()[0].value() else {
             panic!("the new window retains its pane binding");
         };
-        let empty = native_viewport(server, pane, false).await;
+        let empty = native_viewport(server, &receipt.pane().id(), false).await;
         assert_eq!(empty, vec![b'\n'; 8]);
         for (index, expected) in [(1, &empty), (2, &viewport), (3, &ansi)] {
             let report = &result.operations()[index];

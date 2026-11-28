@@ -473,3 +473,124 @@ async fn a_session_handle_and_a_separate_listing_return_owned_core_snapshots() {
     assert_eq!(session.snapshot().session_name(), after.session_name());
     fixture.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn window_and_pane_handles_retain_shared_creation_receipts() {
+    use libtmux_core::{NewWindow, SplitDirection, SplitPane};
+    let guard = TestServer::new().await.expect("tmux starts");
+    let server = guard.server();
+    let base = server
+        .new_session(NewSession::new(unique_name("window-receipt")).size(120, 40))
+        .await
+        .expect("session is created");
+    let session = server.inspect_session(&base).await.expect("session exists");
+    let window = session
+        .new_window(NewWindow::new("literal#{window_id}").command("sleep 30"))
+        .await
+        .expect("window is created");
+    let receipt = window
+        .creation_receipt()
+        .expect("window retains its receipt");
+    assert_eq!(receipt.window_key(), *window.key());
+    assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+    let pane = window
+        .split(SplitPane::new(SplitDirection::Right).command("sleep 30"))
+        .await
+        .expect("pane is split");
+    let receipt = pane.creation_receipt().expect("pane retains its receipt");
+    assert_eq!(receipt.pane(), pane.key());
+    assert_eq!(receipt.generation(), base.generation());
+    server
+        .kill_created_pane(receipt)
+        .await
+        .expect("guarded pane cleanup");
+    server
+        .kill_created_window(window.creation_receipt().unwrap())
+        .await
+        .expect("guarded window cleanup");
+    guard.shutdown().await.expect("fixture stops");
+}
+
+#[tokio::test]
+async fn window_and_split_hook_failures_retain_typed_creation_evidence() {
+    use libtmux_core::{NewWindow, SplitDirection};
+    let guard = TestServer::new().await.expect("tmux starts");
+    let server = guard.server();
+    let base = server
+        .new_session(NewSession::new(unique_name("window-hook")).size(120, 40))
+        .await
+        .expect("session is created");
+    hook(
+        server,
+        "after-new-window",
+        Some("display-message -p private-window-hook ; select-pane -t %4294967295"),
+    )
+    .await
+    .expect("window hook is set");
+    let result = server
+        .new_window(
+            &base.session_key(),
+            NewWindow::new("created").command("sleep 30"),
+        )
+        .await;
+    hook(server, "after-new-window", None)
+        .await
+        .expect("window hook is unset");
+    let error = result.expect_err("later window hook fails");
+    assert_eq!(error.operation_effect(), Some(Effect::Created));
+    assert!(error.creation_receipt().is_none());
+    assert!(!format!("{error:?} {error}").contains("private-window-hook"));
+    let window = error.created_window().expect("window receipt survives");
+    hook(
+        server,
+        "after-split-window",
+        Some("select-pane -t %4294967295"),
+    )
+    .await
+    .expect("split hook is set");
+    let result = server
+        .split_pane(window.pane(), SplitDirection::Right)
+        .await;
+    hook(server, "after-split-window", None)
+        .await
+        .expect("split hook is unset");
+    let error = result.expect_err("later split hook fails");
+    assert_eq!(error.operation_effect(), Some(Effect::Created));
+    let pane = error.created_pane().expect("pane receipt survives");
+    assert_eq!(pane.window(), window.window());
+    server
+        .kill_created_pane(pane)
+        .await
+        .expect("guarded pane cleanup");
+    server
+        .kill_created_window(window)
+        .await
+        .expect("guarded window cleanup");
+    guard.shutdown().await.expect("fixture stops");
+}
+
+#[tokio::test]
+async fn a_lost_post_creation_refresh_preserves_the_window_receipt() {
+    let guard = TestServer::new().await.expect("tmux starts");
+    let session = guard
+        .session("refresh-receipt")
+        .await
+        .expect("session is created");
+    let server = guard.server();
+    hook(
+        server,
+        "after-new-window",
+        Some("kill-window -t '#{window_id}'"),
+    )
+    .await
+    .expect("removal hook is set");
+    let result = session.new_window("disappears").await;
+    hook(server, "after-new-window", None)
+        .await
+        .expect("removal hook is unset");
+    let error = result.expect_err("the created window ended before refresh");
+    assert_eq!(error.operation_effect(), Some(Effect::Created));
+    assert!(error.created_window().is_some());
+    assert!(!error.is_transient());
+    guard.shutdown().await.expect("fixture stops");
+}

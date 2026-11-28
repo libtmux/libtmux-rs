@@ -16,6 +16,14 @@ use crate::{CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, PaneId}
 pub enum CommandKind {
     /// Create a detached session and its first window and pane.
     NewSession,
+    /// Create a window in an observed session.
+    NewWindow,
+    /// Split an observed window or pane.
+    SplitPane,
+    /// Kill a window bound to a creation receipt.
+    KillWindow,
+    /// Kill a pane bound to a creation receipt.
+    KillPane,
     /// Observe the current daemon PID and start time.
     ServerGeneration,
     /// List observed sessions.
@@ -38,6 +46,10 @@ impl fmt::Display for CommandKind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::NewSession => "new-session",
+            Self::NewWindow => "new-window",
+            Self::SplitPane => "split-window",
+            Self::KillWindow => "kill-window",
+            Self::KillPane => "kill-pane",
             Self::ServerGeneration => "server generation",
             Self::ListSessions => "list-sessions",
             Self::ListWindows => "list-windows",

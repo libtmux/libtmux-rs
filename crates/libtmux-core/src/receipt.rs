@@ -205,9 +205,10 @@ impl CreatedSession {
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::CreationKind;
-/// let evidence = CreationKind::Window.decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
-/// assert_eq!(evidence.as_window().unwrap().window().to_string(), "@9");
+/// use libtmux_core::NewWindow;
+/// let receipt = NewWindow::new("build")
+///     .decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// assert_eq!(receipt.window().to_string(), "@9");
 /// # Ok::<(), libtmux_core::Error>(())
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -218,9 +219,10 @@ pub struct CreatedWindow(CreatedSession);
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::CreationKind;
-/// let evidence = CreationKind::Pane.decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
-/// assert_eq!(evidence.as_pane().unwrap().pane().id().to_string(), "%7");
+/// use libtmux_core::{SplitDirection, SplitPane};
+/// let receipt = SplitPane::new(SplitDirection::Right)
+///     .decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// assert_eq!(receipt.pane().id().to_string(), "%7");
 /// # Ok::<(), libtmux_core::Error>(())
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -267,7 +269,6 @@ created_identity!(CreatedPane);
 
 impl CreatedWindow {
     /// Prepare removal of this window, guarded against a replacement daemon.
-    #[must_use]
     pub fn kill_window_command(&self) -> crate::CommandChain {
         crate::CommandChain::new(self.generation().queue_guard()).then(
             crate::Command::new("kill-window")
@@ -279,7 +280,6 @@ impl CreatedWindow {
 
 impl CreatedPane {
     /// Prepare removal of this pane, guarded against a replacement daemon.
-    #[must_use]
     pub fn kill_pane_command(&self) -> crate::CommandChain {
         crate::CommandChain::new(self.generation().queue_guard()).then(
             crate::Command::new("kill-pane")
@@ -403,6 +403,28 @@ impl CreationKind {
             Self::Window => CreationReceipt::Window(CreatedWindow(receipt)),
             Self::Pane => CreationReceipt::Pane(CreatedPane(receipt)),
         })
+    }
+}
+
+impl crate::NewWindow {
+    /// Decode the identities printed by this successful creation action.
+    ///
+    /// # Errors
+    ///
+    /// Refuses incomplete or malformed generation and object identities.
+    pub fn decode(&self, socket: &Path, row: &[u8]) -> Result<CreatedWindow, Error> {
+        NewSession::new("").decode(socket, row).map(CreatedWindow)
+    }
+}
+
+impl crate::SplitPane {
+    /// Decode the identities printed by this successful split action.
+    ///
+    /// # Errors
+    ///
+    /// Refuses incomplete or malformed generation and object identities.
+    pub fn decode(&self, socket: &Path, row: &[u8]) -> Result<CreatedPane, Error> {
+        NewSession::new("").decode(socket, row).map(CreatedPane)
     }
 }
 

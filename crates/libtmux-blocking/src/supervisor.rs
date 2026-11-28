@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use libtmux_core::supervision::{
     Budget, CLEANUP_ALLOWANCE, CleanupErrors, Event, MAX_IN_FLIGHT, after_cleanup,
 };
-use libtmux_core::{CreationNonce, Error};
+use libtmux_core::{CreationKind, CreationNonce, Error};
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, waitid};
@@ -104,6 +104,7 @@ enum CreationReceipt {
     Ordinary {
         socket: PathBuf,
         nonce: CreationNonce,
+        kind: CreationKind,
     },
 }
 
@@ -113,9 +114,13 @@ fn interrupted(receipt: Option<&CreationReceipt>, stdout: &[u8], cause: Error) -
         Some(CreationReceipt::Control(socket)) => {
             libtmux_core::Reply::interrupted(Some(socket), stdout, cause)
         }
-        Some(CreationReceipt::Ordinary { socket, nonce }) => {
-            libtmux_core::Reply::interrupted_ordinary_creation(socket, *nonce, stdout, cause)
-        }
+        Some(CreationReceipt::Ordinary {
+            socket,
+            nonce,
+            kind,
+        }) => libtmux_core::Reply::interrupted_ordinary_creation_as(
+            *kind, socket, *nonce, stdout, cause,
+        ),
         None => cause,
     }
 }
@@ -203,12 +208,16 @@ impl Children {
         &self,
         command: Command,
         options: ActiveRequest,
-        creation: Option<(PathBuf, CreationNonce)>,
+        creation: Option<(PathBuf, CreationNonce, CreationKind)>,
     ) -> Result<(Output, bool), Error> {
         self.dispatch_inner(
             command,
             options,
-            creation.map(|(socket, nonce)| CreationReceipt::Ordinary { socket, nonce }),
+            creation.map(|(socket, nonce, kind)| CreationReceipt::Ordinary {
+                socket,
+                nonce,
+                kind,
+            }),
             OutputMode::Collect,
         )
     }

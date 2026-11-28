@@ -2,7 +2,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use libtmux_core::{CreationNonce, CreationReceipt, Effect, Reply};
+use libtmux_core::{CreationKind, CreationNonce, CreationReceipt, Effect, Reply};
 use tokio::time::Instant;
 
 use crate::Error;
@@ -27,16 +27,27 @@ pub(crate) struct OperationContext {
 struct CreationCollection {
     socket: PathBuf,
     nonce: CreationNonce,
+    kind: CreationKind,
     stdout: CollectedPrefix,
 }
 
 impl OperationContext {
     pub(crate) fn creation(socket: &Path, nonce: CreationNonce, deadline: Option<Instant>) -> Self {
+        Self::creation_as(CreationKind::Session, socket, nonce, deadline)
+    }
+
+    pub(crate) fn creation_as(
+        kind: CreationKind,
+        socket: &Path,
+        nonce: CreationNonce,
+        deadline: Option<Instant>,
+    ) -> Self {
         Self {
             deadline,
             creation: Some(CreationCollection {
                 socket: socket.to_owned(),
                 nonce,
+                kind,
                 stdout: Arc::new(Mutex::new(Vec::new())),
             }),
         }
@@ -70,7 +81,8 @@ impl OperationContext {
             .stdout
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        match Reply::interrupted_ordinary_creation(
+        match Reply::interrupted_ordinary_creation_as(
+            creation.kind,
             &creation.socket,
             creation.nonce,
             &bytes,

@@ -1,5 +1,6 @@
 use libtmux_core::{
-    CommandChain, CommandKind, CreatedSession, Error, ServerIdentity, WindowLinkSnapshot,
+    CommandChain, CommandKind, CreatedPane, CreatedSession, CreatedWindow, Error, ServerIdentity,
+    WindowLinkSnapshot,
 };
 
 use crate::{RequestOptions, Server, before_submission};
@@ -16,6 +17,32 @@ impl Server {
             receipt.pane().server_identity(),
             receipt.kill_session_command(),
             CommandKind::KillSession,
+        )
+    }
+
+    /// Kill a created window only on the daemon that acknowledged it.
+    ///
+    /// # Errors
+    ///
+    /// Refuses another endpoint or a daemon replacement before the kill command.
+    pub fn kill_created_window(&self, receipt: &CreatedWindow) -> Result<(), Error> {
+        self.mutate(
+            receipt.pane().server_identity(),
+            receipt.kill_window_command(),
+            CommandKind::KillWindow,
+        )
+    }
+
+    /// Kill a created pane only on the daemon that acknowledged it.
+    ///
+    /// # Errors
+    ///
+    /// Refuses another endpoint or a daemon replacement before the kill command.
+    pub fn kill_created_pane(&self, receipt: &CreatedPane) -> Result<(), Error> {
+        self.mutate(
+            receipt.pane().server_identity(),
+            receipt.kill_pane_command(),
+            CommandKind::KillPane,
         )
     }
 

@@ -393,7 +393,8 @@ pub use libtmux_core::{
     Availability, ClientSnapshot, PaneProgressState, PaneSnapshot, SessionSnapshot, WindowSnapshot,
 };
 pub use libtmux_core::{
-    CreatedSession, NewSession, PaneKey, SessionKey, WindowKey, WindowLinkSnapshot,
+    CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewSession, NewWindow, PaneKey,
+    SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
 };
 #[cfg(feature = "control-mode")]
 pub use limits::{ControlClientLimits, ControlLimits};

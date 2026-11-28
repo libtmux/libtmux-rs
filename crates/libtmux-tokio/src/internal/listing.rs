@@ -363,96 +363,6 @@ pub(crate) async fn client_pane(
     .await
 }
 
-/// Run a creating command that prints its new object, and hydrate it.
-///
-/// tmux's `-P -F` prints the created object through the same format machinery
-/// as a listing, so creation costs one round trip rather than a create
-/// followed by a lookup.
-async fn create_one<T>(
-    core: &Core,
-    command_name: &'static str,
-    build: impl FnOnce(&str) -> Command,
-    template: &str,
-    hydrate: impl FnOnce(&[u8]) -> Result<Vec<T>, Error>,
-) -> Result<T, Error> {
-    // The builder places `-P -F` itself, because tmux stops parsing flags at
-    // the first positional and these commands end with a shell command.
-    let command = build(template);
-    let target = command.target().map(OsStr::to_os_string);
-    let result = core.execute(command).await?;
-    if !result.success() {
-        return Err(Error::from_refused_result(
-            command_name,
-            &result,
-            target.as_deref(),
-        ));
-    }
-    // tmux can exit 0 having done nothing: `-S <dir>/missing/sock` prints
-    // `error creating ... (No such file or directory)` on stderr and exits
-    // 0 with empty stdout, though not every build writes that line -- an
-    // empty stdout alone already means nothing was created. Either way this
-    // is a plain refusal, not a partial effect, and tmux's own reason (when
-    // it gave one) is worth more than the generic message below.
-    if result.stdout().is_empty() {
-        let stderr = result.stderr_lossy();
-        return Err(Error::from_no_effect(
-            command_name,
-            if stderr.trim().is_empty() {
-                "tmux gave no reason".to_owned()
-            } else {
-                stderr.into_owned()
-            },
-        ));
-    }
-
-    hydrate(result.stdout())
-        .map_err(|error| error.after_effect(command_name))?
-        .into_iter()
-        .next()
-        .ok_or_else(|| {
-            Error::from_command_failed(
-                command_name,
-                result.exit_code(),
-                String::from("tmux printed no object for a creating command"),
-            )
-            .after_effect(command_name)
-        })
-}
-
-/// Create one window and return its hydrated projection.
-pub(crate) async fn create_window(
-    core: &Core,
-    build: impl FnOnce(&str) -> Command,
-) -> Result<WindowProjection, Error> {
-    let version = core.format_version().await?;
-    let plan = window_projection_plan(&version).map_err(decode_error("new-window"))?;
-    let template = plan.template().to_owned();
-    let identity = core.configuration().identity();
-
-    create_one(core, "new-window", build, &template, |stdout| {
-        hydrate_window_projections_from_stdout(identity, &plan, stdout)
-            .map_err(decode_error("new-window"))
-    })
-    .await
-}
-
-/// Create one pane and return its hydrated projection.
-pub(crate) async fn create_pane(
-    core: &Core,
-    build: impl FnOnce(&str) -> Command,
-) -> Result<PaneProjection, Error> {
-    let version = core.format_version().await?;
-    let plan = pane_projection_plan(&version).map_err(decode_error("split-window"))?;
-    let template = plan.template().to_owned();
-    let identity = core.configuration().identity();
-
-    create_one(core, "split-window", build, &template, |stdout| {
-        hydrate_pane_projections_from_stdout(identity, &plan, stdout)
-            .map_err(decode_error("split-window"))
-    })
-    .await
-}
-
 /// Run a mutation that returns nothing, requiring tmux to accept it.
 pub(crate) async fn mutate(
     core: &Core,
@@ -481,44 +391,13 @@ mod tests {
     use std::os::unix::process::ExitStatusExt as _;
     use std::process::ExitStatus;
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use super::{client_session, create_window, mutation_failure};
+    use super::{client_session, mutation_failure};
     use crate::command::{CommandRequest, CommandResult, ProcessStatus, RequestId};
     use crate::formats::{FIELD_SEPARATOR, FormatPlan, ListProfile};
     use crate::internal::core::Core;
     use crate::internal::executor::{DispatchFuture, Executor, ShutdownFuture};
-    use crate::{Command, Error, ErrorKind};
-
-    struct CreationExecutor {
-        calls: AtomicUsize,
-        stdout: &'static [u8],
-    }
-
-    impl Executor for CreationExecutor {
-        fn execute(&self, request: CommandRequest) -> DispatchFuture {
-            let call = self.calls.fetch_add(1, Ordering::SeqCst);
-            let stdout = if call == 0 {
-                b"tmux 3.7b\n".to_vec()
-            } else {
-                assert_eq!(call, 1, "one probe and one creating command");
-                self.stdout.to_vec()
-            };
-            DispatchFuture::new(async move {
-                Ok(CommandResult::new(
-                    request.request_id(),
-                    request.summary().clone(),
-                    ProcessStatus::from_exit_status(ExitStatus::from_raw(0)),
-                    stdout,
-                    Vec::new(),
-                ))
-            })
-        }
-
-        fn shutdown(&self) -> ShutdownFuture {
-            ShutdownFuture::new(async { Ok(()) })
-        }
-    }
+    use crate::{Command, Error};
 
     /// Records the commands a lookup dispatches, answering the version probe.
     struct CapturingExecutor {
@@ -657,56 +536,5 @@ mod tests {
         assert!(matches!(&error, Error::CommandFailed { .. }));
         let diagnostic = format!("{error:?} {error}");
         assert!(!diagnostic.contains(secret), "{diagnostic}");
-    }
-
-    #[tokio::test]
-    async fn successful_creation_marks_decode_and_missing_object_failures() {
-        let executor = Arc::new(CreationExecutor {
-            calls: AtomicUsize::new(0),
-            stdout: b"malformed\n".as_slice(),
-        });
-        let core = Core::from_executor_for_test(executor.clone());
-
-        let error = create_window(&core, |_format| Command::new("new-window"))
-            .await
-            .expect_err("tmux succeeded but did not describe the created window");
-
-        assert_eq!(executor.calls.load(Ordering::SeqCst), 2);
-        assert_eq!(error.kind(), ErrorKind::PartialEffect);
-        assert!(matches!(
-            error,
-            Error::AfterEffect {
-                operation: "new-window",
-                ..
-            }
-        ));
-    }
-
-    /// Output tmux could not decode is a partial effect: something was made and
-    /// this cannot say what. No output at all is not, and the difference is not
-    /// cosmetic -- a caller told an effect may be outstanding cannot safely
-    /// retry. A creating command that worked always prints the object it made,
-    /// so nothing printed means nothing made, which is what every tmux does for
-    /// a socket path under a directory that does not exist.
-    #[tokio::test]
-    async fn creation_that_printed_nothing_is_a_refusal_not_a_partial_effect() {
-        let executor = Arc::new(CreationExecutor {
-            calls: AtomicUsize::new(0),
-            stdout: b"".as_slice(),
-        });
-        let core = Core::from_executor_for_test(executor.clone());
-
-        let error = create_window(&core, |_format| Command::new("new-window"))
-            .await
-            .expect_err("tmux succeeded but described no window");
-
-        assert_ne!(error.kind(), ErrorKind::PartialEffect);
-        assert!(matches!(
-            error,
-            Error::NoEffect {
-                command: "new-window",
-                ..
-            }
-        ));
     }
 }

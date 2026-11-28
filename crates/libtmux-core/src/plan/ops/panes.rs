@@ -4,7 +4,6 @@
 //! a window but the object it produces, and everything that follows it in a
 //! plan, is a pane.
 
-use crate::escape_format;
 use std::ffi::OsString;
 use std::fmt;
 
@@ -12,7 +11,6 @@ use super::{
     Chainable, Effects, Op, Operation, PaneSlot, PaneTarget, Safety, Scope, Slot, WindowTarget,
 };
 use super::{PANE_FORMAT, Resolver};
-use crate::assignment;
 #[cfg(feature = "serde")]
 use crate::plan::ProducerIdentity;
 use crate::plan::SlotUse;
@@ -258,30 +256,44 @@ impl SplitWindow {
         self.focus
     }
 
-    pub(crate) fn render(&self, resolve: Resolver<'_>) -> Option<Command> {
-        let mut command = Command::new("split-window")
-            .arg("-P")
-            .arg("-F")
-            .arg(PANE_FORMAT)
-            .arg("-t")
-            .arg(self.target.token(resolve)?)
-            .arg(if self.vertical { "-v" } else { "-h" });
-        if self.before {
-            command = command.arg("-b");
-        }
-        if !self.focus {
-            command = command.arg("-d");
-        }
+    /// Borrow the shared request options after recording the plan target.
+    #[doc(hidden)]
+    pub fn request(&self) -> crate::SplitPane {
+        let direction = match (self.vertical, self.before) {
+            (true, true) => SplitDirection::Above,
+            (true, false) => SplitDirection::Below,
+            (false, true) => SplitDirection::Left,
+            (false, false) => SplitDirection::Right,
+        };
+        let mut request = crate::SplitPane::new(direction);
         if let Some(directory) = &self.start_directory {
-            command = command.arg("-c").arg(escape_format(directory));
+            request = request.start_directory(directory);
+        }
+        if let Some(command) = &self.command {
+            request = request.command(command);
         }
         for (name, value) in &self.environment {
-            command = command.arg("-e").sensitive_arg(assignment(name, value));
+            request = request.environment(name, value);
         }
-        if let Some(shell_command) = &self.command {
-            command = command.arg("--").sensitive_arg(shell_command.clone());
+        if self.focus {
+            request = request.select();
         }
-        Some(command)
+        request
+    }
+
+    pub(crate) fn render_with_projection(
+        &self,
+        resolve: Resolver<'_>,
+        projection: &str,
+    ) -> Option<Command> {
+        Some(
+            self.request()
+                .command_for_target(&self.target.token(resolve)?, projection),
+        )
+    }
+
+    pub(crate) fn render(&self, resolve: Resolver<'_>) -> Option<Command> {
+        self.render_with_projection(resolve, PANE_FORMAT)
     }
 }
 

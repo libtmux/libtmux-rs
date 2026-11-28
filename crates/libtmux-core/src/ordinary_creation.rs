@@ -38,7 +38,10 @@ impl CreationNonce {
         encoded
     }
 
-    pub(crate) fn projection(self) -> String {
+    /// The nonce-bound identity projection for a native creation command.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn projection(self) -> String {
         format!(
             "libtmux-create:{} {} :end",
             self.encoded(),
@@ -121,7 +124,7 @@ mod tests {
 
     #[test]
     fn window_and_split_receipts_retain_their_creation_kind() {
-        use crate::{CreationKind, CreationReceipt};
+        use crate::{CreationKind, CreationReceipt, NewWindow, SplitDirection, SplitPane};
 
         let window = Reply::new(Some(0), RECEIPT.to_vec(), 0, false)
             .ordinary_creation_as(CreationKind::Window, Path::new("/socket"), NONCE, b"")
@@ -138,6 +141,16 @@ mod tests {
         assert!(failure.created_window().is_some());
         assert!(failure.creation_receipt().is_none());
         assert!(failure.creation_evidence().is_some());
+        let session = NewSession::new("work")
+            .decode(Path::new("/socket"), b"123 456 %1 $2 @3\n")
+            .unwrap();
+        let window_args =
+            NewWindow::new("literal#{name}").ordinary_arguments(&session.session_key(), NONCE);
+        assert!(window_args.iter().any(|arg| arg == "literal##{name}"));
+        assert!(window_args.iter().any(|arg| arg == "$2:"));
+        let split_args =
+            SplitPane::new(SplitDirection::Right).ordinary_arguments(session.pane(), NONCE);
+        assert!(split_args.iter().any(|arg| arg == "%1"));
     }
 
     #[test]

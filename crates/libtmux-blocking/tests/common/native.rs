@@ -585,3 +585,142 @@ fn ordinary_commands_preserve_status_arguments_and_shared_request_ids() {
     assert!(!failure.success());
     assert!(failure.refusal_for("show-buffer").is_some());
 }
+
+#[test]
+fn windows_and_splits_share_typed_generation_bound_receipts() {
+    use libtmux_core::{NewWindow, SplitDirection, SplitPane};
+    let fixture = Fixture::new();
+    let base = fixture
+        .server
+        .new_session(NewSession::new("receipts").size(120, 40))
+        .unwrap();
+    let window = fixture
+        .server
+        .new_window(
+            &base.session_key(),
+            NewWindow::new("literal#{window_id}").command("sleep 30"),
+        )
+        .unwrap();
+    assert_eq!(window.generation(), base.generation());
+    assert_eq!(window.session(), base.session());
+    assert_eq!(
+        fixture.server.observe_pane(window.pane().id()).unwrap(),
+        *window.pane()
+    );
+    let name = fixture.checked([
+        "display-message",
+        "-p",
+        "-t",
+        window.window().as_ref(),
+        "#{window_name}",
+    ]);
+    assert_eq!(name.stdout, b"literal#{window_id}\n");
+    let pane = fixture
+        .server
+        .split_window(
+            &window.window_key(),
+            SplitPane::new(SplitDirection::Right).command("sleep 30"),
+        )
+        .unwrap();
+    assert_eq!(pane.window(), window.window());
+    assert_eq!(pane.generation(), window.generation());
+    fixture.server.kill_created_pane(&pane).unwrap();
+    let pane = fixture
+        .server
+        .split_pane(window.pane(), SplitDirection::Below)
+        .unwrap();
+    assert_eq!(pane.window(), window.window());
+    fixture.server.kill_created_pane(&pane).unwrap();
+    fixture.server.kill_created_window(&window).unwrap();
+}
+
+#[test]
+fn window_and_split_hook_failures_keep_their_typed_receipts() {
+    use libtmux_core::{NewWindow, SplitDirection};
+    let fixture = Fixture::new();
+    let base = fixture
+        .server
+        .new_session(NewSession::new("hooks").size(120, 40))
+        .unwrap();
+    fixture.checked([
+        "set-hook",
+        "-g",
+        "after-new-window",
+        "select-pane -t %999999",
+    ]);
+    let error = fixture
+        .server
+        .new_window(
+            &base.session_key(),
+            NewWindow::new("created").command("sleep 30"),
+        )
+        .unwrap_err();
+    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    assert!(error.creation_receipt().is_none());
+    let window = error.created_window().unwrap();
+    assert_eq!(
+        fixture.server.observe_pane(window.pane().id()).unwrap(),
+        *window.pane()
+    );
+    fixture.checked(["set-hook", "-gu", "after-new-window"]);
+    fixture.checked([
+        "set-hook",
+        "-g",
+        "after-split-window",
+        "select-pane -t %999999",
+    ]);
+    let error = fixture
+        .server
+        .split_pane(window.pane(), SplitDirection::Right)
+        .unwrap_err();
+    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    let pane = error.created_pane().unwrap();
+    assert_eq!(pane.window(), window.window());
+    fixture.server.kill_created_pane(pane).unwrap();
+    fixture.server.kill_created_window(window).unwrap();
+}
+
+#[test]
+fn cancelling_after_native_window_output_retains_the_receipt() {
+    use libtmux_core::NewWindow;
+    let fixture = Fixture::new();
+    let base = fixture
+        .server
+        .new_session(NewSession::new("cancelled"))
+        .unwrap();
+    let wrapper = fixture.root.path().join("delayed-window");
+    let witness = fixture.root.path().join("native-window-returned");
+    std::fs::write(
+        fixture.root.path().join("tmux-path"),
+        fixture.executable.as_encoded_bytes(),
+    )
+    .unwrap();
+    std::fs::write(&wrapper, b"#!/usr/bin/env python3\nimport os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif 'new-window' not in sys.argv[1:]: os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'native-window-returned').write_text(str(result.returncode))\nwhile True: time.sleep(1)\n").unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let server = fixture.server.clone().with_executable(wrapper);
+    let options = RequestOptions::default();
+    let cancellation = options.cancellation.clone();
+    let cancel = std::thread::spawn(move || {
+        let end = Instant::now() + Duration::from_secs(4);
+        while !witness.exists() {
+            assert!(Instant::now() < end, "native creation did not return");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        cancellation.cancel();
+    });
+    let error = server
+        .new_window_with(
+            &base.session_key(),
+            NewWindow::new("cancelled-window").command("sleep 30"),
+            options,
+        )
+        .unwrap_err();
+    cancel.join().unwrap();
+    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    let window = error.created_window().unwrap();
+    assert_eq!(
+        fixture.server.observe_pane(window.pane().id()).unwrap(),
+        *window.pane()
+    );
+    fixture.server.kill_created_window(window).unwrap();
+}

@@ -9,7 +9,6 @@ use super::{
 };
 use super::{Resolver, WINDOW_FORMAT};
 use crate::Command;
-use crate::assignment;
 
 /// Create a window in a session.
 #[derive(Clone)]
@@ -140,38 +139,44 @@ impl NewWindow {
         self
     }
 
-    pub(crate) fn render(&self, resolve: Resolver<'_>) -> Option<Command> {
-        // tmux takes the session, not the session's current window, when the
-        // target ends in a colon; an index after it asks for that slot.
-        let mut token = self.target.token(resolve)?;
-        token.push(":");
+    /// Borrow the shared request options after recording the plan target.
+    #[doc(hidden)]
+    pub fn request(&self) -> crate::NewWindow {
+        let mut request = self
+            .name
+            .as_ref()
+            .map_or_else(crate::NewWindow::unnamed, crate::NewWindow::new);
         if let Some(index) = self.index {
-            token.push(index.to_string());
-        }
-        let mut command = Command::new("new-window")
-            .arg("-P")
-            .arg("-F")
-            .arg(WINDOW_FORMAT)
-            .arg("-t")
-            .arg(token);
-        if !self.focus {
-            command = command.arg("-d");
-        }
-        if let Some(name) = &self.name {
-            command = command.arg("-n").arg(escape_format(name));
+            request = request.index(index);
         }
         if let Some(directory) = &self.start_directory {
-            command = command.arg("-c").arg(escape_format(directory));
+            request = request.start_directory(directory);
+        }
+        if let Some(command) = &self.command {
+            request = request.command(command);
         }
         for (name, value) in &self.environment {
-            command = command.arg("-e").sensitive_arg(assignment(name, value));
+            request = request.environment(name, value);
         }
-        // The shell command is positional, so it goes last: tmux stops parsing
-        // flags at the first one.
-        if let Some(shell_command) = &self.command {
-            command = command.arg("--").sensitive_arg(shell_command.clone());
+        if self.focus {
+            request = request.select();
         }
-        Some(command)
+        request
+    }
+
+    pub(crate) fn render_with_projection(
+        &self,
+        resolve: Resolver<'_>,
+        projection: &str,
+    ) -> Option<Command> {
+        Some(
+            self.request()
+                .command_for_target(&self.target.token(resolve)?, projection),
+        )
+    }
+
+    pub(crate) fn render(&self, resolve: Resolver<'_>) -> Option<Command> {
+        self.render_with_projection(resolve, WINDOW_FORMAT)
     }
 }
 

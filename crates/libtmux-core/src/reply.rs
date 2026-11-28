@@ -206,6 +206,11 @@ impl Reply {
         nonce: CreationNonce,
         diagnostic: &[u8],
     ) -> Result<CreationReceipt, Error> {
+        let diagnostic = if kind == CreationKind::Session {
+            diagnostic
+        } else {
+            b""
+        };
         self.ordinary_creation_decode(nonce, diagnostic, |row| kind.decode(socket, row))
     }
 
@@ -274,7 +279,7 @@ impl Reply {
         };
         match kind.decode(socket, &row) {
             Ok(receipt) => Error::CreationInterrupted {
-                receipt: Box::new(receipt.into()),
+                receipt: Box::new(receipt),
                 source: Box::new(cause),
             },
             Err(_) => cause,
