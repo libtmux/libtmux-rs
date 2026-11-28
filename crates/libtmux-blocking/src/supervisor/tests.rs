@@ -77,6 +77,98 @@ fn builder_output_limits_apply_to_their_own_streams() {
 }
 
 #[test]
+fn default_public_requests_use_the_builders_output_limits() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = fixture::Fixture::new();
+    let executable = fixture.path("tmux-budget");
+    std::fs::write(&executable, b"#!/bin/sh\nprintf abcde >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let server = Server::builder()
+        .socket_path(fixture.path("socket"))
+        .tmux_executable(executable)
+        .output_limits(crate::OutputLimits::default().max_stderr_bytes(4))
+        .build()
+        .unwrap();
+    let receipt = libtmux_core::NewSession::new("budget")
+        .decode(server.socket_path(), b"123 456 %0 $0 @0\n")
+        .unwrap();
+    let errors = [
+        server.new_session("budget").unwrap_err(),
+        server.generation().unwrap_err(),
+        server
+            .snapshots::<libtmux_core::SessionSnapshot>()
+            .unwrap_err(),
+        server.observe_pane(receipt.pane().id()).unwrap_err(),
+        server.capture(receipt.pane()).unwrap_err(),
+        server
+            .new_window(&receipt.session_key(), "budget")
+            .unwrap_err(),
+        server
+            .split_window(
+                &receipt.window_key(),
+                libtmux_core::SplitPane::new(libtmux_core::SplitDirection::Below),
+            )
+            .unwrap_err(),
+        server
+            .split_pane(
+                receipt.pane(),
+                libtmux_core::SplitPane::new(libtmux_core::SplitDirection::Below),
+            )
+            .unwrap_err(),
+        server.kill_created_session(&receipt).unwrap_err(),
+    ];
+    for error in errors {
+        let mut cause = &error;
+        loop {
+            cause = match cause {
+                Error::OutputLimit {
+                    stream: "stderr",
+                    limit: 4,
+                } => break,
+                Error::AdmissionFailed { source }
+                | Error::ObservationFailed { source, .. }
+                | Error::CleanupPending(source)
+                | Error::Cleanup {
+                    primary: source, ..
+                } => source,
+                _ => panic!("configured cap was ignored: {error}"),
+            };
+        }
+    }
+}
+
+#[test]
+fn default_public_requests_share_the_builders_deadline() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = fixture::Fixture::new();
+    let executable = fixture.path("tmux-stalled");
+    std::fs::write(
+        &executable,
+        b"#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let server = Server::builder()
+        .socket_path(fixture.path("socket"))
+        .tmux_executable(executable)
+        .default_timeout(Duration::from_millis(100))
+        .build()
+        .unwrap();
+    let started = Instant::now();
+    let error = server.generation().unwrap_err();
+    assert!(started.elapsed() < Duration::from_secs(2), "{error}");
+    server
+        .close_ordinary()
+        .expect("the timed-out client was reaped");
+    #[cfg(target_os = "linux")]
+    if fixture.path("pid").exists() {
+        fixture.assert_reaped("pid");
+    }
+}
+
+#[test]
 fn configured_admission_waits_then_reuses_a_reaped_slot() {
     let fixture = fixture::Fixture::new();
     let server = Server::builder()

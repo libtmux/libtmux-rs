@@ -3,7 +3,7 @@ use libtmux_core::{
     WindowLinkSnapshot,
 };
 
-use crate::{RequestOptions, Server, before_submission};
+use crate::{Server, before_submission};
 
 impl Server {
     /// Kill the session identified by a creation receipt from either driver.
@@ -70,7 +70,7 @@ impl Server {
         if endpoint.socket_path() != self.socket_path() {
             return Err(Error::WrongEndpoint);
         }
-        let options = RequestOptions::default().start()?;
+        let options = self.request_options(None)?;
         let (version, _) = self
             .core
             .qualified_version(&options, false)

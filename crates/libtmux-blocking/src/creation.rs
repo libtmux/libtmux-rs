@@ -17,7 +17,7 @@ impl Server {
         session: &SessionKey,
         request: impl Into<NewWindow>,
     ) -> Result<CreatedWindow, Error> {
-        self.new_window_with(session, request, RequestOptions::default())
+        self.new_window_request(session, request.into(), None)
     }
 
     /// Create a window within the supplied deadline and byte budget.
@@ -31,7 +31,15 @@ impl Server {
         request: impl Into<NewWindow>,
         options: RequestOptions,
     ) -> Result<CreatedWindow, Error> {
-        let request = request.into();
+        self.new_window_request(session, request.into(), Some(options))
+    }
+
+    fn new_window_request(
+        &self,
+        session: &SessionKey,
+        request: NewWindow,
+        options: Option<RequestOptions>,
+    ) -> Result<CreatedWindow, Error> {
         let evidence = self.create_bound(
             session.server_identity(),
             CreationKind::Window,
@@ -55,7 +63,7 @@ impl Server {
         window: &WindowKey,
         request: impl Into<SplitPane>,
     ) -> Result<CreatedPane, Error> {
-        self.split_window_with(window, request, RequestOptions::default())
+        self.split_window_request(window, request.into(), None)
     }
 
     /// Split a window within the supplied deadline and byte budget.
@@ -69,7 +77,15 @@ impl Server {
         request: impl Into<SplitPane>,
         options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
-        let request = request.into();
+        self.split_window_request(window, request.into(), Some(options))
+    }
+
+    fn split_window_request(
+        &self,
+        window: &WindowKey,
+        request: SplitPane,
+        options: Option<RequestOptions>,
+    ) -> Result<CreatedPane, Error> {
         let evidence = self.create_bound(
             window.server_identity(),
             CreationKind::Pane,
@@ -93,7 +109,7 @@ impl Server {
         pane: &PaneKey,
         request: impl Into<SplitPane>,
     ) -> Result<CreatedPane, Error> {
-        self.split_pane_with(pane, request, RequestOptions::default())
+        self.split_pane_request(pane, request.into(), None)
     }
 
     /// Split a pane within the supplied deadline and byte budget.
@@ -107,7 +123,15 @@ impl Server {
         request: impl Into<SplitPane>,
         options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
-        let request = request.into();
+        self.split_pane_request(pane, request.into(), Some(options))
+    }
+
+    fn split_pane_request(
+        &self,
+        pane: &PaneKey,
+        request: SplitPane,
+        options: Option<RequestOptions>,
+    ) -> Result<CreatedPane, Error> {
         let evidence = self.create_bound(
             pane.server_identity(),
             CreationKind::Pane,
@@ -124,13 +148,13 @@ impl Server {
         &self,
         endpoint: &ServerIdentity,
         kind: CreationKind,
-        options: RequestOptions,
+        options: Option<RequestOptions>,
         arguments: impl FnOnce(CreationNonce) -> Vec<std::ffi::OsString>,
     ) -> Result<CreationReceipt, Error> {
         if endpoint.socket_path() != self.socket_path() {
             return Err(Error::WrongEndpoint);
         }
-        let options = options.start()?;
+        let options = self.request_options(options)?;
         let (version, _) = self
             .core
             .qualified_version(&options, false)

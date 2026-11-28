@@ -159,7 +159,9 @@ pub enum RequestTimeout {
 
 /// Time, byte and cancellation limits for a blocking call.
 ///
-/// The default gives each call five seconds and each output pipe one MiB.
+/// Explicit `_with` calls use this policy in place of server defaults. Other
+/// requests use the timeout and output limits configured by [`ServerBuilder`].
+/// The policy default gives each call five seconds and each output pipe one MiB.
 /// Clones share the cancellation token. Once a call starts, its probes, queued
 /// work and reads share one deadline. Cleanup has a separate reporting allowance.
 ///
@@ -351,7 +353,7 @@ impl Server {
         &self,
         request: impl Into<NewSession>,
     ) -> Result<CreatedSession, OperationError> {
-        self.new_session_with(request.into(), RequestOptions::default())
+        self.new_session_request(request.into(), None)
     }
 
     /// Create a detached session under an explicit deadline and cancellation.
@@ -365,7 +367,15 @@ impl Server {
         request: NewSession,
         options: RequestOptions,
     ) -> Result<CreatedSession, OperationError> {
-        let options = options.start()?;
+        self.new_session_request(request, Some(options))
+    }
+
+    fn new_session_request(
+        &self,
+        request: NewSession,
+        options: Option<RequestOptions>,
+    ) -> Result<CreatedSession, OperationError> {
+        let options = self.request_options(options)?;
         let (version, allow_start) = self
             .core
             .qualified_version(&options, true)
@@ -407,7 +417,7 @@ impl Server {
     ///
     /// Fails if the endpoint is absent or tmux cannot report its generation.
     pub fn generation(&self) -> Result<ServerGeneration, OperationError> {
-        self.generation_with(RequestOptions::default())
+        self.generation_request(None)
     }
 
     /// Read the daemon generation within the supplied deadline and byte budget.
@@ -419,7 +429,14 @@ impl Server {
         &self,
         options: RequestOptions,
     ) -> Result<ServerGeneration, OperationError> {
-        let options = options.start()?;
+        self.generation_request(Some(options))
+    }
+
+    fn generation_request(
+        &self,
+        options: Option<RequestOptions>,
+    ) -> Result<ServerGeneration, OperationError> {
+        let options = self.request_options(options)?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
         let (version, _) = self
             .core
@@ -442,7 +459,7 @@ impl Server {
     ///
     /// Returns an error when the daemon, listing, or a complete row cannot be read.
     pub fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, OperationError> {
-        self.snapshots_with(RequestOptions::default())
+        self.snapshots_request(None)
     }
 
     /// Read snapshots within one deadline and cancellation budget.
@@ -454,7 +471,14 @@ impl Server {
         &self,
         options: RequestOptions,
     ) -> Result<Vec<S>, OperationError> {
-        let options = options.start()?;
+        self.snapshots_request(Some(options))
+    }
+
+    fn snapshots_request<S: libtmux_core::Snapshot>(
+        &self,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<S>, OperationError> {
+        let options = self.request_options(options)?;
         let (version, _) = self
             .core
             .qualified_version(&options, false)
@@ -478,7 +502,9 @@ impl Server {
     /// Returns an observation failure when the exact pane, supported daemon
     /// version or complete metadata reply cannot be established.
     pub fn observe_pane(&self, pane: PaneId) -> Result<PaneKey, OperationError> {
-        self.observe_pane_with(pane, RequestOptions::default())
+        self.core
+            .probe_pane(pane, self.request_options(None)?)
+            .map(|observed| observed.key().clone())
     }
 
     /// Observe an exact pane under an explicit deadline and cancellation.
@@ -526,7 +552,7 @@ impl Server {
     /// }
     /// ```
     pub fn capture(&self, pane: &PaneKey) -> Result<Vec<u8>, OperationError> {
-        self.capture_with(pane, RequestOptions::default())
+        self.capture_request(pane, None)
     }
 
     /// Capture a generation-checked pane under explicit request limits.
@@ -539,10 +565,18 @@ impl Server {
         pane: &PaneKey,
         options: RequestOptions,
     ) -> Result<Vec<u8>, OperationError> {
+        self.capture_request(pane, Some(options))
+    }
+
+    fn capture_request(
+        &self,
+        pane: &PaneKey,
+        options: Option<RequestOptions>,
+    ) -> Result<Vec<u8>, OperationError> {
         if pane.server_identity().socket_path() != self.socket_path() {
             return Err(OperationError::WrongEndpoint);
         }
-        let options = options.start()?;
+        let options = self.request_options(options)?;
         let observed = self.core.probe_pane(pane.id(), options.clone())?;
         let (output, late) = self.core.read_output(
             CommandKind::CapturePane,
@@ -550,6 +584,13 @@ impl Server {
             options,
         )?;
         observed.decode_capture(output.status.code(), output.stdout, &output.stderr, late)
+    }
+
+    fn request_options(&self, options: Option<RequestOptions>) -> Result<ActiveRequest, Error> {
+        match options {
+            Some(options) => options.start(),
+            None => self.core.request(self.core.operation_deadline()),
+        }
     }
 }
 
