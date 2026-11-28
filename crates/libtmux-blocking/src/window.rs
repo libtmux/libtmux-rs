@@ -219,7 +219,7 @@ mod settings;
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::SplitDirection;
@@ -236,7 +236,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone)]
 pub struct Window {
@@ -315,7 +315,7 @@ impl Window {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -334,7 +334,7 @@ assert_eq!(found.expect("the window exists").id(), pane.window_id());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
@@ -452,7 +452,7 @@ assert_eq!(found.expect("the window exists").id(), pane.window_id());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use std::time::{Duration, SystemTime};
@@ -469,7 +469,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub fn last_activity(&self) -> SystemTime {
@@ -579,7 +579,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::Layout;
@@ -594,7 +594,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn select_layout(&mut self, layout: impl Into<LayoutSpec>) -> Result<&mut Self, Error> {
         let layout = layout.into();
@@ -758,7 +758,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{Rotation, SplitDirection, SplitOptions};
@@ -781,7 +781,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn rotate(&self, rotation: Rotation) -> Result<(), Error> {
         listing::mutate(
@@ -831,7 +831,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r##"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -847,7 +847,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"##
     )]
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
@@ -867,7 +867,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r##"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -881,7 +881,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"##
     )]
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
@@ -979,7 +979,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -997,7 +997,7 @@ assert_eq!(window.height(), 28);
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn resize_by(
         &mut self,
@@ -1037,7 +1037,7 @@ assert_eq!(window.height(), 28);
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -1056,7 +1056,7 @@ assert!(linked.iter().any(|other| other.id() == window.id()));
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn link_to(&self, session: &Session, index: Option<i32>) -> Result<(), Error> {
         self.core
@@ -1091,7 +1091,7 @@ assert!(linked.iter().any(|other| other.id() == window.id()));
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -1106,7 +1106,7 @@ assert_eq!((window.width(), window.height()), (100, 40));
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn resize(&mut self, width: u32, height: u32) -> Result<&mut Self, Error> {
         listing::mutate(
@@ -1148,7 +1148,7 @@ impl Hash for Window {
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -1167,7 +1167,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone)]
 pub struct WindowLink {
@@ -1213,7 +1213,7 @@ impl Window {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::query::Filterable as _;
@@ -1235,7 +1235,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {

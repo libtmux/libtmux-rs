@@ -142,7 +142,7 @@ impl Pane {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -163,7 +163,7 @@ assert!(last_ten.len() >= visible.len());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn capture_with(&self, options: CaptureOptions) -> Result<Vec<TmuxText>, Error> {
         let deadline = self.core.operation_deadline();
@@ -280,7 +280,7 @@ assert!(last_ten.len() >= visible.len());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::CaptureOptions;
@@ -302,7 +302,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn capture_lines(&self, options: CaptureOptions) -> Result<Vec<CapturedLine>, Error> {
         Ok(self
@@ -358,7 +358,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::PaneWait;
@@ -375,7 +375,7 @@ assert_eq!(seen, PaneWait::Arrived);
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn wait_for_text(
         &self,
@@ -404,7 +404,7 @@ assert_eq!(seen, PaneWait::Arrived);
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::PaneWait;
@@ -421,7 +421,7 @@ assert_eq!(settled, PaneWait::Arrived);
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn wait_for_quiet(&self, quiet_for: Duration, within: Duration) -> Result<PaneWait, Error> {
         let mut last_change = Instant::now();
@@ -467,7 +467,7 @@ assert_eq!(settled, PaneWait::Arrived);
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::PaneWait;
@@ -491,7 +491,7 @@ assert_eq!(ticked, PaneWait::Arrived);
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn wait_until(
         &self,

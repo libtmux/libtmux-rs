@@ -55,7 +55,7 @@ impl Session {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -69,7 +69,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
@@ -121,7 +121,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{Error, OptionValue};
@@ -143,7 +143,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn set_typed_option(&self, name: &str, value: impl Into<OptionValue>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -236,7 +236,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use std::collections::BTreeMap;
@@ -261,7 +261,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn set_hooks(
         &self,
@@ -293,7 +293,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -307,7 +307,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn hooks(&self) -> Result<BTreeMap<String, IndexedHooks>, Error> {
         let target = self.id().to_string();
@@ -324,7 +324,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -338,7 +338,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();
@@ -382,7 +382,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::EnvironmentEntry;
@@ -408,7 +408,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn environment(&self, name: &str) -> Result<Option<EnvironmentEntry>, Error> {
         environment::get(
@@ -443,7 +443,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::EnvironmentEntry;
@@ -465,7 +465,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn environment_all(&self) -> Result<BTreeMap<String, EnvironmentEntry>, Error> {
         environment::all(&self.core, environment::Scope::Session(self.id().as_ref()))
@@ -487,7 +487,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::EnvironmentEntry;
@@ -505,7 +505,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn hide_environment(&self, name: &str) -> Result<(), Error> {
         environment::hide(

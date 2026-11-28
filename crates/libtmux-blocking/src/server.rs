@@ -176,6 +176,7 @@ impl Server {
     }
 
     /// Report whether a daemon answers at this endpoint.
+    #[must_use]
     pub fn is_alive(&self) -> bool {
         self.check_alive().is_ok()
     }

@@ -34,7 +34,7 @@ const TEMPLATE: &str =
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -57,7 +57,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct KeyBinding {

@@ -372,9 +372,7 @@ impl Pane {
         server: &crate::Server,
         value: Option<impl AsRef<OsStr>>,
     ) -> Result<Option<Self>, Error> {
-        server
-            .pane_by_id(&parse_env_id(value.as_ref().map(AsRef::as_ref))?)
-            .await
+        server.pane_by_id(&parse_env_id(value)?).await
     }
 
     /// Return the tmux pane identity.
@@ -1620,7 +1618,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 ///
 /// [`Server::from_env_value`] already draws this line for `TMUX`, which is the
 /// same variable family and the same question.
-fn parse_env_id(value: Option<&OsStr>) -> Result<PaneId, Error> {
+fn parse_env_id(value: Option<impl AsRef<OsStr>>) -> Result<PaneId, Error> {
     let Some(value) = value else {
         return Err(Error::invalid_server_configuration(
             crate::ServerConfigurationErrorKind::NotInsideTmux,
@@ -1628,6 +1626,7 @@ fn parse_env_id(value: Option<&OsStr>) -> Result<PaneId, Error> {
     };
 
     value
+        .as_ref()
         .to_str()
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| {

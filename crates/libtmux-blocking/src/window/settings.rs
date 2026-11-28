@@ -54,7 +54,7 @@ impl Window {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -69,7 +69,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
@@ -218,7 +218,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use std::collections::BTreeMap;
@@ -244,7 +244,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn set_hooks(
         &self,
@@ -280,7 +280,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -295,7 +295,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();

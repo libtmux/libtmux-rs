@@ -41,7 +41,7 @@ impl Window {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::query::Filterable as _;
@@ -58,7 +58,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[cfg(feature = "query")]
     pub fn search_panes<M: crate::query::Matcher<Pane>>(
@@ -101,7 +101,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{PaneDirection, SplitDirection};
@@ -124,7 +124,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn focus_direction(&self, direction: PaneDirection) -> Result<Pane, Error> {
         let target = self.id().to_string();
@@ -159,7 +159,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{SplitDirection, SplitOptions};
@@ -178,7 +178,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn last_pane(&self) -> Result<Option<Pane>, Error> {
         let target = self.id().to_string();

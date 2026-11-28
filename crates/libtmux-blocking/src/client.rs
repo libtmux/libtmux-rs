@@ -29,7 +29,7 @@ use crate::{Command, ObjectError as Error, ObjectKind};
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -43,7 +43,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone)]
 pub struct Client {
@@ -292,7 +292,7 @@ impl Client {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -319,7 +319,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn attached_session(&self) -> Result<Option<crate::Session>, Error> {
         let name = OsString::from_vec(self.name().as_bytes().to_vec());

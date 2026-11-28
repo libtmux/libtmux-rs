@@ -378,7 +378,7 @@ impl Server {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::PromptKind;
@@ -393,7 +393,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"
     )]
     pub fn prompt_history(&self, kind: PromptKind) -> Result<Vec<TmuxText>, Error> {
         let result = self.cmd(
@@ -450,7 +450,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -467,7 +467,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn access_rules(&self) -> Result<Vec<AccessRule>, Error> {
         let result = self.cmd(Command::new("server-access").arg("-l"))?;

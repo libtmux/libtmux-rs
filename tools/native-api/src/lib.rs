@@ -265,7 +265,11 @@ pub fn native_documentation(source: &str) -> String {
                 let rendered = fence.join("\n");
                 let indent = &line[..line.len() - stripped.len()];
                 if !raw_doc && rendered.contains("::test::") {
-                    output.push_str(&format!("{indent}#[cfg_attr(feature = \"test-support\", doc = r####\"\n{rendered}\n\"####)]\n"));
+                    let mut hashes = String::new();
+                    while rendered.contains(&format!("\"{hashes}")) {
+                        hashes.push('#');
+                    }
+                    output.push_str(&format!("{indent}#[cfg_attr(feature = \"test-support\", doc = r{hashes}\"\n{rendered}\n\"{hashes})]\n"));
                 } else {
                     for item in fence.iter() {
                         if !raw_doc {

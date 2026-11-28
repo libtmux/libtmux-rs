@@ -806,22 +806,91 @@ fn client_version_and_invalid_operands_need_no_daemon() {
 }
 
 #[test]
-fn parked_channels_keep_a_signal_and_release_scoped_locks() -> Result<(), Box<dyn std::error::Error>> {
+fn parked_channels_keep_a_signal_and_release_scoped_locks() -> Result<(), Box<dyn std::error::Error>>
+{
     use crate::ChannelWait;
     let fixture = Fixture::new();
     let server = &fixture.server;
     let channel = "release #;native";
-    assert_eq!(server.wait_for_channel(channel, Duration::from_millis(120))?, ChannelWait::TimedOut);
+    assert_eq!(
+        server.wait_for_channel(channel, Duration::from_millis(120))?,
+        ChannelWait::TimedOut
+    );
     server.signal_channel(channel)?;
-    assert_eq!(server.clone().wait_for_channel(channel, Duration::from_secs(2))?, ChannelWait::Signalled);
-    assert_eq!(server.wait_for_channel(channel, Duration::from_millis(80))?, ChannelWait::TimedOut);
+    assert_eq!(
+        server
+            .clone()
+            .wait_for_channel(channel, Duration::from_secs(2))?,
+        ChannelWait::Signalled
+    );
+    assert_eq!(
+        server.wait_for_channel(channel, Duration::from_millis(80))?,
+        ChannelWait::TimedOut
+    );
     let value = server.with_channel_lock("build", |_| Ok::<_, std::io::Error>(42))?;
     assert_eq!(value, 42);
     let body = server.with_channel_lock("build", |_| Err::<(), _>("body error"));
-    assert!(matches!(body, Err(crate::ScopeError::Operation("body error"))));
+    assert!(matches!(
+        body,
+        Err(crate::ScopeError::Operation("body error"))
+    ));
     server.lock_channel("build")?;
     server.unlock_channel("build")?;
     server.shutdown()?;
-    assert!(server.wait_for_channel("closed", Duration::from_millis(50)).is_err());
+    assert!(
+        server
+            .wait_for_channel("closed", Duration::from_millis(50))
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn parked_limit_counts_a_kept_signal_and_late_lock_grants_are_released()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{ChannelWait, DispatchLimits, ObjectError};
+    let fixture = Fixture::new();
+    let server = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(&fixture.executable)
+        .default_timeout(Duration::from_millis(180))
+        .dispatch_limits(DispatchLimits::default().max_parked(1))
+        .build()?;
+
+    assert_eq!(
+        server.wait_for_channel("first", Duration::from_millis(80))?,
+        ChannelWait::TimedOut
+    );
+    assert!(matches!(
+        server.wait_for_channel("second", Duration::from_millis(80)),
+        Err(ObjectError::ParkedLimitExceeded { limit: 1 })
+    ));
+    server.signal_channel("first")?;
+    assert_eq!(
+        server.wait_for_channel("first", Duration::from_secs(1))?,
+        ChannelWait::Signalled
+    );
+    fixture.server.lock_channel("held")?;
+    assert!(matches!(
+        server.lock_channel("held"),
+        Err(ObjectError::Timeout { .. })
+    ));
+    fixture.server.unlock_channel("held")?;
+    fixture.server.lock_channel("held")?;
+    fixture.server.unlock_channel("held")?;
+    server.shutdown()?;
+
+    let unbounded = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(&fixture.executable)
+        .default_timeout(Duration::MAX)
+        .build()?;
+    unbounded.signal_channel("ahead")?;
+    assert_eq!(
+        unbounded.wait_for_channel("ahead", Duration::MAX)?,
+        ChannelWait::Signalled
+    );
+    unbounded.with_channel_lock("released", |_| Ok::<_, std::io::Error>(()))?;
+    unbounded.shutdown()?;
     Ok(())
 }

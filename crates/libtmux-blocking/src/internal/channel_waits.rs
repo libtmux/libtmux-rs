@@ -92,42 +92,6 @@ impl ChannelWaits {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::ChannelWaits;
-    use crate::{ObjectError, ServerGeneration};
-
-    #[test]
-    fn a_late_observation_cannot_restore_a_replaced_generation() {
-        for stale_registered_last in [false, true] {
-            let waits = ChannelWaits::default();
-            let original = ServerGeneration::from_raw(12, 1);
-            let replacement = ServerGeneration::from_raw(13, 1);
-            waits
-                .observed_generation(waits.begin_observation(), original)
-                .expect("initial generation");
-            let first = waits.begin_observation();
-            let second = waits.begin_observation();
-            let (stale, fresh) = if stale_registered_last {
-                (second, first)
-            } else {
-                (first, second)
-            };
-            waits
-                .observed_generation(fresh, replacement)
-                .expect("replacement generation");
-            assert!(matches!(
-                waits.observed_generation(stale, original),
-                Err(ObjectError::ServerGenerationChanged { expected, found })
-                    if expected == original && found == replacement
-            ));
-            waits
-                .observed_generation(waits.begin_observation(), replacement)
-                .expect("the replacement remains current");
-        }
-    }
-}
-
 /// The registry and the native child share this reservation until cleanup completes.
 #[derive(Debug)]
 pub(crate) struct Reservation {
@@ -191,17 +155,26 @@ impl Signal {
     pub(crate) fn wait(
         &self,
         generation: ServerGeneration,
-        deadline: Instant,
+        deadline: Option<Instant>,
     ) -> Result<Option<ChannelWait>, ObjectError> {
         let state = self.state();
-        let (mut state, _) = self
-            .changed
-            .wait_timeout_while(
-                state,
-                deadline.saturating_duration_since(Instant::now()),
-                |s| matches!(s.completion, Completion::Pending),
-            )
-            .unwrap_or_else(PoisonError::into_inner);
+        let pending = |state: &mut SignalState| matches!(state.completion, Completion::Pending);
+        let mut state = match deadline {
+            Some(end) => {
+                self.changed
+                    .wait_timeout_while(
+                        state,
+                        end.saturating_duration_since(Instant::now()),
+                        pending,
+                    )
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0
+            }
+            None => self
+                .changed
+                .wait_while(state, pending)
+                .unwrap_or_else(PoisonError::into_inner),
+        };
         state.callers -= 1;
         match &mut state.completion {
             Completion::Signalled => Ok(Some(ChannelWait::Signalled)),
@@ -281,6 +254,7 @@ impl ChannelWaits {
         if let Some(signal) = state.signals.get(&key).cloned() {
             let mut shared = signal.state();
             if matches!(shared.completion, Completion::Signalled) {
+                shared.reservation.take();
                 state.signals.remove(&key);
                 return Ok(Join::Kept);
             }
@@ -368,5 +342,90 @@ impl ChannelWaits {
 impl Drop for ChannelWaits {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChannelWaits, Join};
+    use crate::ChannelWait;
+    use crate::{ObjectError, ServerGeneration};
+    use std::time::Instant;
+
+    #[test]
+    fn a_late_observation_cannot_restore_a_replaced_generation() {
+        for stale_registered_last in [false, true] {
+            let waits = ChannelWaits::default();
+            let original = ServerGeneration::from_raw(12, 1);
+            let replacement = ServerGeneration::from_raw(13, 1);
+            waits
+                .observed_generation(waits.begin_observation(), original)
+                .expect("initial generation");
+            let first = waits.begin_observation();
+            let second = waits.begin_observation();
+            let (stale, fresh) = if stale_registered_last {
+                (second, first)
+            } else {
+                (first, second)
+            };
+            waits
+                .observed_generation(fresh, replacement)
+                .expect("replacement generation");
+            assert!(matches!(
+                waits.observed_generation(stale, original),
+                Err(ObjectError::ServerGenerationChanged { expected, found })
+                    if expected == original && found == replacement
+            ));
+            waits
+                .observed_generation(waits.begin_observation(), replacement)
+                .expect("the replacement remains current");
+        }
+    }
+    #[test]
+    fn a_signal_after_timeout_occupies_one_slot_until_a_later_caller_takes_it() {
+        let registry = ChannelWaits::default();
+        let generation = ServerGeneration::from_raw(1, 1);
+        let Join::Waiting(signal, Some(worker)) = registry.join(generation, "kept", 1).unwrap()
+        else {
+            panic!("first waiter must open a client")
+        };
+        assert_eq!(
+            signal.wait(generation, Some(Instant::now())).unwrap(),
+            Some(ChannelWait::TimedOut)
+        );
+        drop(worker);
+        registry.finish(generation, "kept".to_owned(), &signal, Ok(()));
+        assert!(matches!(
+            registry.join(generation, "full", 1),
+            Err(ObjectError::ParkedLimitExceeded { limit: 1 })
+        ));
+        assert!(matches!(
+            registry.join(generation, "kept", 1),
+            Ok(Join::Kept)
+        ));
+        assert!(registry.reserve(generation, 1).is_ok());
+        drop(signal);
+    }
+
+    #[test]
+    fn replacement_wakes_an_existing_waiter_and_cancels_its_client() {
+        let registry = ChannelWaits::default();
+        let old = ServerGeneration::from_raw(42, 1);
+        let new = ServerGeneration::from_raw(42, 2);
+        registry
+            .observed_generation(registry.begin_observation(), old)
+            .unwrap();
+        let Join::Waiting(signal, Some(worker)) = registry.join(old, "ready", 1).unwrap() else {
+            panic!("first waiter must open a client")
+        };
+        registry
+            .observed_generation(registry.begin_observation(), new)
+            .unwrap();
+        assert!(worker.cancellation.is_cancelled());
+        assert!(
+            matches!(signal.wait(old, None), Err(ObjectError::ServerGenerationChanged { expected, found }) if expected == old && found == new)
+        );
+        drop(worker);
+        assert!(registry.reserve(new, 1).is_ok());
     }
 }

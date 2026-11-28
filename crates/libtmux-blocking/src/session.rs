@@ -185,7 +185,7 @@ use crate::{Command, CommandResult, ObjectError as Error, ObjectKind, TmuxArg};
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -200,7 +200,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone)]
 pub struct Session {
@@ -245,7 +245,7 @@ impl Session {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -264,7 +264,7 @@ assert_eq!(found.expect("the session exists").id(), session.id());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
@@ -298,7 +298,7 @@ assert_eq!(found.expect("the session exists").id(), session.id());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -310,7 +310,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub const fn id(&self) -> &SessionId {
@@ -408,7 +408,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::query::Filterable as _;
@@ -425,7 +425,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[cfg(feature = "query")]
     pub fn search_windows<M: crate::query::Matcher<Window>>(
@@ -453,7 +453,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -469,7 +469,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn next_window(&self) -> Result<Option<Window>, Error> {
         self.step("next-window")
@@ -665,7 +665,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r##"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -680,7 +680,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"##
     )]
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
@@ -700,7 +700,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r##"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -713,7 +713,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"##
     )]
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
@@ -779,7 +779,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -792,7 +792,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn lock(&self) -> Result<(), Error> {
         listing::mutate(
@@ -821,7 +821,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -834,7 +834,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn detach_clients(&self) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -978,7 +978,7 @@ impl Session {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::query::Filterable as _;
@@ -996,7 +996,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {

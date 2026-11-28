@@ -9,6 +9,7 @@ use libtmux_core::{Command, CommandKind, CommandSummary, CreationNonce};
 use super::core::Core;
 use crate::{ActiveRequest, CommandResult, ObjectError};
 
+#[derive(Clone, Copy)]
 pub(crate) struct OperationContext {
     deadline: Option<Instant>,
 }

@@ -313,7 +313,7 @@ impl Server {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -327,7 +327,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn sessions(&self) -> Result<Vec<Session>, Error> {
         let server = self.for_discovery()?;
@@ -346,7 +346,7 @@ guard.shutdown()?;
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -366,7 +366,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone, Debug)]
 #[non_exhaustive]
@@ -384,7 +384,7 @@ pub struct SessionTree {
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::SplitDirection;
@@ -406,7 +406,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone, Debug)]
 #[non_exhaustive]

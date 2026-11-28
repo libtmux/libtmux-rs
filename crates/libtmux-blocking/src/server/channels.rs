@@ -48,26 +48,29 @@ fn command(flag: Option<&'static str>, channel: &str) -> Command {
 impl Server {
     fn channel_endpoint(
         &self,
-        deadline: Instant,
+        deadline: Option<Instant>,
     ) -> Result<(Self, ServerGeneration, TmuxVersion), ObjectError> {
-        let generation = match self.core.expected_generation() {
-            Some(generation) => generation,
-            None => {
-                let ticket = self.core.channel_waits().begin_observation();
-                let generation = self.generation_with(RequestOptions {
-                    timeout: RequestTimeout::At(deadline),
+        self.core.children.ensure_open()?;
+        let generation = if let Some(generation) = self.core.expected_generation() {
+            generation
+        } else {
+            let ticket = self.core.channel_waits().begin_observation();
+            let generation = match deadline {
+                Some(end) => self.generation_with(RequestOptions {
+                    timeout: RequestTimeout::At(end),
                     ..RequestOptions::default()
-                })?;
-                self.core
-                    .channel_waits()
-                    .observed_generation(ticket, generation)?;
-                generation
-            }
+                })?,
+                None => self.generation()?,
+            };
+            self.core
+                .channel_waits()
+                .observed_generation(ticket, generation)?;
+            generation
         };
         let owner = self.bound_to(generation)?;
         let (version, _) = owner
             .core
-            .qualified_version(&owner.core.request(Some(deadline))?, false)?;
+            .qualified_version(&owner.core.request(deadline)?, false)?;
         Ok((owner, generation, version))
     }
 
@@ -123,12 +126,10 @@ impl Server {
         within: Duration,
     ) -> Result<ChannelWait, ObjectError> {
         let start = Instant::now();
-        let deadline = start
-            .checked_add(within.min(self.default_timeout()))
-            .ok_or(OperationError::InvalidRequestTimeout)?;
+        let deadline = start.checked_add(within.min(self.default_timeout()));
         let (owner, generation, version) = match self.channel_endpoint(deadline) {
             Err(error)
-                if Instant::now() >= deadline
+                if deadline.is_some_and(|end| Instant::now() >= end)
                     && matches!(&error, ObjectError::CoreOperation { source } if matches!(**source, OperationError::BeforeSpawn | OperationError::Deadline)) =>
             {
                 return Ok(ChannelWait::TimedOut);
@@ -170,7 +171,7 @@ impl Server {
             if let Some(outcome) = signal.wait(generation, deadline)? {
                 return Ok(outcome);
             }
-            if Instant::now() >= deadline {
+            if deadline.is_some_and(|end| Instant::now() >= end) {
                 return Ok(ChannelWait::TimedOut);
             }
         }
@@ -178,9 +179,7 @@ impl Server {
 
     fn acquire_channel(&self, channel: &str) -> Result<Self, ObjectError> {
         let budget = self.default_timeout();
-        let deadline = Instant::now()
-            .checked_add(budget)
-            .ok_or(OperationError::InvalidRequestTimeout)?;
+        let deadline = Instant::now().checked_add(budget);
         let (owner, generation, version) = self.channel_endpoint(deadline)?;
         let reservation = owner.core.channel_waits().reserve(
             generation,
@@ -215,7 +214,13 @@ impl Server {
                 }
             })
             .map_err(OperationError::Spawn)?;
-        match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        let granted = match deadline {
+            Some(end) => receiver.recv_timeout(end.saturating_duration_since(Instant::now())),
+            None => receiver
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+        };
+        match granted {
             Ok(result) => result.map(|()| owner),
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 Err(ObjectError::timeout(id, action.summary(), budget))

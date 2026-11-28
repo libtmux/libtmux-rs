@@ -249,7 +249,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///
 #[cfg_attr(
     feature = "test-support",
-    doc = r####"
+    doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -267,7 +267,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
 )]
 #[derive(Clone)]
 pub struct Pane {
@@ -341,7 +341,7 @@ impl Pane {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -360,7 +360,7 @@ assert_eq!(found.expect("the pane exists").id(), expected.id());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
@@ -376,7 +376,7 @@ assert_eq!(found.expect("the pane exists").id(), expected.id());
         server: &crate::Server,
         value: Option<impl AsRef<OsStr>>,
     ) -> Result<Option<Self>, Error> {
-        server.pane_by_id(&parse_env_id(value.as_ref().map(AsRef::as_ref))?)
+        server.pane_by_id(&parse_env_id(value)?)
     }
 
     /// Return the tmux pane identity.
@@ -496,7 +496,7 @@ assert_eq!(found.expect("the pane exists").id(), expected.id());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{SplitDirection, SplitOptions};
@@ -526,7 +526,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub fn is_at_top(&self) -> bool {
@@ -590,7 +590,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -610,7 +610,7 @@ assert!(!pane.is_piped());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub fn is_piped(&self) -> bool {
@@ -723,7 +723,7 @@ assert!(!pane.is_piped());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -748,7 +748,7 @@ assert_eq!(above.window_id(), pane.window_id());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn split(&self, options: impl Into<crate::SplitOptions>) -> Result<Self, Error> {
         let server = crate::Server::from_core(Arc::clone(&self.core));
@@ -771,7 +771,7 @@ assert_eq!(above.window_id(), pane.window_id());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -792,7 +792,7 @@ assert_eq!(pane.height(), before + 2);
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn resize_by(
         &mut self,
@@ -827,7 +827,7 @@ assert_eq!(pane.height(), before + 2);
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 # let guard = libtmux_blocking::test::TestServer::new()?;
@@ -849,7 +849,7 @@ assert!(!pane.window()?.expect("the window").is_zoomed());
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn toggle_zoom(&mut self) -> Result<&mut Self, Error> {
         listing::mutate(
@@ -1007,7 +1007,7 @@ assert!(!pane.window()?.expect("the window").is_zoomed());
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r##"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -1024,7 +1024,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"##
     )]
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
@@ -1045,7 +1045,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r##"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 let guard = libtmux_blocking::test::TestServer::new()?;
@@ -1060,7 +1060,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"##
     )]
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
@@ -1271,7 +1271,7 @@ guard.shutdown()?;
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{SplitDirection, SplitOptions};
@@ -1290,7 +1290,7 @@ assert_ne!(moved.window_id(), &stays);
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn break_out(self) -> Result<Self, Error> {
         listing::mutate(
@@ -1323,7 +1323,7 @@ assert_ne!(moved.window_id(), &stays);
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::{JoinOptions, SplitDirection};
@@ -1345,7 +1345,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     pub fn join_into(self, beside: &Self, options: crate::JoinOptions) -> Result<Self, Error> {
         self.core.require_same_instance(&beside.core, "join-pane")?;
@@ -1484,7 +1484,7 @@ impl Pane {
     ///
     #[cfg_attr(
         feature = "test-support",
-        doc = r####"
+        doc = r#"
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 use libtmux_blocking::query::Filterable as _;
@@ -1511,7 +1511,7 @@ guard.shutdown()?;
 # Ok(())
 # }
 ```
-"####
+"#
     )]
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {
@@ -1591,7 +1591,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 ///
 /// [`Server::from_env_value`] already draws this line for `TMUX`, which is the
 /// same variable family and the same question.
-fn parse_env_id(value: Option<&OsStr>) -> Result<PaneId, Error> {
+fn parse_env_id(value: Option<impl AsRef<OsStr>>) -> Result<PaneId, Error> {
     let Some(value) = value else {
         return Err(Error::invalid_server_configuration(
             crate::ServerConfigurationErrorKind::NotInsideTmux,
@@ -1599,6 +1599,7 @@ fn parse_env_id(value: Option<&OsStr>) -> Result<PaneId, Error> {
     };
 
     value
+        .as_ref()
         .to_str()
         .and_then(|value| value.parse().ok())
         .ok_or_else(|| {
