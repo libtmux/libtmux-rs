@@ -1,6 +1,6 @@
 # Contributing
 
-This repository is a Cargo workspace of seven publishable crates and two private
+This repository is a Cargo workspace of seven publishable crates and three private
 packages. The gates below are what a change has to pass. It was
 extracted from the Python libtmux repository; its `mypy` convention does not
 apply here, and its `uv`, `pytest` and `ruff` conventions apply only to the
@@ -41,7 +41,7 @@ justfile only groups Cargo commands.
 $ cargo build --workspace --all-features
 ```
 
-Seven crates ship. The last two packages in the table are for development.
+Seven crates ship. The last three packages in the table are for development.
 
 | Crate | What it is |
 | --- | --- |
@@ -54,6 +54,7 @@ Seven crates ship. The last two packages in the table are for development.
 | `crates/tmux-workspace` | A tmuxp-style YAML builder |
 | `tools/mcp-swap` | A private agent-client configuration switcher (`publish = false`) |
 | `tools/readme-tests` | Executes the Rust examples in the repository README |
+| `tools/native-api` | Generates native blocking object methods from shared Rust source |
 
 `tools/mcp-swap` is for a maintainer who wants an agent CLI to run the
 checkout's `tmux-mcp`. Preview what it would change, then switch:
@@ -379,7 +380,8 @@ directions, so the rule is worth the extra minute: send what the code sends.
 $ just check
 ```
 
-That runs, in order: `fmt-check`, `scripts`, `clippy`, `test`, `swap-test`,
+That runs, in order: `fmt-check`, `scripts`, `native-api-check`, `clippy`,
+`test`, `swap-test`,
 `doctest`, `doctest-sandbox`,
 `api-examples`, `examples`, `example-tables`, `fixture-root`,
 `docs`, `doc-blocks`, `doc-contents`, `changelogs`, `doctests-run`,

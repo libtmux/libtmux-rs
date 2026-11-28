@@ -56,6 +56,16 @@ doctest-sandbox:
 api-examples:
     uv run scripts/check-api-examples/check_api_examples.py
 
+# Regenerate native blocking object methods from their shared Rust source
+[group: 'dev']
+native-api:
+    cargo run --locked --package native-api
+
+# Check that native object methods match their shared Rust source
+[group: 'test']
+native-api-check:
+    cargo run --locked --package native-api -- --check
+
 # Run every example and check it cleaned up
 [group: 'test']
 examples:
@@ -394,7 +404,7 @@ option-schema path:
 
 # Run every gate CI runs
 [group: 'check']
-check: fmt-check scripts clippy test swap-test doctest doctest-sandbox api-examples examples example-tables fixture-root docs doc-blocks doc-contents changelogs doctests-run format-coverage-check features deny msrv package
+check: fmt-check scripts native-api-check clippy test swap-test doctest doctest-sandbox api-examples examples example-tables fixture-root docs doc-blocks doc-contents changelogs doctests-run format-coverage-check features deny msrv package
 
 [private]
 _entr-warn:

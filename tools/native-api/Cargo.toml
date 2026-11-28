@@ -1,0 +1,18 @@
+[package]
+name = "native-api"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+license.workspace = true
+
+[dependencies]
+proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
+syn = { version = "3.0", features = ["full", "visit"] }
+quote = "1.0.35"
+
+[dev-dependencies]
+libtmux-core.workspace = true
+
+[lints]
+workspace = true

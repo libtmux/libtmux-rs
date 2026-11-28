@@ -17,6 +17,7 @@ mod format_catalog;
 pub mod formats;
 mod framed;
 pub mod layout;
+pub mod hooks;
 mod new_session;
 mod operand;
 pub mod options;
@@ -49,6 +50,7 @@ pub use command::{Command, CommandChain, CommandSummary};
 pub use error::{CommandKind, Effect, Error};
 #[doc(inline)]
 pub use formats::FormatCodecError;
+pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 pub use new_session::NewSession;
 pub use operand::{Operand, OperandKind, argv_operand};
 #[doc(hidden)]

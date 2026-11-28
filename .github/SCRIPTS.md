@@ -41,6 +41,10 @@ inline (PEP 723) and run scripts with `uv run`.
 
 ## What stays
 
+- `tools/native-api` parses Rust syntax to generate the blocking object model.
+  It is a private Cargo package covered by Rust formatting, Clippy and tests.
+  `just native-api-check` verifies its checked-in output. It reuses the Rust
+  parser already used by the workspace's derive crate.
 - GitHub Actions `run:` lines that call one command.
 - Test data that is not a comparison, such as workspace files a loader reads.
 - `tools/mcp-swap`, which is Rust. It is a workspace member, so `fmt-check`,

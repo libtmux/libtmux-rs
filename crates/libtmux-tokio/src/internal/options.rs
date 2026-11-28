@@ -432,7 +432,7 @@ pub(crate) async fn hooks(
 
     Ok(collected
         .into_iter()
-        .map(|(name, entries)| (name, IndexedHooks::from_entries(entries)))
+        .map(|(name, entries)| (name, IndexedHooks::from(entries)))
         .collect())
 }
 
@@ -506,7 +506,7 @@ pub(crate) async fn hook(
     if entries.is_empty() {
         return Ok(None);
     }
-    Ok(Some(IndexedHooks::from_entries(entries)))
+    Ok(Some(IndexedHooks::from(entries)))
 }
 
 /// Read every option set at one scope, decoded by its declared kind.

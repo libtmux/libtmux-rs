@@ -814,6 +814,34 @@ impl Core {
         .await
     }
 
+    pub(crate) async fn format_version_until(
+        &self,
+        deadline: Option<tokio::time::Instant>,
+    ) -> Result<TmuxVersion, Error> {
+        match deadline {
+            Some(end) => tokio::time::timeout_at(end, self.format_version())
+                .await
+                .map_err(|_| libtmux_core::Error::LateObservation {
+                    operation: libtmux_core::CommandKind::CapturePane,
+                })?,
+            None => self.format_version().await,
+        }
+    }
+
+    pub(crate) async fn capabilities_until(
+        &self,
+        deadline: Option<tokio::time::Instant>,
+    ) -> Result<&EngineCapabilities, Error> {
+        match deadline {
+            Some(end) => tokio::time::timeout_at(end, self.capabilities())
+                .await
+                .map_err(|_| libtmux_core::Error::LateObservation {
+                    operation: libtmux_core::CommandKind::CapturePane,
+                })?,
+            None => self.capabilities().await,
+        }
+    }
+
     pub(crate) async fn endpoint_version(&self) -> Result<TmuxVersion, Error> {
         #[cfg(test)]
         if !self.check_versions {

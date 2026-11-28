@@ -12,7 +12,7 @@ was asked for.
 
 ## What is here
 
-One Cargo workspace with seven publishable crates and two private packages:
+One Cargo workspace with seven publishable crates and three private packages:
 
 | Crate | What it is |
 | --- | --- |
@@ -25,6 +25,7 @@ One Cargo workspace with seven publishable crates and two private packages:
 | `crates/tmux-workspace` | A tmuxp-style YAML builder |
 | `tools/mcp-swap` | A private agent-client configuration switcher (`publish = false`) |
 | `tools/readme-tests` | Executes the Rust examples in the repository README |
+| `tools/native-api` | Generates native blocking object methods from shared Rust source |
 
 `tmux-mcp` carries its own `version` and `rust-version` rather than inheriting
 the workspace's, because it moves at its own pace and its dependencies need a

@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::formats::TmuxText;
+use crate::internal::time::{Instant, sleep};
 use crate::{Command, Error, TmuxVersion};
 
 use super::{CaptureOptions, CapturedLine, POLL_INTERVAL, Pane, PaneWait, contains};
@@ -185,25 +186,15 @@ impl Pane {
         })
     }
 
-    async fn capture_version_until(
-        &self,
-        deadline: Option<tokio::time::Instant>,
-    ) -> Result<TmuxVersion, Error> {
-        match deadline {
-            Some(end) => tokio::time::timeout_at(end, self.core.format_version())
-                .await
-                .map_err(|_| libtmux_core::Error::LateObservation {
-                    operation: libtmux_core::CommandKind::CapturePane,
-                })?,
-            None => self.core.format_version().await,
-        }
+    async fn capture_version_until(&self, deadline: Option<Instant>) -> Result<TmuxVersion, Error> {
+        self.core.format_version_until(deadline).await
     }
 
     async fn capture_until(
         &self,
         options: CaptureOptions,
         version: &TmuxVersion,
-        deadline: Option<tokio::time::Instant>,
+        deadline: Option<Instant>,
     ) -> Result<(bool, Vec<u8>), Error> {
         let command = options.lower(self.id().as_ref(), version)?;
         let server = crate::Server::from_core(Arc::clone(&self.core));
@@ -221,20 +212,12 @@ impl Pane {
                 .await?;
             return Ok((false, bytes));
         }
-        let binary = async {
-            self.core
-                .capabilities()
-                .await
-                .map(|value| value.tmux_version().clone())
-        };
-        let binary = match deadline {
-            Some(end) => tokio::time::timeout_at(end, binary).await.map_err(|_| {
-                libtmux_core::Error::LateObservation {
-                    operation: libtmux_core::CommandKind::CapturePane,
-                }
-            })??,
-            None => binary.await?,
-        };
+        let binary = self
+            .core
+            .capabilities_until(deadline)
+            .await?
+            .tmux_version()
+            .clone();
         binary.ensure_supported()?;
         if capture_pair_qualified(&binary, version) {
             let mut arguments = libtmux_core::Capture::arguments_with_dead_at_version(
@@ -474,7 +457,7 @@ impl Pane {
         quiet_for: Duration,
         within: Duration,
     ) -> Result<PaneWait, Error> {
-        let mut last_change = tokio::time::Instant::now();
+        let mut last_change = Instant::now();
         let mut previous: Option<Vec<u8>> = None;
         self.look_until(within, move |text, now| {
             if previous.as_deref() == Some(text) {
@@ -567,7 +550,7 @@ impl Pane {
         .await
     }
 
-    async fn ended_after_failed_look(&self, deadline: tokio::time::Instant) -> Result<bool, Error> {
+    async fn ended_after_failed_look(&self, deadline: Instant) -> Result<bool, Error> {
         let Ok(nonce) = crate::internal::operation::nonce() else {
             return Ok(false);
         };
@@ -609,14 +592,14 @@ impl Pane {
     async fn look_until(
         &self,
         within: Duration,
-        mut settled: impl FnMut(&[u8], tokio::time::Instant) -> bool,
+        mut settled: impl FnMut(&[u8], Instant) -> bool,
     ) -> Result<PaneWait, Error> {
         // Scrollback rather than the visible screen, and wrapped lines joined:
         // output that scrolled away would read as absent, and a needle
         // spanning a wrap point would never match.
         let options = CaptureOptions::history().join_wrapped();
         let mut observation_deadline = self.core.operation_deadline();
-        let deadline = tokio::time::Instant::now().checked_add(within);
+        let deadline = Instant::now().checked_add(within);
         let version = self.capture_version_until(observation_deadline).await?;
 
         loop {
@@ -635,7 +618,7 @@ impl Pane {
                 }
             };
 
-            let now = tokio::time::Instant::now();
+            let now = Instant::now();
             // Asked before the deadline is checked, so output already there
             // when the wait began is an answer rather than a timeout.
             if settled(&text, now) {
@@ -648,10 +631,10 @@ impl Pane {
                 return Ok(PaneWait::Dead);
             }
 
-            if deadline.is_some_and(|deadline| tokio::time::Instant::now() >= deadline) {
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 return Ok(PaneWait::TimedOut);
             }
-            tokio::time::sleep(POLL_INTERVAL.min(within)).await;
+            sleep(POLL_INTERVAL.min(within)).await;
             observation_deadline = self.core.operation_deadline();
         }
     }
@@ -678,9 +661,9 @@ fn finish_confirmation(
 
 fn confirmation_deadline(
     error: &Error,
-    observation: Option<tokio::time::Instant>,
-    wait: Option<tokio::time::Instant>,
-) -> Option<tokio::time::Instant> {
+    observation: Option<Instant>,
+    wait: Option<Instant>,
+) -> Option<Instant> {
     // A disappearing daemon can end a control read without a complete block.
     // Only an independent, timely metadata read may settle that ambiguity.
     if !matches!(error, Error::CoreOperation { source } if matches!(source.as_ref(),
@@ -693,7 +676,7 @@ fn confirmation_deadline(
         .into_iter()
         .chain(wait)
         .min()
-        .filter(|deadline| tokio::time::Instant::now() < *deadline)
+        .filter(|deadline| Instant::now() < *deadline)
 }
 
 /// Whether a failed look means the pane, or the server holding it, ended.
@@ -895,7 +878,7 @@ mod tests {
     fn only_ambiguous_capture_errors_get_an_absence_check() {
         use libtmux_core::{CommandKind, Error as CoreError};
 
-        let end = Some(tokio::time::Instant::now() + Duration::from_secs(5));
+        let end = Some(Instant::now() + Duration::from_secs(5));
         for error in [
             CoreError::FramedRead,
             CoreError::Command {
@@ -944,7 +927,7 @@ mod tests {
 
     #[test]
     fn an_absence_check_needs_an_unexpired_finite_original_bound() {
-        let now = tokio::time::Instant::now();
+        let now = Instant::now();
         let early = Some(now + Duration::from_secs(5));
         let later = Some(now + Duration::from_secs(10));
         let elapsed = Some(now - Duration::from_secs(1));
