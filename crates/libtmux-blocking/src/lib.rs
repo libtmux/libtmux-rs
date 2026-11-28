@@ -63,6 +63,12 @@ pub use discovery::{SessionTree, WindowTree};
 pub use discovery::{SessionTreeFields, WindowTreeFields};
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 pub use interactive::MenuItem;
+#[cfg(feature = "unstable-fuzzing")]
+#[doc(hidden)]
+pub use internal::environment::__fuzz_environment_listing;
+#[cfg(feature = "unstable-fuzzing")]
+#[doc(hidden)]
+pub use keys::__fuzz_parse_key_bindings;
 pub use keys::KeyBinding;
 pub use libtmux_core::TmuxText;
 #[cfg(feature = "control-mode")]
@@ -80,6 +86,9 @@ pub use libtmux_core::{
     PaneKey, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane, WindowKey,
     WindowLinkSnapshot, WindowSnapshot,
 };
+#[cfg(feature = "unstable-fuzzing")]
+#[doc(hidden)]
+pub use libtmux_core::{formats::__fuzz_format_rows, layout::__fuzz_layout};
 #[cfg(feature = "control-mode")]
 pub use limits::ControlClientLimits;
 pub use limits::{DispatchLimits, OutputLimits};

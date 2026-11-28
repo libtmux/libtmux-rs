@@ -357,13 +357,9 @@ mod target;
 mod version;
 mod window;
 
-/// Exercise layout validation for fuzzing; not a supported API.
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
-pub fn __fuzz_layout(input: &[u8]) {
-    let _ = libtmux_core::layout::accepts(input, 1, false);
-    let _ = libtmux_core::layout::accepts(input, 2, true);
-}
+pub use libtmux_core::layout::__fuzz_layout;
 
 #[cfg(feature = "test-support")]
 pub mod test;

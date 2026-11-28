@@ -99,7 +99,10 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// expands that command as a format, so a `%` is a time conversion.
 ///
 /// - Capture: [`capture`], [`capture_with`], [`capture_lines`]
-#[cfg_attr(feature = "control-mode", doc = "- Stream: [`Pane::stream_output`], [`Pane::stream_output_with_limits`]")]
+#[cfg_attr(
+    feature = "control-mode",
+    doc = "- Stream: [`Pane::stream_output`], [`Pane::stream_output_with_limits`]"
+)]
 /// - Pipe: [`pipe`]
 ///
 /// **Waiting.** A wait polls every 120ms, looks before it first sleeps, and

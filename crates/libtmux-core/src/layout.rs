@@ -256,3 +256,11 @@ impl Parser<'_> {
         self.take(close)
     }
 }
+
+/// Exercise layout validation for fuzzing; not a supported API.
+#[cfg(feature = "unstable-fuzzing")]
+#[doc(hidden)]
+pub fn __fuzz_layout(input: &[u8]) {
+    let _ = accepts(input, 1, false);
+    let _ = accepts(input, 2, true);
+}

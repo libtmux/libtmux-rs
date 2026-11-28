@@ -67,7 +67,8 @@ impl Core {
     pub(crate) fn pinned(&self, socket: PathBuf, executable: &std::ffi::OsStr) -> Self {
         let mut pinned = self.clone();
         pinned.config.pin(socket);
-        pinned.set_executable(executable.to_owned());
+        pinned.config.launch = pinned.config.launch.with_executable(executable);
+        pinned.capabilities = Arc::default();
         pinned
     }
 
