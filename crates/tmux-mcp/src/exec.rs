@@ -402,19 +402,18 @@ pub(crate) async fn wait_for_text_with_limits(
     wait_on_output(pane, output, patterns, stops, timeout, cancelled, echo).await
 }
 
-/// Whether `pane` still exists and is running, as the daemon reports now.
-///
-/// Check the original pane on its bound server after the stream ends.
-async fn pane_is_live(pane: &Pane) -> Result<bool, Error> {
+/// Check the bound pane to distinguish a lost stream from a closed pane.
+async fn outcome_after_stream_loss(pane: &Pane) -> Result<WaitOutcome, Error> {
     match pane.refreshed().await {
-        Ok(current) => Ok(!current.is_dead()),
+        Ok(current) if !current.is_dead() => Ok(WaitOutcome::StreamLost),
+        Ok(_) => Ok(WaitOutcome::PaneClosed),
         Err(error)
             if matches!(
                 error.kind(),
                 libtmux_tokio::ErrorKind::ObjectGone | libtmux_tokio::ErrorKind::ServerGone
             ) =>
         {
-            Ok(false)
+            Ok(WaitOutcome::PaneClosed)
         }
         Err(error) => Err(error),
     }
@@ -676,14 +675,17 @@ async fn wait_on_output(
                 // not that the pane stopped: a detached control client ends
                 // it too. Only a pane that cannot be read, or one tmux holds
                 // dead, has closed.
-                outcome = if pane_is_live(pane).await? {
-                    WaitOutcome::StreamLost
-                } else {
-                    WaitOutcome::PaneClosed
-                };
+                outcome = outcome_after_stream_loss(pane).await?;
                 break;
             }
             Ok(Some(Err(primary))) => {
+                if pipe_disconnected(&primary)
+                    && let Ok(Ok(observed)) =
+                        tokio::time::timeout_at(deadline, outcome_after_stream_loss(pane)).await
+                {
+                    outcome = observed;
+                    break;
+                }
                 return Err(match output.shutdown().await {
                     Ok(()) => primary,
                     Err(cleanup) => Error::OperationAndCleanup {
@@ -697,7 +699,7 @@ async fn wait_on_output(
     }
 
     let pane_id = output.pane().to_string();
-    finish_wait_stream(output).await?;
+    finish_wait_stream(output, outcome).await?;
 
     // A chunk can arrive in the same instant the deadline elapses; without
     // this, that race would report `Deadline` while `text` already holds a
@@ -727,14 +729,34 @@ async fn wait_on_output(
     })
 }
 
-/// A detached client can close normally while the pane keeps running.
-async fn finish_wait_stream(output: libtmux_tokio::control::PaneOutput) -> Result<(), Error> {
+/// A peer socket or pipe closing says only that the observer lost its connection.
+fn pipe_disconnected(error: &Error) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
+
+    matches!(error, Error::ControlMode {
+        kind: ControlModeErrorKind::Transport,
+        source: Some(source),
+        ..
+    } if matches!(source.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
+}
+
+/// Preserve the observed end if the connection's last write also lost its peer.
+async fn finish_wait_stream(
+    output: libtmux_tokio::control::PaneOutput,
+    outcome: WaitOutcome,
+) -> Result<(), Error> {
     match output.shutdown().await {
         Ok(())
         | Err(Error::ControlMode {
             kind: ControlModeErrorKind::Closed,
             ..
         }) => Ok(()),
+        Err(error)
+            if matches!(outcome, WaitOutcome::PaneClosed | WaitOutcome::StreamLost)
+                && pipe_disconnected(&error) =>
+        {
+            Ok(())
+        }
         Err(error) => Err(error),
     }
 }
