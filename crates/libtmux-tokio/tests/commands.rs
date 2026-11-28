@@ -1931,7 +1931,7 @@ async fn prompt_history_is_available_on_every_supported_release() {
 }
 
 #[tokio::test]
-async fn the_server_access_list_names_its_owner_and_refuses_to_unseat_them() {
+async fn the_server_access_list_omits_root_and_refuses_to_unseat_its_owner() {
     let mut builder = TestServer::builder();
     if let Some(executable) = std::env::var_os("LIBTMUX_TEST_TMUX") {
         builder = builder.tmux_executable(executable);
@@ -1941,20 +1941,27 @@ async fn the_server_access_list_names_its_owner_and_refuses_to_unseat_them() {
 
     // Whoever started the server owns it, and an owner may always act.
     let rules = server.access_rules().await.expect("access list");
-    let owner = rules.first().expect("the owner is listed");
-    assert_eq!(rules.len(), 1);
-    assert_eq!(owner.mode(), libtmux_tokio::AccessMode::Write);
-    assert_eq!(owner.principal(), libtmux_tokio::Principal::User);
-    assert!(!owner.name().is_empty());
+    let identity = std::process::Command::new("id")
+        .arg("-un")
+        .output()
+        .expect("read the fixture owner's name");
+    assert!(identity.status.success());
+    let name = String::from_utf8(identity.stdout).expect("account name");
+    let user = name.trim_end();
+    if rustix::process::getuid().is_root() {
+        assert!(rules.is_empty(), "tmux omits UID 0");
+    } else {
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].name(), user);
+        assert_eq!(rules[0].mode(), libtmux_tokio::AccessMode::Write);
+        assert_eq!(rules[0].principal(), libtmux_tokio::Principal::User);
+    }
 
-    // tmux refuses to change the owner's own entry, so a caller cannot lock
-    // itself out of the server it just started.
-    let user = owner.name().to_owned();
     for attempt in [
         server
-            .grant_access(&user, libtmux_tokio::AccessMode::ReadOnly)
+            .grant_access(user, libtmux_tokio::AccessMode::ReadOnly)
             .await,
-        server.revoke_access(&user).await,
+        server.revoke_access(user).await,
     ] {
         let error = attempt.expect_err("tmux refuses to change the owner");
         assert!(

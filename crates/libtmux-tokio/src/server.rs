@@ -56,7 +56,8 @@ pub use discovery::{SessionTreeFields, WindowTreeFields};
 /// server.grant_access("pair", AccessMode::Write).await?;
 ///
 /// let rules = server.access_rules().await?;
-/// assert_eq!(rules.len(), 2);
+/// assert!(rules.iter().any(|rule| rule.name() == "observer" && rule.mode() == AccessMode::ReadOnly));
+/// assert!(rules.iter().any(|rule| rule.name() == "pair" && rule.mode() == AccessMode::Write));
 /// # Ok(())
 /// # }
 /// ```
@@ -1856,10 +1857,10 @@ impl Server {
         .await
     }
 
-    /// The users on this server's access list.
+    /// The users and groups that tmux lists for this server.
     ///
-    /// The owner is always present and always writable, and tmux refuses to
-    /// change their entry, so a caller cannot lock itself out.
+    /// The owner always has write access. tmux omits the root user (UID 0)
+    /// from the listing and refuses to change access for root or the owner.
     ///
     /// # Errors
     ///
@@ -1874,10 +1875,13 @@ impl Server {
     /// # runtime.block_on(async {
     /// let guard = libtmux_tokio::test::TestServer::new().await?;
     ///
-    /// // Whoever started the server owns it and may act.
+    /// // A new daemon grants write access to its owner. When root owns it,
+    /// // tmux returns an empty list.
     /// let rules = guard.server().access_rules().await?;
-    /// assert_eq!(rules.len(), 1);
-    /// assert_eq!(rules[0].mode(), libtmux_tokio::AccessMode::Write);
+    /// for entry in rules {
+    ///     assert_eq!(entry.mode(), libtmux_tokio::AccessMode::Write);
+    ///     println!("{} may write", entry.name());
+    /// }
     ///
     /// guard.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
