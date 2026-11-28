@@ -1,4 +1,4 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +14,8 @@ use libtmux_core::{
 use crate::{
     ActiveRequest, CommandResult, ObjectError, RequestOptions, RequestTimeout, supervisor,
 };
+
+use super::channel_waits::ChannelWaits;
 
 #[derive(Clone, Debug)]
 pub(crate) struct CoreConfiguration {
@@ -92,6 +94,7 @@ pub(crate) struct Core {
     generation: Option<ServerGeneration>,
     ids: Arc<AtomicU64>,
     capabilities: Arc<OnceLock<EngineCapabilities>>,
+    channel_waits: Arc<ChannelWaits>,
 }
 
 impl Core {
@@ -102,6 +105,7 @@ impl Core {
             generation: None,
             ids: Arc::new(AtomicU64::new(1)),
             capabilities: Arc::default(),
+            channel_waits: Arc::default(),
         }
     }
 
@@ -111,7 +115,7 @@ impl Core {
     }
 
     #[cfg(feature = "control-mode")]
-    pub(crate) fn pinned(&self, socket: PathBuf, executable: &OsStr) -> Self {
+    pub(crate) fn pinned(&self, socket: PathBuf, executable: &std::ffi::OsStr) -> Self {
         let mut pinned = self.clone();
         pinned.config.identity = ServerIdentity::from_socket_path(socket);
         pinned.set_executable(executable.to_owned());
@@ -120,6 +124,10 @@ impl Core {
 
     pub(crate) fn configuration(&self) -> &CoreConfiguration {
         &self.config
+    }
+
+    pub(crate) fn channel_waits(&self) -> &ChannelWaits {
+        &self.channel_waits
     }
 
     pub(crate) fn socket_path(&self) -> &Path {
@@ -221,7 +229,9 @@ impl Core {
         self.capabilities_until(self.operation_deadline())
     }
 
-    pub(crate) fn next_request_id(&self) -> RequestId { RequestId::new(self.ids.fetch_add(1, Ordering::Relaxed)) }
+    pub(crate) fn next_request_id(&self) -> RequestId {
+        RequestId::new(self.ids.fetch_add(1, Ordering::Relaxed))
+    }
 
     pub(crate) fn execute(&self, command: Command) -> Result<CommandResult, ObjectError> {
         self.execute_chain(CommandChain::new(command))
