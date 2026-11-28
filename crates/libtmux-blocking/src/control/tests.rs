@@ -2,7 +2,7 @@ use super::*;
 use crate::native_contracts::Fixture;
 use libtmux_core::Effect;
 
-fn managed() -> Option<(Fixture, ControlMode)> {
+pub(super) fn managed() -> Option<(Fixture, ControlMode)> {
     let fixture = Fixture::new();
     let output = fixture.checked(["display-message", "-p", "#{version}"]);
     let version = libtmux_core::TmuxVersion::parse_output(
@@ -512,10 +512,10 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
     mode.shutdown().unwrap();
 }
 
-struct ProtocolFixture {
-    root: tempfile::TempDir,
+pub(super) struct ProtocolFixture {
+    pub(super) root: tempfile::TempDir,
     _socket: std::os::unix::net::UnixListener,
-    server: Server,
+    pub(super) server: Server,
 }
 
 #[test]
@@ -609,7 +609,7 @@ fn public_control_renders_and_bounds_bytes_before_semantic_policy() {
 }
 
 impl ProtocolFixture {
-    fn new(scenario: &str) -> Self {
+    pub(super) fn new(scenario: &str) -> Self {
         use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
         std::fs::DirBuilder::new()
             .recursive(true)
@@ -637,7 +637,7 @@ impl ProtocolFixture {
         }
     }
 
-    fn attach(&self, limits: ControlLimits) -> ControlMode {
+    pub(super) fn attach(&self, limits: ControlLimits) -> ControlMode {
         ControlMode::attach_with_limits(&self.server, &"$0".parse().unwrap(), limits).unwrap()
     }
 

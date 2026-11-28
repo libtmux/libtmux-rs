@@ -50,6 +50,10 @@ impl Server {
         &self,
         deadline: Option<Instant>,
     ) -> Result<(Self, ServerGeneration, TmuxVersion), ObjectError> {
+        #[cfg(feature = "control-mode")]
+        if let Some(native) = self.core.native_server() {
+            return native.channel_endpoint(deadline);
+        }
         self.core.children.ensure_open()?;
         let generation = if let Some(generation) = self.core.expected_generation() {
             generation

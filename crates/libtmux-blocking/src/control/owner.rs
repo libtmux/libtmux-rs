@@ -35,13 +35,27 @@ pub(super) fn run(
     rx: &mpsc::Receiver<Request>,
     options: &ActiveRequest,
 ) {
-    let mut child = match start_client(&mut command, &shared.stop, options) {
+    let registration;
+    let opened = shared
+        .native_server
+        .core
+        .children
+        .ensure_open()
+        .map_err(ControlError::from)
+        .and_then(|()| start_client(&mut command, &shared.stop, options));
+    let mut child = match opened {
         Ok(child) => child,
         Err(error) => {
             publish(shared, Some(error), Ok(()));
             return;
         }
     };
+    registration = child.child.as_ref().map(|child| {
+        super::clients::Pid::new(
+            std::sync::Arc::clone(&shared.native_server.core.control_pids),
+            child.id(),
+        )
+    });
     let mut active = None;
     let result = pipes(&mut child)
         .and_then(|mut pipes| drive(&mut child, &mut pipes, shared, rx, options, &mut active));
@@ -77,6 +91,8 @@ pub(super) fn run(
     if child.child.is_some() {
         child.reap();
     }
+    drop(child);
+    drop(registration);
 }
 
 fn start_client(

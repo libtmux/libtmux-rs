@@ -16,14 +16,20 @@ use libtmux_core::{Command, CreationNonce, SessionId};
 
 use crate::{ActiveRequest, RequestOptions, Server, fresh_nonce, supervisor};
 
+pub(crate) mod clients;
 mod error;
+mod operations;
+mod output;
 mod owner;
 mod pin;
+mod routing;
+
+pub use output::PaneOutput;
 
 pub use error::ControlError;
 pub use libtmux_core::control::{
     ControlBlock, ControlCommandRefusal, ControlFault, ControlLimits, ControlNotice, ControlReply,
-    Event,
+    Event, PaneOutputEnd, Subscription,
 };
 
 const INTERVAL: Duration = Duration::from_millis(5);
@@ -64,12 +70,7 @@ impl ControlMode {
     /// Refuses unsupported versions, failed probes, changed endpoints,
     /// incompatible protocol behaviour and incomplete attachment or cleanup.
     pub fn attach(server: &Server, session: &SessionId) -> Result<Self, ControlError> {
-        Self::attach_with_options(
-            server,
-            session,
-            ControlLimits::default(),
-            RequestOptions::default(),
-        )
+        Self::attach_with_limits(server, session, ControlLimits::default())
     }
 
     /// Attach with explicit memory, admission and cancellation-drain limits.
@@ -82,7 +83,8 @@ impl ControlMode {
         session: &SessionId,
         limits: ControlLimits,
     ) -> Result<Self, ControlError> {
-        Self::attach_with_options(server, session, limits, RequestOptions::default())
+        let options = server.core.request(server.core.operation_deadline())?;
+        Self::attach_active(server, session, limits, &options)
     }
 
     /// Attach under one absolute deadline and cancellation signal.
@@ -98,9 +100,32 @@ impl ControlMode {
         options: RequestOptions,
     ) -> Result<Self, ControlError> {
         let options = options.start()?;
-        supervisor::check_before_spawn(&options)?;
-        let permit = server.core.children.reserve_persistent(&options)?;
-        let initial = probe(server, session.clone(), &options)?;
+        Self::attach_active(server, session, limits, &options)
+    }
+
+    fn attach_active(
+        server: &Server,
+        session: &SessionId,
+        limits: ControlLimits,
+        options: &ActiveRequest,
+    ) -> Result<Self, ControlError> {
+        supervisor::check_before_spawn(options)?;
+        server.core.children.ensure_open()?;
+        let ordinary = Server::from_core(Arc::new(server.core.ordinary_view()));
+        let server = &ordinary;
+        let permit = server.core.children.reserve_persistent(options)?;
+        let initial = probe(server, session.clone(), options)?;
+        if let Some(expected) = server.core.expected_generation() {
+            if expected != initial.generation() {
+                return Err(
+                    ControlError::object(crate::ObjectError::ServerGenerationChanged {
+                        expected,
+                        found: initial.generation(),
+                    })
+                    .before_submission(),
+                );
+            }
+        }
         let endpoint = pin::PinnedEndpoint::new(server.socket_path(), server.tmux_executable())
             .map_err(|error| ControlError::native(error, false))?;
         let pinned = Server::from_core(Arc::new(
@@ -108,8 +133,8 @@ impl ControlMode {
                 .core
                 .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
         ));
-        qualify_client(&pinned, &options)?;
-        let identity = probe(&pinned, session.clone(), &options)?;
+        qualify_client(&pinned, options)?;
+        let identity = probe(&pinned, session.clone(), options)?;
         if identity != initial {
             return Err(ControlError::protocol(
                 ControlFault::InvalidChallenge,
@@ -133,7 +158,12 @@ impl ControlMode {
             request_completion_gate: Mutex::new(None),
             limits,
             identity,
+            native_server: server
+                .bound_to(initial.generation())
+                .map_err(ControlError::object)?,
+            ended: AtomicBool::new(false),
         });
+        server.core.control_clients.register(&shared)?;
         let (tx, rx) = mpsc::sync_channel(limits.max_pending_requests);
         let mut command = pinned.core.command([
             "-N",
@@ -152,12 +182,17 @@ impl ControlMode {
         let opening = options.clone();
         std::thread::Builder::new()
             .name("libtmux blocking control".into())
-            .spawn(move || owner::run(command, endpoint, permit, &owned, &rx, &opening))
+            .spawn(move || {
+                let completed = clients::Completion(Arc::clone(&owned));
+                owner::run(command, endpoint, permit, &owned, &rx, &opening);
+                drop(completed);
+            })
             .map_err(|error| ControlError::native(error, false))?;
         let mode = Self {
             sender: ControlSender {
                 shared: Arc::clone(&shared),
                 tx,
+                timeout: server.default_timeout(),
             },
             events: ControlEvents {
                 shared,
@@ -166,7 +201,7 @@ impl ControlMode {
         };
         mode.sender
             .shared
-            .await_opening(&options)
+            .await_opening(options)
             .map_err(ControlError::before_submission)?;
         Ok(mode)
     }
@@ -184,6 +219,13 @@ impl ControlMode {
     /// Returns encoding, admission, cancellation, framing or transport errors.
     pub fn send(&self, command: Command) -> Result<ControlReply, ControlError> {
         self.sender.send(command)
+    }
+
+    /// Set the reply timeout for subsequent commands on this connection handle.
+    #[must_use]
+    pub fn reply_timeout(mut self, timeout: Duration) -> Self {
+        self.sender.timeout = timeout;
+        self
     }
 
     /// Receive the next notice, gap or terminal connection failure.
@@ -221,6 +263,7 @@ impl ControlMode {
 pub struct ControlSender {
     shared: Arc<Shared>,
     tx: mpsc::SyncSender<Request>,
+    timeout: Duration,
 }
 
 impl ControlSender {
@@ -229,8 +272,16 @@ impl ControlSender {
     /// # Errors
     ///
     /// Returns the same classified failures as [`Self::send_with`].
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "public dispatch consumes one logical command"
+    )]
     pub fn send(&self, command: Command) -> Result<ControlReply, ControlError> {
-        self.send_with(command, RequestOptions::default())
+        let options = self
+            .native_server()
+            .core
+            .request(Instant::now().checked_add(self.timeout))?;
+        self.send_kind(&command, &options, RequestKind::Ordinary)
     }
 
     /// Dispatch without allowing a cancelled reply to answer another caller.
@@ -284,6 +335,55 @@ impl ControlSender {
         let bytes = wire(command, nonce, self.shared.limits.max_line_bytes)?;
         let words: Vec<_> = command.logical_words().collect();
         libtmux_core::control::require_shared_control(&words)?;
+        self.submit(bytes, nonce, kind, options)
+    }
+
+    pub(crate) fn send_chain(
+        &self,
+        chain: &libtmux_core::CommandChain,
+        options: &ActiveRequest,
+    ) -> Result<ControlReply, ControlError> {
+        supervisor::check_before_spawn(options)?;
+        let nonce = fresh_nonce(options)?;
+        for command in chain.commands() {
+            let words: Vec<_> = command.logical_words().collect();
+            libtmux_core::control::require_shared_control(&words)?;
+            let _ = wire(command, nonce, self.shared.limits.max_line_bytes)?;
+        }
+        let mut bytes = chain
+            .control_mode_line_bounded(self.line_limit())
+            .ok_or_else(|| {
+                ControlError::protocol(
+                    ControlFault::CommandLimit {
+                        limit: self.shared.limits.max_line_bytes,
+                    },
+                    false,
+                )
+            })?
+            .into_bytes();
+        bytes.push(b'\n');
+        let fence = fence_command(nonce)
+            .control_mode_line_bounded(self.line_limit())
+            .ok_or_else(|| {
+                ControlError::protocol(
+                    ControlFault::CommandLimit {
+                        limit: self.shared.limits.max_line_bytes,
+                    },
+                    false,
+                )
+            })?;
+        bytes.extend_from_slice(fence.as_bytes());
+        bytes.push(b'\n');
+        self.submit(bytes, nonce, RequestKind::Ordinary, options)
+    }
+
+    fn submit(
+        &self,
+        bytes: Vec<u8>,
+        nonce: CreationNonce,
+        kind: RequestKind,
+        options: &ActiveRequest,
+    ) -> Result<ControlReply, ControlError> {
         if self.shared.stop.load(Ordering::Acquire) {
             return Err(ControlError::protocol(ControlFault::Closed, false));
         }
@@ -399,6 +499,7 @@ impl Clone for ControlSender {
         Self {
             shared: Arc::clone(&self.shared),
             tx: self.tx.clone(),
+            timeout: self.timeout,
         }
     }
 }
@@ -453,6 +554,36 @@ impl std::fmt::Debug for ControlEvents {
 }
 
 impl ControlEvents {
+    pub(crate) fn shutdown_after_error(self, primary: crate::ObjectError) -> crate::ObjectError {
+        match self.shutdown() {
+            Err(error) => error.after(primary),
+            _ => primary,
+        }
+    }
+
+    /// Return one structured notice, terminal error, or exhaustion.
+    ///
+    /// # Errors
+    ///
+    /// Returns the retained terminal failure once after queued notices.
+    pub fn next_notice(&mut self) -> Option<Result<ControlNotice, ControlError>> {
+        self.next()
+    }
+
+    fn try_notice(&mut self) -> Option<Result<Option<ControlNotice>, ControlError>> {
+        if self.finished {
+            return Some(Ok(None));
+        }
+        let mut state = self.shared.lock();
+        if let Some(notice) = state.tracker.next_notice() {
+            return Some(Ok(Some(notice)));
+        }
+        if let Some(result) = &state.cleanup {
+            self.finished = true;
+            return Some(result.clone().map(|()| None));
+        }
+        None
+    }
     /// Wait for the next notice, gap, clean shutdown or terminal error.
     ///
     /// # Errors
@@ -460,19 +591,10 @@ impl ControlEvents {
     /// Returns the terminal connection or cleanup error once, after queued
     /// notices. Subsequent calls return `Ok(None)`.
     pub fn next_event(&mut self) -> Result<Option<ControlNotice>, ControlError> {
-        if self.finished {
-            return Ok(None);
-        }
         loop {
-            let mut state = self.shared.lock();
-            if let Some(notice) = state.tracker.next_notice() {
-                return Ok(Some(notice));
+            if let Some(result) = self.try_notice() {
+                return result;
             }
-            if let Some(result) = &state.cleanup {
-                self.finished = true;
-                return result.clone().map(|()| None);
-            }
-            drop(state);
             self.shared.wait(INTERVAL);
         }
     }
@@ -521,6 +643,8 @@ struct Shared {
     request_completion_gate: Mutex<Option<RequestCompletionGate>>,
     limits: ControlLimits,
     identity: ControlIdentity,
+    native_server: Server,
+    ended: AtomicBool,
 }
 
 struct State {
@@ -720,3 +844,7 @@ fn probe(
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[path = "control/parity_tests.rs"]
+mod parity_tests;

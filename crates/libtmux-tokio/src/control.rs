@@ -49,7 +49,7 @@ use tokio::time::Instant;
 
 use crate::limits::ControlLimits;
 use crate::version::since::CONTROL_PANE_OFF;
-use crate::{Command, Error, IdParseError, PaneId, Server, SessionId, TmuxText, WindowId};
+use crate::{Command, Error, IdParseError, PaneId, Server, SessionId, TmuxText};
 
 mod actor;
 #[cfg(feature = "unstable-fuzzing")]
@@ -393,57 +393,7 @@ impl ControlMode {
     }
 }
 
-/// What a subscription watches.
-///
-/// tmux reads this from the shape of the argument rather than from a keyword:
-/// `%` introduces a pane, `@` a window, `*` stands for every one of them, and
-/// anything else names the session the control client is attached to. The
-/// session case is therefore spelled as nothing at all, which is the canonical
-/// form rather than a special case.
-///
-/// # Examples
-///
-/// ```
-/// use libtmux_tokio::control::Subscription;
-///
-/// assert_eq!(Subscription::AllPanes.to_string(), "%*");
-/// assert_eq!(Subscription::AllWindows.to_string(), "@*");
-///
-/// // The session the connection is attached to, named by naming nothing.
-/// assert_eq!(Subscription::Session.to_string(), "");
-/// ```
-#[derive(Clone, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum Subscription {
-    /// The session this connection is attached to.
-    Session,
-    /// One window.
-    Window(
-        /// The window ID used to scope the watched format.
-        WindowId,
-    ),
-    /// Every window in the attached session.
-    AllWindows,
-    /// One pane.
-    Pane(
-        /// The pane ID used to scope the watched format.
-        PaneId,
-    ),
-    /// Every pane in the attached session.
-    AllPanes,
-}
-
-impl std::fmt::Display for Subscription {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Session => Ok(()),
-            Self::Window(window) => write!(formatter, "{window}"),
-            Self::AllWindows => formatter.write_str("@*"),
-            Self::Pane(pane) => write!(formatter, "{pane}"),
-            Self::AllPanes => formatter.write_str("%*"),
-        }
-    }
-}
+pub use libtmux_core::control::Subscription;
 
 /// Refuse a name tmux would read as something other than a name.
 ///

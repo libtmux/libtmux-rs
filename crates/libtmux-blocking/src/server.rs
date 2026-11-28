@@ -194,18 +194,19 @@ impl Server {
         }
     }
 
-    /// Stop admission and cancel owned ordinary and parked subprocesses.
+    /// Seal command admission and stop this handle's owned clients across clones.
     ///
-    /// Clones share shutdown. Success confirms that every admitted child was
-    /// reaped. The caller's cancellation tokens are left usable for other
-    /// servers. Repeated calls each wait up to one second for cleanup.
+    /// Parked waits are cancelled before their supervisors are joined. Owned
+    /// control clients stop even when their event receivers remain alive. A
+    /// routed view borrows its original control connection, whose owner keeps
+    /// its separate lifetime. Each cleanup stage has a bounded allowance;
+    /// pending children remain owned and repeated calls check their progress.
     ///
     /// # Errors
     ///
-    /// Reports unfinished cleanup after one second, or a retained cleanup error.
+    /// Reports unfinished cleanup after the allowance for each stage, or a retained cleanup error.
     pub fn shutdown(&self) -> Result<(), ObjectError> {
-        let parked = self.core.channel_waits().shutdown();
-        ObjectError::after_cleanup(parked, self.core.children.shutdown().map_err(Into::into))
+        self.core.shutdown()
     }
 
     /// Execute one tmux command and collect its status and byte streams.

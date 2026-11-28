@@ -23,8 +23,16 @@ pub(crate) struct Core {
     pub(crate) children: supervisor::Children,
     generation: Option<ServerGeneration>,
     ids: Arc<AtomicU64>,
-    capabilities: Arc<OnceLock<EngineCapabilities>>,
+    pub(crate) capabilities: Arc<OnceLock<EngineCapabilities>>,
     channel_waits: Arc<ChannelWaits>,
+    #[cfg(feature = "control-mode")]
+    pub(crate) control_pids: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
+    #[cfg(feature = "control-mode")]
+    pub(crate) control_clients: Arc<crate::control::clients::Clients>,
+    #[cfg(feature = "control-mode")]
+    pub(crate) control: Option<crate::control::ControlSender>,
+    #[cfg(feature = "control-mode")]
+    pub(crate) native_source: Option<Arc<Self>>,
 }
 
 impl Core {
@@ -39,6 +47,14 @@ impl Core {
             ids: Arc::new(AtomicU64::new(1)),
             capabilities: Arc::default(),
             channel_waits: Arc::default(),
+            #[cfg(feature = "control-mode")]
+            control_pids: Arc::default(),
+            #[cfg(feature = "control-mode")]
+            control_clients: Arc::default(),
+            #[cfg(feature = "control-mode")]
+            control: None,
+            #[cfg(feature = "control-mode")]
+            native_source: None,
         }
     }
 
@@ -65,6 +81,24 @@ impl Core {
 
     pub(crate) fn channel_waits(&self) -> &ChannelWaits {
         &self.channel_waits
+    }
+
+    pub(crate) fn shutdown(&self) -> Result<(), ObjectError> {
+        let parked = self.channel_waits.shutdown();
+        #[cfg(feature = "control-mode")]
+        let persistent = self.control_clients.shutdown();
+        #[cfg(not(feature = "control-mode"))]
+        let persistent = Ok(());
+        let ordinary = self.children.shutdown().map_err(Into::into);
+        ObjectError::after_cleanup(ObjectError::after_cleanup(parked, persistent), ordinary)
+    }
+
+    #[cfg(feature = "control-mode")]
+    pub(crate) fn owns_control_client(&self, pid: u32) -> bool {
+        self.control_pids
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&pid)
     }
 
     pub(crate) fn socket_path(&self) -> &Path {
@@ -147,6 +181,13 @@ impl Core {
     ) -> Result<&EngineCapabilities, ObjectError> {
         let options = self.request(deadline)?;
         supervisor::check_before_spawn(&options)?;
+        #[cfg(feature = "control-mode")]
+        if let Some(sender) = &self.control {
+            self.children.ensure_open()?;
+            return Ok(self
+                .capabilities
+                .get_or_init(|| EngineCapabilities::from_tmux_version(sender.version().clone())));
+        }
         if let Some(caps) = self.capabilities.get() {
             return Ok(caps);
         }
@@ -195,9 +236,18 @@ impl Core {
         if let Some(flag) = chain.client_diagnostic() {
             return self.collect_command(id, summary, vec![flag.to_owned()], options);
         }
-        let (version, _) = self
-            .qualified_version(&options, self.generation.is_none())
-            .map_err(crate::before_submission)?;
+        #[cfg(feature = "control-mode")]
+        let checked = self.control.as_ref().map(|sender| sender.version().clone());
+        #[cfg(not(feature = "control-mode"))]
+        let checked: Option<TmuxVersion> = None;
+        let version = match checked {
+            Some(version) => version,
+            None => {
+                self.qualified_version(&options, self.generation.is_none())
+                    .map_err(crate::before_submission)?
+                    .0
+            }
+        };
         for member in chain.commands() {
             if let Some((name, floor)) = member.version_requirement() {
                 version.require(name, floor)?;
@@ -207,6 +257,10 @@ impl Core {
             }
             let words: Vec<_> = member.logical_words().collect();
             feature_policy::require(&words, &version)?;
+        }
+        #[cfg(feature = "control-mode")]
+        if let Some(result) = self.execute_control(&chain, &options, id, summary.clone())? {
+            return Ok(result);
         }
         let mut prefix = Vec::new();
         if let Some(generation) = self.generation {

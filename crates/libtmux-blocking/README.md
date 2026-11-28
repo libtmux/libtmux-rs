@@ -70,10 +70,27 @@ The first cleanup failure is retained in a bounded
 [`libtmux_core::Error::Shutdown`] summary, including after the original request
 has returned. New ordinary requests return [`libtmux_core::Error::Closed`].
 
-Persistent control clients keep independent lifetimes and require their own
-shutdown. New attachments use ordinary subprocesses for qualification, which
-cannot complete after close. Dropping the server does not wait for cleanup;
-admitted workers keep ownership until reaping.
+Persistent control connections stay open after `close_ordinary`.
+[`Server::shutdown`] also stops parked channel waits and control clients owned
+by this server. New attachments use ordinary subprocesses for qualification,
+which cannot complete after close. Admitted workers retain ownership until
+reaping, including after their caller has stopped waiting.
+
+## Route commands and watch pane bytes
+
+With `control-mode` enabled, `Server::over_control_mode` borrows a qualified
+`control::ControlSender`. Safe commands use that connection; captures and
+client waits use the source server's generation-bound ordinary pool.
+
+Clones and related routed views share ordinary admission and request IDs.
+Shutting a routed view seals that shared pool and stops its own clients. The
+borrowed sender and event receiver keep their original owner's lifetime.
+
+`Pane::stream_output` returns a blocking `control::PaneOutput` iterator.
+It yields exact byte chunks, reports gaps without ending, then returns one
+terminal error followed by exhaustion. `control::PaneOutput::snapshot`
+passes buffered chunks to a callback before an independent capture; the grid
+can overlap those chunks and does not establish output continuity.
 
 ## Read pane bytes or share its key
 
