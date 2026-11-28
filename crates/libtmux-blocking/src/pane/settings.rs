@@ -47,6 +47,27 @@ impl Pane {
     /// Returns an error when tmux cannot be reached or refuses the listing.
     /// An empty map means nothing is set, never that the listing failed.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("opts")?;
+let window = session.active_window()?.expect("a session has a window");
+let pane = window.active_pane()?.expect("a window has a pane");
+
+pane.set_option("@marker", "set")?;
+assert!(pane.options()?.contains_key("@marker"));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
         options::typed_all(&self.core, options::Scope::Pane(&target))
@@ -62,7 +83,7 @@ impl Pane {
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn set_option(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -84,13 +105,22 @@ impl Pane {
     ///
     /// # Errors
     ///
-    /// Returns [`crate::ObjectError::OptionValueRefused`] without sending anything
+    /// Returns [`crate::Error::OptionValueRefused`] without sending anything
     /// when tmux's option table refuses the value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables, and an error when tmux rejects the
     /// name or value.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(pane: &libtmux_blocking::Pane) -> Result<(), libtmux_blocking::Error> {
+    /// // A choice takes the word it reads back as, not a flag.
+    /// pane.set_typed_option("remain-on-exit", "failed")?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_typed_option(&self, name: &str, value: impl Into<OptionValue>) -> Result<(), Error> {
         let target = self.id().to_string();
         options::set_typed(
@@ -107,7 +137,7 @@ impl Pane {
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn append_option(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -120,7 +150,7 @@ impl Pane {
     ///
     /// Returns an error when tmux rejects the name.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn unset_option(&self, name: &str) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -137,7 +167,7 @@ impl Pane {
     ///
     /// Returns an error when tmux rejects the hook name or command.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn set_hook(&self, name: &str, command: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -150,7 +180,7 @@ impl Pane {
     ///
     /// Returns an error when tmux rejects the hook name.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn unset_hook(&self, name: &str) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -171,6 +201,28 @@ impl Pane {
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hooked")?;
+let window = session.active_window()?.expect("a session has a window");
+let pane = window.active_pane()?.expect("a window has a pane");
+
+assert!(pane.hook("pane-died")?.is_none());
+pane.set_hook("pane-died", "display-message rang")?;
+assert!(pane.hook("pane-died")?.is_some());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();
         options::hook(&self.core, options::Scope::Pane(&target), name)

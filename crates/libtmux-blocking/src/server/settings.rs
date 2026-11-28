@@ -71,6 +71,26 @@ impl Server {
     /// Returns an error when tmux cannot be reached or refuses the listing.
     /// An empty map means nothing is set, never that the listing failed.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+server.set_option("buffer-limit", "42")?;
+let options = server.options()?;
+assert!(options.contains_key("buffer-limit"));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         options::typed_all(&self.core, options::Scope::Server)
     }
@@ -99,6 +119,14 @@ impl Server {
     /// [`Error::OptionScopeMismatch`] when the option is not a server option.
     /// Otherwise returns an error when tmux rejects the name or value.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+    /// server.set_typed_option("escape-time", 10)?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_typed_option(&self, name: &str, value: impl Into<OptionValue>) -> Result<(), Error> {
         options::set_typed(&self.core, options::Scope::Server, name, value.into())
     }
@@ -144,6 +172,16 @@ impl Server {
     /// [`Error::OptionScopeMismatch`] when the option is not a session option.
     /// Otherwise returns an error when tmux rejects the name or value.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+    /// server.set_typed_global_option("mouse", true)?;
+    /// server.set_typed_global_option("history-limit", 50_000)?;
+    /// server.set_typed_global_option("status-position", "top")?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[cfg_attr(
         feature = "test-support",
         doc = r#"
@@ -151,38 +189,34 @@ With `test-support`, a private fixture checks typed reads and refused writes:
 
 ```
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-# runtime.block_on(async {
-use libtmux_tokio::{Error, NewSession, OptionValue, OptionValueRefusal};
+use libtmux_blocking::{Error, NewSession, OptionValue, OptionValueRefusal};
 
-let guard = libtmux_tokio::test::TestServer::new().await?;
+let guard = libtmux_blocking::test::TestServer::new()?;
 let server = guard.server();
-server.new_session(NewSession::new("typed")).await?;
+server.new_session(NewSession::new("typed"))?;
 
 // `mouse` is a flag, so it is written and read back as one.
-server.set_typed_global_option("mouse", true).await?;
-assert_eq!(server.typed_global_option("mouse").await?, Some(OptionValue::Flag(true)));
+server.set_typed_global_option("mouse", true)?;
+assert_eq!(server.typed_global_option("mouse")?, Some(OptionValue::Flag(true)));
 
 // `status` also reads `on`, and is *not* a flag: tmux accepts `on`, `off`,
 // and `2` through `5`. Inferring the type from the value would call this a
 // boolean and then fail on a value that is not one, which is why the
 // schema is generated from tmux's own option table instead.
-let status = server.typed_global_option("status").await?.expect("status is set");
+let status = server.typed_global_option("status")?.expect("status is set");
 assert!(matches!(status, OptionValue::Text(_)));
 
 // A word tmux's table does not list for a choice is refused unsent.
 let refused = server
     .set_typed_global_option("status-position", "sideways")
-    .await
+    
     .expect_err("not a position tmux has");
 assert!(matches!(
     refused,
     Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice { .. }, .. },
 ));
 
-guard.shutdown().await?;
-# Ok::<(), Box<dyn std::error::Error>>(())
-# })?;
+guard.shutdown()?;
 # Ok(())
 # }
 ```
@@ -222,6 +256,37 @@ guard.shutdown().await?;
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::EnvironmentEntry;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+server.set_environment("EDITOR", "hx")?;
+assert!(matches!(
+    server.environment("EDITOR")?,
+    Some(EnvironmentEntry::Set(value)) if value.as_bytes() == b"hx",
+));
+
+// Separate stores: the session has no entry of its own, and reading it
+// does not fall back to the server. The value still reaches a process
+// the session starts.
+let receipt = server.new_session("separate")?;
+let session = server.inspect_session(&receipt)?;
+assert_eq!(session.environment("EDITOR")?, None);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn set_environment(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         environment::set(&self.core, environment::Scope::Global, name, value.into())
     }
@@ -295,6 +360,36 @@ guard.shutdown().await?;
     ///
     /// Returns an error when tmux does not recognize the option name.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+// Written far apart on purpose: nothing renumbers, so the gap stays.
+server.set_array_option("command-alias", 30, "thirty=display -p 30")?;
+server.set_array_option("command-alias", 35, "five=display -p 35")?;
+
+let aliases = server.array_option("command-alias")?;
+assert_eq!(aliases.get(31), None, "the gap is tmux's, and it is kept");
+assert_eq!(
+    aliases.get(35).map(|value| value.to_string_lossy().into_owned()),
+    Some("five=display -p 35".to_owned()),
+);
+
+server.unset_array_option("command-alias", 35)?;
+assert_eq!(server.array_option("command-alias")?.get(35), None);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn array_option(&self, name: &str) -> Result<SparseValues<TmuxText>, Error> {
         Ok(SparseValues::from(options::indexed(
             &self.core,
@@ -384,6 +479,14 @@ guard.shutdown().await?;
     /// [`Error::OptionScopeMismatch`] when the option is not a window option.
     /// Otherwise returns an error when tmux rejects the name or value.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+    /// server.set_typed_global_window_option("mode-keys", "vi")?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_typed_global_window_option(
         &self,
         name: &str,
@@ -428,6 +531,37 @@ guard.shutdown().await?;
     ///
     /// Returns an error when tmux rejects the name or any command.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use std::collections::BTreeMap;
+use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+let mut entries = BTreeMap::new();
+entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
+entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
+
+server
+    .set_hooks("alert-bell", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ?;
+
+let written = server.hook("alert-bell")?.expect("the hook is set");
+assert_eq!(written.len(), 2);
+assert!(written.get(1).is_none(), "the gap is kept");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn set_hooks(
         &self,
         name: &str,
@@ -453,6 +587,26 @@ guard.shutdown().await?;
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+server.set_hook("alert-bell", "display-message rang")?;
+let hooks = server.hooks()?;
+assert!(hooks.contains_key("alert-bell"));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hooks(&self) -> Result<BTreeMap<String, IndexedHooks>, Error> {
         options::hooks(&self.core, options::Scope::GlobalSession)
     }
@@ -463,6 +617,26 @@ guard.shutdown().await?;
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+assert!(server.hook("alert-bell")?.is_none());
+server.set_hook("alert-bell", "display-message rang")?;
+assert!(server.hook("alert-bell")?.is_some());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         options::hook(&self.core, options::Scope::GlobalSession, name)
     }
@@ -505,6 +679,17 @@ guard.shutdown().await?;
     ///
     /// Returns an error when tmux does not recognize the option name.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+    /// use libtmux_blocking::OptionValue;
+    ///
+    /// let base = server.typed_global_window_option("pane-base-index")?;
+    /// assert!(matches!(base, Some(OptionValue::Number(_))));
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn typed_global_window_option(&self, name: &str) -> Result<Option<OptionValue>, Error> {
         options::get_typed(&self.core, options::Scope::GlobalWindow, name)
     }

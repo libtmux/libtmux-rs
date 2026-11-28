@@ -15,14 +15,15 @@ use std::time::{Duration, Instant};
 
 use libtmux_core::supervision::Budget;
 use libtmux_core::{
-    CommandKind, CreationNonce, Error, OrdinaryPaneObservation, OrdinaryPaneProbe,
-    OrdinaryVersionProbe, Reply,
+    CommandKind, CreationNonce, OrdinaryPaneObservation, OrdinaryPaneProbe, OrdinaryVersionProbe,
+    Reply,
 };
 
 #[cfg(feature = "control-mode")]
 pub mod control;
+pub use libtmux_core::Error as OperationError;
 pub use libtmux_core::driver::{
-    CommandResult, Error as ObjectError, ErrorKind, ListingDecodeError, ObjectKind,
+    CommandResult, Error, Error as ObjectError, ErrorKind, ListingDecodeError, ObjectKind,
     OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
 };
 
@@ -189,11 +190,11 @@ impl Default for RequestOptions {
 }
 
 impl RequestOptions {
-    fn start(self) -> Result<ActiveRequest, Error> {
+    fn start(self) -> Result<ActiveRequest, OperationError> {
         let deadline = match self.timeout {
             RequestTimeout::After(duration) => Instant::now()
                 .checked_add(duration)
-                .ok_or(Error::InvalidRequestTimeout)?,
+                .ok_or(OperationError::InvalidRequestTimeout)?,
             RequestTimeout::At(deadline) => deadline,
         };
         Ok(ActiveRequest {
@@ -274,9 +275,9 @@ impl Server {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::CleanupPending`] while an admitted worker still owns its
-    /// reservation, or [`Error::Shutdown`] after reaping if cleanup failed or a
-    /// worker panicked. Further ordinary requests return [`Error::Closed`].
+    /// Returns [`OperationError::CleanupPending`] while an admitted worker still owns its
+    /// reservation, or [`OperationError::Shutdown`] after reaping if cleanup failed or a
+    /// worker panicked. Further ordinary requests return [`OperationError::Closed`].
     ///
     /// # Examples
     ///
@@ -291,7 +292,7 @@ impl Server {
     /// clone.close_ordinary()?;
     /// # Ok::<_, Box<dyn std::error::Error>>(())
     /// ```
-    pub fn close_ordinary(&self) -> Result<(), Error> {
+    pub fn close_ordinary(&self) -> Result<(), OperationError> {
         self.core.children.close_ordinary()
     }
 
@@ -300,8 +301,11 @@ impl Server {
     /// # Errors
     ///
     /// A dispatched failure preserves its submission, creation and cleanup
-    /// evidence in [`Error`]. Entropy and startup failures precede submission.
-    pub fn new_session(&self, request: impl Into<NewSession>) -> Result<CreatedSession, Error> {
+    /// evidence in [`OperationError`]. Entropy and startup failures precede submission.
+    pub fn new_session(
+        &self,
+        request: impl Into<NewSession>,
+    ) -> Result<CreatedSession, OperationError> {
         self.new_session_with(request.into(), RequestOptions::default())
     }
 
@@ -315,7 +319,7 @@ impl Server {
         &self,
         request: NewSession,
         options: RequestOptions,
-    ) -> Result<CreatedSession, Error> {
+    ) -> Result<CreatedSession, OperationError> {
         let options = options.start()?;
         let (version, allow_start) = self
             .core
@@ -330,7 +334,7 @@ impl Server {
         options: ActiveRequest,
         version: &TmuxVersion,
         allow_start: bool,
-    ) -> Result<CreatedSession, Error> {
+    ) -> Result<CreatedSession, OperationError> {
         let nonce = fresh_nonce(&options)?;
         let mut arguments = request.ordinary_arguments(nonce);
         if !allow_start {
@@ -357,7 +361,7 @@ impl Server {
     /// # Errors
     ///
     /// Fails if the endpoint is absent or tmux cannot report its generation.
-    pub fn generation(&self) -> Result<ServerGeneration, Error> {
+    pub fn generation(&self) -> Result<ServerGeneration, OperationError> {
         self.generation_with(RequestOptions::default())
     }
 
@@ -366,7 +370,10 @@ impl Server {
     /// # Errors
     ///
     /// Reports the same failures as [`Self::generation`], and cancellation.
-    pub fn generation_with(&self, options: RequestOptions) -> Result<ServerGeneration, Error> {
+    pub fn generation_with(
+        &self,
+        options: RequestOptions,
+    ) -> Result<ServerGeneration, OperationError> {
         let options = options.start()?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
         let (version, _) = self
@@ -389,7 +396,7 @@ impl Server {
     /// # Errors
     ///
     /// Returns an error when the daemon, listing, or a complete row cannot be read.
-    pub fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, Error> {
+    pub fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, OperationError> {
         self.snapshots_with(RequestOptions::default())
     }
 
@@ -401,7 +408,7 @@ impl Server {
     pub fn snapshots_with<S: libtmux_core::Snapshot>(
         &self,
         options: RequestOptions,
-    ) -> Result<Vec<S>, Error> {
+    ) -> Result<Vec<S>, OperationError> {
         let options = options.start()?;
         let (version, _) = self
             .core
@@ -425,7 +432,7 @@ impl Server {
     ///
     /// Returns an observation failure when the exact pane, supported daemon
     /// version or complete metadata reply cannot be established.
-    pub fn observe_pane(&self, pane: PaneId) -> Result<PaneKey, Error> {
+    pub fn observe_pane(&self, pane: PaneId) -> Result<PaneKey, OperationError> {
         self.observe_pane_with(pane, RequestOptions::default())
     }
 
@@ -438,7 +445,7 @@ impl Server {
         &self,
         pane: PaneId,
         options: RequestOptions,
-    ) -> Result<PaneKey, Error> {
+    ) -> Result<PaneKey, OperationError> {
         self.core
             .probe_pane(pane, options.start()?)
             .map(|observed| observed.key().clone())
@@ -473,7 +480,7 @@ impl Server {
     ///     Ok(())
     /// }
     /// ```
-    pub fn capture(&self, pane: &PaneKey) -> Result<Vec<u8>, Error> {
+    pub fn capture(&self, pane: &PaneKey) -> Result<Vec<u8>, OperationError> {
         self.capture_with(pane, RequestOptions::default())
     }
 
@@ -482,9 +489,13 @@ impl Server {
     /// # Errors
     ///
     /// Returns the same classified failures as [`Self::capture`].
-    pub fn capture_with(&self, pane: &PaneKey, options: RequestOptions) -> Result<Vec<u8>, Error> {
+    pub fn capture_with(
+        &self,
+        pane: &PaneKey,
+        options: RequestOptions,
+    ) -> Result<Vec<u8>, OperationError> {
         if pane.server_identity().socket_path() != self.socket_path() {
-            return Err(Error::WrongEndpoint);
+            return Err(OperationError::WrongEndpoint);
         }
         let options = options.start()?;
         let observed = self.core.probe_pane(pane.id(), options.clone())?;
@@ -502,7 +513,7 @@ impl Core {
         &self,
         options: &ActiveRequest,
         allow_cold: bool,
-    ) -> Result<(TmuxVersion, bool), Error> {
+    ) -> Result<(TmuxVersion, bool), OperationError> {
         let probe = OrdinaryVersionProbe::new(fresh_nonce(options)?);
         let (output, late) = self
             .children
@@ -513,14 +524,14 @@ impl Core {
             return Ok((version, false));
         }
         if !allow_cold {
-            return Err(Error::absent_socket(
+            return Err(OperationError::absent_socket(
                 self.socket_path(),
                 output.status.code(),
                 &output.stdout,
                 &output.stderr,
                 late,
             )
-            .unwrap_or(Error::VersionProbeFailed {
+            .unwrap_or(OperationError::VersionProbeFailed {
                 status: output.status.code(),
                 diagnostic_len: output.stdout.len().saturating_add(output.stderr.len()),
                 late,
@@ -528,7 +539,7 @@ impl Core {
         }
         let (output, late) = self.output(["-V"], options.clone(), None)?;
         if late {
-            return Err(Error::Deadline);
+            return Err(OperationError::Deadline);
         }
         if !output.status.success() {
             return Err(VersionError::InvalidVersionOutput {
@@ -546,7 +557,7 @@ impl Core {
         &self,
         pane: PaneId,
         options: ActiveRequest,
-    ) -> Result<OrdinaryPaneObservation, Error> {
+    ) -> Result<OrdinaryPaneObservation, OperationError> {
         let probe = OrdinaryPaneProbe::new(pane, fresh_nonce(&options)?);
         let (output, late) =
             self.read_output(CommandKind::ListPanes, probe.arguments(), options)?;
@@ -564,11 +575,11 @@ impl Core {
         operation: CommandKind,
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
         options: ActiveRequest,
-    ) -> Result<(Output, bool), Error> {
+    ) -> Result<(Output, bool), OperationError> {
         let (output, late) = self
             .output(args, options, None)
             .map_err(|error| error.during_read(operation))?;
-        if let Some(error) = Error::absent_socket(
+        if let Some(error) = OperationError::absent_socket(
             self.socket_path(),
             output.status.code(),
             &output.stdout,
@@ -585,7 +596,7 @@ impl Core {
         args: impl IntoIterator<Item = impl AsRef<OsStr>>,
         options: ActiveRequest,
         creation_nonce: Option<CreationNonce>,
-    ) -> Result<(Output, bool), Error> {
+    ) -> Result<(Output, bool), OperationError> {
         let command = self.command(args);
         self.children.dispatch_ordinary(
             command,
@@ -607,25 +618,25 @@ impl Core {
     }
 }
 
-fn before_submission(source: Error) -> Error {
+fn before_submission(source: OperationError) -> OperationError {
     if source.effect() == libtmux_core::Effect::NotSubmitted {
         source
     } else {
-        Error::AdmissionFailed {
+        OperationError::AdmissionFailed {
             source: Box::new(source),
         }
     }
 }
 
-fn fresh_nonce(options: &ActiveRequest) -> Result<CreationNonce, Error> {
+fn fresh_nonce(options: &ActiveRequest) -> Result<CreationNonce, OperationError> {
     supervisor::check_before_spawn(options)?;
     random_nonce()
 }
 
-fn random_nonce() -> Result<CreationNonce, Error> {
+fn random_nonce() -> Result<CreationNonce, OperationError> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
-        .map_err(|error| Error::Spawn(std::io::Error::other(error.to_string())))?;
+        .map_err(|error| OperationError::Spawn(std::io::Error::other(error.to_string())))?;
     Ok(CreationNonce::from_bytes(bytes))
 }
 
@@ -661,7 +672,7 @@ mod tests {
             assert_eq!(active.budget.deadline, after_first);
             assert!(matches!(
                 supervisor::check_before_spawn(&active),
-                Err(Error::BeforeSpawn)
+                Err(OperationError::BeforeSpawn)
             ));
         }
         let excessive = RequestOptions {
@@ -670,7 +681,7 @@ mod tests {
         };
         assert!(matches!(
             excessive.start(),
-            Err(Error::InvalidRequestTimeout)
+            Err(OperationError::InvalidRequestTimeout)
         ));
     }
 
@@ -684,7 +695,7 @@ mod tests {
         let error = server
             .new_session_with(NewSession::new("refused"), options)
             .expect_err("request was cancelled before spawn");
-        assert!(matches!(error, Error::CancelledBeforeSpawn));
+        assert!(matches!(error, OperationError::CancelledBeforeSpawn));
         assert_eq!(error.effect(), libtmux_core::Effect::NotSubmitted);
     }
 }

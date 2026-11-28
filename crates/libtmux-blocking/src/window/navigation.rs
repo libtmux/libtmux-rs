@@ -37,6 +37,29 @@ impl Window {
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::query::Filterable as _;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("searched")?;
+let window = session.active_window()?.expect("a window");
+
+let fields = libtmux_blocking::Pane::filter_fields();
+let found = window.search_panes(&fields.pane_active.eq(true))?;
+assert_eq!(found.len(), 1);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[cfg(feature = "query")]
     pub fn search_panes<M: crate::query::Matcher<Pane>>(
         &self,
@@ -74,6 +97,35 @@ impl Window {
     ///
     /// Returns an error when tmux cannot be reached or refuses the move.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{PaneDirection, SplitDirection};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("directions")?;
+let window = session.active_window()?.expect("a session has a window");
+
+// Splitting leaves focus where it was, so the top pane is still active.
+let lower = window.split(SplitDirection::Below)?;
+
+let moved = window.focus_direction(PaneDirection::Below)?;
+assert_eq!(moved.id(), lower.id(), "focus moved down to the new pane");
+
+// Down again from the bottom wraps rather than failing.
+let wrapped = window.focus_direction(PaneDirection::Below)?;
+assert_ne!(wrapped.id(), lower.id(), "the edge wraps back to the top");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn focus_direction(&self, direction: PaneDirection) -> Result<Pane, Error> {
         let target = self.id().to_string();
         listing::mutate(
@@ -103,6 +155,31 @@ impl Window {
     ///
     /// Returns an error when tmux cannot be reached or refuses the move.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{SplitDirection, SplitOptions};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("panes")?;
+let mut window = session.active_window()?.expect("a window");
+
+// One pane, so there is nowhere to go back to and nothing broke.
+assert!(window.last_pane()?.is_none());
+
+window.split(SplitOptions::new(SplitDirection::Below).select())?;
+assert!(window.last_pane()?.is_some());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn last_pane(&self) -> Result<Option<Pane>, Error> {
         let target = self.id().to_string();
         let result = self

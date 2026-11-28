@@ -251,11 +251,8 @@ impl Core {
             globals.chain(words),
             first,
         )?;
-        let mut words = chain.commands().flat_map(Command::logical_words);
-        if let (Some(flag), None) = (words.next(), words.next()) {
-            if flag == "-V" || flag == "-h" {
-                return self.collect_command(id, summary, vec![flag.to_owned()], options);
-            }
+        if let Some(flag) = chain.client_diagnostic() {
+            return self.collect_command(id, summary, vec![flag.to_owned()], options);
         }
         let (version, _) = self
             .qualified_version(&options, self.generation.is_none())

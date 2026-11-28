@@ -891,18 +891,6 @@ impl Server {
             .build()
     }
 
-    /// List the sessions that have at least one client attached.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the session listing fails.
-    pub async fn attached_sessions(&self) -> Result<Vec<Session>, Error> {
-        let mut sessions = self.sessions().await?;
-        sessions.retain(Session::is_attached);
-
-        Ok(sessions)
-    }
-
     /// Create a detached session and return the identities tmux acknowledged.
     ///
     /// The receipt contains the session, first window, first pane and daemon

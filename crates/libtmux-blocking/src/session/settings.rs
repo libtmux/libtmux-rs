@@ -51,6 +51,26 @@ impl Session {
     /// Returns an error when tmux cannot be reached or refuses the listing.
     /// An empty map means nothing is set, never that the listing failed.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("opts")?;
+
+session.set_option("status-left-length", "30")?;
+let options = session.options()?;
+assert!(options.contains_key("status-left-length"));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
         options::typed_all(&self.core, options::Scope::Session(&target))
@@ -66,7 +86,7 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn set_option(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -89,14 +109,42 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Returns [`crate::ObjectError::OptionValueRefused`] without sending anything
+    /// Returns [`crate::Error::OptionValueRefused`] without sending anything
     /// when tmux's option table refuses the value: the wrong variant, a word
     /// outside a choice's set, or a number outside its range.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables, and an error when tmux rejects the
     /// name or value.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{Error, OptionValue};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("typed")?;
+
+session.set_typed_option("history-limit", 5000)?;
+assert_eq!(
+    session.typed_option("history-limit")?,
+    Some(OptionValue::Number(5000)),
+);
+
+// Below the range tmux's table declares, so it is never sent.
+let refused = session.set_typed_option("history-limit", -1);
+assert!(matches!(refused, Err(Error::OptionValueRefused { .. })));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn set_typed_option(&self, name: &str, value: impl Into<OptionValue>) -> Result<(), Error> {
         let target = self.id().to_string();
         options::set_typed(
@@ -113,7 +161,7 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn append_option(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -132,7 +180,7 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the name.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn unset_option(&self, name: &str) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -149,7 +197,7 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the hook name or command.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn set_hook(&self, name: &str, command: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -162,7 +210,7 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the hook name.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn unset_hook(&self, name: &str) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -184,6 +232,37 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the name or any command.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use std::collections::BTreeMap;
+use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hooked")?;
+
+let mut entries = BTreeMap::new();
+entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
+entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
+
+session
+    .set_hooks("alert-bell", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ?;
+
+let written = session.hook("alert-bell")?.expect("the hook is set");
+assert_eq!(written.len(), 2);
+assert!(written.get(1).is_none(), "the gap is kept");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn set_hooks(
         &self,
         name: &str,
@@ -210,6 +289,26 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hooked")?;
+
+session.set_hook("alert-bell", "display-message rang")?;
+let hooks = session.hooks()?;
+assert!(hooks.contains_key("alert-bell"));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hooks(&self) -> Result<BTreeMap<String, IndexedHooks>, Error> {
         let target = self.id().to_string();
         options::hooks(&self.core, options::Scope::Session(&target))
@@ -221,6 +320,26 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hooked")?;
+
+assert!(session.hook("alert-bell")?.is_none());
+session.set_hook("alert-bell", "display-message rang")?;
+assert!(session.hook("alert-bell")?.is_some());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();
         options::hook(&self.core, options::Scope::Session(&target), name)
@@ -259,6 +378,38 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::EnvironmentEntry;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("read")?;
+
+assert_eq!(session.environment("EDITOR")?, None);
+
+session.set_environment("EDITOR", "hx")?;
+assert!(matches!(
+    session.environment("EDITOR")?,
+    Some(EnvironmentEntry::Set(value)) if value.as_bytes() == b"hx",
+));
+
+session.hide_environment("EDITOR")?;
+assert_eq!(
+    session.environment("EDITOR")?,
+    Some(EnvironmentEntry::Removed),
+);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn environment(&self, name: &str) -> Result<Option<EnvironmentEntry>, Error> {
         environment::get(
             &self.core,
@@ -288,6 +439,34 @@ impl Session {
     /// prints. An empty map means the session holds nothing, never that the
     /// listing failed.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::EnvironmentEntry;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("env")?;
+
+session.set_environment("EDITOR", "vi")?;
+session.hide_environment("PAGER")?;
+
+let environment = session.environment_all()?;
+assert!(matches!(
+    environment.get("EDITOR"),
+    Some(EnvironmentEntry::Set(value)) if value.as_bytes() == b"vi",
+));
+assert_eq!(environment.get("PAGER"), Some(&EnvironmentEntry::Removed));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn environment_all(&self) -> Result<BTreeMap<String, EnvironmentEntry>, Error> {
         environment::all(&self.core, environment::Scope::Session(self.id().as_ref()))
     }
@@ -304,6 +483,30 @@ impl Session {
     ///
     /// Returns an error when tmux rejects the name.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::EnvironmentEntry;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hidden")?;
+
+session.hide_environment("PAGER")?;
+assert_eq!(
+    session.environment_all()?.get("PAGER"),
+    Some(&EnvironmentEntry::Removed),
+);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hide_environment(&self, name: &str) -> Result<(), Error> {
         environment::hide(
             &self.core,

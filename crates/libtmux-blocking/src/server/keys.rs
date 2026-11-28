@@ -30,6 +30,35 @@ const TEMPLATE: &str =
 /// the single command string [`Server::bind_key`] takes, `\;` is a literal
 /// semicolon rather than a separator.
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+server.bind_key("prefix", "Y", "display-message hello")?;
+
+let version = server.capabilities()?.tmux_version().clone();
+if version.has_behavior(&libtmux_blocking::since::LIST_KEYS_FORMAT) {
+    let bindings = server.typed_key_bindings(Some("prefix"))?;
+    let bound = bindings
+        .iter()
+        .find(|binding| binding.key() == "Y")
+        .ok_or("the binding is listed")?;
+    assert_eq!(bound.command(), "display-message hello");
+    assert!(!bound.repeats());
+    assert_eq!(bound.note(), None);
+}
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct KeyBinding {
     table: TmuxText,

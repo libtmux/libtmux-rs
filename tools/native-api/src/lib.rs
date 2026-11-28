@@ -230,42 +230,97 @@ impl<'syntax> Visit<'syntax> for Native {
     }
 }
 
-/// Keep the shared API contracts without copying its async examples and tests.
+/// Adapt API examples to calls on the blocking driver, preserving their assertions.
 #[must_use]
 pub fn native_documentation(source: &str) -> String {
     let mut output = String::with_capacity(source.len());
-    let mut omit = false;
-    let mut example = false;
+    let mut section = false;
+    let mut raw_doc = false;
+    let mut fence = Vec::new();
+    let mut in_fence = false;
+    let mut runtime_wrapper = false;
     for line in source.lines() {
-        let content = line.trim_start();
-        if let Some(doc) = content.strip_prefix("///") {
-            let heading = doc.trim();
-            if heading.starts_with("```") {
-                example = !example;
-                continue;
-            }
-            if example {
-                continue;
-            }
-            if heading.starts_with("# ") {
-                omit = matches!(heading, "# Examples" | "# Cancel safety");
-            }
-            if omit {
-                continue;
-            }
-            output.push_str(
-                &line
-                    .replace("libtmux_tokio", "libtmux_blocking")
-                    .replace("crate::Error", "crate::ObjectError")
-                    .replace("is `async`", "blocks")
-                    .replace("consults tmux is `async`", "consults tmux blocks"),
-            );
-        } else {
-            omit = false;
-            example = false;
-            output.push_str(line);
+        let stripped = line.trim_start();
+        let doc = stripped
+            .strip_prefix("///")
+            .map(|text| text.strip_prefix(' ').unwrap_or(text));
+        if stripped.starts_with("doc = r#\"") {
+            raw_doc = true;
+        } else if raw_doc && stripped.starts_with("\"#") {
+            raw_doc = false;
         }
-        output.push('\n');
+        if doc.is_none() && !raw_doc {
+            section = false;
+        }
+        let content = doc.unwrap_or(line);
+        if doc.is_some() && content.starts_with("# ") && !in_fence {
+            section = content == "# Cancel safety";
+        }
+        if section {
+            continue;
+        }
+        if (doc.is_some() || raw_doc) && content.trim_start().starts_with("```") {
+            if in_fence {
+                fence.push(content.to_owned());
+                let rendered = fence.join("\n");
+                let indent = &line[..line.len() - stripped.len()];
+                if !raw_doc && rendered.contains("::test::") {
+                    output.push_str(&format!("{indent}#[cfg_attr(feature = \"test-support\", doc = r####\"\n{rendered}\n\"####)]\n"));
+                } else {
+                    for item in fence.iter() {
+                        if !raw_doc {
+                            output.push_str(indent);
+                            output.push_str("///");
+                            if !item.is_empty() {
+                                output.push(' ');
+                            }
+                        }
+                        output.push_str(item);
+                        output.push('\n');
+                    }
+                }
+                fence.clear();
+                runtime_wrapper = false;
+            } else {
+                fence.push(content.to_owned());
+            }
+            in_fence = !in_fence;
+            continue;
+        }
+        if in_fence {
+            match content.trim() {
+                "# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;" =>
+                {
+                    runtime_wrapper = true;
+                    continue;
+                }
+                "# runtime.block_on(async {"
+                | "# Ok::<(), Box<dyn std::error::Error>>(())"
+                | "# })?;"
+                    if runtime_wrapper =>
+                {
+                    continue;
+                }
+                _ => {}
+            }
+            fence.push(
+                content
+                    .replace("libtmux_tokio", "libtmux_blocking")
+                    .replace("# async fn ", "# fn ")
+                    .replace("async |", "|")
+                    .replace(".await", ""),
+            );
+        } else if doc.is_some() {
+            let updated = line
+                .replace("libtmux_tokio", "libtmux_blocking")
+                .replace("consults tmux is `async`", "consults tmux blocks")
+                .replace("is `async`", "blocks");
+            output.push_str(&updated);
+            output.push('\n');
+        } else {
+            output.push_str(line);
+            output.push('\n');
+        }
     }
     output
 }
@@ -329,11 +384,13 @@ async fn send() -> Result<(), Error> {
     }
 
     #[test]
-    fn native_docs_keep_errors_and_omit_whole_async_examples() {
-        let docs = "/// Do work.\n/// # Examples\n/// ```\n/// # async fn hidden() {\n/// tokio::spawn(async {});\n/// # }\n/// ```\n/// # Errors\n/// Refuses a stale pane.\npub async fn work() {}\n";
+    fn native_examples_preserve_fixture_assertions_without_the_runtime() {
+        let docs = "/// # Examples\n/// ```\n/// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;\n/// # runtime.block_on(async {\n/// let fixture = libtmux_tokio::test::TestServer::new().await?;\n/// assert!(fixture.server().is_alive().await);\n/// # Ok::<(), Box<dyn std::error::Error>>(())\n/// # })?;\n/// ```\n/// # Errors\n/// Refuses a stale pane.\npub async fn work() {}\n";
         let native = native_documentation(docs);
+        assert!(native.contains("cfg_attr(feature = \"test-support\""));
+        assert!(native.contains("let fixture = libtmux_blocking::test::TestServer::new()?;"));
+        assert!(native.contains("assert!(fixture.server().is_alive());"));
         assert!(!native.contains("tokio::"));
-        assert!(!native.contains("hidden"));
         assert!(native.contains("# Errors"));
         assert!(native.contains("Refuses a stale pane."));
     }

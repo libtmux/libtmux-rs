@@ -16,6 +16,18 @@ use crate::window::Window;
 use crate::{Error, PaneId, SessionId, WindowId};
 
 impl Server {
+    /// List the sessions that have at least one client attached.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session listing fails.
+    pub async fn attached_sessions(&self) -> Result<Vec<Session>, Error> {
+        let mut sessions = self.sessions().await?;
+        sessions.retain(Session::is_attached);
+
+        Ok(sessions)
+    }
+
     pub(crate) async fn for_discovery(&self) -> Result<Self, Error> {
         if self.core.expected_generation().is_some() {
             return Ok(self.clone());

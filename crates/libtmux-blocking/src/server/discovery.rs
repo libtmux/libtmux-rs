@@ -18,6 +18,18 @@ use crate::window::Window;
 use crate::{ObjectError as Error, PaneId, SessionId, WindowId};
 
 impl Server {
+    /// List the sessions that have at least one client attached.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session listing fails.
+    pub fn attached_sessions(&self) -> Result<Vec<Session>, Error> {
+        let mut sessions = self.sessions()?;
+        sessions.retain(Session::is_attached);
+
+        Ok(sessions)
+    }
+
     pub(crate) fn for_discovery(&self) -> Result<Self, Error> {
         if self.core.expected_generation().is_some() {
             return Ok(self.clone());
@@ -297,6 +309,26 @@ impl Server {
     /// Returns an error when the list command cannot run, or when its output
     /// cannot be decoded into snapshots.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+guard.session("work")?;
+
+let sessions = guard.server().sessions()?;
+assert_eq!(sessions.len(), 1);
+assert!(sessions[0].id().to_string().starts_with('$'));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn sessions(&self) -> Result<Vec<Session>, Error> {
         let server = self.for_discovery()?;
         let infos = listing::sessions(&server.core, None)?;
@@ -310,6 +342,32 @@ impl Server {
 
 /// One session and everything under it, from [`Server::hierarchy`].
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("work")?;
+session.new_window("editor")?;
+
+// One round of listings for the whole hierarchy, rather than one call per
+// session and another per window.
+let tree = guard.server().hierarchy()?;
+let found = tree
+    .iter()
+    .find(|branch| branch.session.name().to_string_lossy() == "work")
+    .expect("the session just created");
+assert_eq!(found.windows.len(), 2);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct SessionTree {
@@ -322,6 +380,34 @@ pub struct SessionTree {
 
 /// One window and its panes, from [`Server::hierarchy`].
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::SplitDirection;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("work")?;
+let window = session.active_window()?.expect("a session has a window");
+window.split(SplitDirection::Below)?;
+
+let tree = guard.server().hierarchy()?;
+let panes: usize = tree
+    .iter()
+    .flat_map(|branch| branch.windows.iter())
+    .map(|branch| branch.panes.len())
+    .sum();
+assert_eq!(panes, 2);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct WindowTree {
@@ -339,6 +425,26 @@ pub struct WindowTree {
 /// [`session`]: SessionTreeFields::session
 /// [`windows`]: SessionTreeFields::windows
 ///
+/// # Examples
+///
+/// ```
+/// # #[cfg(feature = "query")] {
+/// use libtmux_blocking::query::Filterable as _;
+/// use libtmux_blocking::{SessionTree, WindowTree};
+///
+/// let sessions = SessionTree::filter_fields();
+/// let windows = WindowTree::filter_fields();
+///
+/// // The session's own fields sit beside the relation rather than behind it, so
+/// // a question about the session and a question about what it contains compose.
+/// let building = sessions
+///     .session
+///     .session_name
+///     .starts_with("build")
+///     .and(sessions.windows.any(windows.window.window_name.eq("editor")));
+/// # let _ = building;
+/// # }
+/// ```
 #[cfg(feature = "query")]
 #[non_exhaustive]
 pub struct SessionTreeFields {
@@ -361,6 +467,22 @@ impl fmt::Debug for SessionTreeFields {
 
 /// Typed filter handles for [`WindowTree`].
 ///
+/// # Examples
+///
+/// ```
+/// # #[cfg(feature = "query")] {
+/// use libtmux_blocking::query::Filterable as _;
+/// use libtmux_blocking::{Pane, WindowTree};
+///
+/// let windows = WindowTree::filter_fields();
+/// let panes = Pane::filter_fields();
+///
+/// // `any` asks whether some pane matches, which is not the same question as
+/// // filtering the panes themselves: this keeps whole windows.
+/// let has_dead_pane = windows.panes.any(panes.pane_dead.eq(true));
+/// # let _ = has_dead_pane;
+/// # }
+/// ```
 #[cfg(feature = "query")]
 #[non_exhaustive]
 pub struct WindowTreeFields {

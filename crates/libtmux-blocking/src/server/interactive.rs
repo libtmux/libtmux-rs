@@ -196,6 +196,25 @@ impl Server {
 /// The three parts were a `(String, String, String)` triple, which reads the
 /// same whichever order they are in and compiles whichever order they are in.
 ///
+/// # Examples
+///
+/// ```no_run
+/// # fn menu(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+/// use libtmux_blocking::MenuItem;
+///
+/// server
+///     .display_menu(
+///         None,
+///         "session",
+///         [
+///             MenuItem::new("Detach", "d", "detach-client"),
+///             MenuItem::new("Kill", "k", "kill-session"),
+///         ],
+///     )
+///     ?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MenuItem {
     label: OsString,
@@ -208,6 +227,14 @@ impl MenuItem {
     ///
     /// `key` is a tmux key name, or `-` for a line that cannot be chosen.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_blocking::MenuItem;
+    ///
+    /// let item = MenuItem::new("Kill the session", "k", "kill-session");
+    /// assert_eq!(item.label(), "Kill the session");
+    /// ```
     #[must_use]
     pub fn new(
         label: impl Into<OsString>,

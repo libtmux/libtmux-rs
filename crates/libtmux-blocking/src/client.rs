@@ -25,6 +25,26 @@ use crate::{Command, ObjectError as Error, ObjectKind};
 /// Clients have no `$`-style id. tmux identifies them by the terminal they
 /// occupy, so [`Client::name`] is the identity and is always present.
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+guard.server().new_session("work")?;
+
+// A session created without attaching has no client, which is the usual
+// shape under test and under automation.
+assert!(guard.server().clients()?.is_empty());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone)]
 pub struct Client {
     pub(crate) core: Arc<Core>,
@@ -118,6 +138,20 @@ impl Client {
     /// `false` for every client once this process ends, since the answer is
     /// about connections this `Server` is still holding open.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn watchers(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+    /// let others = server
+    ///     .clients()
+    ///     ?
+    ///     .into_iter()
+    ///     .filter(|client| !client.is_own())
+    ///     .count();
+    /// # let _ = others;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[cfg(feature = "control-mode")]
     #[must_use]
     pub fn is_own(&self) -> bool {
@@ -244,12 +278,49 @@ impl Client {
     /// format tree it fills the client's own fields into, so the whole session
     /// snapshot comes back with the id rather than needing a listing after it.
     ///
+    /// ```console
+    /// $ cargo test --package libtmux-tokio --all-features --test command_budget \
+    ///     asking_a_client
+    /// ```
     ///
     /// # Errors
     ///
     /// Returns an error when tmux cannot be reached, or answers with an ID
     /// this crate cannot parse.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+let receipt = server.new_session("work")?;
+let session = server.inspect_session(&receipt)?;
+
+// A control-mode connection is a client, so the server has one to find.
+# #[cfg(feature = "control-mode")]
+# {
+# let version = server.capabilities()?.tmux_version().clone();
+# let eligible = version.has_behavior(&libtmux_blocking::since::CONTROL_ACQUISITION);
+# if eligible {
+let control = libtmux_blocking::control::ControlMode::attach(server, session.id())?;
+let client = server.clients()?.into_iter().next().expect("one client");
+
+let attached = client.attached_session()?.expect("it is attached");
+assert_eq!(attached.id(), session.id());
+control.shutdown()?;
+# }
+# }
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn attached_session(&self) -> Result<Option<crate::Session>, Error> {
         let name = OsString::from_vec(self.name().as_bytes().to_vec());
 
@@ -458,6 +529,23 @@ impl Client {
     /// the snapshot. The result says why a field holds no value: see
     /// [`Availability`].
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
+    /// use libtmux_blocking::Client;
+    /// use libtmux_blocking::query::Filterable as _;
+    ///
+    /// let fields = Client::filter_fields();
+    /// for client in server.clients()? {
+    ///     // The key table a client is in: `prefix` right after the prefix key.
+    ///     if let Some(table) = client.get(fields.client_key_table).available() {
+    ///         println!("{client}: {}", table.to_string_lossy());
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {
         field.__read(self).unwrap_or(Availability::Absent)

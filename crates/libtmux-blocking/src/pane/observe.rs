@@ -48,6 +48,19 @@ impl Pane {
     /// connection cannot be opened. If the pane moves or dies during opening,
     /// returns [`Error::PaneOutputEnded`] with the checked cause.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn watch(pane: &libtmux_blocking::Pane) -> Result<(), libtmux_blocking::Error> {
+    /// let mut output = pane.stream_output()?;
+    ///
+    /// while let Some(chunk) = output.next_chunk() {
+    ///     println!("{} bytes", chunk?.len());
+    /// }
+    ///
+    /// output.shutdown()
+    /// # }
+    /// ```
     #[cfg(feature = "control-mode")]
     pub fn stream_output(&self) -> Result<crate::control::PaneOutput, Error> {
         self.stream_output_with_limits(crate::ControlLimits::default())
@@ -125,6 +138,33 @@ impl Pane {
     /// Returns an error for a closed pane, a failed hook, an incomplete or late
     /// observation, or joined output that cannot be isolated with this client.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::CaptureOptions;
+
+let receipt = server.new_session("captured")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+
+let visible = pane.capture_with(CaptureOptions::visible())?;
+let everything = pane.capture_with(CaptureOptions::history())?;
+assert!(everything.len() >= visible.len());
+
+let last_ten = pane.capture_with(CaptureOptions::visible().start(-10))?;
+assert!(last_ten.len() >= visible.len());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn capture_with(&self, options: CaptureOptions) -> Result<Vec<TmuxText>, Error> {
         let deadline = self.core.operation_deadline();
         let version = self.capture_version_until(deadline)?;
@@ -236,6 +276,34 @@ impl Pane {
     /// Returns [`Error::UnsupportedCapability`] below tmux 3.7, which is where
     /// `capture-pane -F` arrived, and an error when tmux refuses the capture.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::CaptureOptions;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+let receipt = server.new_session("prompts")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+
+if server.capabilities()?.tmux_version().has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
+    let lines = pane.capture_lines(CaptureOptions::history())?;
+    // Without shell integration nothing is marked, which is an answer.
+    let prompts = lines.iter().filter(|line| line.starts_prompt).count();
+    assert!(prompts <= lines.len());
+}
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn capture_lines(&self, options: CaptureOptions) -> Result<Vec<CapturedLine>, Error> {
         Ok(self
             .capture_with(options.line_flags())?
@@ -286,6 +354,29 @@ impl Pane {
     /// reason other than the pane or server ending, which is [`PaneWait::Dead`].
     /// Running out of time is [`PaneWait::TimedOut`], not an error.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::PaneWait;
+use std::time::Duration;
+
+# let guard = libtmux_blocking::test::TestServer::builder().start()?;
+# let session = guard.session("waiting")?;
+# let pane = session.panes()?.remove(0);
+pane.send_line("printf 'ready\\n'")?;
+
+let seen = pane.wait_for_text("ready", Duration::from_secs(10))?;
+assert_eq!(seen, PaneWait::Arrived);
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn wait_for_text(
         &self,
         needle: impl AsRef<[u8]>,
@@ -309,6 +400,29 @@ impl Pane {
     /// Returns an error when tmux cannot be reached or refuses a capture.
     /// Running out of time is [`PaneWait::TimedOut`], not an error.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::PaneWait;
+use std::time::Duration;
+
+# let guard = libtmux_blocking::test::TestServer::builder().start()?;
+# let session = guard.session("settling")?;
+# let pane = session.panes()?.remove(0);
+let settled = pane
+    .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
+    ?;
+assert_eq!(settled, PaneWait::Arrived);
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn wait_for_quiet(&self, quiet_for: Duration, within: Duration) -> Result<PaneWait, Error> {
         let mut last_change = Instant::now();
         let mut previous: Option<Vec<u8>> = None;
@@ -349,6 +463,36 @@ impl Pane {
     /// includes a pane that has been closed. Running out of time is
     /// [`PaneWait::TimedOut`], not an error.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::PaneWait;
+use std::time::Duration;
+
+# let guard = libtmux_blocking::test::TestServer::builder().start()?;
+# let session = guard.session("counting")?;
+# let pane = session.panes()?.remove(0);
+// The leading `echo` starts the output on a row of its own: keys sent
+// before the shell's first prompt would otherwise print `$ tick`.
+pane.send_line("echo; for n in 1 2 3; do echo tick; done")?;
+
+// The echoed command contains `tick`; only the output is a line equal to it.
+let ticked = pane
+    .wait_until(Duration::from_secs(10), |lines| {
+        lines.iter().filter(|line| **line == "tick").count() == 3
+    })
+    ?;
+assert_eq!(ticked, PaneWait::Arrived);
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn wait_until(
         &self,
         within: Duration,

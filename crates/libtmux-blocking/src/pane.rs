@@ -237,14 +237,38 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// [`format`]: Pane::format
 /// [`display`]: Pane::display
 /// [`cmd`]: Pane::cmd
-/// [`Error::ObjectGone`]: crate::ObjectError::ObjectGone
-/// [`Error::ServerMismatch`]: crate::ObjectError::ServerMismatch
+/// [`Error::ObjectGone`]: crate::Error::ObjectGone
+/// [`Error::ServerMismatch`]: crate::Error::ServerMismatch
 /// [`PaneWait::TimedOut`]: crate::PaneWait::TimedOut
 /// [`PaneWait::Dead`]: crate::PaneWait::Dead
 /// [`Respawn::OnlyIfDead`]: crate::Respawn::OnlyIfDead
 /// [`OptionValue`]: crate::OptionValue
 /// [`TmuxText`]: crate::TmuxText
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("work")?;
+let window = session.active_window()?.expect("a session has a window");
+let pane = window.active_pane()?.expect("a window has a pane");
+
+pane.send_line("echo hello")?;
+
+// Capture returns `TmuxText`, because a pane can print any bytes.
+let lines = pane.capture()?;
+assert!(!lines.is_empty());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone)]
 pub struct Pane {
     pub(crate) core: Arc<Core>,
@@ -313,6 +337,31 @@ impl Pane {
     /// Returns an error when `TMUX_PANE` is absent or is not a pane ID, or
     /// when the pane listing fails.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::Pane;
+
+let receipt = server.new_session("locating")?;
+let session = server.inspect_session(&receipt)?;
+let expected = session.panes()?.remove(0);
+
+// Standing in for the environment tmux gives a process it starts.
+let found = Pane::from_env_value(server, Some(expected.id().as_ref()))?;
+
+assert_eq!(found.expect("the pane exists").id(), expected.id());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
     }
@@ -443,6 +492,42 @@ impl Pane {
     /// nowhere to go: a pane at the top has no neighbour above it, so
     /// selecting one would wrap or fail rather than move.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{SplitDirection, SplitOptions};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("edges")?;
+let mut window = session.active_window()?.expect("a window");
+
+// One pane fills the window, so it touches every edge.
+let only = window.active_pane()?.expect("a pane");
+assert!(only.is_at_top() && only.is_at_bottom());
+
+// Splitting below leaves the original touching the top and not the
+// bottom, and the new one the other way round.
+let lower = window.split(SplitOptions::new(SplitDirection::Below))?;
+let upper = window
+    .panes()
+    ?
+    .into_iter()
+    .find(|pane| pane.id() != lower.id())
+    .expect("the original pane");
+
+assert!(upper.is_at_top() && !upper.is_at_bottom());
+assert!(lower.is_at_bottom() && !lower.is_at_top());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub fn is_at_top(&self) -> bool {
         *self.projection.pane().pane_at_top()
@@ -501,6 +586,32 @@ impl Pane {
     /// The value arrives with every pane listing already, so reading it costs
     /// nothing beyond the listing a caller has done anyway.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("piped")?;
+let mut pane = session.panes()?.remove(0);
+
+assert!(!pane.is_piped());
+
+pane.pipe(Some("cat >/dev/null"))?;
+pane.refresh()?;
+assert!(pane.is_piped());
+
+pane.pipe(None::<String>)?;
+pane.refresh()?;
+assert!(!pane.is_piped());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub fn is_piped(&self) -> bool {
         *self.projection.pane().pane_pipe()
@@ -575,6 +686,16 @@ impl Pane {
     ///
     /// Returns an error when the session listing fails.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(pane: &libtmux_blocking::Pane) -> Result<(), libtmux_blocking::Error> {
+    /// if let Some(session) = pane.session()? {
+    ///     println!("{}", session.name().to_string_lossy());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn session(&self) -> Result<Option<Session>, Error> {
         let infos = listing::sessions(&self.core, None)?;
 
@@ -598,6 +719,37 @@ impl Pane {
     /// A failing `after-split-window` hook can leave the new pane in the
     /// window without returning its ID. Inspect the window before retrying.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::{PaneSize, SplitDirection, SplitOptions};
+
+let receipt = server.new_session("split-from-pane")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+
+let above = pane
+    .split(
+        SplitOptions::new(SplitDirection::Above)
+            .size(PaneSize::Percent(30))
+            .command("sleep 300"),
+    )
+    ?;
+
+assert_ne!(above.id(), pane.id());
+assert_eq!(above.window_id(), pane.window_id());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn split(&self, options: impl Into<crate::SplitOptions>) -> Result<Self, Error> {
         let server = crate::Server::from_core(Arc::clone(&self.core));
         let receipt = server.split_pane(self.key(), options)?;
@@ -615,6 +767,33 @@ impl Pane {
     ///
     /// Returns an error when tmux refuses the resize.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::{ResizeDirection, SplitDirection, SplitOptions};
+
+let receipt = server.new_session("resized-pane")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300"))?;
+
+let mut pane = pane.refreshed()?;
+let before = pane.height();
+pane.resize_by(ResizeDirection::Down, 2)?;
+
+assert_eq!(pane.height(), before + 2);
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn resize_by(
         &mut self,
         direction: crate::ResizeDirection,
@@ -644,6 +823,34 @@ impl Pane {
     ///
     /// Returns an error when tmux refuses the request.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::{SplitDirection, SplitOptions};
+
+let receipt = server.new_session("zoomed")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300"))?;
+
+let mut pane = pane.refreshed()?;
+pane.toggle_zoom()?;
+assert!(pane.window()?.expect("the window").is_zoomed());
+
+pane.toggle_zoom()?;
+assert!(!pane.window()?.expect("the window").is_zoomed());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn toggle_zoom(&mut self) -> Result<&mut Self, Error> {
         listing::mutate(
             &self.core,
@@ -796,6 +1003,29 @@ impl Pane {
     /// Returns an error when the process cannot be started, captured, or
     /// awaited.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("raw")?;
+let window = session.active_window()?.expect("a window");
+let pane = window.active_pane()?.expect("a pane");
+
+let result = pane
+    .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{pane_id}"))
+    ?;
+assert_eq!(result.stdout_lossy().trim(), pane.id().to_string());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
     }
@@ -811,6 +1041,27 @@ impl Pane {
     ///
     /// Returns an error when tmux cannot be reached or refuses the format.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("shown")?;
+let window = session.active_window()?.expect("a window");
+let pane = window.active_pane()?.expect("a pane");
+
+let expanded = pane.format("#{pane_id}")?;
+assert_eq!(expanded.to_string_lossy(), pane.id().to_string());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
             Command::new("display-message")
@@ -1016,6 +1267,31 @@ impl Pane {
     ///
     /// [`Window`]: crate::Window
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{SplitDirection, SplitOptions};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("broken-out")?;
+let pane = session.panes()?.remove(0);
+let stays = pane.window_id().clone();
+
+let moved = pane.split(SplitOptions::new(SplitDirection::Below))?;
+let moved = moved.break_out()?;
+
+// The window it landed in, without listing the server to find it.
+assert_ne!(moved.window_id(), &stays);
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn break_out(self) -> Result<Self, Error> {
         listing::mutate(
             &self.core,
@@ -1043,6 +1319,34 @@ impl Pane {
     /// server, or an error when tmux refuses the move, including a pane joined
     /// to its own window.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{JoinOptions, SplitDirection};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("moving")?;
+let window = session.active_window()?.expect("a window");
+let elsewhere = session.new_window("elsewhere")?;
+
+let stranded = elsewhere.panes()?.remove(0);
+let here = window.panes()?.remove(0);
+let moved = stranded
+    .join_into(&here, JoinOptions::new(SplitDirection::Below))
+    ?;
+
+assert_eq!(moved.window_id(), window.id());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn join_into(self, beside: &Self, options: crate::JoinOptions) -> Result<Self, Error> {
         self.core.require_same_instance(&beside.core, "join-pane")?;
         let command = options.apply(
@@ -1176,6 +1480,39 @@ impl Pane {
     /// as old as the snapshot; [`Self::refresh`] renews it. The result says
     /// why a field holds no value: see [`Availability`].
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::query::Filterable as _;
+use libtmux_blocking::{Availability, Pane, TmuxText};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("read")?;
+let mut pane = session.panes()?.remove(0);
+let fields = Pane::filter_fields();
+
+// Outside copy mode tmux reports no scroll position at all.
+assert_eq!(pane.get(fields.scroll_position), Availability::Absent);
+
+pane.copy_mode()?;
+pane.refresh()?;
+assert_eq!(pane.get(fields.scroll_position), Availability::Available(0));
+assert_eq!(
+    pane.get(fields.pane_mode),
+    Availability::Available(&TmuxText::from("copy-mode")),
+);
+assert_eq!(pane.get(fields.pane_id), Availability::Available(pane.id()));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {
         field.__read(self).unwrap_or(Availability::Absent)

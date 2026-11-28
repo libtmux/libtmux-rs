@@ -173,14 +173,35 @@ use crate::{Command, CommandResult, ObjectError as Error, ObjectKind, TmuxArg};
 /// [`format`]: Session::format
 /// [`display`]: Session::display
 /// [`cmd`]: Session::cmd
-/// [`Error::ObjectGone`]: crate::ObjectError::ObjectGone
-/// [`Error::AfterEffect`]: crate::ObjectError::AfterEffect
+/// [`Error::ObjectGone`]: crate::Error::ObjectGone
+/// [`Error::AfterEffect`]: crate::Error::AfterEffect
 /// [`NewWindowOptions`]: crate::NewWindowOptions
 /// [`OptionValue`]: crate::OptionValue
 /// [`EnvironmentEntry`]: crate::EnvironmentEntry
 ///
 /// [`Server`]: crate::Server
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("work")?;
+
+// The name is read from the snapshot this handle owns, so it costs
+// nothing; asking tmux for the windows is `async` because it does.
+assert_eq!(session.name().to_string_lossy(), "work");
+assert_eq!(session.windows()?.len(), 1);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone)]
 pub struct Session {
     pub(crate) core: Arc<Core>,
@@ -220,6 +241,31 @@ impl Session {
     /// Returns an error when `TMUX_PANE` is absent or is not a pane ID, or
     /// when the listing fails.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::{Pane, Session};
+
+let receipt = server.new_session("locating-session")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+
+// Standing in for the environment tmux gives a process it starts.
+let found = Session::from_env_value(server, Some(pane.id().as_ref()))?;
+
+assert_eq!(found.expect("the session exists").id(), session.id());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
     }
@@ -248,6 +294,24 @@ impl Session {
     /// This is the `$`-prefixed id tmux assigns, which is stable across
     /// renames. It is always present.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("work")?;
+
+assert!(session.id().to_string().starts_with('$'));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub const fn id(&self) -> &SessionId {
         self.info.session_id()
@@ -340,6 +404,29 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::query::Filterable as _;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("searched")?;
+session.new_window("build")?;
+
+let fields = libtmux_blocking::Window::filter_fields();
+let found = session.search_windows(&fields.window_name.eq("build"))?;
+assert_eq!(found.len(), 1);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[cfg(feature = "query")]
     pub fn search_windows<M: crate::query::Matcher<Window>>(
         &self,
@@ -362,6 +449,28 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached or refuses the move.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("moving")?;
+
+// One window, so there is nowhere to go and nothing broke.
+assert!(session.next_window()?.is_none());
+
+session.new_window("second")?;
+assert!(session.next_window()?.is_some());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn next_window(&self) -> Result<Option<Window>, Error> {
         self.step("next-window")
     }
@@ -552,6 +661,27 @@ impl Session {
     /// Returns an error when the process cannot be started, captured, or
     /// awaited.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("raw")?;
+
+let result = session
+    .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{session_name}"))
+    ?;
+assert_eq!(result.stdout_lossy().trim(), "raw");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
     }
@@ -566,6 +696,25 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached or refuses the format.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("shown")?;
+
+let expanded = session.format("#{session_name}")?;
+assert_eq!(expanded.to_string_lossy(), "shown");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
             Command::new("display-message")
@@ -626,6 +775,25 @@ impl Session {
     ///
     /// Returns an error when tmux cannot be reached or refuses the lock.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("locked")?;
+
+// Locking a session nobody is attached to is accepted and does nothing.
+session.lock()?;
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn lock(&self) -> Result<(), Error> {
         listing::mutate(
             &self.core,
@@ -649,6 +817,25 @@ impl Session {
     /// Returns an error when tmux cannot be reached or refuses the detach for
     /// any other reason.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("busy")?;
+
+// Nothing is attached in a headless fixture, so this is a no-op.
+session.detach_clients()?;
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn detach_clients(&self) -> Result<(), Error> {
         let target = self.id().to_string();
         let result = self
@@ -787,6 +974,30 @@ impl Session {
     /// the snapshot. The result says why a field holds no value: see
     /// [`Availability`].
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::query::Filterable as _;
+use libtmux_blocking::{Availability, Session};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("read")?;
+let fields = Session::filter_fields();
+
+// Nobody is attached, so nobody is attached twice.
+assert_eq!(session.get(fields.session_many_attached), Availability::Available(false));
+assert_eq!(session.get(fields.session_id), Availability::Available(session.id()));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {
         field.__read(self).unwrap_or(Availability::Absent)

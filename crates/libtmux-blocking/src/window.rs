@@ -206,15 +206,38 @@ mod settings;
 /// [`format`]: Window::format
 /// [`display`]: Window::display
 /// [`cmd`]: Window::cmd
-/// [`Error::ObjectGone`]: crate::ObjectError::ObjectGone
-/// [`Error::ServerMismatch`]: crate::ObjectError::ServerMismatch
-/// [`Error::AfterEffect`]: crate::ObjectError::AfterEffect
+/// [`Error::ObjectGone`]: crate::Error::ObjectGone
+/// [`Error::ServerMismatch`]: crate::Error::ServerMismatch
+/// [`Error::AfterEffect`]: crate::Error::AfterEffect
 /// [`SplitOptions`]: crate::SplitOptions
 /// [`SplitDirection`]: crate::SplitDirection
 /// [`Layout`]: crate::Layout
 /// [`Respawn::Replacing`]: crate::Respawn::Replacing
 /// [`OptionValue`]: crate::OptionValue
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::SplitDirection;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("work")?;
+let window = session.active_window()?.expect("a session has a window");
+
+// Splitting is detached by default, so focus stays where it was.
+window.split(SplitDirection::Below)?;
+assert_eq!(window.panes()?.len(), 2);
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone)]
 pub struct Window {
     core: Arc<Core>,
@@ -288,6 +311,31 @@ impl Window {
     /// Returns an error when `TMUX_PANE` is absent or is not a pane ID, or
     /// when the listing fails.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::Window;
+
+let receipt = server.new_session("locating-window")?;
+let session = server.inspect_session(&receipt)?;
+let pane = session.panes()?.remove(0);
+
+// Standing in for the environment tmux gives a process it starts.
+let found = Window::from_env_value(server, Some(pane.id().as_ref()))?;
+
+assert_eq!(found.expect("the window exists").id(), pane.window_id());
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
     }
@@ -400,6 +448,29 @@ impl Window {
     /// reads the same field as the `i64` of Unix seconds tmux reports, because
     /// the query grammar compares integers.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use std::time::{Duration, SystemTime};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("busy")?;
+let window = session.active_window()?.expect("a window");
+
+// A window that has just been made has already produced output.
+let idle = SystemTime::now().duration_since(window.last_activity())?;
+assert!(idle < Duration::from_secs(3600));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub fn last_activity(&self) -> SystemTime {
         stored_time(*self.projection.window().window_activity())
@@ -501,9 +572,30 @@ impl Window {
     ///
     /// Returns [`Error::InvalidLayout`] for unsafe syntax or an ambiguous name,
     /// an error when tmux refuses the layout, and
-    /// [`crate::ObjectErrorKind::UnsupportedVersion`] when a named layout needs a
+    /// [`crate::ErrorKind::UnsupportedVersion`] when a named layout needs a
     /// newer tmux than this endpoint runs. See [`Layout::minimum_release`].
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::Layout;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("arranged")?;
+let mut window = session.active_window()?.expect("a window");
+
+window.select_layout(Layout::Tiled)?;
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn select_layout(&mut self, layout: impl Into<LayoutSpec>) -> Result<&mut Self, Error> {
         let layout = layout.into();
         let argument = match &layout {
@@ -552,7 +644,7 @@ impl Window {
     /// preset name, a unique preset prefix, a classic layout string, or
     /// JSON; [`Error::AmbiguousLayout`] for a prefix that names more than
     /// one preset available on the running release; and
-    /// [`crate::ObjectErrorKind::UnsupportedVersion`] for a preset or a JSON
+    /// [`crate::ErrorKind::UnsupportedVersion`] for a preset or a JSON
     /// layout this release predates.
     pub(crate) fn validate_saved_layout(
         version: &crate::TmuxVersion,
@@ -662,6 +754,35 @@ impl Window {
     ///
     /// Returns an error when tmux cannot be reached or refuses the rotation.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::{Rotation, SplitDirection, SplitOptions};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("turning")?;
+let mut window = session.active_window()?.expect("a window");
+window.split(SplitOptions::new(SplitDirection::Below))?;
+
+let before: Vec<_> = window.panes()?.iter().map(|p| p.id().clone()).collect();
+window.rotate(Rotation::Up)?;
+let after: Vec<_> = window.panes()?.iter().map(|p| p.id().clone()).collect();
+
+assert_ne!(before, after, "the panes moved");
+window.rotate(Rotation::Down)?;
+let back: Vec<_> = window.panes()?.iter().map(|p| p.id().clone()).collect();
+assert_eq!(before, back, "and the other way undoes it");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn rotate(&self, rotation: Rotation) -> Result<(), Error> {
         listing::mutate(
             &self.core,
@@ -706,6 +827,28 @@ impl Window {
     /// Returns an error when the process cannot be started, captured, or
     /// awaited.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("raw")?;
+let window = session.active_window()?.expect("a window");
+
+let result = window
+    .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{window_id}"))
+    ?;
+assert_eq!(result.stdout_lossy().trim(), window.id().to_string());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
     }
@@ -720,6 +863,26 @@ impl Window {
     ///
     /// Returns an error when tmux cannot be reached or refuses the format.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("shown")?;
+let window = session.active_window()?.expect("a window");
+
+let expanded = window.format("#{window_id}")?;
+assert_eq!(expanded.to_string_lossy(), window.id().to_string());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
             Command::new("display-message")
@@ -812,6 +975,30 @@ impl Window {
     ///
     /// Returns an error when tmux refuses the resize.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+use libtmux_blocking::ResizeDirection;
+
+let receipt = server.new_session("resized-window")?;
+let session = server.inspect_session(&receipt)?;
+let mut window = session.windows()?.remove(0);
+
+window.resize(80, 24)?;
+window.resize_by(ResizeDirection::Down, 4)?;
+assert_eq!(window.height(), 28);
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn resize_by(
         &mut self,
         direction: ResizeDirection,
@@ -846,6 +1033,31 @@ impl Window {
     /// server, or an error when tmux refuses the link, including an occupied
     /// index.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+let receipt = server.new_session("linking-from")?;
+let source = server.inspect_session(&receipt)?;
+let receipt = server.new_session("linking-to")?;
+let target = server.inspect_session(&receipt)?;
+let window = source.windows()?.remove(0);
+
+window.link_to(&target, None)?;
+
+let linked = target.windows()?;
+assert!(linked.iter().any(|other| other.id() == window.id()));
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn link_to(&self, session: &Session, index: Option<i32>) -> Result<(), Error> {
         self.core
             .require_same_instance(&session.core, "link-window")?;
@@ -875,6 +1087,27 @@ impl Window {
     ///
     /// Returns an error when tmux refuses the size.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let guard = libtmux_blocking::test::TestServer::new()?;
+# let server = guard.server();
+let receipt = server.new_session("sized")?;
+let session = server.inspect_session(&receipt)?;
+let mut window = session.windows()?.remove(0);
+
+window.resize(100, 40)?;
+assert_eq!((window.width(), window.height()), (100, 40));
+# guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn resize(&mut self, width: u32, height: u32) -> Result<&mut Self, Error> {
         listing::mutate(
             &self.core,
@@ -911,6 +1144,31 @@ impl Hash for Window {
 
 /// A live handle to one observed window index in a session.
 ///
+/// # Examples
+///
+#[cfg_attr(
+    feature = "test-support",
+    doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let source = guard.session("link-source")?;
+let target = guard.session("link-target")?;
+let window = source.active_window()?.ok_or("missing window")?;
+window.link_to(&target, Some(9))?;
+let mut link = target.windows()?.into_iter()
+    .find(|candidate| candidate.id() == window.id())
+    .ok_or("missing target link")?.link();
+link.select()?;
+assert_eq!(link.snapshot().window(), window.key());
+link.unlink()?;
+assert!(guard.server().window_by_id(window.id())?.is_some());
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+)]
 #[derive(Clone)]
 pub struct WindowLink {
     window: Window,
@@ -951,6 +1209,34 @@ impl Window {
     /// the snapshot. The result says why a field holds no value: see
     /// [`Availability`].
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::query::Filterable as _;
+use libtmux_blocking::{Availability, Window};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("read")?;
+let window = session.active_window()?.expect("a session has a window");
+let fields = Window::filter_fields();
+
+// The layout as shown, which only differs from the layout while zoomed.
+assert_eq!(
+    window.get(fields.window_visible_layout),
+    Availability::Available(window.layout()),
+);
+assert_eq!(window.get(fields.window_id), Availability::Available(window.id()));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {
         field.__read(self).unwrap_or(Availability::Absent)

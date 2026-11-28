@@ -50,6 +50,27 @@ impl Window {
     /// Returns an error when tmux cannot be reached or refuses the listing.
     /// An empty map means nothing is set, never that the listing failed.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("opts")?;
+let window = session.new_window("w")?;
+
+window.set_option("main-pane-width", "99")?;
+let options = window.options()?;
+assert!(options.contains_key("main-pane-width"));
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
         options::typed_all(&self.core, options::Scope::Window(&target))
@@ -65,7 +86,7 @@ impl Window {
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn set_option(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -87,13 +108,22 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns [`crate::ObjectError::OptionValueRefused`] without sending anything
+    /// Returns [`crate::Error::OptionValueRefused`] without sending anything
     /// when tmux's option table refuses the value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables, and an error when tmux rejects the
     /// name or value.
     ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(window: &libtmux_blocking::Window) -> Result<(), libtmux_blocking::Error> {
+    /// window.set_typed_option("synchronize-panes", true)?;
+    /// window.set_typed_option("main-pane-width", "50%")?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_typed_option(&self, name: &str, value: impl Into<OptionValue>) -> Result<(), Error> {
         let target = self.id().to_string();
         options::set_typed(
@@ -110,7 +140,7 @@ impl Window {
     ///
     /// Returns an error when tmux rejects the name or value.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn append_option(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -129,7 +159,7 @@ impl Window {
     ///
     /// Returns an error when tmux rejects the name.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn unset_option(&self, name: &str) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -146,7 +176,7 @@ impl Window {
     ///
     /// Returns an error when tmux rejects the hook name or command.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn set_hook(&self, name: &str, command: impl Into<OsString>) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -159,7 +189,7 @@ impl Window {
     ///
     /// Returns an error when tmux rejects the hook name.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     pub fn unset_hook(&self, name: &str) -> Result<(), Error> {
         let target = self.id().to_string();
@@ -181,9 +211,41 @@ impl Window {
     ///
     /// Returns an error when tmux rejects the name or any command.
     ///
-    /// Returns [`crate::ObjectError::OptionScopeMismatch`] when tmux keeps the
+    /// Returns [`crate::Error::OptionScopeMismatch`] when tmux keeps the
     /// option in another of its tables.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use std::collections::BTreeMap;
+use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hooked")?;
+let window = session.active_window()?.expect("a window");
+
+let mut entries = BTreeMap::new();
+entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
+entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
+
+window
+    .set_hooks("pane-died", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ?;
+
+let written = window.hook("pane-died")?.expect("the hook is set");
+assert_eq!(written.len(), 2);
+assert!(written.get(1).is_none(), "the gap is kept");
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn set_hooks(
         &self,
         name: &str,
@@ -214,6 +276,27 @@ impl Window {
     ///
     /// Returns an error when tmux cannot be reached or refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+let session = guard.session("hooked")?;
+let window = session.new_window("w")?;
+
+assert!(window.hook("pane-died")?.is_none());
+window.set_hook("pane-died", "display-message rang")?;
+assert!(window.hook("pane-died")?.is_some());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();
         options::hook(&self.core, options::Scope::Window(&target), name)

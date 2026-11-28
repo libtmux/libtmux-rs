@@ -407,6 +407,18 @@ pub struct CommandChain {
 }
 
 impl CommandChain {
+    /// Return a standalone tmux client flag that needs no server connection.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn client_diagnostic(&self) -> Option<&OsStr> {
+        if !self.rest.is_empty() {
+            return None;
+        }
+        let mut words = self.first.logical_words();
+        let flag = words.next()?;
+        (words.next().is_none() && (flag == "-V" || flag == "-h")).then_some(flag)
+    }
+
     /// Start a chain from its first command.
     ///
     /// Taking the first command here keeps a chain non-empty by construction:

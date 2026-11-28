@@ -374,6 +374,27 @@ impl Server {
     /// Returns an error when the daemon is unsupported, cannot be reached, or
     /// refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use libtmux_blocking::PromptKind;
+
+let guard = libtmux_blocking::test::TestServer::new()?;
+let server = guard.server();
+
+// A fresh server has answered no prompts.
+assert!(server.prompt_history(PromptKind::Command)?.is_empty());
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn prompt_history(&self, kind: PromptKind) -> Result<Vec<TmuxText>, Error> {
         let result = self.cmd(
             Command::new("show-prompt-history")
@@ -425,6 +446,29 @@ impl Server {
     /// Returns an error when the daemon is unsupported, cannot be reached, or
     /// refuses the listing.
     ///
+    /// # Examples
+    ///
+    #[cfg_attr(
+        feature = "test-support",
+        doc = r####"
+```
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let guard = libtmux_blocking::test::TestServer::new()?;
+
+// A new daemon grants write access to its owner. When root owns it,
+// tmux returns an empty list.
+let rules = guard.server().access_rules()?;
+for entry in rules {
+    assert_eq!(entry.mode(), libtmux_blocking::AccessMode::Write);
+    println!("{} may write", entry.name());
+}
+
+guard.shutdown()?;
+# Ok(())
+# }
+```
+"####
+    )]
     pub fn access_rules(&self) -> Result<Vec<AccessRule>, Error> {
         let result = self.cmd(Command::new("server-access").arg("-l"))?;
         if !result.success() {
