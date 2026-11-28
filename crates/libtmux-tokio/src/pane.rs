@@ -65,7 +65,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///   [`is_at_bottom`], [`is_at_left`], [`is_at_right`]
 /// - State: [`title`], [`is_active`], [`is_in_mode`], [`is_input_disabled`],
 ///   [`is_synchronized`], [`is_piped`]
-/// - Any field: [`get`]
+#[cfg_attr(feature = "query", doc = "- Any field: [`Pane::get`]")]
 /// - Refresh: [`refresh`], [`refreshed`]
 ///
 /// **Window and session.** Both re-read tmux rather than the snapshot, so a
@@ -99,7 +99,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// expands that command as a format, so a `%` is a time conversion.
 ///
 /// - Capture: [`capture`], [`capture_with`], [`capture_lines`]
-/// - Stream: [`stream_output`], [`stream_output_with_limits`]
+#[cfg_attr(feature = "control-mode", doc = "- Stream: [`Pane::stream_output`], [`Pane::stream_output_with_limits`]")]
 /// - Pipe: [`pipe`]
 ///
 /// **Waiting.** A wait polls every 120ms, looks before it first sleeps, and
@@ -188,7 +188,6 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// [`is_input_disabled`]: Pane::is_input_disabled
 /// [`is_synchronized`]: Pane::is_synchronized
 /// [`is_piped`]: Pane::is_piped
-/// [`get`]: Pane::get
 /// [`refresh`]: Pane::refresh
 /// [`refreshed`]: Pane::refreshed
 /// [`window`]: Pane::window
@@ -202,8 +201,6 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// [`capture`]: Pane::capture
 /// [`capture_with`]: Pane::capture_with
 /// [`capture_lines`]: Pane::capture_lines
-/// [`stream_output`]: Pane::stream_output
-/// [`stream_output_with_limits`]: Pane::stream_output_with_limits
 /// [`pipe`]: Pane::pipe
 /// [`wait_for_text`]: Pane::wait_for_text
 /// [`wait_until`]: Pane::wait_until
@@ -419,7 +416,7 @@ impl Pane {
     ///
     /// `None` when tmux reported none, which a pane straight from
     /// [`Self::split`] can do until its process has started; [`Self::refresh`]
-    /// asks again. Reading `pane_current_path` through [`Self::get`] says
+    /// asks again. Reading `pane_current_path` through `get` (with the `query` feature) says
     /// which kind of missing it is.
     #[must_use]
     pub fn current_path(&self) -> Option<&TmuxText> {

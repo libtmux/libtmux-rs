@@ -64,7 +64,7 @@ mod settings;
 /// - Shape: [`pane_count`], [`width`], [`height`], [`layout`], [`is_zoomed`]
 /// - State: [`is_active`], [`is_linked`], [`has_activity`], [`has_bell`],
 ///   [`last_activity`]
-/// - Any field: [`get`]
+#[cfg_attr(feature = "query", doc = "- Any field: [`Window::get`]")]
 /// - Refresh: [`refresh`], [`refreshed`]
 ///
 /// **Panes and sessions.** `panes` returns the same panes through every link
@@ -79,7 +79,7 @@ mod settings;
 ///
 /// - List: [`panes`]
 /// - Find one: [`pane_at`], [`active_pane`]
-/// - Narrow: [`search_panes`]
+#[cfg_attr(feature = "query", doc = "- Narrow: [`Window::search_panes`]")]
 /// - Move focus: [`focus_direction`], [`last_pane`]
 /// - Sessions: [`session`], [`linked_sessions`]
 ///
@@ -163,13 +163,11 @@ mod settings;
 /// [`has_activity`]: Window::has_activity
 /// [`has_bell`]: Window::has_bell
 /// [`last_activity`]: Window::last_activity
-/// [`get`]: Window::get
 /// [`refresh`]: Window::refresh
 /// [`refreshed`]: Window::refreshed
 /// [`panes`]: Window::panes
 /// [`pane_at`]: Window::pane_at
 /// [`active_pane`]: Window::active_pane
-/// [`search_panes`]: Window::search_panes
 /// [`focus_direction`]: Window::focus_direction
 /// [`last_pane`]: Window::last_pane
 /// [`session`]: Window::session

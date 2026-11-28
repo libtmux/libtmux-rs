@@ -56,7 +56,7 @@ use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// - Identity: [`id`], [`name`], [`path`]
 /// - State: [`window_count`], [`attached_client_count`], [`is_attached`]
 /// - Times: [`created`], [`last_attached`]
-/// - Any field: [`get`]
+#[cfg_attr(feature = "query", doc = "- Any field: [`Session::get`]")]
 /// - Refresh: [`refresh`], [`refreshed`]
 ///
 /// **Windows and panes.** List the session's windows, or every pane in it; a
@@ -69,7 +69,7 @@ use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 ///
 /// - List: [`windows`], [`panes`]
 /// - Find one: [`window`], [`window_at`], [`active_window`]
-/// - Narrow: [`search_windows`]
+#[cfg_attr(feature = "query", doc = "- Narrow: [`Session::search_windows`]")]
 /// - Move: [`next_window`], [`previous_window`], [`last_window`]
 ///
 /// **Changing things.** Create a window from [`NewWindowOptions`] or a bare
@@ -133,7 +133,6 @@ use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// [`is_attached`]: Session::is_attached
 /// [`created`]: Session::created
 /// [`last_attached`]: Session::last_attached
-/// [`get`]: Session::get
 /// [`refresh`]: Session::refresh
 /// [`refreshed`]: Session::refreshed
 /// [`windows`]: Session::windows
@@ -141,7 +140,6 @@ use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// [`window`]: Session::window
 /// [`window_at`]: Session::window_at
 /// [`active_window`]: Session::active_window
-/// [`search_windows`]: Session::search_windows
 /// [`next_window`]: Session::next_window
 /// [`previous_window`]: Session::previous_window
 /// [`last_window`]: Session::last_window
