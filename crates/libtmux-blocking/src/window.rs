@@ -1036,77 +1036,7 @@ impl Rotation {
     }
 }
 
-/// One of the pane arrangements tmux knows by name.
-///
-/// tmux has exactly these, so a layout that does not exist is a compile error
-/// rather than a refusal at the far end of a round trip. A saved layout
-/// string is a different thing and goes through [`LayoutSpec::Saved`].
-///
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-#[non_exhaustive]
-pub enum Layout {
-    /// Panes side by side, each the full height.
-    EvenHorizontal,
-    /// Panes stacked, each the full width.
-    EvenVertical,
-    /// One large pane above a row of the rest.
-    MainHorizontal,
-    /// The arrangement of [`Layout::MainHorizontal`] with the large pane
-    /// below the row rather than above it.
-    MainHorizontalMirrored,
-    /// One large pane beside a column of the rest.
-    MainVertical,
-    /// The arrangement of [`Layout::MainVertical`] with the large pane on
-    /// the right rather than the left.
-    MainVerticalMirrored,
-    /// Panes in as even a grid as their count allows.
-    Tiled,
-}
-
-impl Layout {
-    /// The name tmux knows this layout by.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::EvenHorizontal => "even-horizontal",
-            Self::EvenVertical => "even-vertical",
-            Self::MainHorizontal => "main-horizontal",
-            Self::MainHorizontalMirrored => "main-horizontal-mirrored",
-            Self::MainVertical => "main-vertical",
-            Self::MainVerticalMirrored => "main-vertical-mirrored",
-            Self::Tiled => "tiled",
-        }
-    }
-
-    /// Whether this release's tree carries the preset.
-    ///
-    /// `has_behavior`, not `meets`: a development identifier carries what its
-    /// release number implies, and clamping one to the crate's floor hides a
-    /// preset the running tmux has.
-    pub(crate) fn is_in(self, version: &crate::TmuxVersion) -> bool {
-        version.has_behavior(&self.minimum_release())
-    }
-
-    /// The first tmux release that arranges panes this way.
-    ///
-    /// The mirrored pair arrived in 3.5; the rest predate everything this
-    /// crate supports.
-    #[must_use]
-    pub const fn minimum_release(self) -> crate::ReleaseVersion {
-        match self {
-            Self::MainHorizontalMirrored | Self::MainVerticalMirrored => {
-                crate::version::since::MIRRORED_LAYOUTS
-            }
-            _ => crate::TmuxVersion::MIN_SUPPORTED,
-        }
-    }
-}
-
-impl fmt::Display for Layout {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(self.as_str())
-    }
-}
+pub use libtmux_core::layout::Layout;
 
 /// What to arrange a window's panes as.
 ///

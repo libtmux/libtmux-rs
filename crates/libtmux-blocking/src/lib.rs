@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 use libtmux_core::supervision::Budget;
 use libtmux_core::{
-    CommandKind, CreatedSession, CreationNonce, Error, NewSession, OrdinaryPaneObservation,
-    OrdinaryPaneProbe, OrdinaryVersionProbe, PaneId, PaneKey, Reply, TmuxVersion, VersionError,
+    CommandKind, CreationNonce, Error, OrdinaryPaneObservation, OrdinaryPaneProbe,
+    OrdinaryVersionProbe, Reply,
 };
 
 #[cfg(feature = "control-mode")]
@@ -24,6 +24,60 @@ pub mod control;
 pub use libtmux_core::driver::{
     CommandResult, Error as ObjectError, ErrorKind, ListingDecodeError, ObjectKind,
     OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
+};
+
+mod client;
+#[path = "server/discovery.rs"]
+mod discovery;
+mod error;
+mod formats;
+pub mod hooks;
+#[path = "server/interactive.rs"]
+mod interactive;
+#[path = "server/keys.rs"]
+mod keys;
+mod layout;
+mod pane;
+#[cfg(feature = "query")]
+pub mod query;
+mod session;
+#[path = "server/settings.rs"]
+mod settings;
+mod snapshot;
+mod target;
+mod version;
+mod window;
+
+pub use client::Client;
+pub use discovery::{SessionTree, WindowTree};
+#[cfg(feature = "query")]
+pub use discovery::{SessionTreeFields, WindowTreeFields};
+pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
+pub use libtmux_core::TmuxText;
+#[cfg(feature = "control-mode")]
+pub use libtmux_core::control::ControlLimits;
+#[cfg(feature = "control-mode")]
+pub use libtmux_core::driver::ControlModeErrorKind;
+pub use libtmux_core::driver::IdParseError;
+pub use libtmux_core::options::{
+    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, names as option_names,
+    option_schema,
+};
+pub use libtmux_core::{
+    Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedSession,
+    EngineCapabilities, NewSession, PaneKey, PaneProgressState, PaneSnapshot, SessionKey,
+    SessionSnapshot, WindowKey, WindowLinkSnapshot, WindowSnapshot,
+};
+pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
+pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
+pub use target::{
+    PaneId, PaneTarget, ServerGeneration, ServerIdentity, SessionId, SessionName, SessionNameError,
+    SessionTarget, TmuxArg, WindowId, WindowTarget, escape_format,
+};
+pub use version::{ReleaseSuffix, ReleaseVersion, TmuxVersion, VersionError, since};
+pub use window::{
+    JoinOptions, Layout, LayoutSpec, PaneDirection, PaneSize, ResizeDirection, Respawn, Rotation,
+    SplitDirection, SplitOptions, Window, WindowLink,
 };
 
 mod internal;
@@ -294,7 +348,7 @@ impl Server {
     /// # Errors
     ///
     /// Fails if the endpoint is absent or tmux cannot report its generation.
-    pub fn generation(&self) -> Result<libtmux_core::ServerGeneration, Error> {
+    pub fn generation(&self) -> Result<ServerGeneration, Error> {
         self.generation_with(RequestOptions::default())
     }
 
@@ -303,10 +357,7 @@ impl Server {
     /// # Errors
     ///
     /// Reports the same failures as [`Self::generation`], and cancellation.
-    pub fn generation_with(
-        &self,
-        options: RequestOptions,
-    ) -> Result<libtmux_core::ServerGeneration, Error> {
+    pub fn generation_with(&self, options: RequestOptions) -> Result<ServerGeneration, Error> {
         let options = options.start()?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
         let (version, _) = self

@@ -12,7 +12,16 @@ categories = ["api-bindings", "os::unix-apis"]
 keywords = ["tmux", "terminal", "multiplexer", "blocking"]
 
 [features]
-default = []
+default = ["query"]
+full = ["control-mode", "derive", "plan", "query", "schema", "serde", "tracing"]
+derive = ["libtmux-core/derive", "query"]
+plan = ["libtmux-core/plan"]
+query = ["libtmux-core/query"]
+schema = ["libtmux-core/schema", "dep:schemars", "dep:serde_json", "serde"]
+serde = ["libtmux-core/serde", "dep:serde"]
+tracing = ["dep:tracing"]
+test-support = []
+unstable-fuzzing = ["libtmux-core/unstable-fuzzing", "query", "serde"]
 control-mode = ["dep:tempfile"]
 
 [dependencies]
@@ -20,6 +29,10 @@ getrandom = "0.3"
 libtmux-core.workspace = true
 rustix = { version = "1.1.4", features = ["event", "fs", "process"] }
 tempfile = { workspace = true, optional = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tracing = { version = "0.1.36", optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true
