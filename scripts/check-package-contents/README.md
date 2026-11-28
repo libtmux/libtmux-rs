@@ -81,6 +81,11 @@ The `native-clients` CI job checks out the recorder at the revision named by
 `RECORDER_REVISION`, then retains `proof.json`, the original archives and
 recorder output in the `native-clients-<source SHA>` artefact. The report
 includes source, archive, program, recorder and installed-binary hashes.
+The external fixture uses the native blocking TestServer in a Tokio-free
+feature graph. Its manifest, lockfile, source and dependency/feature records
+are retained beside the proof. Two additional native workflows compile the
+exact README programs from the blocking crate and facade archives, then
+exercise typed window creation, waits, marked plans and guarded cleanup.
 Start from a clean checkout. The app installs keep the external versions and
 checksums from each archived `Cargo.lock`. The MCP check reads its advertised
 capabilities, requires conservative whole-call hints on both discovery

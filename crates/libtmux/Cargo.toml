@@ -38,7 +38,7 @@ plan = ["libtmux-core/plan", "libtmux-tokio?/plan", "libtmux-blocking?/plan"]
 query = ["libtmux-core/query", "libtmux-tokio?/query", "libtmux-blocking?/query"]
 schema = ["serde", "libtmux-core/schema", "libtmux-tokio?/schema", "libtmux-blocking?/schema"]
 serde = ["libtmux-core/serde", "libtmux-tokio?/serde", "libtmux-blocking?/serde"]
-test-support = ["tokio", "libtmux-tokio/test-support"]
+test-support = ["libtmux-blocking?/test-support", "libtmux-tokio?/test-support"]
 tracing = ["libtmux-tokio?/tracing", "libtmux-blocking?/tracing"]
 full = ["blocking", "tokio", "control-mode", "derive", "plan", "query", "schema", "serde", "tracing"]
 
@@ -53,6 +53,10 @@ tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 [[example]]
 name = "api_mixed"
 required-features = ["blocking", "tokio"]
+
+[[example]]
+name = "native_workflow"
+required-features = ["blocking", "plan"]
 
 [package.metadata.docs.rs]
 all-features = true

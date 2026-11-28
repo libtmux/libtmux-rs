@@ -112,4 +112,112 @@ capture on the same socket. Use the `libtmux` facade for both namespaces.
 The [runtime architecture decision](https://github.com/libtmux/libtmux-rs/pull/186)
 describes the shared operations and separate driver lifetimes.
 
+## Create windows, wait and run a plan
+
+Enable `plan` for the selected blocking client. This complete program takes
+an absolute socket path, creates literal window names, waits for pane text,
+and runs a marked plan. The session scope removes its session after success,
+a failed operation or an unwinding body. The plan's typed pane receipt also
+supports generation-guarded cleanup.
+
+<!-- native-workflow-example -->
+
+```rust,no_run
+# #[cfg(feature = "plan")]
+# mod native_example {
+use std::time::Duration;
+
+use libtmux_blocking::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
+use libtmux_blocking::{
+    NewSession, NewWindow, ObjectError, PaneWait, Server, SplitDirection, SplitPane,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute socket path")?;
+    let server = Server::at(socket)?;
+    server.with_session(
+        NewSession::new("native-workflow")
+            .size(120, 40)
+            .command("exec sleep 30"),
+        |session| -> Result<(), ObjectError> {
+            let window = session
+                .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
+            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+            let pane = window.split(
+                SplitPane::new(SplitDirection::Right)
+                    .command("printf 'typed pane ready\\n'; exec sleep 30"),
+            )?;
+            assert_eq!(
+                pane.wait_for_text("typed pane ready", Duration::from_secs(5))?,
+                PaneWait::Arrived
+            );
+            assert_eq!(
+                pane.creation_receipt().map(|receipt| receipt.pane()),
+                Some(pane.key())
+            );
+
+            let mut plan = Plan::new();
+            let planned = plan.add(
+                SplitWindow::new(window.id().clone())
+                    .direction(SplitDirection::Below)
+                    .focus()
+                    .command("exec sleep 30"),
+            );
+            plan.add(SendKeys::new(planned).text("literal#{pane_id}"));
+            let result = server.run_plan(&plan, Planner::Marked)?;
+            assert!(result.is_complete());
+            let receipt = result.operations()[0].value();
+            assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));
+            if let Some(OperationValue::CreatedPane(receipt)) = receipt {
+                let _ = server.capture(receipt.pane())?;
+                server.kill_created_pane(receipt)?;
+            }
+            Ok(())
+        },
+    )?;
+    server.shutdown()?;
+    println!("native workflow");
+    Ok(())
+}
+# }
+# fn main() {}
+```
+
+<!-- /native-workflow-example -->
+
+It prints `native workflow`. The reader has no Tokio or test-support dependency.
+
+## Isolate a native test
+
+Enable `test-support` in a development dependency to own a foreground daemon,
+private socket and configuration. The fixture uses blocking process ownership:
+
+```toml
+[dev-dependencies]
+libtmux-blocking = { version = "0.1", features = ["test-support"] }
+```
+
+```rust,no_run
+# #[cfg(feature = "test-support")]
+# mod native_fixture_example {
+use libtmux_blocking::test::TestServer;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let guard = TestServer::new()?;
+    let session = guard.session("isolated")?;
+    assert_eq!(session.name().as_bytes(), b"isolated");
+    guard.shutdown()?;
+    Ok(())
+}
+# }
+# fn main() {}
+```
+
+`LIBTMUX_TEST_TMUX` selects the fixture binary. `TestServer::builder` can
+set an executable, limits and lifecycle timeout for one fixture. Explicit
+shutdown confirms child cleanup and removes the owned socket files; dropping
+the guard forces cleanup without reporting its result.
+
 [Changelog](CHANGELOG.md)

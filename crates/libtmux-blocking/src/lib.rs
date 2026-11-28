@@ -99,11 +99,16 @@ pub use window::{
 };
 
 mod creation;
+#[cfg(feature = "test-support")]
+#[path = "test/executable.rs"]
+mod executable_fixture;
 mod internal;
 mod mutations;
 mod server;
 use internal::core::{Core, CoreConfiguration};
 mod supervisor;
+#[cfg(feature = "test-support")]
+pub mod test;
 
 /// A cancellation signal shared by the caller and its native subprocess.
 ///

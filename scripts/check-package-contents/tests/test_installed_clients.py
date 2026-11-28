@@ -481,3 +481,19 @@ def test_install_preserves_external_lockfile_checksums_and_versions() -> None:
             clients.verify_external_pins(
                 shipped, {"package": [{**original, field: update}]}, staged
             )
+
+
+def test_native_workflow_binds_the_readme_to_the_shipped_program(tmp_path: Path) -> None:
+    crate = tmp_path / "libtmux-blocking"
+    (crate / "examples").mkdir(parents=True)
+    source = 'fn main() { println!("native workflow"); }\n'
+    (crate / "examples/native_workflow.rs").write_text(source)
+    (crate / "README.md").write_text(
+        "<!-- native-workflow-example -->\n```rust,no_run\n"
+        + source
+        + "```\n<!-- /native-workflow-example -->\n"
+    )
+    assert clients.native_workflow_program(crate) == source
+    (crate / "examples/native_workflow.rs").write_text(source.replace("native workflow", "changed"))
+    with pytest.raises(ValueError, match="README and example source differ"):
+        clients.native_workflow_program(crate)

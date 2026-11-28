@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "Native blocking tmux client for an explicit socket"
 repository.workspace = true
 license.workspace = true
-include = ["/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*", "/src/**", "/docs/**", "/tests/**"]
+include = ["/Cargo.toml", "/README.md", "/CHANGELOG.md", "/LICENSE-*", "/src/**", "/docs/**", "/tests/**", "/examples/**"]
 categories = ["api-bindings", "os::unix-apis"]
 keywords = ["tmux", "terminal", "multiplexer", "blocking"]
 
@@ -20,9 +20,9 @@ query = ["libtmux-core/query"]
 schema = ["libtmux-core/schema", "dep:schemars", "dep:serde_json", "serde"]
 serde = ["libtmux-core/serde", "dep:serde"]
 tracing = ["dep:tracing"]
-test-support = []
 unstable-fuzzing = ["libtmux-core/unstable-fuzzing", "query", "serde"]
 control-mode = ["dep:tempfile"]
+test-support = ["dep:tempfile", "rustix/net"]
 
 [dependencies]
 getrandom = "0.3"
@@ -37,6 +37,10 @@ tracing = { version = "0.1.36", optional = true }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[[example]]
+name = "native_workflow"
+required-features = ["plan"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -19,6 +19,7 @@ import os
 import re
 import runpy
 import selectors
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -39,20 +40,19 @@ STREAM_LIMIT = 8 * 1024 * 1024
 
 FIXTURE_PROGRAM = """\
 use std::io::{self, Write};
-use libtmux::tokio::test::TestServer;
+use libtmux::blocking::test::TestServer;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let guard = runtime.block_on(TestServer::new())?;
-    let prepared = runtime.block_on(async {
+    let guard = TestServer::new()?;
+    let prepared = (|| {
         let receipt = guard.server().new_session(libtmux::NewSession::new("installed-keeper")
-            .size(40, 4).command("printf 'installed app pane\\n'; exec cat")).await?;
-        let pane = guard.server().pane_by_id(&receipt.pane().id()).await?.ok_or("missing fixture pane")?;
-        let arrived = pane.wait_for_text("installed app pane", std::time::Duration::from_secs(5)).await?;
-        if arrived != libtmux::tokio::PaneWait::Arrived { return Err("fixture pane did not print".into()); }
+            .size(40, 4).command("printf 'installed app pane\\n'; exec cat"))?;
+        let pane = guard.server().pane_by_id(&receipt.pane().id())?.ok_or("missing fixture pane")?;
+        let arrived = pane.wait_for_text("installed app pane", std::time::Duration::from_secs(5))?;
+        if arrived != libtmux::blocking::PaneWait::Arrived { return Err("fixture pane did not print".into()); }
         println!("{}", guard.socket_path().display());
         println!("{}", receipt.pane().id());
         io::stdout().flush()?;
-        let window = guard.server().window_by_id(&receipt.window()).await?
+        let window = guard.server().window_by_id(&receipt.window())?
             .ok_or("missing fixture window")?;
         if window.key() != &receipt.window_key() { return Err("fixture window generation changed".into()); }
         let mut linked = None;
@@ -62,15 +62,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let fields: Vec<_> = line.split_whitespace().collect();
             match fields.as_slice() {
                 ["link", session, index] if linked.is_none() => {
-                    let session = guard.server().session_by_id(&session.parse()?).await?
+                    let session = guard.server().session_by_id(&session.parse()?)?
                         .ok_or("missing workspace session")?;
                     let index = index.parse()?;
-                    window.link_to(&session, Some(index)).await?;
-                    linked = Some(session.window_at(index).await?.ok_or("missing new link")?.link());
+                    window.link_to(&session, Some(index))?;
+                    linked = Some(session.window_at(index)?.ok_or("missing new link")?.link());
                     println!("linked");
                 }
                 ["unlink"] => {
-                    linked.take().ok_or("fixture link is not present")?.unlink().await?;
+                    linked.take().ok_or("fixture link is not present")?.unlink()?;
                     println!("unlinked");
                 }
                 _ => return Err("invalid fixture control command".into()),
@@ -78,8 +78,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             io::stdout().flush()?;
         }
         Ok::<_, Box<dyn std::error::Error>>(())
-    });
-    let cleaned = runtime.block_on(guard.shutdown());
+    })();
+    let cleaned = guard.shutdown();
     prepared?;
     cleaned?;
     Ok(())
@@ -468,6 +468,14 @@ def readme_program(crate: Path, client: str) -> str:
     )
 
 
+def native_workflow_program(crate: Path) -> str:
+    """Require the published README workflow to match its complete example file."""
+    source = readme_program(crate, "native-workflow")
+    if source != (crate / "examples/native_workflow.rs").read_text():
+        raise ValueError("native workflow README and example source differ")
+    return source
+
+
 def prepare_guide_readers(
     project: Path, staged: Mapping[str, Path]
 ) -> dict[str, tuple[Path, dict]]:
@@ -640,21 +648,37 @@ def build_fixture(
     directory: Path,
     staged: Mapping[str, Path],
     versions: Mapping[str, str],
-    extras: str,
-) -> Path:
-    """Build the external test fixture in a separate Cargo feature graph."""
+    output: Path,
+) -> tuple[Path, dict]:
+    """Build the blocking test fixture without a Tokio dependency."""
     project = directory / "fixture-only"
     (project / "src").mkdir(parents=True)
     (project / "Cargo.toml").write_text(
         '[package]\nname = "installed-fixture"\nversion = "0.0.0"\nedition = "2024"\n'
         "[dependencies]\n"
-        f'libtmux = {{ version = "={versions["libtmux"]}", default-features = false, features = ["tokio", "test-support"] }}\n'
-        f"{extras}\n{registry_patches(staged)}"
+        f'libtmux = {{ version = "={versions["libtmux"]}", default-features = false, features = ["blocking", "test-support"] }}\n'
+        f"{registry_patches(staged)}"
     )
     (project / "src/main.rs").write_text(FIXTURE_PROGRAM)
-    check_dependency_tree(cargo.tree(project), staged, expect_tokio=True)
+    dependency_tree = cargo.tree(project)
+    selected = check_dependency_tree(dependency_tree, staged, expect_tokio=False)
+    features = cargo.features(project)
     cargo.run(project, "build", "--locked", "--quiet")
-    return cargo.target / "debug/installed-fixture"
+    fixture = output / "fixture"
+    fixture.mkdir()
+    shutil.copy2(project / "Cargo.toml", fixture / "Cargo.toml")
+    shutil.copy2(project / "Cargo.lock", fixture / "Cargo.lock")
+    shutil.copy2(project / "src/main.rs", fixture / "main.rs")
+    record = {
+        "sourceSha256": sha256(fixture / "main.rs"),
+        "manifestSha256": sha256(fixture / "Cargo.toml"),
+        "lockSha256": sha256(fixture / "Cargo.lock"),
+        "nativeDependencies": selected,
+        "dependencyTree": dependency_tree,
+        "featureTree": features,
+        "usesTokio": False,
+    }
+    return cargo.target / "debug/installed-fixture", record
 
 
 def consume(
@@ -664,7 +688,7 @@ def consume(
     versions: dict[str, str],
     recorder: Path,
     output: Path,
-) -> tuple[list[dict], dict, Path]:
+) -> tuple[list[dict], dict, Path, dict]:
     """Build and execute pure, blocking, Tokio and mixed external programs."""
     patches = registry_patches(staged)
     facade = staged["libtmux"]
@@ -684,6 +708,13 @@ def consume(
         ),
         ("blocking", "libtmux", [], blocking),
         ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking),
+        (
+            "blocking-workflow",
+            "libtmux-blocking",
+            ["plan"],
+            native_workflow_program(staged["libtmux-blocking"]),
+        ),
+        ("facade-workflow", "libtmux", ["blocking", "plan"], native_workflow_program(facade)),
         ("tokio", "libtmux-tokio", [], readme_program(staged["libtmux-tokio"], "tokio")),
         (
             "mixed",
@@ -694,7 +725,7 @@ def consume(
     ]
     consumers = []
     mixed_record = {}
-    fixture_binary = build_fixture(cargo, directory, staged, versions, extras)
+    fixture_binary, fixture_record = build_fixture(cargo, directory, staged, versions, output)
     for lane, package, features, source in lanes:
         project = directory / f"reader-{lane}"
         (project / "src").mkdir(parents=True)
@@ -711,7 +742,9 @@ def consume(
         cargo.run(project, "build", "--locked", "--quiet")
         binary = cargo.target / f"debug/reader-{lane}"
         expected = (
-            b"created and cleaned one session\n"
+            b"native workflow\n"
+            if lane.endswith("-workflow")
+            else b"created and cleaned one session\n"
             if lane.startswith("blocking")
             else b"mixed runtime\n"
             if lane == "mixed"
@@ -806,10 +839,18 @@ def consume(
                 "normalNativeDependencies": selected,
                 "normalNativeFeatures": reader_features,
                 "programSha256": sha256(project / "src/main.rs"),
+                **(
+                    {
+                        "sourceFile": f"crates/{package}/examples/native_workflow.rs",
+                        "readmeFile": f"crates/{package}/README.md",
+                    }
+                    if lane.endswith("-workflow")
+                    else {}
+                ),
                 "stdoutHex": expected.hex(),
             }
         )
-    return consumers, mixed_record, fixture_binary
+    return consumers, mixed_record, fixture_binary, fixture_record
 
 
 def verify_external_pins(shipped: Mapping, resolved: Mapping, staged: Mapping[str, Path]) -> None:
@@ -1319,7 +1360,9 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
     (directory / "rust-toolchain.toml").write_bytes((ROOT / "rust-toolchain.toml").read_bytes())
     cargo = Cargo(directory)
     staged, versions, archives = stage_archives(cargo, directory, output, revision)
-    consumers, mixed, fixture_binary = consume(cargo, directory, staged, versions, recorder, output)
+    consumers, mixed, fixture_binary, fixture = consume(
+        cargo, directory, staged, versions, recorder, output
+    )
     mixed["recorderSha256"] = recorder_provenance["sha256"]
     guides = run_guide_examples(cargo, directory, staged, recorder, output)
     workspace_examples = run_workspace_examples(cargo, directory, staged, recorder, output)
@@ -1369,6 +1412,7 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
         "archives": archives,
         "recorder": recorder_provenance,
         "consumers": consumers,
+        "fixture": fixture,
         "mixed": mixed,
         "guideExamples": guides,
         "workspaceExamples": workspace_examples,
