@@ -2,4 +2,4 @@
 mod run;
 
 pub use libtmux_core::plan::*;
-pub use run::{Attribution, OperationReport, OperationValue, Outcome, PlanResult, StepOutcome};
+pub use run::{PlanResult, StepOutcome};

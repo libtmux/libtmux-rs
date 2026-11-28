@@ -56,6 +56,7 @@ use crate::{Command, PaneId, SessionId, WindowId};
 
 mod ops;
 mod planner;
+mod report;
 #[cfg(feature = "serde")]
 mod wire;
 
@@ -64,6 +65,7 @@ pub use ops::{
     SelectPane, SelectWindow, SendKeys, SetEnvironment, SetOption, SplitTarget, SplitWindow,
 };
 pub use planner::{Planner, Step, StepReason};
+pub use report::{Attribution, OperationReport, OperationValue, Outcome};
 
 /// What an operation does to tmux state.
 ///
