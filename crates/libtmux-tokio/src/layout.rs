@@ -1,6 +1,6 @@
 use crate::{Command, Error, Server, TmuxVersion};
 
-pub(crate) use libtmux_core::layout::{accepts, prepare, resolve};
+pub(crate) use libtmux_core::layout::{prepare, resolve};
 
 pub(crate) async fn version(server: &Server) -> Result<TmuxVersion, Error> {
     server.endpoint_version().await
@@ -75,6 +75,7 @@ impl VersionProbe {
 mod tests {
     use super::*;
     use std::ffi::OsStr;
+    use libtmux_core::layout::accepts;
 
     fn serialized(body: &[u8]) -> Vec<u8> {
         let checksum = body.iter().fold(0_u16, |sum, byte| {

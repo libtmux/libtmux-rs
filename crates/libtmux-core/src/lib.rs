@@ -16,8 +16,8 @@ mod format_catalog;
 #[doc(hidden)]
 pub mod formats;
 mod framed;
-pub mod layout;
 pub mod hooks;
+pub mod layout;
 mod new_session;
 mod operand;
 pub mod options;
@@ -31,6 +31,7 @@ pub mod plan;
 pub mod query;
 mod receipt;
 mod reply;
+pub mod server_types;
 #[doc(hidden)]
 pub mod snapshot;
 #[doc(hidden)]

@@ -221,13 +221,15 @@ impl Core {
         self.capabilities_until(self.operation_deadline())
     }
 
+    pub(crate) fn next_request_id(&self) -> RequestId { RequestId::new(self.ids.fetch_add(1, Ordering::Relaxed)) }
+
     pub(crate) fn execute(&self, command: Command) -> Result<CommandResult, ObjectError> {
         self.execute_chain(CommandChain::new(command))
     }
 
     pub(crate) fn execute_chain(&self, chain: CommandChain) -> Result<CommandResult, ObjectError> {
         let options = self.request(self.operation_deadline())?;
-        let id = RequestId::new(self.ids.fetch_add(1, Ordering::Relaxed));
+        let id = self.next_request_id();
         let summary = chain.summary();
         let (version, _) = self
             .qualified_version(&options, self.generation.is_none())

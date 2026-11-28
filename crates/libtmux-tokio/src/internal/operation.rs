@@ -120,26 +120,7 @@ pub(crate) fn nonce() -> Result<CreationNonce, Error> {
     Ok(CreationNonce::from_bytes(bytes))
 }
 
-pub(crate) fn server_gone_for_observation(
-    socket: &Path,
-    command: &'static str,
-    result: &crate::CommandResult,
-    late: bool,
-) -> Option<Error> {
-    libtmux_core::Error::absent_socket(
-        socket,
-        result.exit_code(),
-        result.stdout(),
-        result.stderr(),
-        late,
-    )?;
-    let kind = if result.stderr().starts_with(b"no server running on ") {
-        crate::ServerGoneKind::NotRunning
-    } else {
-        crate::ServerGoneKind::Unreachable
-    };
-    Some(Error::ServerGone { command, kind })
-}
+
 
 #[cfg(test)]
 mod tests {
@@ -172,7 +153,7 @@ mod tests {
             b"error connecting to /private/capture.sock (Connection refused)\n",
         ] {
             assert!(
-                server_gone_for_observation(
+                CommandResult::server_gone_for_observation(
                     socket,
                     "capture-pane",
                     &result(256, b"", diagnostic),
@@ -217,7 +198,7 @@ mod tests {
             (256, b"", b"protocol version mismatch\n", false),
         ] {
             assert!(
-                server_gone_for_observation(
+                CommandResult::server_gone_for_observation(
                     socket,
                     "capture-pane",
                     &result(status, stdout, diagnostic),

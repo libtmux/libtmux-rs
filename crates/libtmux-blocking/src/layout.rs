@@ -2,7 +2,7 @@
 
 use crate::{Command, ObjectError as Error, Server, TmuxVersion};
 
-pub(crate) use libtmux_core::layout::{accepts, prepare, resolve};
+pub(crate) use libtmux_core::layout::{prepare, resolve};
 
 pub(crate) fn version(server: &Server) -> Result<TmuxVersion, Error> {
     server.endpoint_version()

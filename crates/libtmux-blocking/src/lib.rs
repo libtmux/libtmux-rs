@@ -32,6 +32,8 @@ mod discovery;
 mod error;
 mod formats;
 pub mod hooks;
+#[cfg(feature = "plan")]
+pub mod plan;
 #[path = "server/interactive.rs"]
 mod interactive;
 #[path = "server/keys.rs"]
@@ -49,6 +51,7 @@ mod version;
 mod window;
 
 pub use client::Client;
+pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use discovery::{SessionTree, WindowTree};
 #[cfg(feature = "query")]
 pub use discovery::{SessionTreeFields, WindowTreeFields};
@@ -604,6 +607,10 @@ fn before_submission(source: Error) -> Error {
 
 fn fresh_nonce(options: &ActiveRequest) -> Result<CreationNonce, Error> {
     supervisor::check_before_spawn(options)?;
+    random_nonce()
+}
+
+fn random_nonce() -> Result<CreationNonce, Error> {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes)
         .map_err(|error| Error::Spawn(std::io::Error::other(error.to_string())))?;

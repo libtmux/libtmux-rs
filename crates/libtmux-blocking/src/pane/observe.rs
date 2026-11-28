@@ -180,7 +180,7 @@ impl Pane {
                 Command::new("capture-pane").summary(),
                 crate::internal::operation::OperationContext::observation(deadline),
             )?;
-            if let Some(error) = crate::internal::operation::server_gone_for_observation(
+            if let Some(error) = crate::CommandResult::server_gone_for_observation(
                 server.socket_path(),
                 "capture-pane",
                 &result,
@@ -204,7 +204,7 @@ impl Pane {
             Command::new("capture-pane").summary(),
             crate::internal::operation::OperationContext::observation(deadline),
         )?;
-        if let Some(error) = crate::internal::operation::server_gone_for_observation(
+        if let Some(error) = crate::CommandResult::server_gone_for_observation(
             server.socket_path(),
             "capture-pane",
             &result,
@@ -377,7 +377,7 @@ impl Pane {
             Command::new("run-shell").summary(),
             crate::internal::operation::OperationContext::observation(Some(deadline)),
         )?;
-        if crate::internal::operation::server_gone_for_observation(
+        if crate::CommandResult::server_gone_for_observation(
             self.key().server_identity().socket_path(),
             "pane wait",
             &result,

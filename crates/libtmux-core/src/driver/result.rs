@@ -220,3 +220,29 @@ impl fmt::Debug for CommandResult {
             .finish()
     }
 }
+
+impl CommandResult {
+    /// Classify a timely missing-socket diagnostic from a native observation.
+    #[doc(hidden)]
+    #[must_use]
+pub fn server_gone_for_observation(
+    socket: &std::path::Path,
+    command: &'static str,
+    result: &CommandResult,
+    late: bool,
+) -> Option<super::Error> {
+    crate::Error::absent_socket(
+        socket,
+        result.exit_code(),
+        result.stdout(),
+        result.stderr(),
+        late,
+    )?;
+    let kind = if result.stderr().starts_with(b"no server running on ") {
+        super::ServerGoneKind::NotRunning
+    } else {
+        super::ServerGoneKind::Unreachable
+    };
+    Some(super::Error::ServerGone { command, kind })
+}
+}
