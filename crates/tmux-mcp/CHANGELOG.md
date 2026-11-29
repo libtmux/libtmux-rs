@@ -22,6 +22,10 @@ which a published crate cannot link by a relative path.
 
 ### Changed
 
+- `prompts/list` and `completion/complete` return JSON-RPC error `-32601`
+  (method not found) in builds using the workspace lockfile. Clients can read
+  the server's `tools` and `resources` capabilities in the `initialize` reply.
+  [rmcp 3.11 protocol change](https://github.com/modelcontextprotocol/rust-sdk/pull/1446)
 - Requires `rmcp` 3.9 or later. Releases before 3.9.0 read Streamable HTTP
   response bodies with no size limit
   ([fix](https://github.com/modelcontextprotocol/rust-sdk/commit/3e0156c1eaf1573a1b878e2a8998d2fa2d0b1439)).
