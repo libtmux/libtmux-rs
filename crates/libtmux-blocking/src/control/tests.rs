@@ -12,7 +12,7 @@ pub(super) fn managed() -> Option<(Fixture, ControlMode)> {
     if !version.managed_control_eligible(true) {
         return None;
     }
-    let mode = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap();
+    let mode = ControlMode::attach_raw(&fixture.server, &"$0".parse().unwrap()).unwrap();
     Some((fixture, mode))
 }
 
@@ -33,14 +33,15 @@ fn ordinary_close_preserves_attached_control_and_refuses_new_qualification() {
     };
     fixture.server.close_ordinary().unwrap();
     let reply = mode
-        .send(
+        .send_raw(
             Command::new("display-message")
                 .arg("-p")
                 .arg("still attached"),
         )
         .unwrap();
     assert_eq!(reply.blocks()[0].output(), b"still attached\n");
-    let error = ControlMode::attach(&fixture.server.clone(), &"$0".parse().unwrap()).unwrap_err();
+    let error =
+        ControlMode::attach_raw(&fixture.server.clone(), &"$0".parse().unwrap()).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
     assert!(matches!(
         std::error::Error::source(&error)
@@ -62,7 +63,7 @@ fn initial_control_probe_waits_for_a_busy_executable() {
         std::thread::sleep(Duration::from_millis(40));
         drop(writer);
     });
-    let result = ControlMode::attach(&fixture.server, &"$0".parse().unwrap());
+    let result = ControlMode::attach_raw(&fixture.server, &"$0".parse().unwrap());
     release.join().unwrap();
     result
         .expect("probe runs once the writer closes")
@@ -158,7 +159,7 @@ fn native_attachment_keeps_session_environment() {
     for name in [VARIABLE, ABSENT] {
         fixture.checked(["set-environment", "-t", "$0", name, "session"]);
     }
-    let mode = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap();
+    let mode = ControlMode::attach_raw(&fixture.server, &"$0".parse().unwrap()).unwrap();
     assert_eq!(
         fixture
             .checked(["show-environment", "-t", "$0", VARIABLE])
@@ -187,17 +188,17 @@ fn native_attachment_challenges_identity_and_drains_controlled_nested_hooks() {
         "if-shell -F 1 'display-message -p outer ; display-message -p inner'",
     ]);
     let reply = mode
-        .send(Command::new("capture-pane").arg("-b").arg("private"))
+        .send_raw(Command::new("capture-pane").arg("-b").arg("private"))
         .unwrap();
     assert!(reply.succeeded());
     assert_eq!(reply.blocks().len(), 1);
     assert!(reply.blocks()[0].output().is_empty());
     let failed = mode
-        .send(Command::new("select-pane").arg("-t").arg("%4294967295"))
+        .send_raw(Command::new("select-pane").arg("-t").arg("%4294967295"))
         .unwrap();
     assert!(!failed.succeeded());
     let next = mode
-        .send(Command::new("display-message").arg("-p").arg("next"))
+        .send_raw(Command::new("display-message").arg("-p").arg("next"))
         .unwrap();
     assert_eq!(next.blocks()[0].output(), b"next\n");
     mode.shutdown().unwrap();
@@ -216,7 +217,7 @@ fn notification_shaped_hook_payload_is_not_a_flow_notification() {
         "display-message -pl '%pause %0'",
     ]);
     let reply = mode
-        .send(Command::new("capture-pane").arg("-b").arg("private"))
+        .send_raw(Command::new("capture-pane").arg("-b").arg("private"))
         .unwrap();
     assert!(reply.succeeded());
     assert_eq!(reply.blocks().len(), 1);
@@ -385,7 +386,7 @@ fn cancellation_drains_its_place_before_later_submission() {
     assert_eq!(error.effect(), Effect::Unknown);
     fixture.checked(["wait-for", "-U", "private-drain"]);
     let next = sender
-        .send(Command::new("display-message").arg("-p").arg("later"))
+        .send_raw(Command::new("display-message").arg("-p").arg("later"))
         .unwrap();
     assert_eq!(next.blocks()[0].output(), b"later\n");
     sender.shutdown().unwrap();
@@ -431,9 +432,9 @@ fn managed_control_accepts_a_compatible_client_older_than_the_daemon_floor() {
         "the test needs an older client"
     );
     let transport = fixture.server.clone().with_executable(client);
-    let mode = ControlMode::attach(&transport, &"$0".parse().unwrap()).unwrap();
+    let mode = ControlMode::attach_raw(&transport, &"$0".parse().unwrap()).unwrap();
     let reply = mode
-        .send(
+        .send_raw(
             Command::new("display-message")
                 .arg("-p")
                 .arg("#{session_id}"),
@@ -454,7 +455,7 @@ fn managed_control_refuses_the_ordinary_supported_floor() {
     if version.managed_control_eligible(true) {
         return;
     }
-    let error = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap_err();
+    let error = ControlMode::attach_raw(&fixture.server, &"$0".parse().unwrap()).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
 }
 
@@ -488,7 +489,7 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
     if identity.is_err() {
         return;
     }
-    let mode = ControlMode::attach_with_limits(
+    let mode = ControlMode::attach_raw_with_limits(
         &fixture.server,
         &"$0".parse().unwrap(),
         ControlLimits {
@@ -500,7 +501,7 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
     .unwrap();
     mode.sender.pause_pane("%0".parse().unwrap()).unwrap();
     let reply = mode
-        .send(Command::new("display-message").arg("-p").arg("unblocked"))
+        .send_raw(Command::new("display-message").arg("-p").arg("unblocked"))
         .unwrap();
     assert_eq!(reply.blocks()[0].output(), b"unblocked\n");
     assert!(matches!(
@@ -560,7 +561,7 @@ fn public_unshareable_commands_are_refused_before_admission() {
             ControlCommandRefusal::UnrepresentableCommand,
         ),
     ] {
-        let error = mode.send(command).unwrap_err();
+        let error = mode.send_raw(command).unwrap_err();
         assert_eq!(error.effect(), Effect::NotSubmitted);
         assert_eq!(error.policy_refusal(), Some(refusal));
         assert_eq!(
@@ -570,7 +571,7 @@ fn public_unshareable_commands_are_refused_before_admission() {
     }
     assert!(!fixture.root.path().join("submitted").exists());
     assert!(
-        mode.send(Command::new("display-message").arg("-p").arg("safe"))
+        mode.send_raw(Command::new("display-message").arg("-p").arg("safe"))
             .unwrap()
             .succeeded()
     );
@@ -601,7 +602,7 @@ fn public_control_renders_and_bounds_bytes_before_semantic_policy() {
             ControlFault::CommandLimit { limit: 256 },
         ),
     ] {
-        let error = mode.send(command).unwrap_err();
+        let error = mode.send_raw(command).unwrap_err();
         assert_eq!(error.effect(), Effect::NotSubmitted);
         assert_eq!(error.fault(), Some(fault));
         assert_eq!(error.policy_refusal(), None);
@@ -640,7 +641,7 @@ impl ProtocolFixture {
     }
 
     pub(super) fn attach(&self, limits: ControlLimits) -> ControlMode {
-        ControlMode::attach_with_limits(&self.server, &"$0".parse().unwrap(), limits).unwrap()
+        ControlMode::attach_raw_with_limits(&self.server, &"$0".parse().unwrap(), limits).unwrap()
     }
 
     fn wait_for(&self, name: &str) {
@@ -739,7 +740,7 @@ fn last_handle_drop_stops_the_owned_client() {
     drop(events);
     assert_eq!(
         sender
-            .send(Command::new("display-message").arg("-p").arg("safe"))
+            .send_raw(Command::new("display-message").arg("-p").arg("safe"))
             .unwrap()
             .blocks()[0]
             .output(),
@@ -754,7 +755,7 @@ fn last_handle_drop_stops_the_owned_client() {
 #[test]
 fn failed_attached_identity_never_exposes_a_sender() {
     let fixture = ProtocolFixture::new("wrong-generation");
-    let error = ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap_err();
+    let error = ControlMode::attach_raw(&fixture.server, &"$0".parse().unwrap()).unwrap_err();
     assert_eq!(error.fault(), Some(ControlFault::InvalidChallenge));
     assert_eq!(error.effect(), Effect::NotSubmitted);
     #[cfg(target_os = "linux")]
@@ -788,7 +789,7 @@ fn queued_cancellation(gate_cancelled: bool) {
     }
     let first = mode.sender.clone();
     let active = std::thread::spawn(move || {
-        first.send(Command::new("display-message").arg("-p").arg("park"))
+        first.send_raw(Command::new("display-message").arg("-p").arg("park"))
     });
     fixture.wait_for("started");
     if gate_cancelled {
@@ -844,7 +845,7 @@ fn queued_cancellation(gate_cancelled: bool) {
         "a reported completion has released its own admission slot"
     );
     assert_eq!(
-        mode.send(Command::new("display-message").arg("-p").arg("later"))
+        mode.send_raw(Command::new("display-message").arg("-p").arg("later"))
             .unwrap()
             .blocks()[0]
             .output(),

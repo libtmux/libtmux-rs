@@ -17,7 +17,7 @@ impl Server {
         session: &SessionKey,
         request: impl Into<NewWindow>,
     ) -> Result<CreatedWindow, crate::Error> {
-        self.new_window_request(session, request.into(), None)
+        self.new_window_request(session, &request.into(), None)
             .map_err(Into::into)
     }
 
@@ -32,13 +32,13 @@ impl Server {
         request: impl Into<NewWindow>,
         options: RequestOptions,
     ) -> Result<CreatedWindow, Error> {
-        self.new_window_request(session, request.into(), Some(options))
+        self.new_window_request(session, &request.into(), Some(options))
     }
 
     fn new_window_request(
         &self,
         session: &SessionKey,
-        request: NewWindow,
+        request: &NewWindow,
         options: Option<RequestOptions>,
     ) -> Result<CreatedWindow, Error> {
         let evidence = self.create_bound(
@@ -64,7 +64,7 @@ impl Server {
         window: &WindowKey,
         request: impl Into<SplitPane>,
     ) -> Result<CreatedPane, crate::Error> {
-        self.split_window_request(window, request.into(), None)
+        self.split_window_request(window, &request.into(), None)
             .map_err(Into::into)
     }
 
@@ -79,13 +79,13 @@ impl Server {
         request: impl Into<SplitPane>,
         options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
-        self.split_window_request(window, request.into(), Some(options))
+        self.split_window_request(window, &request.into(), Some(options))
     }
 
     fn split_window_request(
         &self,
         window: &WindowKey,
-        request: SplitPane,
+        request: &SplitPane,
         options: Option<RequestOptions>,
     ) -> Result<CreatedPane, Error> {
         let evidence = self.create_bound(
@@ -111,7 +111,7 @@ impl Server {
         pane: &PaneKey,
         request: impl Into<SplitPane>,
     ) -> Result<CreatedPane, crate::Error> {
-        self.split_pane_request(pane, request.into(), None)
+        self.split_pane_request(pane, &request.into(), None)
             .map_err(Into::into)
     }
 
@@ -126,13 +126,13 @@ impl Server {
         request: impl Into<SplitPane>,
         options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
-        self.split_pane_request(pane, request.into(), Some(options))
+        self.split_pane_request(pane, &request.into(), Some(options))
     }
 
     fn split_pane_request(
         &self,
         pane: &PaneKey,
-        request: SplitPane,
+        request: &SplitPane,
         options: Option<RequestOptions>,
     ) -> Result<CreatedPane, Error> {
         let evidence = self.create_bound(

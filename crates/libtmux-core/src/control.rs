@@ -10,6 +10,7 @@ pub mod arguments;
 mod events;
 mod policy;
 mod qualification;
+mod result;
 mod tracker;
 
 pub use events::Event;
@@ -17,8 +18,25 @@ pub use events::Event;
 pub use policy::valid_subscription_name;
 pub use policy::{ControlCommandRefusal, require_shared_control};
 pub use qualification::{ControlIdentity, ControlProbe};
+pub use result::BlockResult;
 #[doc(hidden)]
 pub use tracker::Tracker;
+
+/// Reject an admission count that cannot be represented by both clients.
+///
+/// # Errors
+///
+/// Rejects zero or a count above the common semaphore capacity.
+#[doc(hidden)]
+pub fn validate_limits(limits: ControlLimits) -> Result<(), ControlFault> {
+    if limits.max_pending_requests == 0 || limits.max_pending_requests > usize::MAX >> 3 {
+        Err(ControlFault::Busy {
+            limit: limits.max_pending_requests,
+        })
+    } else {
+        Ok(())
+    }
+}
 
 /// What a subscription watches.
 ///

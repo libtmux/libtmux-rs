@@ -60,7 +60,7 @@ pub use error::{CommandKind, Effect, Error};
 pub use formats::FormatCodecError;
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 pub use layout::Layout;
-pub use limits::{ControlClientLimits, DispatchLimits, OutputLimits};
+pub use limits::{ControlClientLimits, ControlLimits, DispatchLimits, OutputLimits};
 pub use new_session::NewSession;
 pub use new_window::{NewWindow, WindowPlacement};
 pub use operand::{Operand, OperandKind, argv_operand};

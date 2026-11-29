@@ -58,125 +58,7 @@ pub(crate) mod policy;
 
 use actor::{Request, deadline_elapsed};
 
-pub use libtmux_core::control::{ControlNotice, Event};
-
-/// The outcome of one command sent over control mode.
-#[derive(Clone, Eq, PartialEq)]
-pub struct BlockResult {
-    number: u64,
-    succeeded: bool,
-    output: Vec<TmuxText>,
-    sensitive_input: bool,
-    blocks: Vec<libtmux_core::control::ControlBlock>,
-    hook_failures: usize,
-}
-
-impl BlockResult {
-    fn from_shared(reply: libtmux_core::control::ControlReply) -> Self {
-        let mut output = Vec::new();
-        for block in reply.blocks() {
-            if let Some(bytes) = block.output().strip_suffix(b"\n") {
-                output.extend(bytes.split(|byte| *byte == b'\n').map(TmuxText::from_bytes));
-            }
-        }
-        Self {
-            number: reply
-                .blocks()
-                .last()
-                .map_or(0, |block| block.header().number),
-            succeeded: reply.succeeded(),
-            sensitive_input: false,
-            output,
-            hook_failures: reply.hook_failures(),
-            blocks: reply.into_blocks(),
-        }
-    }
-
-    /// The exact input blocks, excluding hook blocks and the private drain fence.
-    #[must_use]
-    pub fn blocks(&self) -> &[libtmux_core::control::ControlBlock] {
-        &self.blocks
-    }
-
-    /// The number of failed hook blocks, with their payloads withheld.
-    #[must_use]
-    pub const fn hook_failures(&self) -> usize {
-        self.hook_failures
-    }
-    /// Return the block number tmux assigned.
-    ///
-    /// tmux assigns this, and correlation uses it rather than counting
-    /// commands: a command that fails early can leave a caller waiting
-    /// forever for a block tmux will never send.
-    #[must_use]
-    pub const fn number(&self) -> u64 {
-        self.number
-    }
-
-    /// Report whether tmux closed the block with `%end` rather than `%error`.
-    #[must_use]
-    pub const fn succeeded(&self) -> bool {
-        self.succeeded
-    }
-
-    /// Return the lines tmux printed inside the block.
-    #[must_use]
-    pub fn output(&self) -> &[TmuxText] {
-        &self.output
-    }
-
-    /// Classify an error block as a refusal for a named operation.
-    ///
-    /// Use a fixed operation name without targets or argument values. Output
-    /// is withheld when the command carried sensitive input.
-    ///
-    /// Returns `None` when tmux closed the block successfully.
-    #[must_use]
-    pub fn refusal_for(&self, operation: &'static str) -> Option<Error> {
-        if self.succeeded {
-            return None;
-        }
-
-        let bytes = self
-            .blocks
-            .iter()
-            .find(|block| !block.succeeded())
-            .map_or(&[][..], |block| block.output());
-        let classified = Error::refused(
-            operation,
-            None,
-            String::from_utf8_lossy(bytes).into_owned(),
-            None,
-        );
-        Some(
-            if self.sensitive_input && !matches!(&classified, Error::ServerGone { .. }) {
-                Error::refused_withheld(operation, None)
-            } else {
-                classified
-            },
-        )
-    }
-
-    fn require_success(self, operation: &'static str) -> Result<Self, Error> {
-        match self.refusal_for(operation) {
-            Some(error) => Err(error),
-            None => Ok(self),
-        }
-    }
-}
-
-impl std::fmt::Debug for BlockResult {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("BlockResult")
-            .field("number", &self.number)
-            .field("succeeded", &self.succeeded)
-            .field("line_count", &self.output.len())
-            .field("block_count", &self.blocks.len())
-            .field("hook_failures", &self.hook_failures)
-            .finish_non_exhaustive()
-    }
-}
+pub use libtmux_core::control::{BlockResult, ControlNotice, Event};
 
 /// One control-mode connection to a tmux server.
 ///
@@ -239,14 +121,8 @@ impl ControlMode {
                 .checked_add(timeout)
                 .ok_or_else(Error::control_mode_timeout)?,
         );
-        if limits.max_pending_requests == 0 || limits.max_pending_requests > Semaphore::MAX_PERMITS
-        {
-            return Err(Error::ControlProtocol {
-                fault: libtmux_core::control::ControlFault::Busy {
-                    limit: limits.max_pending_requests,
-                },
-            });
-        }
+        libtmux_core::control::validate_limits(limits.wire_limits())
+            .map_err(|fault| Error::ControlProtocol { fault })?;
         let child = server.spawn_control(session, deadline).await?;
         let identity = child.identity().clone();
         let generation = identity.generation();
@@ -261,8 +137,8 @@ impl ControlMode {
             timeout,
             pane_off_is_safe: version.has_behavior(&CONTROL_PANE_OFF),
             version,
-            max_line_bytes: limits.max_line_bytes,
-            max_reply_blocks: limits.max_reply_blocks,
+            max_line_bytes: limits.wire_limits().max_line_bytes,
+            max_reply_blocks: limits.wire_limits().max_reply_blocks,
             generation,
             #[cfg(feature = "plan")]
             native_server,
@@ -625,7 +501,7 @@ impl ControlSender {
         let (commit, mut commitment) = oneshot::channel();
         let evidence = creation.as_ref().map(actor::Creation::evidence);
         let finish = |answer: Result<Result<BlockResult, Error>, oneshot::error::RecvError>| {
-            let mut block = answer
+            let block = answer
                 .map_err(|_| Error::control_mode_closed())
                 .and_then(std::convert::identity)
                 .map_err(|source| {
@@ -638,8 +514,7 @@ impl ControlSender {
                         source
                     }
                 })?;
-            block.sensitive_input = sensitive_input;
-            Ok(block)
+            Ok(block.with_sensitive_input(sensitive_input))
         };
 
         if deadline.is_some_and(|deadline| deadline <= Instant::now()) {

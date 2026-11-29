@@ -155,7 +155,10 @@ impl EventReceiver {
         self.shared.creation_progress.load(Ordering::Acquire) >= 2
     }
     pub(super) const fn snapshot_budget(&self) -> (usize, usize) {
-        (self.limits.max_events, self.limits.max_event_bytes)
+        (
+            self.limits.wire_limits().max_events,
+            self.limits.wire_limits().max_event_bytes,
+        )
     }
     pub(super) fn is_qualified(&self) -> bool {
         self.shared.tracker().is_qualified()
@@ -229,7 +232,7 @@ pub(super) fn event_fixture(
     limits: ControlLimits,
 ) -> (EventReceiver, TestEvents) {
     let shared = Arc::new(Shared {
-        tracker: Mutex::new(Tracker::new(session, limits.shared())),
+        tracker: Mutex::new(Tracker::new(session, limits.wire_limits())),
         changed: Arc::new(Notify::new()),
         closed: AtomicBool::new(false),
         #[cfg(test)]
@@ -268,14 +271,14 @@ pub(super) async fn open(
     };
     let core_stopped = child.stopped();
     let shared = Arc::new(Shared {
-        tracker: Mutex::new(Tracker::new(session, limits.shared())),
+        tracker: Mutex::new(Tracker::new(session, limits.wire_limits())),
         changed: Arc::new(Notify::new()),
         closed: AtomicBool::new(false),
         #[cfg(test)]
         creation_progress: std::sync::atomic::AtomicU8::new(0),
     });
-    let admission = Arc::new(Semaphore::new(limits.max_pending_requests));
-    let (commands, requests) = mpsc::channel(limits.max_pending_requests.max(1));
+    let admission = Arc::new(Semaphore::new(limits.wire_limits().max_pending_requests));
+    let (commands, requests) = mpsc::channel(limits.wire_limits().max_pending_requests.max(1));
     let (stop, stopped) = watch::channel(());
     let (ready, mut opened) = oneshot::channel();
     let actor = Connection {
@@ -578,10 +581,13 @@ impl Connection {
             )));
             return;
         }
-        if request.line.len().saturating_add(1) > self.limits.max_line_bytes {
+        if request.line.len().saturating_add(1) > self.limits.wire_limits().max_line_bytes {
             let _ = request.result.send(Err(before_submission(
                 request.creation.is_some(),
-                Error::control_mode_frame_too_large("command", self.limits.max_line_bytes),
+                Error::control_mode_frame_too_large(
+                    "command",
+                    self.limits.wire_limits().max_line_bytes,
+                ),
             )));
             return;
         }
@@ -689,7 +695,7 @@ impl Connection {
         self.shared.tracker().cancel(active.token);
         active.drain_deadline = Some(
             Instant::now()
-                .checked_add(self.limits.drain_timeout)
+                .checked_add(self.limits.wire_limits().drain_timeout)
                 .unwrap_or_else(Instant::now),
         );
         Ok(())
@@ -714,7 +720,7 @@ impl Connection {
                 Some(Completion::Reply { token, reply }) => {
                     if let Some(mut active) = self.take_active(token) {
                         if let Some(result) = active.result.take() {
-                            let _ = result.send(Ok(BlockResult::from_shared(reply)));
+                            let _ = result.send(Ok(BlockResult::from(reply)));
                         }
                     }
                 }

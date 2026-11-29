@@ -252,3 +252,176 @@ impl Default for ControlClientLimits {
         }
     }
 }
+
+/// What one control-mode connection may accumulate before it gives up.
+///
+/// Typed clients default to an eight MiB line and a 64 MiB response drain.
+/// [`crate::control::ControlLimits`] retains the raw protocol defaults of one
+/// MiB and four MiB. Explicit protocol limits can be passed to native raw APIs.
+///
+/// Control mode is a framed text protocol read from a process that keeps
+/// running, so the framing is the only thing bounding memory: a line that
+/// never ends, or a `%begin` block whose `%end` never arrives, otherwise grows
+/// until the machine notices. A subprocess dispatch at least ends when the
+/// process does.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::ControlLimits;
+///
+/// let limits = ControlLimits::default().max_line_bytes(4096);
+/// assert_eq!(limits.line_bytes(), 4096);
+/// ```
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ControlLimits {
+    max_line_bytes: usize,
+    max_block_bytes: usize,
+    max_reply_blocks: usize,
+    max_pending_requests: usize,
+    max_events: usize,
+    max_event_bytes: usize,
+    drain_timeout: Duration,
+}
+
+impl ControlLimits {
+    /// 8 MiB for one line. A pane printing a single enormous line is the
+    /// realistic way to reach this, and it is well past anything a terminal
+    /// displays.
+    pub const DEFAULT_LINE_BYTES: usize = 8 * 1024 * 1024;
+
+    /// 64 MiB for one command's response drain, including nested and hook blocks.
+    pub const DEFAULT_BLOCK_BYTES: usize = 64 * 1024 * 1024;
+
+    /// Set the budget for a single protocol line.
+    #[must_use]
+    pub const fn max_line_bytes(self, bytes: usize) -> Self {
+        Self {
+            max_line_bytes: bytes,
+            ..self
+        }
+    }
+
+    /// Set the budget for one command's complete response drain.
+    #[must_use]
+    pub const fn max_block_bytes(self, bytes: usize) -> Self {
+        Self {
+            max_block_bytes: bytes,
+            ..self
+        }
+    }
+
+    /// Set the number of input and hook blocks allowed before a request fence.
+    #[must_use]
+    pub const fn max_reply_blocks(mut self, blocks: usize) -> Self {
+        self.max_reply_blocks = blocks;
+        self
+    }
+
+    /// Set the total number of queued, active and draining requests.
+    #[must_use]
+    pub const fn max_pending_requests(mut self, requests: usize) -> Self {
+        self.max_pending_requests = requests;
+        self
+    }
+
+    /// Set the number of notices retained while the subscriber is idle.
+    #[must_use]
+    pub const fn max_events(mut self, events: usize) -> Self {
+        self.max_events = events;
+        self
+    }
+
+    /// Set the wire-byte budget represented by retained notices.
+    #[must_use]
+    pub const fn max_event_bytes(mut self, bytes: usize) -> Self {
+        self.max_event_bytes = bytes;
+        self
+    }
+
+    /// Set how long a cancelled request may drain before the connection closes.
+    #[must_use]
+    pub const fn drain_timeout(mut self, timeout: Duration) -> Self {
+        self.drain_timeout = timeout;
+        self
+    }
+
+    /// Convert public client budgets to the protocol tracker limits.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn wire_limits(self) -> crate::control::ControlLimits {
+        crate::control::ControlLimits {
+            max_line_bytes: self.max_line_bytes,
+            max_reply_bytes: self.max_block_bytes,
+            max_reply_blocks: self.max_reply_blocks,
+            max_pending_requests: self.max_pending_requests,
+            max_events: self.max_events,
+            max_event_bytes: self.max_event_bytes,
+            drain_timeout: self.drain_timeout,
+        }
+    }
+
+    /// The budget for a single protocol line.
+    #[must_use]
+    pub const fn line_bytes(self) -> usize {
+        self.max_line_bytes
+    }
+
+    /// The budget for one command's complete response drain.
+    #[must_use]
+    pub const fn block_bytes(self) -> usize {
+        self.max_block_bytes
+    }
+}
+
+impl Default for ControlLimits {
+    fn default() -> Self {
+        Self {
+            max_line_bytes: Self::DEFAULT_LINE_BYTES,
+            max_block_bytes: Self::DEFAULT_BLOCK_BYTES,
+            max_reply_blocks: 256,
+            max_pending_requests: 16,
+            max_events: 256,
+            max_event_bytes: 4 * 1024 * 1024,
+            drain_timeout: Duration::from_secs(1),
+        }
+    }
+}
+
+impl From<ControlLimits> for crate::control::ControlLimits {
+    fn from(limits: ControlLimits) -> Self {
+        limits.wire_limits()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ControlLimits;
+    use std::time::Duration;
+
+    #[test]
+    fn fluent_control_limits_preserve_exact_wire_budgets_and_raw_defaults() {
+        let typed = ControlLimits::default();
+        assert_eq!(typed.line_bytes(), 8 * 1024 * 1024);
+        assert_eq!(typed.block_bytes(), 64 * 1024 * 1024);
+        let raw = crate::control::ControlLimits::default();
+        assert_eq!(raw.max_line_bytes, 1024 * 1024);
+        assert_eq!(raw.max_reply_bytes, 4 * 1024 * 1024);
+        let limits = typed
+            .max_line_bytes(128)
+            .max_block_bytes(256)
+            .max_reply_blocks(3)
+            .max_pending_requests(4)
+            .max_events(5)
+            .max_event_bytes(6)
+            .drain_timeout(Duration::from_millis(7))
+            .wire_limits();
+        assert_eq!((limits.max_line_bytes, limits.max_reply_bytes), (128, 256));
+        assert_eq!(
+            (limits.max_reply_blocks, limits.max_pending_requests),
+            (3, 4)
+        );
+        assert_eq!((limits.max_events, limits.max_event_bytes), (5, 6));
+        assert_eq!(limits.drain_timeout, Duration::from_millis(7));
+    }
+}

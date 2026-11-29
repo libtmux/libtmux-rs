@@ -811,5 +811,7 @@ fn drain(
     }
 }
 
+#[cfg(all(test, feature = "control-mode", feature = "test-support"))]
+mod persistent_tests;
 #[cfg(test)]
 mod tests;

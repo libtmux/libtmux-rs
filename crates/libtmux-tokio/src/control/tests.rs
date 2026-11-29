@@ -38,8 +38,25 @@ fn reply(wire: &[u8]) -> BlockResult {
     tracker.feed(wire).unwrap();
     tracker.feed(b"%begin 1 99 1\n%end 1 99 1\nunknown command: libtmux-control-fence:abababababababababababababababab\n").unwrap();
     match tracker.next_completion().unwrap() {
-        Completion::Reply { reply, .. } => BlockResult::from_shared(reply),
+        Completion::Reply { reply, .. } => BlockResult::from(reply),
         other => panic!("unexpected completion: {other:?}"),
+    }
+}
+
+#[test]
+fn shared_admission_bounds_match_the_runtime_semaphore() {
+    for (count, valid) in [
+        (0, false),
+        (Semaphore::MAX_PERMITS, true),
+        (Semaphore::MAX_PERMITS + 1, false),
+    ] {
+        let limits = ControlLimits::default()
+            .max_pending_requests(count)
+            .wire_limits();
+        assert_eq!(
+            libtmux_core::control::validate_limits(limits).is_ok(),
+            valid
+        );
     }
 }
 
@@ -87,30 +104,6 @@ fn events(
         },
         wire,
     )
-}
-
-#[test]
-fn exact_input_blocks_exclude_hooks_and_debug_withholds_payloads() {
-    let block = reply(b"%begin 1 2 1\nfirst\n%end 1 2 1\n%begin 1 3 0\nprivate-hook\n%end 1 3 0\n%begin 1 4 1\nlast\n%end 1 4 1\n");
-    assert!(block.succeeded());
-    assert_eq!(block.blocks().len(), 2);
-    assert_eq!(block.blocks()[0].output(), b"first\n");
-    assert_eq!(block.blocks()[1].output(), b"last\n");
-    assert_eq!(
-        block.output(),
-        &[TmuxText::from("first"), TmuxText::from("last")]
-    );
-    assert!(!format!("{block:?}").contains("first"));
-    assert!(!format!("{block:?}").contains("private-hook"));
-}
-
-#[test]
-fn a_failed_input_block_never_becomes_a_successful_aggregate() {
-    let block =
-        reply(b"%begin 1 2 1\nrefused\n%error 1 2 1\n%begin 1 3 1\naccepted later\n%end 1 3 1\n");
-    assert!(!block.succeeded());
-    assert!(!block.blocks()[0].succeeded());
-    assert!(block.blocks()[1].succeeded());
 }
 
 #[tokio::test]

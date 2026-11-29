@@ -28,8 +28,8 @@ pub use output::PaneOutput;
 
 pub use error::ControlError;
 pub use libtmux_core::control::{
-    ControlBlock, ControlCommandRefusal, ControlFault, ControlLimits, ControlNotice, ControlReply,
-    Event, PaneOutputEnd, Subscription,
+    BlockResult, ControlBlock, ControlCommandRefusal, ControlFault, ControlLimits, ControlNotice,
+    ControlReply, Event, PaneOutputEnd, Subscription,
 };
 
 const INTERVAL: Duration = Duration::from_millis(5);
@@ -69,8 +69,8 @@ impl ControlMode {
     ///
     /// Refuses unsupported versions, failed probes, changed endpoints,
     /// incompatible protocol behaviour and incomplete attachment or cleanup.
-    pub fn attach(server: &Server, session: &SessionId) -> Result<Self, ControlError> {
-        Self::attach_with_limits(server, session, ControlLimits::default())
+    pub fn attach(server: &Server, session: &SessionId) -> Result<Self, crate::Error> {
+        Self::attach_with_limits(server, session, crate::ControlLimits::default())
     }
 
     /// Attach with explicit memory, admission and cancellation-drain limits.
@@ -79,6 +79,32 @@ impl ControlMode {
     ///
     /// Returns the same qualification and cleanup failures as [`Self::attach`].
     pub fn attach_with_limits(
+        server: &Server,
+        session: &SessionId,
+        limits: crate::ControlLimits,
+    ) -> Result<Self, crate::Error> {
+        let options = server.core.request(server.core.operation_deadline())?;
+        Self::attach_active(server, session, limits.into(), &options).map_err(Into::into)
+    }
+
+    /// Attach with protocol defaults and retain detailed native failures.
+    ///
+    /// The raw protocol defaults allow a one MiB line and four MiB reply drain.
+    /// [`crate::ControlLimits`] configures the typed client separately.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same qualification and cleanup failures as [`Self::attach`].
+    pub fn attach_raw(server: &Server, session: &SessionId) -> Result<Self, ControlError> {
+        Self::attach_raw_with_limits(server, session, ControlLimits::default())
+    }
+
+    /// Attach with exact protocol budgets and detailed native failures.
+    ///
+    /// # Errors
+    ///
+    /// Returns qualification, admission, framing and cleanup failures.
+    pub fn attach_raw_with_limits(
         server: &Server,
         session: &SessionId,
         limits: ControlLimits,
@@ -96,11 +122,11 @@ impl ControlMode {
     pub fn attach_with_options(
         server: &Server,
         session: &SessionId,
-        limits: ControlLimits,
+        limits: impl Into<ControlLimits>,
         options: RequestOptions,
     ) -> Result<Self, ControlError> {
         let options = options.start()?;
-        Self::attach_active(server, session, limits, &options)
+        Self::attach_active(server, session, limits.into(), &options)
     }
 
     fn attach_active(
@@ -110,6 +136,8 @@ impl ControlMode {
         options: &ActiveRequest,
     ) -> Result<Self, ControlError> {
         supervisor::check_before_spawn(options)?;
+        libtmux_core::control::validate_limits(limits)
+            .map_err(|fault| ControlError::protocol(fault, false))?;
         server.core.children.ensure_open()?;
         let ordinary = Server::from_core(Arc::new(server.core.ordinary_view()));
         let server = &ordinary;
@@ -156,7 +184,9 @@ impl ControlMode {
             ended: AtomicBool::new(false),
         });
         server.core.control_clients.register(&shared)?;
-        let (tx, rx) = mpsc::sync_channel(limits.max_pending_requests);
+        // Admission owns every queued, active and draining request, so the
+        // queue grows with admitted work instead of allocating the whole limit.
+        let (tx, rx) = mpsc::channel();
         let mut command = pinned.core.command([
             "-N",
             "-C",
@@ -209,8 +239,17 @@ impl ControlMode {
     /// # Errors
     ///
     /// Returns encoding, admission, cancellation, framing or transport errors.
-    pub fn send(&self, command: Command) -> Result<ControlReply, ControlError> {
+    pub fn send(&self, command: Command) -> Result<BlockResult, crate::Error> {
         self.sender.send(command)
+    }
+
+    /// Send one command and retain the complete protocol reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns detailed native admission, cancellation, framing and transport errors.
+    pub fn send_raw(&self, command: Command) -> Result<ControlReply, ControlError> {
+        self.sender.send_raw(command)
     }
 
     /// Set the reply timeout for subsequent commands on this connection handle.
@@ -255,7 +294,7 @@ impl ControlMode {
 /// ```
 pub struct ControlSender {
     shared: Arc<Shared>,
-    tx: mpsc::SyncSender<Request>,
+    tx: mpsc::Sender<Request>,
     timeout: Duration,
 }
 
@@ -265,11 +304,23 @@ impl ControlSender {
     /// # Errors
     ///
     /// Returns the same classified failures as [`Self::send_with`].
+    pub fn send(&self, command: Command) -> Result<BlockResult, crate::Error> {
+        let sensitive = command.summary().sensitive_argument_count() > 0;
+        self.send_raw(command)
+            .map(|reply| BlockResult::from(reply).with_sensitive_input(sensitive))
+            .map_err(Into::into)
+    }
+
+    /// Send one command and retain exact input blocks and native failure evidence.
+    ///
+    /// # Errors
+    ///
+    /// Returns detailed native admission, cancellation, framing and transport errors.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "public dispatch consumes one logical command"
     )]
-    pub fn send(&self, command: Command) -> Result<ControlReply, ControlError> {
+    pub fn send_raw(&self, command: Command) -> Result<ControlReply, ControlError> {
         let options = self
             .native_server()
             .core
@@ -291,11 +342,26 @@ impl ControlSender {
     /// connection drains the tombstone under its original limits or closes.
     /// Scripts, unqualified waits and arbitrary output are refused with
     /// [`ControlError::policy_refusal`] before admission.
+    pub fn send_with(
+        &self,
+        command: Command,
+        options: RequestOptions,
+    ) -> Result<BlockResult, ControlError> {
+        let sensitive = command.summary().sensitive_argument_count() > 0;
+        self.send_raw_with(command, options)
+            .map(|reply| BlockResult::from(reply).with_sensitive_input(sensitive))
+    }
+
+    /// Send with an explicit policy and retain the complete protocol reply.
+    ///
+    /// # Errors
+    ///
+    /// Returns detailed native admission, cancellation, framing and transport errors.
     #[expect(
         clippy::needless_pass_by_value,
         reason = "dispatch consumes one logical command and its request policy"
     )]
-    pub fn send_with(
+    pub fn send_raw_with(
         &self,
         command: Command,
         options: RequestOptions,
@@ -387,17 +453,9 @@ impl ControlSender {
                 .take(),
             slot,
         };
-        self.tx.try_send(request).map_err(|error| match error {
-            mpsc::TrySendError::Full(_) => ControlError::protocol(
-                ControlFault::Busy {
-                    limit: self.shared.limits.max_pending_requests,
-                },
-                false,
-            ),
-            mpsc::TrySendError::Disconnected(_) => {
-                ControlError::protocol(ControlFault::Closed, false)
-            }
-        })?;
+        self.tx
+            .send(request)
+            .map_err(|_| ControlError::protocol(ControlFault::Closed, false))?;
         loop {
             match rx.recv_timeout(INTERVAL) {
                 Ok(result) => return result,

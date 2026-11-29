@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use libtmux_core::PaneId;
 
-use super::{ControlReply, ControlSender, PaneOutputEnd, RequestKind, Subscription};
+use super::{BlockResult, ControlSender, PaneOutputEnd, RequestKind, Subscription};
 use crate::{Command, ObjectError as Error, Server};
 
 impl ControlSender {
@@ -72,21 +72,8 @@ impl ControlSender {
             || self.shared.lock().terminal.is_some()
     }
 
-    fn require_reply(reply: ControlReply, operation: &'static str) -> Result<ControlReply, Error> {
-        if reply.succeeded() {
-            return Ok(reply);
-        }
-        let bytes = reply
-            .blocks()
-            .iter()
-            .find(|block| !block.succeeded())
-            .map_or(&[][..], |block| block.output());
-        Err(Error::refused(
-            operation,
-            None,
-            String::from_utf8_lossy(bytes).into_owned(),
-            None,
-        ))
+    fn require_reply(reply: BlockResult, operation: &'static str) -> Result<BlockResult, Error> {
+        reply.require_success(operation)
     }
 
     fn ordered(&self, command: &Command, kind: RequestKind) -> Result<(), Error> {
@@ -94,7 +81,10 @@ impl ControlSender {
             .native_server()
             .core
             .request(std::time::Instant::now().checked_add(self.timeout))?;
-        Self::require_reply(self.send_kind(command, &options, kind)?, "refresh-client").map(|_| ())
+        let sensitive = command.summary().sensitive_argument_count() > 0;
+        let reply = BlockResult::from(self.send_kind(command, &options, kind)?)
+            .with_sensitive_input(sensitive);
+        Self::require_reply(reply, "refresh-client").map(|_| ())
     }
 
     /// Mute one pane on this connection, using pause on affected tmux versions.

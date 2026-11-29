@@ -77,14 +77,14 @@ impl Server {
         &self,
         request: libtmux_core::NewSession,
     ) -> Result<libtmux_core::CreatedSession, ObjectError> {
-        Ok(self.new_session(request)?)
+        self.new_session(request)
     }
 
     pub(crate) fn cleanup_session_receipt(
         &self,
         receipt: &libtmux_core::CreatedSession,
     ) -> Result<(), ObjectError> {
-        Ok(self.kill_created_session(receipt)?)
+        self.kill_created_session(receipt)
     }
 
     /// Check that this endpoint still belongs to the expected daemon.
