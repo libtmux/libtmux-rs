@@ -372,7 +372,7 @@ impl Execution<'_> {
                 }))
                 || creation.is_some();
             progress.effect_seen |= step_committed;
-            let step_outcomes = attribute(step.indices().len(), succeeded);
+            let mut step_outcomes = attribute(step.indices().len(), succeeded);
             for (position, index) in step.indices().iter().enumerate() {
                 progress.outcomes[*index] = step_outcomes[position];
             }
@@ -387,9 +387,10 @@ impl Execution<'_> {
                 // its members. A creation whose id came back is distinguished:
                 // tmux prints the id only once it has made the object, so the
                 // evidence that names the object also settles its outcome.
-                for index in step.indices() {
+                for (position, index) in step.indices().iter().enumerate() {
                     if progress.bound.contains_key(&(*index, Part::Created)) {
                         progress.outcomes[*index] = Outcome::Complete;
+                        step_outcomes[position] = Outcome::Complete;
                     }
                 }
             }
@@ -486,7 +487,13 @@ impl Execution<'_> {
             }
             let summary = chain.summary();
             let arguments = chain.into_argv(&["-N".into()]).0;
-            let (result, receipt) = server.collect_creation(kind, arguments, summary, nonce)?;
+            let (result, receipt) = server.collect_creation(
+                kind,
+                arguments,
+                summary,
+                nonce,
+                step.indices().len() > 1,
+            )?;
             return Ok((result, Some(receipt)));
         }
 

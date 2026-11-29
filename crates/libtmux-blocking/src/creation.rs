@@ -168,6 +168,7 @@ impl Server {
             version.fence_ordinary_argv(self.core.fence_generation(arguments(nonce))),
             options,
             nonce,
+            false,
         )
         .map(|(_, receipt)| receipt)
     }
@@ -179,6 +180,7 @@ impl Server {
         arguments: Vec<std::ffi::OsString>,
         summary: libtmux_core::CommandSummary,
         nonce: CreationNonce,
+        merged: bool,
     ) -> Result<(crate::CommandResult, CreationReceipt), crate::ObjectError> {
         let options = self.core.request(self.core.operation_deadline())?;
         let (version, _) = self
@@ -187,8 +189,13 @@ impl Server {
             .map_err(before_submission)?;
         let arguments = self.core.fence_generation(arguments);
         let id = self.core.next_request_id();
-        let (output, receipt) =
-            self.dispatch_creation(kind, version.fence_ordinary_argv(arguments), options, nonce)?;
+        let (output, receipt) = self.dispatch_creation(
+            kind,
+            version.fence_ordinary_argv(arguments),
+            options,
+            nonce,
+            merged,
+        )?;
         Ok((
             crate::CommandResult::new(
                 id,
@@ -207,6 +214,7 @@ impl Server {
         arguments: Vec<std::ffi::OsString>,
         options: ActiveRequest,
         nonce: CreationNonce,
+        merged: bool,
     ) -> Result<(std::process::Output, CreationReceipt), Error> {
         let (output, late) = self.core.children.dispatch_ordinary(
             self.core.command(arguments),
@@ -219,7 +227,17 @@ impl Server {
             output.stderr.len(),
             late,
         )
-        .ordinary_creation_as(kind, self.socket_path(), nonce, &output.stderr)?;
+        .ordinary_creation_as(kind, self.socket_path(), nonce, &output.stderr);
+        let receipt = match receipt {
+            // A completed merged invocation has one status for all commands.
+            // The receipt proves creation, while its follow-ups remain unknown.
+            Err(Error::CreationFollowup {
+                receipt: Some(receipt),
+                status: Some(_),
+                late: false,
+            }) if merged => *receipt,
+            receipt => receipt?,
+        };
         Ok((output, receipt))
     }
 }

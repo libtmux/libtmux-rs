@@ -34,6 +34,7 @@ impl Server {
                 request.ordinary_arguments(session, nonce),
                 command.summary(),
                 nonce,
+                false,
             )
             .await?;
         match receipt {
@@ -66,6 +67,7 @@ impl Server {
                 request.ordinary_window_arguments(window, nonce),
                 command.summary(),
                 nonce,
+                false,
             )
             .await?;
         match receipt {
@@ -98,6 +100,7 @@ impl Server {
                 request.ordinary_arguments(pane, nonce),
                 command.summary(),
                 nonce,
+                false,
             )
             .await?;
         match receipt {
@@ -112,6 +115,7 @@ impl Server {
         arguments: Vec<std::ffi::OsString>,
         summary: CommandSummary,
         nonce: CreationNonce,
+        merged: bool,
     ) -> Result<(CommandResult, CreationReceipt), Error> {
         let operation = operation::OperationContext::creation_as(
             kind,
@@ -129,7 +133,17 @@ impl Server {
             result.stderr().len(),
             late,
         )
-        .ordinary_creation_as(kind, self.socket_path(), nonce, result.stderr())?;
+        .ordinary_creation_as(kind, self.socket_path(), nonce, result.stderr());
+        let receipt = match receipt {
+            // A completed merged invocation has one status for all commands.
+            // The receipt proves creation, while its follow-ups remain unknown.
+            Err(libtmux_core::Error::CreationFollowup {
+                receipt: Some(receipt),
+                status: Some(_),
+                late: false,
+            }) if merged => *receipt,
+            receipt => receipt?,
+        };
         Ok((result, receipt))
     }
 

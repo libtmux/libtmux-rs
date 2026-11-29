@@ -795,6 +795,31 @@ fn cancelling_after_native_window_output_retains_the_receipt() {
 
 #[cfg(feature = "plan")]
 #[test]
+fn a_merged_plan_names_creation_without_proving_later_operations() {
+    use crate::plan::{KillPane, NewSession, Outcome, Plan, Planner, SendKeys, SplitWindow};
+
+    let fixture = Fixture::new();
+    let mut plan = Plan::new();
+    let session = plan.add(NewSession::new("merged-creation"));
+    let pane = plan.add(SplitWindow::new(session.window()).focus());
+    plan.add(KillPane::new(pane));
+    plan.add(SendKeys::new(pane).text("unreachable").enter());
+    let result = fixture.server.run_plan(&plan, Planner::Marked).unwrap();
+    assert_eq!(result.operations().len(), 4);
+    assert_eq!(result.operations()[1].outcome(), Outcome::Complete);
+    assert!(result.operations()[1].value().is_some());
+    for report in &result.operations()[2..] {
+        assert_eq!(report.outcome(), Outcome::Unknown);
+        assert!(report.value().is_none());
+    }
+    let step = result.steps().last().unwrap();
+    assert_eq!(step.outcomes()[0], Outcome::Complete);
+    assert!(step.refusal().is_some());
+    assert!(!result.is_complete());
+}
+
+#[cfg(feature = "plan")]
+#[test]
 fn blocking_handles_can_drive_a_shell_and_run_a_plan() -> Result<(), Box<dyn std::error::Error>> {
     use crate::plan::{CapturePane, Plan, Planner};
     use crate::{PaneWait, SplitDirection, SplitPane};

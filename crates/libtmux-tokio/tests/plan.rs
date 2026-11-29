@@ -1205,8 +1205,42 @@ async fn a_creation_the_run_can_name_is_not_reported_as_unproven() {
         Outcome::Complete,
         "a creation the run can name is not unproven",
     );
+    assert_eq!(result.operations().len(), 4);
+    for report in &result.operations()[2..] {
+        assert_eq!(report.outcome(), Outcome::Unknown);
+        assert!(report.value().is_none());
+    }
+    assert!(!result.is_complete());
+    assert!(result.steps().last().unwrap().refusal().is_some());
 
     guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+#[tokio::test]
+async fn an_isolated_creation_followup_failure_keeps_its_error_and_receipt() {
+    let guard = TestServer::new().await.unwrap();
+    let session = guard.session("isolated-creation").await.unwrap();
+    guard
+        .server()
+        .set_hook("after-new-window", "select-pane -t %4294967295")
+        .await
+        .unwrap();
+    let mut plan = Plan::new();
+    plan.add(NewWindow::new(session.id().clone()));
+
+    let error = guard
+        .server()
+        .run_plan(&plan, Planner::Sequential)
+        .await
+        .expect_err("an isolated creation still reports its failed hook");
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
+    assert!(error.created_window().is_some());
+    assert!(!error.is_transient());
+    assert_eq!(session.windows().await.unwrap().len(), 2);
+    guard.shutdown().await.unwrap();
 }
 
 #[tokio::test]
