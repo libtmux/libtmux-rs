@@ -371,7 +371,7 @@ doc-contents:
 # Report doctests that compile a definition and execute nothing
 [group: 'docs']
 doctests-run:
-    uv run scripts/check-doctests-run/check_doctests_run.py crates
+    uv run scripts/check-doctests-run/check_doctests_run.py crates tools/readme-tests
 
 # Build documentation including dependencies, so intra-doc links resolve
 [group: 'docs']

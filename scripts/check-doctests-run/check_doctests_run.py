@@ -30,6 +30,10 @@ example and proves nothing to anyone.
 `no_run`, `ignore` and `compile_fail` are exempt. Each declares what it is;
 the offence is a block that reads as executable and is not.
 
+The source policy also checks ordinary examples for fixture dependencies
+and requires README Rust examples to stay wired into rustdoc. Declared
+compile-only blocks still receive those checks.
+
 What this does not decide, deliberately. A scope can be skipped rather than
 deferred -- `if false`, `while false`, `for _ in 0..0`, a body after
 `process::exit` -- and telling a condition that is always false from one that
@@ -59,6 +63,8 @@ from __future__ import annotations
 import pathlib
 import re
 import sys
+
+import example_policy
 
 NOT_RUST = {"console", "text", "toml", "yaml", "json", "sh", "bash", "diff", "md"}
 DECLARED = ("no_run", "ignore", "compile_fail")
@@ -134,6 +140,16 @@ def markdown_blocks(path: pathlib.Path):
             index += 1
         index += 1
         yield start, attribute, "\n".join(body)
+
+
+def fixture_violations(root: pathlib.Path) -> list[str]:
+    """Check the construction of ordinary examples using the same fenced sources."""
+    return example_policy.fixture_violations(root, rust_blocks, markdown_blocks)
+
+
+def unwired_readmes(root: pathlib.Path) -> list[pathlib.Path]:
+    """Report README Rust examples without a rustdoc include."""
+    return example_policy.unwired_readmes(root, markdown_blocks)
 
 
 def included_markdown(roots: list[str]) -> set[pathlib.Path]:
@@ -270,6 +286,17 @@ def main(roots: list[str]) -> int:
     unreached: list[str] = []
     invisible: list[str] = []
     inert: list[str] = []
+    projects = {
+        path.parent if path.name == "crates" else path
+        for value in roots
+        if (path := pathlib.Path(value).resolve()).name == "crates" or (path / "crates").is_dir()
+    }
+    policy_errors = [error for project in sorted(projects) for error in fixture_violations(project)]
+    wiring_errors = [
+        f"{path}: Rust examples have no rustdoc include"
+        for project in sorted(projects)
+        for path in unwired_readmes(project)
+    ]
 
     sources = [
         (path, rust_blocks) for root in roots for path in sorted(pathlib.Path(root).rglob("*.rs"))
@@ -296,11 +323,13 @@ def main(roots: list[str]) -> int:
             elif seen < total:
                 unreached.append(f"{shown}:{line}  ({total - seen} of {total} lines never reached)")
 
-    if not unreached and not invisible and not inert:
+    if not unreached and not invisible and not inert and not policy_errors and not wiring_errors:
         print(f"every doctest runs what it shows ({len(sources)} files scanned)")
+        if projects:
+            print("ordinary examples use public clients; README Rust examples stay wired")
         return 0
 
-    for line in unreached + inert + invisible:
+    for line in unreached + inert + invisible + policy_errors + wiring_errors:
         print(line, file=sys.stderr)
 
     if unreached:

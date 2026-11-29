@@ -156,9 +156,11 @@ validation. `every_documented_command_parses` does the same for
 `crates/tmux-workspace/tests/readme.rs` loads the workspace YAML on the
 `tmux-workspace` and repository READMEs.
 
-Nothing checks that a page stays wired. Deleting one of those `include_str!`
-items stops testing that README and every gate stays green, so treat the item
-as load-bearing, and wire a new README in when adding one.
+`just doctests-run` rejects a repository or package README containing Rust
+without a `doc` include. It also checks ordinary Rust programs, hidden setup,
+Cargo feature requirements and README commands for fixture dependencies.
+`TestServer` belongs in the fixture API, ownership and teardown examples;
+ordinary operations use public clients and scoped cleanup.
 
 ### Where a test goes
 
