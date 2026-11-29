@@ -18,7 +18,7 @@
 #![allow(clippy::expect_used, clippy::print_stdout, reason = "an example")]
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use libtmux_tokio::Server;
@@ -50,14 +50,21 @@ struct Witness {
 
 impl Witness {
     fn new() -> Self {
-        let real = real_tmux();
         let directory = tempfile::tempdir().expect("a scratch directory");
         let witness = Self { directory };
-        let script = format!(
-            "#!/bin/sh\nprintf 'start\\n' >> '{log}'\nexec '{real}' \"$@\"\n",
-            log = witness.log().display(),
-            real = real.display(),
-        );
+        let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
+            .filter(|value| value.to_str().is_none_or(|text| !text.trim().is_empty()))
+            .unwrap_or_else(|| "tmux".into());
+        let mut script = b"#!/bin/sh\nprintf 'start\\n' >> \"${0%/*}/started.log\"\nexec '".to_vec();
+        // A selected executable may contain quotes or non-UTF-8 bytes.
+        for &byte in executable.as_encoded_bytes() {
+            if byte == b'\'' {
+                script.extend_from_slice(b"'\\''");
+            } else {
+                script.push(byte);
+            }
+        }
+        script.extend_from_slice(b"' \"$@\"\n");
         std::fs::write(witness.executable(), script).expect("the wrapper is written");
         std::fs::set_permissions(witness.executable(), std::fs::Permissions::from_mode(0o755))
             .expect("the wrapper is executable");
@@ -85,18 +92,6 @@ impl Witness {
             .lines()
             .count()
     }
-}
-
-/// The tmux the fixture would have run: `LIBTMUX_TEST_TMUX`, else `PATH`.
-fn real_tmux() -> PathBuf {
-    if let Some(pinned) = std::env::var_os("LIBTMUX_TEST_TMUX") {
-        return PathBuf::from(pinned);
-    }
-    let path = std::env::var_os("PATH").expect("PATH is set");
-    std::env::split_paths(&path)
-        .map(|directory| directory.join("tmux"))
-        .find(|candidate| Path::is_file(candidate))
-        .expect("tmux is on PATH")
 }
 
 /// The workload: build a session, split it, decorate the new pane, focus back.
