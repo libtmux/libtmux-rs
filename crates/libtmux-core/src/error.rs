@@ -216,6 +216,16 @@ pub enum Error {
         "tmux reports the session name is in use. Before retrying, inspect the server."
     )]
     SessionNameInUse,
+    /// A clean native reply reports an occupied index without a verified receipt.
+    ///
+    /// This diagnostic keeps an unknown effect and makes no replay guarantee.
+    #[error(
+        "tmux reports window index {index} in use (client exited with status 1); inspect the server before repeating the request"
+    )]
+    WindowIndexInUse {
+        /// The numeric index reported by tmux, without diagnostic payload bytes.
+        index: u32,
+    },
     /// An observation lost its reply after dispatch.
     #[error("{operation} failed: {source}")]
     ObservationFailed {
@@ -468,6 +478,7 @@ impl Error {
             | Self::UncertainStart(_)
             | Self::UnconfirmedCreation { .. }
             | Self::SessionNameInUse
+            | Self::WindowIndexInUse { .. }
             | Self::Shutdown(_)
             | Self::Deadline
             | Self::OutputLimit { .. }

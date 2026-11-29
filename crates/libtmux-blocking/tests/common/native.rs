@@ -697,6 +697,59 @@ fn windows_and_splits_share_typed_generation_bound_receipts() {
 }
 
 #[test]
+fn an_index_collision_is_refused_without_discarding_a_prior_window_receipt() {
+    let fixture = Fixture::new();
+    let base = fixture.server.new_session("index-collision").unwrap();
+    let error = fixture
+        .server
+        .new_window(
+            &base.session_key(),
+            libtmux_core::NewWindow::new("taken").index(0),
+        )
+        .unwrap_err();
+    assert!(matches!(
+        error.operation_error(),
+        Some(Error::WindowIndexInUse { index: 0 })
+    ));
+    assert_eq!(error.kind(), crate::ErrorKind::Refused);
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Unknown)
+    );
+    assert!(error.creation_evidence().is_none());
+    assert!(!error.is_transient());
+    let diagnostic = error.to_string();
+    assert!(diagnostic.contains("index 0 in use"));
+    assert!(diagnostic.contains("status 1"));
+    assert!(!diagnostic.contains("Some("));
+
+    fixture.checked([
+        "set-hook",
+        "-g",
+        "after-new-window",
+        &format!("new-window -d -t {}:0", base.session()),
+    ]);
+    let error = fixture
+        .server
+        .new_window(&base.session_key(), "created-before-hook")
+        .unwrap_err();
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
+    let window = error.created_window().unwrap();
+    assert_eq!(
+        fixture.server.observe_pane(window.pane().id()).unwrap(),
+        *window.pane()
+    );
+    assert!(!matches!(
+        error.operation_error(),
+        Some(Error::WindowIndexInUse { .. })
+    ));
+    fixture.server.kill_created_window(window).unwrap();
+}
+
+#[test]
 fn window_and_split_hook_failures_keep_their_typed_receipts() {
     use libtmux_core::{NewWindow, SplitDirection};
     let fixture = Fixture::new();

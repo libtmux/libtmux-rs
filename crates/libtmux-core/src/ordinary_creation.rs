@@ -154,6 +154,132 @@ mod tests {
     }
 
     #[test]
+    fn a_window_index_collision_retains_only_the_numeric_diagnostic() {
+        let diagnostic = b"create window failed: index 7 in use\n";
+        let error = Reply::new(Some(1), Vec::new(), diagnostic.len(), false)
+            .ordinary_creation_as(
+                crate::CreationKind::Window,
+                Path::new("/socket"),
+                NONCE,
+                diagnostic,
+            )
+            .unwrap_err();
+        assert!(error.to_string().contains("index 7 in use"), "{error}");
+        assert!(matches!(error, Error::WindowIndexInUse { index: 7 }));
+        assert_eq!(error.effect(), Effect::Unknown);
+        assert!(error.creation_evidence().is_none());
+    }
+
+    #[test]
+    fn a_window_receipt_precedes_index_collision_text_from_a_failed_hook() {
+        let diagnostic = b"create window failed: index 7 in use\n";
+        let error = Reply::new(Some(1), RECEIPT.to_vec(), diagnostic.len(), false)
+            .ordinary_creation_as(
+                crate::CreationKind::Window,
+                Path::new("/socket"),
+                NONCE,
+                diagnostic,
+            )
+            .unwrap_err();
+        assert_eq!(error.effect(), Effect::Created);
+        assert!(error.created_window().is_some());
+        assert!(matches!(error, Error::CreationFollowup { .. }));
+        assert!(!format!("{error} {error:?}").contains("index 7"));
+    }
+
+    #[test]
+    fn ambiguous_index_collision_text_does_not_change_creation_evidence() {
+        for (status, stdout, diagnostic, late) in [
+            (
+                Some(0),
+                b"".as_slice(),
+                b"create window failed: index 7 in use\n".as_slice(),
+                false,
+            ),
+            (
+                Some(2),
+                b"",
+                b"create window failed: index 7 in use\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index 7 in use\n",
+                true,
+            ),
+            (
+                Some(1),
+                b"hook output\n",
+                b"create window failed: index 7 in use\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index 7 in use\nprivate-hook\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index 7 in use\r\n",
+                false,
+            ),
+            (Some(1), b"", b"create window failed: index 7 in use", false),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index -7 in use\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index +7 in use\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index 007 in use\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index 4294967296 in use\n",
+                false,
+            ),
+            (
+                Some(1),
+                b"",
+                b"create window failed: index private-hook in use\n",
+                false,
+            ),
+        ] {
+            let error = Reply::new(status, stdout.to_vec(), diagnostic.len(), late)
+                .ordinary_creation_as(
+                    crate::CreationKind::Window,
+                    Path::new("/socket"),
+                    NONCE,
+                    diagnostic,
+                )
+                .unwrap_err();
+            assert!(matches!(error, Error::UnconfirmedCreation { .. }));
+            assert_eq!(error.effect(), Effect::Unknown);
+            assert!(!format!("{error} {error:?}").contains("private-hook"));
+        }
+        for kind in [crate::CreationKind::Session, crate::CreationKind::Pane] {
+            let diagnostic = b"create window failed: index 7 in use\n";
+            let error = Reply::new(Some(1), Vec::new(), diagnostic.len(), false)
+                .ordinary_creation_as(kind, Path::new("/socket"), NONCE, diagnostic)
+                .unwrap_err();
+            assert!(matches!(error, Error::UnconfirmedCreation { .. }));
+        }
+    }
+
+    #[test]
     fn a_clean_duplicate_session_is_a_refusal_with_unknown_effect() {
         let diagnostic = b"duplicate session: work\n";
         let error = Reply::new(Some(1), Vec::new(), diagnostic.len(), false)

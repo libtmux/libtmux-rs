@@ -157,7 +157,8 @@ pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
         CoreError::Busy { .. }
         | CoreError::Command { .. }
         | CoreError::JoinedCaptureHook
-        | CoreError::SessionNameInUse => ErrorKind::Refused,
+        | CoreError::SessionNameInUse
+        | CoreError::WindowIndexInUse { .. } => ErrorKind::Refused,
         CoreError::BeforeSpawn
         | CoreError::Deadline
         | CoreError::LateObservation { .. }
@@ -195,6 +196,7 @@ mod tests {
         for (source, kind) in [
             (CoreError::AfterCreate, ErrorKind::Decode),
             (CoreError::SessionNameInUse, ErrorKind::Refused),
+            (CoreError::WindowIndexInUse { index: 7 }, ErrorKind::Refused),
             (
                 CoreError::CreationFollowup {
                     receipt: None,

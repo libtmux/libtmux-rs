@@ -118,6 +118,56 @@ async fn a_failed_after_hook_preserves_the_created_identities() {
 }
 
 #[tokio::test]
+async fn an_index_collision_is_refused_without_discarding_a_prior_window_receipt() {
+    let guard = TestServer::new().await.unwrap();
+    let server = guard.server();
+    let base = server.new_session("index-collision").await.unwrap();
+    let error = server
+        .new_window(
+            &base.session_key(),
+            libtmux_core::NewWindow::new("taken").index(0),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        error.operation_error(),
+        Some(libtmux_core::Error::WindowIndexInUse { index: 0 })
+    ));
+    assert_eq!(error.kind(), libtmux_tokio::ErrorKind::Refused);
+    assert_eq!(error.operation_effect(), Some(Effect::Unknown));
+    assert!(error.creation_evidence().is_none());
+    assert!(!error.is_transient());
+    let diagnostic = error.to_string();
+    assert!(diagnostic.contains("index 0 in use"));
+    assert!(diagnostic.contains("status 1"));
+    assert!(!diagnostic.contains("Some("));
+
+    hook(
+        server,
+        "after-new-window",
+        Some(&format!("new-window -d -t {}:0", base.session())),
+    )
+    .await
+    .unwrap();
+    let error = server
+        .new_window(&base.session_key(), "created-before-hook")
+        .await
+        .unwrap_err();
+    assert_eq!(error.operation_effect(), Some(Effect::Created));
+    let window = error.created_window().unwrap();
+    assert_eq!(
+        &server.observe_pane(window.pane().id()).await.unwrap(),
+        window.pane()
+    );
+    assert!(!matches!(
+        error.operation_error(),
+        Some(libtmux_core::Error::WindowIndexInUse { .. })
+    ));
+    server.kill_created_window(window).await.unwrap();
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn a_duplicate_diagnostic_cannot_refute_creation_after_its_receipt_is_lost() {
     use libtmux_tokio::test::install_executable;
 

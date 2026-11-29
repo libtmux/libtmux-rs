@@ -183,9 +183,10 @@ impl Reply {
         nonce: CreationNonce,
         diagnostic: &[u8],
     ) -> Result<CreatedSession, Error> {
-        let receipt = self.ordinary_creation_decode(nonce, diagnostic, |row| {
-            request.decode(socket, row).map(CreationReceipt::Session)
-        })?;
+        let receipt =
+            self.ordinary_creation_decode(CreationKind::Session, nonce, diagnostic, |row| {
+                request.decode(socket, row).map(CreationReceipt::Session)
+            })?;
         match receipt {
             CreationReceipt::Session(receipt) => Ok(receipt),
             _ => Err(Error::AfterCreate),
@@ -206,27 +207,27 @@ impl Reply {
         nonce: CreationNonce,
         diagnostic: &[u8],
     ) -> Result<CreationReceipt, Error> {
-        let diagnostic = if kind == CreationKind::Session {
-            diagnostic
-        } else {
-            b""
-        };
-        self.ordinary_creation_decode(nonce, diagnostic, |row| kind.decode(socket, row))
+        self.ordinary_creation_decode(kind, nonce, diagnostic, |row| kind.decode(socket, row))
     }
 
     fn ordinary_creation_decode(
         self,
+        kind: CreationKind,
         nonce: CreationNonce,
         diagnostic: &[u8],
         decode: impl FnOnce(&[u8]) -> Result<CreationReceipt, Error>,
     ) -> Result<CreationReceipt, Error> {
         let Some(row) = nonce.receipt_row(&self.stdout) else {
-            if self.status == Some(1)
-                && !self.late
-                && self.stdout.is_empty()
-                && duplicate_session_diagnostic(diagnostic)
-            {
-                return Err(Error::SessionNameInUse);
+            if self.status == Some(1) && !self.late && self.stdout.is_empty() {
+                if kind == CreationKind::Session && duplicate_session_diagnostic(diagnostic) {
+                    return Err(Error::SessionNameInUse);
+                }
+                if let Some(index) = (kind == CreationKind::Window)
+                    .then(|| window_index_diagnostic(diagnostic))
+                    .flatten()
+                {
+                    return Err(Error::WindowIndexInUse { index });
+                }
             }
             return Err(Error::UnconfirmedCreation {
                 status: self.status,
@@ -350,6 +351,19 @@ fn duplicate_session_diagnostic(diagnostic: &[u8]) -> bool {
         && line
             .strip_prefix(b"duplicate session: ")
             .is_some_and(|name| !name.is_empty())
+}
+
+fn window_index_diagnostic(diagnostic: &[u8]) -> Option<u32> {
+    let number = diagnostic
+        .strip_prefix(b"create window failed: index ")?
+        .strip_suffix(b" in use\n")?;
+    if number.is_empty()
+        || !number.iter().all(u8::is_ascii_digit)
+        || (number.len() > 1 && number.starts_with(b"0"))
+    {
+        return None;
+    }
+    std::str::from_utf8(number).ok()?.parse().ok()
 }
 
 #[cfg(test)]
