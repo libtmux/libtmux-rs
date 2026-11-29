@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import socket
 from pathlib import Path
 
 import pytest
@@ -158,3 +159,16 @@ def test_fixture_and_teardown_use_the_selected_tmux_without_ambient_selectors(
     fixture.tmux("-V")
     fixture.stop()
     assert [line.split()[-1] for line in calls.read_text().splitlines()] == ["-V", "kill-server"]
+
+
+def test_failed_stop_preserves_the_socket_for_inspection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LIBTMUX_TEST_TMUX", "/bin/false")
+    fixture = run_examples.Fixture(tmp_path)
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(fixture.socket))
+        listener.listen()
+        with pytest.raises(RuntimeError, match="retained"):
+            fixture.stop()
+        assert fixture.socket.is_socket()

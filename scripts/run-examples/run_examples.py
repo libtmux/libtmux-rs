@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -144,8 +145,8 @@ class Row:
 def parse_table(text: str) -> list[Row]:
     """The rows of `text`: `#` comments and blank lines dropped, fields trimmed.
 
-    >>> parse_table("# note\\nlibtmux | scratch | test-support | | | hello # why\\n")
-    [Row(crate='libtmux', example='scratch', features='test-support', arguments='', driver='', expect='hello', needs='')]
+    >>> parse_table("# note\\nlibtmux-tokio | scratch | | | | hello # why\\n")
+    [Row(crate='libtmux-tokio', example='scratch', features='', arguments='', driver='', expect='hello', needs='')]
     """
     rows = []
     for raw in text.splitlines():
@@ -269,6 +270,7 @@ class Fixture:
             stdin=subprocess.DEVNULL,
             text=True,
             check=True,
+            timeout=10,
         ).stdout.strip()
 
     def start(self) -> None:
@@ -290,13 +292,25 @@ class Fixture:
         self.version = self.tmux("display-message", "-p", "#{version}")
 
     def stop(self) -> None:
-        subprocess.run(
-            [self.executable, "-f", "/dev/null", "-S", str(self.socket), "kill-server"],
-            env=self.environ,
-            capture_output=True,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
+        try:
+            self.tmux("kill-server")
+        except subprocess.CalledProcessError as error:
+            if self.socket.exists():
+                raise RuntimeError(f"kill-server failed; retained {self.directory}") from error
+            return
+
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            try:
+                with socket.socket(socket.AF_UNIX) as probe:
+                    probe.settimeout(0.1)
+                    probe.connect(str(self.socket))
+            except (FileNotFoundError, ConnectionRefusedError):
+                return
+            except TimeoutError:
+                pass
+            time.sleep(0.05)
+        raise RuntimeError(f"server still listening; retained {self.directory}")
 
 
 def cargo_run(row: Row, fixture: Fixture) -> list[str]:
@@ -504,7 +518,7 @@ def main() -> int:
                 failures.append(row.key.replace("|", "/"))
     finally:
         fixture.stop()
-        shutil.rmtree(run_dir, ignore_errors=True)
+        shutil.rmtree(run_dir)
 
     leaked = [str(entry) for entry in abandoned(DEV_ROOT)]
     status = 0
