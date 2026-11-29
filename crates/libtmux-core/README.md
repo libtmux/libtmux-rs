@@ -4,6 +4,10 @@
 performing I/O or choosing an async runtime. Applications normally use a
 transport crate; use the core when recording operations or writing a driver.
 
+> Releases are numbered `0.1.N`, and each release increments `N`. The API is
+> not settled: any release may change or remove exported identifiers, and the
+> changelog marks each break. Pin an exact version to avoid one.
+
 ## Describe a session
 
 Names and directories are literal by default. `TmuxArg::format` requests tmux

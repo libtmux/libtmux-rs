@@ -77,9 +77,7 @@ use crate::{Command, CommandResult, ObjectError as Error, ObjectKind, TmuxArg};
 /// **Changing things.** Create a window from [`NewWindowOptions`] or a bare
 /// name, or run an operation in a window that is killed afterwards. A failure
 /// to create it, to run the operation or to kill it comes back as a
-/// `ScopeError`, and a cleanup failure carries [`Error::AfterEffect`]. If the
-/// future is dropped, the window is still killed while the Tokio runtime is
-/// alive. Renaming updates this handle and killing consumes it, so every other
+/// `ScopeError`, and a cleanup failure carries [`Error::AfterEffect`]. See [`with_window`] for cleanup after interruption. Renaming updates this handle and killing consumes it, so every other
 /// handle to the session goes stale; locking and detaching act on the attached
 /// clients, and detaching succeeds when none is attached. A name is sent as
 /// text, and only a [`TmuxArg::format`] value is expanded: see
@@ -190,7 +188,7 @@ let guard = libtmux_blocking::test::TestServer::new()?;
 let session = guard.session("work")?;
 
 // The name is read from the snapshot this handle owns, so it costs
-// nothing; asking tmux for the windows is `async` because it does.
+// nothing; listing the windows reads the current state from tmux.
 assert_eq!(session.name().to_string_lossy(), "work");
 assert_eq!(session.windows()?.len(), 1);
 
@@ -656,8 +654,7 @@ guard.shutdown()?;
     ///
     /// # Errors
     ///
-    /// Returns an error when the process cannot be started, captured, or
-    /// awaited.
+    /// Returns an error if the client cannot start, read the result or reap the child.
     ///
     /// # Examples
     ///

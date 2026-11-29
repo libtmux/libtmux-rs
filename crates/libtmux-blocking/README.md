@@ -3,9 +3,14 @@
 Drive tmux synchronously against an explicit Unix socket. The client uses
 native pipes and deadlines. Its normal dependency graph contains no Tokio.
 
-A request defaults to a five-second deadline and one MiB each for stdout and
-stderr. Set the deadline and byte limit on [`RequestOptions`] before passing
-it to a method such as [`Server::capture_with`].
+[`Server::at`] gives each request five seconds. The builder gives it 30 seconds.
+Both collect up to 32 MiB of stdout and one MiB of stderr. Explicit
+[`RequestOptions`] passed to methods such as [`Server::capture_with`] default
+to five seconds and one MiB per stream.
+
+> Releases are numbered `0.1.N`, and each release increments `N`. The API is
+> not settled: any release may change or remove exported identifiers, and the
+> changelog marks each break. Pin an exact version to avoid one.
 
 ## Create and clean a session
 
@@ -196,7 +201,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 
 ```toml
 [dev-dependencies]
-libtmux-blocking = { version = "0.1", features = ["test-support"] }
+libtmux-blocking = { path = "../libtmux-rs/crates/libtmux-blocking", features = ["test-support"] }
 ```
 
 ```rust,no_run

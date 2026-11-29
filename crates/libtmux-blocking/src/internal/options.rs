@@ -567,9 +567,8 @@ pub(crate) fn set_hooks(
         return run(core, "set-hook", None, first);
     };
 
-    // Under `Replace` the clear travels with the entries rather than ahead of
-    // them: sent on its own, a caller who dropped this future between the two
-    // left the hook cleared and unwritten, the one state nobody asked for.
+    // Send the clear and the replacement entries in the same request so an
+    // interruption between calls cannot leave the hook empty.
     // The cost is attribution, so `Merge`, whose first command is an entry
     // rather than a clear, still sends it alone and can name it when tmux
     // refuses it.

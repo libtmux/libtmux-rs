@@ -31,9 +31,8 @@ share session, window and pane IDs, creation requests and receipts.
 
 </div>
 
-The default blocking client creates sessions, lists snapshots and captures panes.
-Use Tokio to split windows, [send input][`Pane::send_line`], wait for output or
-run a plan. You can also [query stored fields][Typed field handles], [load tmuxp
+Use the native blocking or Tokio client to create sessions, split windows,
+[send input][`Pane::send_line`], wait for output and run a plan. You can also [query stored fields][Typed field handles], [load tmuxp
 workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 
 > Releases are numbered `0.1.N`, and each release increments `N`. The API is

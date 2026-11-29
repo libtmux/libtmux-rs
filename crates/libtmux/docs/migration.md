@@ -12,11 +12,11 @@ imports can pass a `libtmux::PaneKey` between them. Offline tools can depend on
 | `blocking::Runtime::run` around pane input, a window split or a plan | Call blocking `Pane::send_keys`, `Window::split` or `Server::run_plan` directly. Enable `plan` for plan execution. |
 | `NewSessionOptions` or `plan::NewSession` | Shared `NewSession` |
 | Session handle returned by creation | `CreatedSession` with the three IDs and daemon generation |
-| `plan.run(&server, planner)` | `server.run_plan(&plan, planner).await` on a Tokio server |
-| `plan.run_over_control_mode(&sender)` | `sender.run_plan(&plan).await` on a Tokio control connection |
+| `plan.run(&server, planner)` | `server.run_plan(&plan, planner)` on either server. Await the Tokio call. |
+| `plan.run_over_control_mode(&sender)` | `sender.run_plan(&plan)` on either control sender. Await the Tokio call. |
 
 Use the pane key on the receipt for a capture. To read session metadata,
-pass the receipt to the Tokio client's `inspect_session`. If session creation
+pass the receipt to either client's `inspect_session`. If session creation
 fails, `error.creation_receipt()` can still identify the session a hook
 left behind. Use that receipt for inspection or cleanup. An unknown effect
 means the session may already exist, so replaying creation can duplicate
@@ -55,23 +55,21 @@ commands, the capture can return a read error and discard the bytes.
 
 ## Request limits
 
-| Ordinary subprocess default | Native blocking | Tokio |
-| --- | ---: | ---: |
-| Request timeout | 5 seconds | 30 seconds |
-| Maximum stdout | 1 MiB | 32 MiB |
-| Maximum stderr | 1 MiB | 1 MiB |
+| Configuration | Timeout per request | Stdout limit | Stderr limit |
+| --- | ---: | ---: | ---: |
+| Blocking or Tokio `Server::builder()` | 30 seconds | 32 MiB | 1 MiB |
+| Blocking `Server::at(socket)` | 5 seconds | 32 MiB | 1 MiB |
+| Blocking `RequestOptions::default()` passed to a `_with` method | 5 seconds | 1 MiB | 1 MiB |
 
-A capture larger than one MiB can therefore succeed with the default Tokio
-client and exceed the blocking client's limit. For a blocking call, pass
-`RequestOptions` to `capture_with` and set `bytes_per_stream` for each pipe.
-The default `RequestTimeout::After` starts when each call begins. Use
-`RequestTimeout::At` to share one absolute deadline across several calls.
-For Tokio, configure `ServerBuilder::default_timeout` and
-`ServerBuilder::output_limits` when constructing the client.
-Both drivers give a failed child a separate one-second cleanup allowance.
-Call `blocking::Server::close_ordinary` to confirm ordinary subprocess
-cleanup across its clones. Persistent blocking control clients provide their
-own `shutdown` method.
+Both builders accept `default_timeout` and `output_limits`. Explicit blocking
+request options apply to one call. Set `bytes_per_stream` to override both
+pipe limits. `RequestTimeout::After` starts at call entry. `RequestTimeout::At`
+shares an absolute deadline across calls.
+
+Call `blocking::Server::close_ordinary` to close admission and drain ordinary
+commands across clones. Call `Server::shutdown` to stop owned ordinary, parked
+and persistent clients. A borrowed control connection keeps its own lifetime.
+Each cleanup stage has a separate bounded allowance.
 
 Earlier migrations accompany the source version they describe.
 [0.1.2 migration notes](https://github.com/libtmux/libtmux-rs/blob/1027012583abdc8b07ea0fd071e0c6cacb051278/crates/libtmux/docs/migration.md)

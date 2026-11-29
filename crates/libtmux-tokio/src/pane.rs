@@ -82,7 +82,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// `send_keys` sends it literally, so a key name such as `C-c` is typed rather
 /// than interpreted; `send_key_names` takes tmux's key vocabulary and fails on
 /// a name tmux does not recognize; `send_line` sends the text and Enter as one
-/// dispatch, so a dropped future cannot leave a line typed and not submitted.
+/// dispatch, so the caller can submit the text and Enter together.
 /// A retry can type the line twice.
 ///
 /// - Keys: [`send_keys`], [`send_key_names`], [`send_line`], [`send_prefix`]
@@ -1009,8 +1009,7 @@ impl Pane {
     ///
     /// # Errors
     ///
-    /// Returns an error when the process cannot be started, captured, or
-    /// awaited.
+    /// Returns an error if the client cannot start, read the result or reap the child.
     ///
     /// # Examples
     ///

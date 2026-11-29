@@ -88,8 +88,7 @@ mod settings;
 /// unless asked. `with_pane` creates a pane, runs an operation with it, and
 /// kills the pane afterwards: a failure to create it, to run the operation or
 /// to kill it comes back as a `ScopeError`, and a cleanup failure carries
-/// [`Error::AfterEffect`]. If the future is dropped, the pane is still killed
-/// while the Tokio runtime is alive. A layout is a [`Layout`] by name, or a
+/// [`Error::AfterEffect`]. See [`with_pane`] for cleanup after interruption. A layout is a [`Layout`] by name, or a
 /// saved string from [`Window::layout`] that restores pane sizes exactly; the
 /// mirrored layouts need tmux 3.5, and a saved string that tmux 3.8 produced
 /// is refused by an older tmux. `rotate` moves the panes round one position and
@@ -830,8 +829,7 @@ impl Window {
     ///
     /// # Errors
     ///
-    /// Returns an error when the process cannot be started, captured, or
-    /// awaited.
+    /// Returns an error if the client cannot start, read the result or reap the child.
     ///
     /// # Examples
     ///

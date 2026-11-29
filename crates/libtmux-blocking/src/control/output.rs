@@ -256,8 +256,8 @@ impl PaneOutput {
     ///
     /// # Errors
     ///
-    /// Returns connection or cleanup evidence, including a terminal error
-    /// already delivered by iteration and pending cleanup after its allowance.
+    /// Returns an undelivered connection or cleanup error. Cleanup may still be
+    /// pending when its allowance expires.
     pub fn shutdown(self) -> Result<(), Error> {
         self.events.shutdown()
     }
