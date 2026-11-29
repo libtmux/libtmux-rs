@@ -11,10 +11,26 @@ use super::{Resolver, WINDOW_FORMAT};
 use crate::Command;
 
 /// Create a window in a session.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, NewWindow, Plan, SendKeys};
+///
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("work"));
+/// let window = plan.add(NewWindow::new(session).name("editor"));
+/// plan.add(SendKeys::new(window.pane()).text("vim").enter());
+/// assert!(plan.validate().is_ok());
+/// ```
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "Create a window in a session.")
+)]
 pub struct NewWindow {
     pub(crate) target: SessionTarget,
     #[cfg_attr(
@@ -206,10 +222,26 @@ operation!(
 );
 
 /// Make a window the active one.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, NewWindow, Plan, SelectWindow};
+///
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("work"));
+/// let window = plan.add(NewWindow::new(session).name("editor"));
+/// plan.add(SelectWindow::new(window));
+/// assert!(plan.validate().is_ok());
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "Make a window the active one.")
+)]
 pub struct SelectWindow {
     pub(crate) target: WindowTarget,
 }
@@ -244,10 +276,23 @@ operation!(
 );
 
 /// Rename a window.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::WindowId;
+/// use libtmux_core::plan::{Plan, RenameWindow};
+///
+/// let mut plan = Plan::new();
+/// plan.add(RenameWindow::new("@0".parse::<WindowId>()?, "build#1"));
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(description = "Rename a window."))]
 pub struct RenameWindow {
     pub(crate) target: WindowTarget,
     #[cfg_attr(
@@ -297,10 +342,27 @@ operation!(
 );
 
 /// Destroy a window.
+///
+/// # Examples
+///
+/// Recording a kill performs no I/O:
+///
+/// ```
+/// use libtmux_core::WindowId;
+/// use libtmux_core::plan::{KillWindow, Op, Safety, WindowTarget};
+///
+/// let window: WindowId = "@7".parse()?;
+/// let kill = KillWindow::new(window.clone());
+/// assert!(matches!(kill.target(), WindowTarget::Id(id) if id == &window));
+/// let recorded: Op = kill.into();
+/// assert_eq!(recorded.safety(), Safety::Destructive);
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(description = "Destroy a window."))]
 pub struct KillWindow {
     pub(crate) target: WindowTarget,
 }
@@ -346,10 +408,30 @@ operation!(
 /// split, so applying it earlier is work the next split undoes.
 /// Plan execution checks every layout before dispatching recorded operations;
 /// constructing or previewing this operation performs no I/O.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::WindowId;
+/// use libtmux_core::plan::{Plan, SelectLayout, SplitWindow};
+///
+/// let window: WindowId = "@0".parse()?;
+/// let mut plan = Plan::new();
+/// plan.add(SplitWindow::new(window.clone()));
+/// plan.add(SelectLayout::new(window, "tiled"));
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Rearrange a window's panes into a named or described layout.\n\nApplied once the pane count is final: tmux rebalances a layout on the next\nsplit, so applying it earlier is work the next split undoes.\nPlan execution checks every layout before dispatching recorded operations;\nconstructing or previewing this operation performs no I/O."
+    )
+)]
 pub struct SelectLayout {
     pub(crate) target: WindowTarget,
     #[cfg_attr(

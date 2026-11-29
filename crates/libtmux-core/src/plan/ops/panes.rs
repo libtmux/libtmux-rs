@@ -20,10 +20,28 @@ use crate::{Command, SplitDirection};
 /// pane. `-t <window>` always resolves to the active pane, which a
 /// detached split never changes, so a chain of splits needs the pane
 /// form (`SplitWindow::from_pane`) after the first.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{PaneTarget, SplitTarget};
+///
+/// let pane: PaneId = "%7".parse()?;
+/// let target = SplitTarget::Pane(PaneTarget::from(pane.clone()));
+/// assert!(matches!(target, SplitTarget::Pane(PaneTarget::Id(id)) if id == pane));
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "`split-window`'s `-t`: a window (its active pane divides) or an exact\npane. `-t <window>` always resolves to the active pane, which a\ndetached split never changes, so a chain of splits needs the pane\nform (`SplitWindow::from_pane`) after the first."
+    )
+)]
 pub enum SplitTarget {
     /// Divides whichever pane in the window is currently active.
     Window(
@@ -84,10 +102,27 @@ where
 }
 
 /// Split a window, making a pane.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{SplitDirection, WindowId};
+/// use libtmux_core::plan::{Plan, SplitWindow};
+///
+/// let mut plan = Plan::new();
+/// let pane = plan.add(SplitWindow::new("@0".parse::<WindowId>()?));
+/// plan.add(SplitWindow::from_pane(pane).direction(SplitDirection::Right));
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "Split a window, making a pane.")
+)]
 pub struct SplitWindow {
     #[cfg_attr(
         feature = "serde",
@@ -331,10 +366,33 @@ operation!(
 /// two of them still share one tmux invocation under a folding planner.
 /// [`crate::plan::Plan::validate`] rejects a `SendKeys` that carries both,
 /// before a plan runs.
+///
+/// # Examples
+///
+/// Literal text and named keys need separate commands, but can share a dispatch:
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{Plan, Planner, SendKeys};
+///
+/// let pane: PaneId = "%0".parse()?;
+/// let mut plan = Plan::new();
+/// plan.chain(SendKeys::new(pane.clone()).text("C-c"));
+/// plan.chain(SendKeys::new(pane).keys(["Enter"]));
+/// assert!(plan.validate().is_ok());
+/// assert_eq!(Planner::Folding.steps(&plan).len(), 1);
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Send text or named keys to a pane.\n\n[`SendKeys::text`] and [`SendKeys::keys`] cannot both be set: tmux\nresolves every `send-keys` argument against its key table unless `-l`\nliteralizes it, and `-l` covers every argument of the `send-keys` it sits\non. So literal text and named keys cannot share one `send-keys`, though\ntwo of them still share one tmux invocation under a folding planner.\n[`crate::plan::Plan::validate`] rejects a `SendKeys` that carries both,\nbefore a plan runs."
+    )
+)]
 pub struct SendKeys {
     pub(crate) target: PaneTarget,
     #[cfg_attr(
@@ -475,10 +533,27 @@ operation!(
 );
 
 /// Make a pane the active one.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::WindowId;
+/// use libtmux_core::plan::{Plan, SelectPane, SplitWindow};
+///
+/// let mut plan = Plan::new();
+/// let pane = plan.add(SplitWindow::new("@0".parse::<WindowId>()?));
+/// plan.add(SelectPane::new(pane));
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "Make a pane the active one.")
+)]
 pub struct SelectPane {
     pub(crate) target: PaneTarget,
 }
@@ -517,10 +592,32 @@ operation!(
 /// Deliberately not [`Chainable`]: its stdout is the answer, and a folded run
 /// returns one merged stdout with no per-command boundary, so folding it would
 /// mix its lines with its neighbours'.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{CapturePane, Plan, Planner, SendKeys, StepReason};
+///
+/// let pane: PaneId = "%0".parse()?;
+/// let mut plan = Plan::new();
+/// plan.add(SendKeys::new(pane.clone()).text("status"));
+/// plan.add(CapturePane::new(pane));
+/// let steps = Planner::Folding.explain(&plan);
+/// assert_eq!(steps.len(), 2);
+/// assert_eq!(steps[1].1, StepReason::ReadsOutput);
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Read a pane's contents.\n\nDeliberately not [`Chainable`]: its stdout is the answer, and a folded run\nreturns one merged stdout with no per-command boundary, so folding it would\nmix its lines with its neighbours'."
+    )
+)]
 pub struct CapturePane {
     pub(crate) target: PaneTarget,
     escape_sequences: bool,
@@ -568,10 +665,27 @@ operation!(
 );
 
 /// Destroy a pane.
+///
+/// # Examples
+///
+/// Recording a kill performs no I/O:
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{KillPane, Op, PaneTarget, Safety};
+///
+/// let pane: PaneId = "%7".parse()?;
+/// let kill = KillPane::new(pane.clone());
+/// assert!(matches!(kill.target(), PaneTarget::Id(id) if id == &pane));
+/// let recorded: Op = kill.into();
+/// assert_eq!(recorded.safety(), Safety::Destructive);
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(description = "Destroy a pane."))]
 pub struct KillPane {
     pub(crate) target: PaneTarget,
 }

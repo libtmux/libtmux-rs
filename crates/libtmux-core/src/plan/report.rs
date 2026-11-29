@@ -2,6 +2,16 @@ use super::OperationKind;
 use crate::{CreatedPane, CreatedSession, CreatedWindow, TmuxText};
 
 /// How an operation ended.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::Outcome;
+///
+/// assert!(Outcome::Complete.is_complete());
+/// assert!(!Outcome::Unknown.is_complete());
+/// assert!(!Outcome::Skipped.is_complete());
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Outcome {
     /// tmux ran it and accepted it.
@@ -28,6 +38,19 @@ impl Outcome {
 }
 
 /// How much a run could tell about each operation's outcome.
+///
+/// # Examples
+///
+/// A failed merged invocation cannot establish which operation ran:
+///
+/// ```
+/// use libtmux_core::plan::{Attribution, OperationKind, OperationReport, Outcome};
+///
+/// let report = OperationReport::new(0, OperationKind::SendKeys, Outcome::Unknown,
+///     Some(Attribution::Merged), None);
+/// assert_eq!(report.attribution(), Some(Attribution::Merged));
+/// assert!(!report.outcome().is_complete());
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Attribution {
     /// Each operation had its own exit status.
@@ -37,6 +60,17 @@ pub enum Attribution {
 }
 
 /// The typed value one operation produced.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{TmuxText, plan::OperationValue};
+///
+/// let captured = OperationValue::CapturedPane(TmuxText::from(vec![0xff, b'\n']));
+/// if let OperationValue::CapturedPane(text) = captured {
+///     assert_eq!(text.as_bytes(), &[0xff, b'\n']);
+/// }
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum OperationValue {
@@ -56,6 +90,20 @@ pub enum OperationValue {
 }
 
 /// What one recorded operation produced, in plan order.
+///
+/// # Examples
+///
+/// Inspect a recorded acknowledgement in its original plan position:
+///
+/// ```
+/// use libtmux_core::plan::{Attribution, OperationKind, OperationReport, OperationValue, Outcome};
+///
+/// let report = OperationReport::new(0, OperationKind::SendKeys, Outcome::Complete,
+///     Some(Attribution::PerCommand), Some(OperationValue::Acknowledged));
+/// assert_eq!(report.index(), 0);
+/// assert!(report.outcome().is_complete());
+/// assert_eq!(report.value(), Some(&OperationValue::Acknowledged));
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OperationReport {
     index: usize,

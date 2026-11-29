@@ -80,6 +80,23 @@ impl ProcessStatus {
 ///
 /// A non-zero exit status is returned as data. Output bytes are never trimmed,
 /// decoded, or mirrored between streams.
+///
+/// # Examples
+///
+/// Check refusal separately from transport failure, then preserve exact bytes:
+///
+/// ```no_run
+/// use libtmux_core::driver::CommandResult;
+/// use std::io::{self, Write};
+///
+/// fn print_capture(result: CommandResult) -> Result<(), Box<dyn std::error::Error>> {
+///     if let Some(error) = result.refusal_for("capture-pane") {
+///         return Err(error.into());
+///     }
+///     io::stdout().lock().write_all(result.stdout())?;
+///     Ok(())
+/// }
+/// ```
 pub struct CommandResult {
     request_id: RequestId,
     command: CommandSummary,

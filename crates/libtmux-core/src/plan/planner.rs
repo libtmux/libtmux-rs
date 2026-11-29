@@ -10,6 +10,22 @@ use std::collections::BTreeSet;
 use super::{Op, Plan};
 
 /// One tmux invocation: the operations it carries, in order.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::WindowId;
+/// use libtmux_core::plan::{Plan, Planner, SendKeys, SplitWindow};
+///
+/// let mut plan = Plan::new();
+/// let pane = plan.add(SplitWindow::new("@0".parse::<WindowId>()?).focus());
+/// plan.add(SendKeys::new(pane).text("cargo test").enter());
+/// let steps = Planner::Marked.steps(&plan);
+/// assert_eq!(steps.len(), 1);
+/// assert_eq!(steps[0].indices(), &[0, 1]);
+/// assert!(steps[0].is_marked());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Step {
     indices: Vec<usize>,
@@ -74,6 +90,19 @@ impl Step {
 ///
 /// The answer a caller wants from [`Planner::explain`] is usually "why is this
 /// not cheaper", so the reasons name the obstacle rather than the outcome.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{CapturePane, Plan, Planner, StepReason};
+///
+/// let mut plan = Plan::new();
+/// plan.add(CapturePane::new("%0".parse::<PaneId>()?));
+/// let explanation = Planner::Folding.explain(&plan);
+/// assert_eq!(explanation[0].1, StepReason::ReadsOutput);
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum StepReason {

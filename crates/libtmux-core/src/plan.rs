@@ -71,6 +71,17 @@ pub use report::{Attribution, OperationReport, OperationValue, Outcome};
 ///
 /// Carried as data rather than left implicit so a planner, a safety policy,
 /// and a documentation table all read the same answer.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{CapturePane, KillPane, NewWindow, Operation, Scope};
+///
+/// assert!(CapturePane::EFFECTS.read_only);
+/// assert!(CapturePane::EFFECTS.reads_output);
+/// assert!(KillPane::EFFECTS.destructive);
+/// assert_eq!(NewWindow::EFFECTS.creates, Some(Scope::Window));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -102,9 +113,22 @@ impl Effects {
 }
 
 /// The tmux object an operation addresses or makes.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, Operation, Scope, SplitWindow};
+///
+/// assert_eq!(NewSession::EFFECTS.creates, Some(Scope::Session));
+/// assert_eq!(SplitWindow::EFFECTS.creates, Some(Scope::Pane));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "The tmux object an operation addresses or makes.")
+)]
 pub enum Scope {
     /// A tmux session.
     Session,
@@ -115,6 +139,19 @@ pub enum Scope {
 }
 
 /// Why a plan dependency is invalid.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{Plan, PlanValidationErrorKind, SendKeys};
+///
+/// let mut plan = Plan::new();
+/// plan.add(SendKeys::new("%0".parse::<PaneId>()?).text("C-c").keys(["Enter"]));
+/// let error = plan.validate().err().ok_or("mixed literal text and keys should fail")?;
+/// assert_eq!(error.kind(), PlanValidationErrorKind::SendKeysTextWithKeys);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum PlanValidationErrorKind {
@@ -140,6 +177,24 @@ pub enum PlanValidationErrorKind {
 /// arguments cannot render as one tmux command.
 ///
 /// No tmux command is dispatched when validation fails.
+///
+/// # Examples
+///
+/// A slot from another plan is refused before anything reaches tmux:
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, Plan, PlanValidationErrorKind, SendKeys};
+///
+/// let mut first = Plan::new();
+/// let pane = first.add(NewSession::new("first")).pane();
+/// let mut second = Plan::new();
+/// second.add(NewSession::new("second"));
+/// second.add(SendKeys::new(pane).text("build"));
+/// let error = second.validate().err().ok_or("a foreign slot should fail")?;
+/// assert_eq!(error.kind(), PlanValidationErrorKind::SourceProvenanceMismatch);
+/// assert_eq!((error.step(), error.source_step()), (1, 0));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PlanValidationError {
     step: usize,
@@ -279,6 +334,16 @@ impl ProducerIdentity {
 ///
 /// This is not confinement: operations can launch commands or send terminal
 /// input whose indirect effects are unrestricted.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{CapturePane, KillWindow, Operation, Safety, SendKeys};
+///
+/// assert_eq!(CapturePane::SAFETY, Safety::ReadOnly);
+/// assert_eq!(SendKeys::SAFETY, Safety::Mutating);
+/// assert_eq!(KillWindow::SAFETY, Safety::Destructive);
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Safety {
@@ -391,16 +456,53 @@ impl<T> PartialEq for Slot<T> {
 impl<T> Eq for Slot<T> {}
 
 /// Marker for a slot that points at a session.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, NewWindow, Plan, SessionSlot, Slot};
+///
+/// let mut plan = Plan::new();
+/// let session: Slot<SessionSlot> = plan.add(NewSession::new("build"));
+/// plan.add(NewWindow::new(session).name("logs"));
+/// assert!(plan.validate().is_ok());
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SessionSlot;
 
 /// Marker for a slot that points at a window.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::SessionId;
+/// use libtmux_core::plan::{NewWindow, Plan, SendKeys, Slot, WindowSlot};
+///
+/// let mut plan = Plan::new();
+/// let window: Slot<WindowSlot> = plan.add(NewWindow::new("$0".parse::<SessionId>()?));
+/// plan.add(SendKeys::new(window.pane()).text("cargo test").enter());
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WindowSlot;
 
 /// Marker for a slot that points at a pane.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::WindowId;
+/// use libtmux_core::plan::{PaneSlot, Plan, SendKeys, Slot, SplitWindow};
+///
+/// let mut plan = Plan::new();
+/// let pane: Slot<PaneSlot> = plan.add(SplitWindow::new("@0".parse::<WindowId>()?));
+/// plan.add(SendKeys::new(pane).text("cargo test").enter());
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PaneSlot;
@@ -428,10 +530,27 @@ impl Slot<WindowSlot> {
 }
 
 /// A `-t` target naming a pane, resolved when the plan runs.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::PaneId;
+/// use libtmux_core::plan::{PaneTarget, Plan, SendKeys};
+///
+/// let target: PaneTarget = "%7".parse::<PaneId>()?.into();
+/// let mut plan = Plan::new();
+/// plan.add(SendKeys::new(target).text("cargo test").enter());
+/// assert!(plan.validate().is_ok());
+/// # Ok::<(), libtmux_core::IdParseError>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "A `-t` target naming a pane, resolved when the plan runs.")
+)]
 pub enum PaneTarget {
     /// A pane that already exists.
     Id(
@@ -450,10 +569,26 @@ pub enum PaneTarget {
 }
 
 /// A `-t` target naming a window, resolved when the plan runs.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, Plan, RenameWindow, WindowTarget};
+///
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("work"));
+/// let target: WindowTarget = session.window().into();
+/// plan.add(RenameWindow::new(target, "editor"));
+/// assert!(plan.validate().is_ok());
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "A `-t` target naming a window, resolved when the plan runs.")
+)]
 pub enum WindowTarget {
     /// A window that already exists.
     Id(
@@ -472,10 +607,25 @@ pub enum WindowTarget {
 }
 
 /// A `-t` target naming a session, resolved when the plan runs.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, NewWindow, Plan, SessionTarget};
+///
+/// let mut plan = Plan::new();
+/// let target: SessionTarget = plan.add(NewSession::new("work")).into();
+/// plan.add(NewWindow::new(target).name("editor"));
+/// assert!(plan.validate().is_ok());
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(description = "A `-t` target naming a session, resolved when the plan runs.")
+)]
 pub enum SessionTarget {
     /// A session that already exists.
     Id(
@@ -552,6 +702,17 @@ target_conversions!(SessionTarget, SessionId, SessionSlot, Scope::Session);
 /// Implemented by this crate's operation types, not by callers: a plan folds
 /// operations into shared tmux invocations, and that is only sound for the
 /// commands whose rendering and results it knows.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{CapturePane, Operation, Safety};
+///
+/// fn can_read_output<O: Operation>() -> bool {
+///     O::SAFETY == Safety::ReadOnly && O::EFFECTS.reads_output
+/// }
+/// assert!(can_read_output::<CapturePane>());
+/// ```
 pub trait Operation: Into<Op> {
     /// What [`Plan::add`] hands back, which is a [`Slot`] when this creates
     /// something and `()` when it does not.
@@ -587,8 +748,26 @@ pub trait Operation: Into<Op> {
 pub trait Chainable: Operation {}
 
 /// Turns a recorded step index into whatever [`Plan::add`] returns for it.
+///
+/// # Examples
+///
+/// Use `Plan::add` in ordinary code. A recorded producer can also recover its
+/// typed slot from that same plan:
+///
+/// ```
+/// use libtmux_core::plan::{FromStep, NewSession, Plan, SessionSlot, Slot};
+///
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("work"));
+/// let same: Slot<SessionSlot> = FromStep::from_step(0, &plan);
+/// assert_eq!(same, session);
+/// ```
 pub trait FromStep {
     /// Build the handle for the operation recorded at `index`.
+    ///
+    /// # Panics
+    ///
+    /// The [`Slot`] implementation panics when `index` is outside the plan.
     fn from_step(index: usize, plan: &Plan) -> Self;
 }
 
@@ -610,11 +789,22 @@ macro_rules! operation_set {
         /// A plan holds these rather than boxed trait objects: the set of commands is
         /// closed, so an enum keeps a plan allocation-free per step, `Clone`, and
         /// inspectable without downcasting.
+        ///
+        /// # Examples
+        ///
+        /// ```
+        /// use libtmux_core::plan::{NewSession, Op, OperationKind, Scope};
+        ///
+        /// let operation: Op = NewSession::new("work").into();
+        /// assert_eq!(operation.kind(), OperationKind::NewSession);
+        /// assert_eq!(operation.effects().creates, Some(Scope::Session));
+        /// ```
         #[derive(Clone, Debug)]
         #[non_exhaustive]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
         #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+        #[cfg_attr(feature = "schema", schemars(description = "One recorded operation.\n\nA plan holds these rather than boxed trait objects: the set of commands is\nclosed, so an enum keeps a plan allocation-free per step, `Clone`, and\ninspectable without downcasting."))]
         pub enum Op {
             $(
                 $(#[$meta])*
@@ -623,6 +813,17 @@ macro_rules! operation_set {
         }
 
         /// Which operation a result describes, without retaining its arguments.
+        ///
+        /// # Examples
+        ///
+        /// ```
+        /// use libtmux_core::plan::{NewSession, OperationKind, Plan};
+        ///
+        /// let mut plan = Plan::new();
+        /// plan.add(NewSession::new("work"));
+        /// assert_eq!(plan.steps()[0].kind(), OperationKind::NewSession);
+        /// assert_eq!(OperationKind::NewSession.name(), "new-session");
+        /// ```
         #[derive(Clone, Copy, Debug, Eq, PartialEq)]
         #[non_exhaustive]
         pub enum OperationKind {

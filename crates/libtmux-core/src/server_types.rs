@@ -7,6 +7,16 @@ use crate::driver::Error;
 /// An enum rather than two flags because tmux's `-r` and `-w` are exclusive:
 /// passing both is a contradiction the type makes unrepresentable.
 ///
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::server_types::{AccessMode, parse_access_rule};
+///
+/// let observer = parse_access_rule("observer (R)")?;
+/// assert_eq!(observer.mode(), AccessMode::ReadOnly);
+/// # Ok::<(), libtmux_core::driver::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AccessMode {
     /// May attach and watch, but not act.
@@ -24,6 +34,16 @@ pub enum AccessMode {
 /// such a release can print names a user, so decoding one reports
 /// [`Principal::User`].
 ///
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::server_types::{Principal, parse_access_rule};
+///
+/// assert_eq!(parse_access_rule("readers (G,R)")?.principal(), Principal::Group);
+/// assert_eq!(parse_access_rule("observer (R)")?.principal(), Principal::User);
+/// # Ok::<(), libtmux_core::driver::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Principal {
     /// The entry names an operating-system user.
@@ -34,6 +54,18 @@ pub enum Principal {
 
 /// One entry of the server's access list.
 ///
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::server_types::{AccessMode, Principal, parse_access_rule};
+///
+/// let rule = parse_access_rule("readers (G,R)")?;
+/// assert_eq!(rule.name(), "readers");
+/// assert_eq!(rule.principal(), Principal::Group);
+/// assert_eq!(rule.mode(), AccessMode::ReadOnly);
+/// # Ok::<(), libtmux_core::driver::Error>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AccessRule {
     name: String,
@@ -103,6 +135,15 @@ pub fn parse_access_rule(line: &str) -> Result<AccessRule, Error> {
 
 /// Which prompt tmux is remembering answers for.
 ///
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::server_types::PromptKind;
+///
+/// assert_eq!(PromptKind::Command.name(), "command");
+/// assert_eq!(PromptKind::Search.name(), "search");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PromptKind {
     /// The `:` command prompt.
@@ -133,6 +174,15 @@ impl PromptKind {
 /// Each opens a mode on a client and returns as soon as tmux accepts it; the
 /// user's eventual choice is not reported back here.
 ///
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::server_types::Chooser;
+///
+/// let command = Chooser::Tree.command();
+/// assert_eq!(command, "choose-tree");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum Chooser {

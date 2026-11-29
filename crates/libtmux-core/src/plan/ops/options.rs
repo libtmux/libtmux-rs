@@ -11,10 +11,22 @@ use crate::plan::ProducerIdentity;
 use crate::plan::SlotUse;
 
 /// Set a tmux option.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, Plan, SetOption};
+///
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("work"));
+/// plan.add(SetOption::session(session, "status", "off"));
+/// assert!(plan.validate().is_ok());
+/// ```
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(description = "Set a tmux option."))]
 pub struct SetOption {
     scope: OptionScope,
     #[cfg_attr(
@@ -164,10 +176,32 @@ operation!(
 /// Applied before anything runs in the session, so a command started later
 /// sees the environment the caller described rather than the one tmux
 /// happened to inherit.
+///
+/// # Examples
+///
+/// Diagnostic summaries withhold environment values:
+///
+/// ```
+/// use libtmux_core::SessionId;
+/// use libtmux_core::plan::{Plan, SetEnvironment};
+///
+/// let mut plan = Plan::new();
+/// plan.add(SetEnvironment::new("$0".parse::<SessionId>()?, "TOKEN", "private-value"));
+/// let commands = plan.preview();
+/// let command = commands[0].as_ref().ok_or("the explicit target should render")?;
+/// assert!(!command.summary().to_string().contains("private-value"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(deny_unknown_fields))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(
+    feature = "schema",
+    schemars(
+        description = "Set a variable in a session's environment.\n\nApplied before anything runs in the session, so a command started later\nsees the environment the caller described rather than the one tmux\nhappened to inherit."
+    )
+)]
 pub struct SetEnvironment {
     pub(crate) target: SessionTarget,
     #[cfg_attr(

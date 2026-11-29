@@ -27,6 +27,27 @@ use super::Error;
 /// need not implement [`std::error::Error`] at all, so there is no
 /// `&(dyn Error + 'static)` to hand back even when `Display` can show it.
 /// Match the variant to reach it directly.
+///
+/// # Examples
+///
+/// A failed body keeps its own error type, and a failed cleanup retains it:
+///
+/// ```
+/// use libtmux_core::driver::{Error, ScopeError};
+///
+/// let failed: ScopeError<(), &str> = ScopeError::OperationAndCleanup {
+///     operation: "build failed",
+///     cleanup: Error::ShutdownPending,
+/// };
+/// match failed {
+///     ScopeError::OperationAndCleanup { operation, cleanup } => {
+///         assert_eq!(operation, "build failed");
+///         assert!(matches!(cleanup, Error::ShutdownPending));
+///     }
+///     _ => return Err("both causes should remain available".into()),
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[non_exhaustive]
 pub enum ScopeError<T, E> {
     /// The resource could not be created; the operation did not run.

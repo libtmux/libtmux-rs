@@ -23,6 +23,20 @@ pub use scoped::ScopeError;
 /// The category of an invalid `ServerBuilder` configuration.
 ///
 /// Rejected path and environment bytes are never retained by this value.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::driver::{Error, ServerConfigurationErrorKind};
+///
+/// fn needs_a_tmux_parent(error: &Error) -> bool {
+///     matches!(error, Error::InvalidServerConfiguration {
+///         kind: ServerConfigurationErrorKind::NotInsideTmux, ..
+///     })
+/// }
+///
+/// assert!(!needs_a_tmux_parent(&Error::ShutdownPending));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ServerConfigurationErrorKind {
@@ -185,6 +199,19 @@ pub enum OptionErrorKind {
 ///
 /// These diagnostics distinguish an unused socket from a connection lost while
 /// running a command. The wording alone does not establish which effects ran.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::driver::{Error, ErrorKind, ServerGoneKind};
+///
+/// let error = Error::ServerGone {
+///     command: "list-sessions",
+///     kind: ServerGoneKind::Lost,
+/// };
+/// assert_eq!(error.kind(), ErrorKind::ServerGone);
+/// assert!(!error.is_transient(), "a lost reply does not prove no effect");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum ServerGoneKind {
@@ -272,6 +299,27 @@ pub use crate::IdParseError;
 /// allocating Core; independently constructed servers do not share its scope.
 /// The identity is not globally unique, a process ID, an internal attempt ID,
 /// or a control-mode protocol-block ID.
+///
+/// # Examples
+///
+/// Preserve independent failures when an operation and its cleanup both fail:
+///
+/// ```
+/// use libtmux_core::driver::Error;
+///
+/// let result = Error::after_cleanup::<()>(
+///     Err(Error::ShutdownPending),
+///     Err(Error::ShutdownPending),
+/// );
+/// match result {
+///     Err(Error::OperationAndCleanup { primary, cleanup }) => {
+///         assert!(matches!(*primary, Error::ShutdownPending));
+///         assert!(matches!(*cleanup, Error::ShutdownPending));
+///     }
+///     _ => return Err("both causes should remain available".into()),
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -990,6 +1038,19 @@ fn exit_code_text(code: Option<i32>) -> String {
 }
 
 /// The kind of tmux object a failure refers to.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::driver::{Error, ObjectKind};
+///
+/// fn missing_pane(error: &Error) -> bool {
+///     matches!(error, Error::ObjectGone { kind: ObjectKind::Pane, .. })
+/// }
+///
+/// assert!(!missing_pane(&Error::ShutdownPending));
+/// assert_eq!(ObjectKind::Pane.to_string(), "pane");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ObjectKind {
@@ -1018,6 +1079,23 @@ impl fmt::Display for ObjectKind {
 ///
 /// This never retains row bytes, snapshot text, or decoded values, so it is
 /// safe to log wherever the rest of [`Error`] is.
+///
+/// # Examples
+///
+/// Read coordinates from a decode failure without retaining pane text:
+///
+/// ```
+/// use libtmux_core::driver::Error;
+///
+/// fn failed_column(error: &Error) -> Option<&'static str> {
+///     match error {
+///         Error::DecodeListing { detail, .. } => detail.field_name(),
+///         _ => None,
+///     }
+/// }
+///
+/// assert_eq!(failed_column(&Error::ShutdownPending), None);
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ListingDecodeError {
     inner: crate::formats::FormatCodecError,

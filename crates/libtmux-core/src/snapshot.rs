@@ -275,6 +275,20 @@ mod sealed {
 }
 
 /// A typed field from an observed tmux object. Reading it performs no I/O.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_core::{Availability, SessionSnapshot};
+/// use libtmux_core::query::ReadField;
+///
+/// fn stored<F: ReadField<SessionSnapshot>>(
+///     snapshot: &SessionSnapshot,
+///     field: F,
+/// ) -> Availability<F::Value<'_>> {
+///     snapshot.get(field)
+/// }
+/// ```
 #[cfg(feature = "query")]
 pub trait ReadField<Target>: Copy + sealed::Sealed {
     /// What a read yields: `&TmuxText` or a borrowed typed ID for a text
