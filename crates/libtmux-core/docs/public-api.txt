@@ -2163,6 +2163,7 @@ struct_field libtmux_core::Error::Version::0: Box<libtmux_core::VersionError>
 struct_field libtmux_core::Error::VersionProbeFailed::diagnostic_len: usize
 struct_field libtmux_core::Error::VersionProbeFailed::late: bool
 struct_field libtmux_core::Error::VersionProbeFailed::status: Option<i32>
+struct_field libtmux_core::Error::WindowIndexInUse::index: u32
 struct_field libtmux_core::LayoutSpec::Named::0: libtmux_core::Layout
 struct_field libtmux_core::LayoutSpec::Saved::0: std::ffi::OsString
 struct_field libtmux_core::PaneFields::alternate_saved_x: libtmux_core::query::IntegerField<Target, u32>
@@ -2555,6 +2556,7 @@ variant libtmux_core::Error::UnconfirmedCreation
 variant libtmux_core::Error::UnsupportedVersion
 variant libtmux_core::Error::Version
 variant libtmux_core::Error::VersionProbeFailed
+variant libtmux_core::Error::WindowIndexInUse
 variant libtmux_core::Error::WrongEndpoint
 variant libtmux_core::Layout::EvenHorizontal
 variant libtmux_core::Layout::EvenVertical
