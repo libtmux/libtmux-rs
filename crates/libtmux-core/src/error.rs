@@ -212,9 +212,7 @@ pub enum Error {
         late: bool,
     },
     /// A clean native reply reports a duplicate name without a verified receipt.
-    #[error(
-        "tmux reports the session name is in use. Before retrying, inspect the server."
-    )]
+    #[error("tmux reports the session name is in use. Before retrying, inspect the server.")]
     SessionNameInUse,
     /// A clean native reply reports an occupied index without a verified receipt.
     ///
