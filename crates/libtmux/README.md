@@ -219,7 +219,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.1", features = ["test-support"] }
+libtmux = { version = "0.1.2", features = ["test-support"] }
 ```
 
 ```rust,no_run
