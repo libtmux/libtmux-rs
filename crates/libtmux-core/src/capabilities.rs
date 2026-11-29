@@ -3,6 +3,17 @@
 use crate::TmuxVersion;
 
 /// Capabilities of the configured tmux executable.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{EngineCapabilities, TmuxVersion};
+///
+/// let version = TmuxVersion::parse_output(b"tmux 3.8\n")?;
+/// let capabilities = EngineCapabilities::from_tmux_version(version);
+/// assert_eq!(capabilities.tmux_version().raw(), "3.8");
+/// # Ok::<(), libtmux_core::VersionError>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EngineCapabilities {
     tmux_version: TmuxVersion,

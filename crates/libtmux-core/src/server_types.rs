@@ -160,6 +160,18 @@ impl Chooser {
 }
 
 /// Whether tmux signalled the requested channel within the caller’s deadline.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::ChannelWait;
+///
+/// fn received(outcome: ChannelWait) -> bool {
+///     matches!(outcome, ChannelWait::Signalled)
+/// }
+/// assert!(received(ChannelWait::Signalled));
+/// assert!(!received(ChannelWait::TimedOut));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum ChannelWait {

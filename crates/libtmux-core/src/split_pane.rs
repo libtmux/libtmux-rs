@@ -26,6 +26,21 @@ pub struct SplitPane {
 }
 
 /// The size requested for a newly split pane.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{CreationNonce, NewSession, PaneSize, SplitDirection, SplitPane};
+///
+/// let created = NewSession::new("work")
+///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// let request = SplitPane::new(SplitDirection::Right).size(PaneSize::Percent(35));
+/// let arguments = request.ordinary_arguments(
+///     created.pane(), CreationNonce::from_bytes([0x42; 16]),
+/// );
+/// assert!(arguments.iter().any(|argument| argument == "35%"));
+/// # Ok::<(), libtmux_core::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum PaneSize {
     /// A number of rows or columns along the split direction.

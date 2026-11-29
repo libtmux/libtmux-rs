@@ -290,6 +290,20 @@ impl CreatedPane {
 }
 
 /// The operation whose verified receipt supplied creation evidence.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{CreationReceipt, NewSession};
+///
+/// let created = NewSession::new("work")
+///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// let receipt = CreationReceipt::from(created);
+/// assert!(receipt.as_session().is_some());
+/// assert!(receipt.as_pane().is_none());
+/// assert_eq!(receipt.pane().id().to_string(), "%7");
+/// # Ok::<(), libtmux_core::Error>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CreationReceipt {
     /// A session and its initial window and pane.

@@ -29,6 +29,22 @@ pub struct NewWindow {
 }
 
 /// Where a new window goes relative to its target index.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{CreationNonce, NewSession, NewWindow, WindowPlacement};
+///
+/// let created = NewSession::new("work")
+///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// let request = NewWindow::new("editor").index(2).placement(WindowPlacement::Before);
+/// let arguments = request.ordinary_arguments(
+///     &created.session_key(), CreationNonce::from_bytes([0x42; 16]),
+/// );
+/// assert!(arguments.iter().any(|argument| argument == "-b"));
+/// assert!(arguments.iter().any(|argument| argument == "$8:2"));
+/// # Ok::<(), libtmux_core::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum WindowPlacement {
     /// Insert before the target index, shifting existing windows.
