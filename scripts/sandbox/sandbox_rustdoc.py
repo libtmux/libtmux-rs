@@ -17,8 +17,9 @@ if __name__ == "__main__":
     command = ["rustdoc", *arguments]
     environment = dict(os.environ)
     restore_environment(environment)
-    if "--test" in arguments and "--test-runtool" not in arguments:
-        # These Cargo versions give the whole rustdoc invocation one socket directory.
+    if "--test" in arguments:
+        # Rustdoc can merge several live examples into one program sharing a socket.
         environment["RUST_TEST_THREADS"] = "1"
-        raise SystemExit(main(command, environment))
+        if "--test-runtool" not in arguments:
+            raise SystemExit(main(command, environment))
     os.execvpe("rustdoc", command, environment)

@@ -10,7 +10,7 @@ gives the reasoning and the exit statuses.
 | File | What it does |
 | --- | --- |
 | `sandbox_runner.py` | The Cargo target runner in `.cargo/config.toml`. It runs one binary with no inherited server and a private `TMUX_TMPDIR`, then stops any server the binary left there and removes the directory. |
-| `sandbox_rustdoc.py` | Runs older Cargo doctests inside the same private socket environment. Cargo toolchains supplying a test runner pass it directly to rustdoc. |
+| `sandbox_rustdoc.py` | Runs merged doctests in sequence. When Cargo omits its test runner, it also gives rustdoc a private socket directory. |
 | `sandbox_outside.py` | Looks, and only looks, at the default sockets a bare client would use outside the sandbox. Shared by the other two. |
 | `check_doctest_sandbox.py` | Runs the doctest canary through the runner and in an explicit private directory, then breaks the sandbox one way at a time. Each broken run must fail, name what is wrong and print no value. `just doctest-sandbox` runs it. |
 
