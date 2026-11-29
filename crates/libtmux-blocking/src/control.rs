@@ -367,13 +367,7 @@ impl ControlSender {
         if self.shared.stop.load(Ordering::Acquire) {
             return Err(ControlError::protocol(ControlFault::Closed, false));
         }
-        if let Some(error) = &self.shared.lock().terminal {
-            return Err(error.clone().before_submission());
-        }
-        let slot = supervisor::reserve(
-            &self.shared.available,
-            self.shared.limits.max_pending_requests,
-        )?;
+        let slot = self.shared.reserve_request(options)?;
         let phase = Arc::new(AtomicU8::new(QUEUED));
         let (tx, rx) = mpsc::sync_channel(1);
         let request = Request {
@@ -452,7 +446,10 @@ impl ControlSender {
             &Command::new("refresh-client")
                 .arg("-A")
                 .arg(format!("{pane}:pause")),
-            &RequestOptions::default().start()?,
+            &self
+                .native_server()
+                .core
+                .request(Instant::now().checked_add(self.timeout))?,
             RequestKind::Pause(pane),
         )
     }
@@ -467,7 +464,10 @@ impl ControlSender {
             &Command::new("refresh-client")
                 .arg("-A")
                 .arg(format!("{pane}:continue")),
-            &RequestOptions::default().start()?,
+            &self
+                .native_server()
+                .core
+                .request(Instant::now().checked_add(self.timeout))?,
             RequestKind::Continue(pane),
         )
     }
@@ -652,6 +652,28 @@ impl Shared {
             .wait_timeout(self.lock(), duration)
             .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
+    fn reserve_request(&self, options: &ActiveRequest) -> Result<supervisor::Permit, ControlError> {
+        loop {
+            supervisor::check_before_spawn(options)?;
+            let state = self.lock();
+            if let Some(error) = &state.terminal {
+                return Err(error.clone().before_submission());
+            }
+            if self.stop.load(Ordering::Acquire) {
+                return Err(ControlError::protocol(ControlFault::Closed, false));
+            }
+            if let Ok(permit) =
+                supervisor::reserve(&self.available, self.limits.max_pending_requests)
+            {
+                return Ok(permit);
+            }
+            let _guard = self
+                .changed
+                .wait_timeout(state, options.remaining(INTERVAL))
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+        }
+    }
+
     fn await_opening(&self, options: &ActiveRequest) -> Result<(), ControlError> {
         loop {
             let state = self.lock();

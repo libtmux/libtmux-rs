@@ -811,17 +811,22 @@ fn queued_cancellation(gate_cancelled: bool) {
         std::thread::sleep(INTERVAL);
     }
     let full = mode
-        .send(
+        .sender
+        .send_with(
             Command::new("display-message")
                 .arg("-p")
                 .arg("over-capacity"),
+            RequestOptions {
+                timeout: crate::RequestTimeout::After(Duration::from_millis(20)),
+                ..RequestOptions::default()
+            },
         )
         .unwrap_err();
     assert_eq!(full.effect(), Effect::NotSubmitted);
     assert!(matches!(
         std::error::Error::source(&full)
             .and_then(|source| source.downcast_ref::<libtmux_core::Error>()),
-        Some(libtmux_core::Error::Busy { limit: 2 })
+        Some(libtmux_core::Error::BeforeSpawn)
     ));
     cancellation.cancel();
     assert_eq!(
@@ -916,3 +921,49 @@ for line in sys.stdin:
             (root / 'unexpected').touch()
         block(b'OK\n')
 "#;
+
+#[test]
+fn waiting_for_control_capacity_resumes_after_the_active_reply() {
+    let fixture = ProtocolFixture::new("park");
+    let mode = fixture.attach(ControlLimits {
+        max_pending_requests: 1,
+        ..ControlLimits::default()
+    });
+    let first = mode.sender.clone();
+    let active = std::thread::spawn(move || {
+        first.send(Command::new("display-message").arg("-p").arg("park"))
+    });
+    fixture.wait_for("started");
+    let second = mode.sender.clone();
+    let queued = std::thread::spawn(move || {
+        second.send(Command::new("display-message").arg("-p").arg("later"))
+    });
+    std::thread::sleep(Duration::from_millis(30));
+    let returned_early = queued.is_finished();
+    std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
+    active.join().unwrap().unwrap();
+    queued.join().unwrap().unwrap();
+    assert!(!returned_early);
+    mode.shutdown().unwrap();
+}
+
+#[test]
+fn pause_and_continue_use_the_senders_reply_timeout() {
+    let fixture = ProtocolFixture::new("ordinary");
+    let mode = fixture
+        .attach(ControlLimits::default())
+        .reply_timeout(Duration::ZERO);
+    for result in [
+        mode.sender.pause_pane("%0".parse().unwrap()),
+        mode.sender.continue_pane("%0".parse().unwrap()),
+    ] {
+        let error = result.unwrap_err();
+        assert_eq!(error.effect(), Effect::NotSubmitted);
+        assert!(matches!(
+            std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<libtmux_core::Error>()),
+            Some(libtmux_core::Error::BeforeSpawn)
+        ));
+    }
+    mode.shutdown().unwrap();
+}
