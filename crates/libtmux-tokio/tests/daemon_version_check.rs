@@ -609,7 +609,16 @@ async fn real_tmux_compat_pre_probe_daemon_behind_a_current_client_is_refused() 
         return;
     };
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("owned fixture directory");
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let socket = directory.path().join("s");
     let started = native(
         &old,
@@ -658,7 +667,16 @@ async fn real_tmux_compat_pre_probe_daemon_is_refused_as_unsupported() {
         return;
     };
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("owned fixture directory");
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let socket = directory.path().join("s");
     let started = native(
         &old,
@@ -1358,7 +1376,16 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
         return;
     };
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("owned directory");
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let socket = directory.path().join("s");
     let old_mode = directory.path().join("old-mode");
     let startup = directory.path().join("started");
@@ -1467,7 +1494,16 @@ async fn strict_probe_accepts_the_actual_3_3a_creating_executable_basename() {
         return;
     };
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture");
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("owned fixture");
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let renamed = directory.path().join("renamed-tmux");
     std::os::unix::fs::symlink(minimum, &renamed).expect("native executable symlink");
     let report = ProcessCommand::new(&renamed)
@@ -1685,7 +1721,16 @@ async fn environment_parent_lookup_keeps_the_generation_that_supplied_the_pane()
 
     let mut outcomes = Vec::new();
     for lookup_window in [false, true] {
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("fixture directory");
+        let directory = tempfile::Builder::new()
+            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .tempdir_in("/tmp/libtmux-rs-test")
+            .expect("fixture directory");
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(directory.path()).unwrap().permissions(),
+            ) & 0o7777,
+            0o700,
+        );
         let active = directory.path().join("active");
         let next = directory.path().join("next");
         symlink(old.socket_path(), &active).expect("old endpoint");

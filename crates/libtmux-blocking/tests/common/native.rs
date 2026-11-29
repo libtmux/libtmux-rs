@@ -32,9 +32,12 @@ impl Fixture {
             .unwrap();
         let root = tempfile::Builder::new()
             .prefix("blocking-native-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir_in(fixture_root)
             .unwrap();
-        let executable = std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into());
+        let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
+            .filter(|value| !value.to_string_lossy().trim().is_empty())
+            .unwrap_or_else(|| "tmux".into());
         let server = Server::at(root.path().join("s"))
             .unwrap()
             .with_executable(executable.clone());
@@ -53,6 +56,9 @@ impl Fixture {
             .args(["-f", "/dev/null"])
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
+            .env_remove("LIBTMUX_SOCKET")
+            .env_remove("LIBTMUX_SOCKET_PATH")
+            .env_remove("LIBTMUX_SOCKET_NAME")
             .env("SHELL", "/bin/sh")
             .stdin(Stdio::null());
         command
@@ -108,6 +114,9 @@ impl Fixture {
             ])
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
+            .env_remove("LIBTMUX_SOCKET")
+            .env_remove("LIBTMUX_SOCKET_PATH")
+            .env_remove("LIBTMUX_SOCKET_NAME")
             .env("SHELL", "/bin/sh")
             .stdin(Stdio::null())
             .output()
@@ -162,6 +171,19 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = self.command().arg("kill-server").output();
     }
+}
+
+#[test]
+fn native_fixture_socket_parent_is_private() {
+    let fixture = Fixture::empty();
+    assert_eq!(
+        std::fs::metadata(fixture.root.path())
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o700
+    );
 }
 
 #[test]

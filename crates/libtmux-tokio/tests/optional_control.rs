@@ -4,7 +4,7 @@
 #![allow(clippy::expect_used)]
 
 use std::ffi::OsStr;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command as Native, Output};
 use std::time::Duration;
@@ -323,12 +323,24 @@ async fn real_tmux_compat_optional_scanner_a_long_native_socket_can_acquire_cont
     let Some(guard) = qualified_fixture().await else {
         return;
     };
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned long endpoint");
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("owned long endpoint");
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let padding = 100_usize
         .checked_sub(directory.path().as_os_str().len() + 1)
         .expect("fixture root leaves room for a long socket");
     let parent = directory.path().join("p".repeat(padding));
-    std::fs::create_dir(&parent).expect("long peer directory");
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&parent)
+        .expect("private long peer directory");
     let socket = parent.join("s");
     assert_eq!(socket.as_os_str().len(), 102);
     let binary = executable(&guard);

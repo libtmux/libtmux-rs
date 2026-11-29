@@ -9,7 +9,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use std::ffi::OsString;
-use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command as ProcessCommand;
 
@@ -365,9 +365,18 @@ struct Private {
 
 impl Private {
     fn new() -> Self {
-        Self {
-            directory: tempfile::tempdir_in(fixture_root()).expect("case directory"),
-        }
+        let directory = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(fixture_root())
+            .expect("case directory");
+        Self { directory }
+    }
+
+    fn create_root(&self) {
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(self.root())
+            .expect("private socket root");
     }
 
     fn root(&self) -> PathBuf {
@@ -375,7 +384,9 @@ impl Private {
     }
 
     fn tmux() -> OsString {
-        std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into())
+        std::env::var_os("LIBTMUX_TEST_TMUX")
+            .filter(|value| !value.to_string_lossy().trim().is_empty())
+            .unwrap_or_else(|| "tmux".into())
     }
 
     /// A tmux client that reads nothing from the developer's environment.
@@ -385,9 +396,10 @@ impl Private {
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("TMUX_TMPDIR", self.root())
+            .env("LIBTMUX_TEST_SANDBOX", self.root())
             .args(["-f", "/dev/null"])
             .args(arguments);
-        command.output().expect("bare tmux runs")
+        directory_output(&mut command)
     }
 }
 
@@ -406,12 +418,50 @@ impl Drop for Private {
             .arg(self.directory.path().join("named.sock"))
             .arg("kill-server")
             .output();
-        let _ = ProcessCommand::new(Self::tmux())
-            .env_clear()
-            .env("TMUX_TMPDIR", self.root())
-            .args(["-f", "/dev/null", "-L", "chosen-by-env", "kill-server"])
-            .output();
+        let _ = self.bare(&["-L", "chosen-by-env", "kill-server"]);
     }
+}
+
+fn directory_output(command: &mut ProcessCommand) -> std::process::Output {
+    let value = |name: &str| {
+        command
+            .get_envs()
+            .find_map(|(key, value)| (key == name).then_some(value).flatten())
+    };
+    let root = value("TMUX_TMPDIR").expect("TMUX_TMPDIR is unset");
+    let marker = value("LIBTMUX_TEST_SANDBOX").expect("LIBTMUX_TEST_SANDBOX is unset");
+    assert!(
+        !marker.is_empty() && marker == root,
+        "sandbox markers disagree"
+    );
+    let metadata = std::fs::symlink_metadata(root).expect("private socket root metadata");
+    assert!(metadata.is_dir(), "sandbox root is not a directory");
+    assert_eq!(metadata.permissions().mode() & 0o7777, 0o700);
+    command.output().expect("isolated child runs")
+}
+
+#[test]
+fn real_socket_directories_are_private_and_reject_mismatched_markers() {
+    let private = Private::new();
+    private.create_root();
+    let root = private.root();
+    for directory in [private.directory.path(), root.as_path()] {
+        assert_eq!(
+            std::fs::metadata(directory).unwrap().permissions().mode() & 0o7777,
+            0o700
+        );
+    }
+    let mut command = ProcessCommand::new("true");
+    command
+        .env_clear()
+        .env("TMUX_TMPDIR", private.root())
+        .env("LIBTMUX_TEST_SANDBOX", private.directory.path());
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| directory_output(
+            &mut command
+        )))
+        .is_err()
+    );
 }
 
 /// Create a session through a server built with the case's variables, from a
@@ -437,21 +487,22 @@ fn child_creates_session() {
 
 fn real_case(case: &str, environment: &[(&str, &OsString)]) -> Private {
     let private = Private::new();
-    std::fs::create_dir(private.root()).expect("private socket root");
+    private.create_root();
     let mut command = ProcessCommand::new(std::env::current_exe().expect("test executable"));
     command
         .args(["--exact", case, "--nocapture", "--test-threads=1"])
         .env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env(CHILD, private.directory.path())
-        .env("TMUX_TMPDIR", private.root());
+        .env("TMUX_TMPDIR", private.root())
+        .env("LIBTMUX_TEST_SANDBOX", private.root());
     for (name, value) in environment {
         command.env(name, value);
     }
     if let Some(tmux) = std::env::var_os("LIBTMUX_TEST_TMUX") {
         command.env("LIBTMUX_TEST_TMUX", tmux);
     }
-    let output = command.output().expect("child starts");
+    let output = directory_output(&mut command);
     assert!(
         output.status.success(),
         "{case} failed in its child: {}",
@@ -509,22 +560,23 @@ fn the_socket_path_variable_starts_the_server_a_bare_dash_s_finds() {
         return child_creates_session();
     }
     let private = Private::new();
-    std::fs::create_dir(private.root()).expect("private socket root");
+    private.create_root();
     let socket = private.directory.path().join("named.sock");
-    let output = ProcessCommand::new(std::env::current_exe().expect("test executable"))
-        .args([
-            "--exact",
-            "the_socket_path_variable_starts_the_server_a_bare_dash_s_finds",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .env(CHILD, private.directory.path())
-        .env("TMUX_TMPDIR", private.root())
-        .env(SOCKET_PATH, &socket)
-        .output()
-        .expect("child starts");
+    let output = directory_output(
+        ProcessCommand::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "the_socket_path_variable_starts_the_server_a_bare_dash_s_finds",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env(CHILD, private.directory.path())
+            .env("TMUX_TMPDIR", private.root())
+            .env("LIBTMUX_TEST_SANDBOX", private.root())
+            .env(SOCKET_PATH, &socket),
+    );
     assert!(
         output.status.success(),
         "{}",
@@ -631,21 +683,22 @@ fn a_control_client_is_pinned_when_no_socket_was_chosen() {
         return child_attaches_control(&directory);
     }
     let private = Private::new();
-    std::fs::create_dir(private.root()).expect("private socket root");
-    let output = ProcessCommand::new(std::env::current_exe().expect("test executable"))
-        .args([
-            "--exact",
-            "a_control_client_is_pinned_when_no_socket_was_chosen",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .env_clear()
-        .env("PATH", private.directory.path().join("bin"))
-        .env(CHILD, private.directory.path())
-        .env(REAL_TMUX, real_tmux())
-        .env("TMUX_TMPDIR", private.root())
-        .output()
-        .expect("child starts");
+    private.create_root();
+    let output = directory_output(
+        ProcessCommand::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "a_control_client_is_pinned_when_no_socket_was_chosen",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env_clear()
+            .env("PATH", private.directory.path().join("bin"))
+            .env(CHILD, private.directory.path())
+            .env(REAL_TMUX, real_tmux())
+            .env("TMUX_TMPDIR", private.root())
+            .env("LIBTMUX_TEST_SANDBOX", private.root()),
+    );
     assert!(
         output.status.success(),
         "{}",

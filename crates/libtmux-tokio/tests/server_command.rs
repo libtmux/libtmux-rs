@@ -192,15 +192,21 @@ fn assert_error_path_safe(error: &Error, secret: &str) {
 
 struct RealTmuxGuard {
     socket: PathBuf,
+    executable: OsString,
 }
 
 impl Drop for RealTmuxGuard {
     fn drop(&mut self) {
         drop(
-            process::Command::new("tmux")
+            process::Command::new(&self.executable)
                 .arg("-S")
                 .arg(&self.socket)
                 .arg("kill-server")
+                .env_remove("TMUX")
+                .env_remove("TMUX_PANE")
+                .env_remove("LIBTMUX_SOCKET")
+                .env_remove("LIBTMUX_SOCKET_PATH")
+                .env_remove("LIBTMUX_SOCKET_NAME")
                 .stdout(process::Stdio::null())
                 .stderr(process::Stdio::null())
                 .status(),
@@ -1111,14 +1117,27 @@ fn extreme_default_timeouts_do_not_overflow_current_thread_dispatch() {
 
 #[tokio::test]
 async fn real_tmux_preserves_literal_semicolon_effects_on_an_isolated_socket() {
-    let directory = tempfile::tempdir().expect("temporary directory");
+    fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
+    let directory = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("temporary directory");
+    assert_eq!(
+        fs::metadata(directory.path()).unwrap().permissions().mode() & 0o7777,
+        0o700
+    );
+    let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
+        .filter(|value| !value.to_string_lossy().trim().is_empty())
+        .unwrap_or_else(|| "tmux".into());
     let socket = directory.path().join("socket;");
     let config = directory.path().join("config;");
     fs::write(&config, "set -g status off\n").expect("config is writable");
     let _guard = RealTmuxGuard {
         socket: socket.clone(),
+        executable: executable.clone(),
     };
     let server = Server::builder()
+        .tmux_executable(&executable)
         .socket_path(&socket)
         .config_file(&config)
         .colors(256)
@@ -1177,12 +1196,17 @@ async fn real_tmux_preserves_literal_semicolon_effects_on_an_isolated_socket() {
 
     server.shutdown().await.expect("executor shutdown succeeds");
     drop(server);
-    let daemon_status = process::Command::new("tmux")
+    let daemon_status = process::Command::new(&executable)
         .arg("-S")
         .arg(&socket)
         .arg("has-session")
         .arg("-t")
         .arg("libtmux-foundation")
+        .env_remove("TMUX")
+        .env_remove("TMUX_PANE")
+        .env_remove("LIBTMUX_SOCKET")
+        .env_remove("LIBTMUX_SOCKET_PATH")
+        .env_remove("LIBTMUX_SOCKET_NAME")
         .status()
         .expect("external tmux client starts");
     assert!(

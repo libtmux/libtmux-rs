@@ -169,7 +169,16 @@ async fn reused_ids_from_another_generation_never_become_link_operands() {
     let replacement = TestServer::new().await.unwrap();
     let old_session = old.session("old").await.unwrap();
     let new_session = replacement.session("new").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let alias = directory.path().join("s");
     std::os::unix::fs::symlink(old.socket_path(), &alias).unwrap();
     let server = libtmux_tokio::Server::builder()

@@ -382,7 +382,16 @@ async fn attach_accepts_matching_explicit_and_inherited_comma_socket_paths() {
     let pane = current_pane(&keeper).await;
     let client = AttachedClient::new(&guard, keeper.id().as_ref());
     wait_for_client(guard.server(), keeper.id().as_ref()).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let alias = directory.path().join("socket,with,commas");
     std::os::unix::fs::symlink(guard.socket_path(), &alias).unwrap();
     std::fs::write(
@@ -1303,7 +1312,16 @@ async fn append_authenticates_inherited_and_selected_daemons_before_python_or_mu
     let pane = current_pane(&first).await;
     assert_eq!(pane, current_pane(&second).await);
     assert_ne!(original.daemon_pid(), replacement.daemon_pid());
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let alias = directory.path().join("inherited");
     symlink(original.socket_path(), &alias).unwrap();
     let marker = directory.path().join("python-called");
@@ -1391,7 +1409,16 @@ async fn append_accepts_matching_explicit_and_inherited_comma_socket_paths() {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     let session = guard.session("borrowed").await.unwrap();
     let pane = current_pane(&session).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let alias = directory.path().join("socket,with,commas");
     std::os::unix::fs::symlink(guard.socket_path(), &alias).unwrap();
     std::fs::write(
@@ -1446,7 +1473,16 @@ async fn empty_tmux_context_allows_freezing_an_isolated_default_endpoint() {
 
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     let sockets = directory
         .path()
         .join(format!("tmux-{}", rustix::process::getuid().as_raw()));
@@ -1508,7 +1544,16 @@ async fn the_socket_path_variable_chooses_the_server_when_no_flag_is_given() {
 async fn the_socket_name_variable_chooses_the_server_when_no_flag_is_given() {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     link_socket(directory.path(), "named", guard.socket_path());
     let output = freeze_without_a_flag(directory.path(), &[("LIBTMUX_SOCKET", "named".as_ref())]);
     guard.shutdown().await.unwrap();
@@ -1577,7 +1622,16 @@ async fn a_tmux_variable_that_describes_no_server_is_refused_unless_a_flag_names
 async fn a_socket_variable_names_the_server_so_a_malformed_tmux_is_not_read() {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .unwrap();
+    assert_eq!(
+        std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(directory.path()).unwrap().permissions(),
+        ) & 0o7777,
+        0o700,
+    );
     link_socket(directory.path(), "named", guard.socket_path());
     let malformed = ("TMUX", "not-a-context".as_ref());
     let by_path = freeze_without_a_flag(
@@ -1778,7 +1832,16 @@ async fn append_rechecks_after_python_runtime_and_before_script() {
         let second = replacement.session("replacement").await.unwrap();
         assert_eq!(first.id(), second.id());
         let pane = current_pane(&first).await;
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = tempfile::Builder::new()
+            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .tempdir_in("/tmp/libtmux-rs-test")
+            .unwrap();
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(directory.path()).unwrap().permissions(),
+            ) & 0o7777,
+            0o700,
+        );
         let alias = directory.path().join("socket");
         std::os::unix::fs::symlink(original.socket_path(), &alias).unwrap();
         std::fs::write(directory.path().join("retarget.sh"),

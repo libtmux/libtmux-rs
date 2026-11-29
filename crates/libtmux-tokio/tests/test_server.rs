@@ -2119,12 +2119,26 @@ async fn a_sweep_reaps_a_fixture_whose_owner_is_gone() {
 /// with it and would leave the second daemon nowhere to bind.
 #[tokio::test]
 async fn a_replacement_daemon_on_the_same_socket_is_a_different_generation() {
-    let root = Path::new("/tmp/libtmux-rs-test").join("generation-reuse");
-    fs::create_dir_all(&root).expect("the fixture root is writable");
+    fs::create_dir_all("/tmp/libtmux-rs-test").expect("the fixture root is writable");
+    let directory = tempfile::Builder::new()
+        .prefix("generation-reuse-")
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in("/tmp/libtmux-rs-test")
+        .expect("fresh generation fixture");
+    let root = directory.path();
+    assert_eq!(
+        fs::metadata(root).unwrap().permissions().mode() & 0o7777,
+        0o700
+    );
     let socket = root.join("s");
     let _ = fs::remove_file(&socket);
 
     let server = libtmux_tokio::Server::builder()
+        .tmux_executable(
+            std::env::var_os("LIBTMUX_TEST_TMUX")
+                .filter(|value| !value.to_string_lossy().trim().is_empty())
+                .unwrap_or_else(|| "tmux".into()),
+        )
         .socket_path(&socket)
         .build()
         .expect("a server on this socket");
@@ -2165,7 +2179,7 @@ async fn a_replacement_daemon_on_the_same_socket_is_a_different_generation() {
     .await;
 
     let _ = server.kill().await;
-    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(root);
 
     let (first, second, first_pane, second_pane, checked) =
         outcome.expect("both daemons run on the same socket");
