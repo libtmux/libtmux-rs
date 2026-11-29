@@ -1382,7 +1382,9 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
         .expect("owned directory");
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
-            &std::fs::metadata(directory.path()).unwrap().permissions(),
+            &std::fs::metadata(directory.path())
+                .expect("private socket directory metadata")
+                .permissions(),
         ) & 0o7777,
         0o700,
     );
