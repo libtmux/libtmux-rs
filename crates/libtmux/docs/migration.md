@@ -51,7 +51,7 @@ the generation, pane and viewport in the same queue as `capture-pane`. The
 decoder uses the observed height to separate screen bytes from text printed
 by an `after-capture-pane` hook. If the viewport changes between the two
 commands, the capture can return a read error and discard the bytes.
-[Native capture contract](contracts.md)
+[Pane capture and polling waits](contracts.md#pane-capture-and-polling-waits)
 
 ## Request limits
 

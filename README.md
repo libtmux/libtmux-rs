@@ -174,18 +174,17 @@ an existing creation receipt without another round trip.
 
 ## Is this for you?
 
-The blocking typed API provides `new_session`, `generation`, `snapshots`,
-`observe_pane`, `capture`, `kill_created_session` and `unlink_window`.
-Its `control-mode` feature adds an explicit checked raw command connection.
-
-Tokio adds live session, window and pane handles, typed queries, plan
-execution and fallible output streams. The examples below use that client.
+Both clients expose live sessions, windows, window links, panes and attached
+clients. Either can run plans, query snapshots and stream pane output. The
+blocking client returns each result directly and exposes a blocking iterator
+for output. The Tokio client lets you await those operations and poll an
+asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
 
 | You want to | Use |
 | --- | --- |
-| Use the blocking operations above without Tokio | [`libtmux-blocking`](crates/libtmux-blocking), or [`libtmux`](crates/libtmux) with its default features |
-| Drive live session, window and pane handles asynchronously | [`libtmux-tokio`](crates/libtmux-tokio), or the facade's `tokio` feature |
-| Ask "which pane/window/session matches X?" | The Tokio query layer, below |
+| Drive tmux from synchronous Rust | [`libtmux-blocking`](crates/libtmux-blocking), or [`libtmux`](crates/libtmux) with its default features |
+| Await operations or consume an asynchronous output stream | [`libtmux-tokio`](crates/libtmux-tokio), or the facade's `tokio` feature |
+| Filter sessions, windows or panes by their observed fields | Enable `query` for either client |
 | Let an AI agent read and drive tmux | [`tmux-mcp`](crates/tmux-mcp) |
 | Filter your own structs with the same grammar | [`libtmux-macros`](crates/libtmux-macros) |
 | Load tmuxp workspaces from the command line, or build them from Rust | [`tmux-workspace`](crates/tmux-workspace) |
