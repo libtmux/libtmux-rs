@@ -54,7 +54,7 @@ async fn interrupted_mutation_reports_unknown_unacknowledged_effects() {
             .env_remove("LIBTMUX_SOCKET_PATH")
             .env_remove("LIBTMUX_SOCKET_NAME")
             .env("PATH", support::tmux_path(directory.path(), &wrapper))
-            .env("REAL_SIGNAL_TMUX", guard.server().tmux_executable())
+            .env("REAL_SIGNAL_TMUX", support::wrapper_backend(&guard))
             .env("SIGNAL_DIR", directory.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())

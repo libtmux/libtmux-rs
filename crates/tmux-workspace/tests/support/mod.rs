@@ -19,6 +19,14 @@ pub(crate) fn clear_server_variables(command: &mut std::process::Command) {
     }
 }
 
+/// Resolve the backend before putting a tracing wrapper named tmux on PATH.
+pub(crate) fn wrapper_backend(guard: &libtmux_tokio::test::TestServer) -> std::path::PathBuf {
+    guard
+        .server()
+        .resolved_tmux_executable()
+        .expect("fixture tmux executable resolves")
+}
+
 /// Put the selected fixture executable on a child CLI's native lookup path.
 pub(crate) fn tmux_path(directory: &Path, executable: impl AsRef<Path>) -> OsString {
     let executable = executable.as_ref();

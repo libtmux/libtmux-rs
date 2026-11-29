@@ -2073,7 +2073,7 @@ async fn color_validation_preserves_sessions_and_256_reaches_tmux() {
             .env("PATH", support::tmux_path(directory.path(), &wrapper))
             .env("TMUX_WORKSPACE_PYTHON", &python)
             .env("WORKSPACE_TMUX_TRACE", &trace)
-            .env("WORKSPACE_REAL_TMUX", guard.server().tmux_executable())
+            .env("WORKSPACE_REAL_TMUX", support::wrapper_backend(&guard))
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
             .output()
@@ -3956,7 +3956,7 @@ async fn unreadable_pane_state_is_reported_as_itself_rather_than_a_timeout() {
         directory.path(),
     )
     .env("PATH", support::tmux_path(directory.path(), &wrapper))
-    .env("REAL_TMUX", guard.server().tmux_executable())
+    .env("REAL_TMUX", support::wrapper_backend(&guard))
     .output()
     .unwrap();
     let elapsed = started.elapsed();
@@ -5352,7 +5352,7 @@ async fn the_attach_handoff_carries_the_endpoint_flags() {
     .env("PATH", support::tmux_path(directory.path(), &wrapper))
     .env("LIBTMUX_TEST_TMUX", directory.path().join("missing-tmux"))
     .env("WORKSPACE_TMUX_TRACE", &trace)
-    .env("WORKSPACE_REAL_TMUX", guard.server().tmux_executable())
+    .env("WORKSPACE_REAL_TMUX", support::wrapper_backend(&guard))
     .env("TMUX_PANE", &pane)
     .env(
         "TMUX",
@@ -5383,7 +5383,8 @@ async fn guarded_handoff(replacement: Option<std::ffi::OsString>) -> (Output, bo
         &wrapper,
         r#"#!/bin/sh
 case "$*" in *switch-client*|*attach-session*)
-    "$WORKSPACE_REAL_TMUX" -S "$WORKSPACE_SOCKET" kill-server
+    "$WORKSPACE_REAL_TMUX" -S "$WORKSPACE_SOCKET" kill-server || exit 1
+    : > "$WORKSPACE_INTERCEPTED_MARKER"
     if [ -n "${WORKSPACE_OLD_TMUX-}" ]; then
         "$WORKSPACE_OLD_TMUX" -S "$WORKSPACE_SOCKET" -f /dev/null new-session -d -s replacement 'sleep 30'
         "$WORKSPACE_OLD_TMUX" -S "$WORKSPACE_SOCKET" new-session -d -s replacement-target 'sleep 30'
@@ -5417,9 +5418,11 @@ exec "$WORKSPACE_REAL_TMUX" "$@"
         ],
         directory.path(),
     );
+    let intercepted = directory.path().join("handoff-intercepted");
     command
+        .env("WORKSPACE_INTERCEPTED_MARKER", &intercepted)
         .env("PATH", support::tmux_path(directory.path(), &wrapper))
-        .env("WORKSPACE_REAL_TMUX", guard.server().tmux_executable())
+        .env("WORKSPACE_REAL_TMUX", support::wrapper_backend(&guard))
         .env("WORKSPACE_SOCKET", guard.socket_path())
         .env("WORKSPACE_OLD_TMUX", replacement.unwrap_or_default());
     command.env("TERM", "xterm-256color").env(
@@ -5453,6 +5456,10 @@ exec "$WORKSPACE_REAL_TMUX" "$@"
     let started = directory.path().join("handoff-started").exists();
     let attached = directory.path().join("handoff-attached").exists();
     guard.shutdown().await.unwrap();
+    assert!(
+        intercepted.exists(),
+        "fixture did not stop the daemon at handoff: {output:?}"
+    );
     (output, started, attached)
 }
 
