@@ -68,11 +68,20 @@ impl NativeFrameFixture {
             .mode(0o700)
             .create(&root)
             .expect("fixture owns a fresh directory");
-        Self {
+        let fixture = Self {
             socket: root.join("s"),
             root,
             executable,
-        }
+        };
+        assert_eq!(
+            std::fs::metadata(&fixture.root)
+                .expect("socket directory metadata")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o700,
+        );
+        fixture
     }
 }
 
@@ -114,14 +123,6 @@ fn wait_until_gone(binary: &OsStr, socket: &Path) {
 
 async fn native_frame_generation_case(replacement: Option<OsString>) {
     let fixture = NativeFrameFixture::new();
-    assert_eq!(
-        std::fs::metadata(&fixture.root)
-            .expect("socket directory metadata")
-            .permissions()
-            .mode()
-            & 0o7777,
-        0o700,
-    );
     let server = libtmux_tokio::Server::builder()
         .socket_path(&fixture.socket)
         .tmux_executable(&fixture.executable)

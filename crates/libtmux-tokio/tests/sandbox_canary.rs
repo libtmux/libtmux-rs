@@ -311,6 +311,26 @@ fn a_leftover_socket_file_is_not_a_server_but_a_listener_is() {
     assert!(listening(&socket), "a socket that accepts connections");
 }
 
+fn assert_findings(cases: &[Case<'_>]) {
+    for &(expected, changes) in cases {
+        let overrides: HashMap<&str, Option<OsString>> = changes
+            .iter()
+            .map(|(name, value)| (*name, value.map(OsString::from)))
+            .collect();
+        let found = findings(&|name| {
+            overrides
+                .get(name)
+                .cloned()
+                .unwrap_or_else(|| process_environment(name))
+        });
+        assert!(
+            found.iter().any(|finding| finding.contains(expected)),
+            "changing {:?} should report {expected:?}, got {found:?}",
+            changes.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+        );
+    }
+}
+
 #[test]
 fn each_finding_names_what_is_wrong() {
     assert_eq!(
@@ -402,23 +422,7 @@ fn each_finding_names_what_is_wrong() {
         ),
     ];
 
-    for (expected, changes) in cases {
-        let overrides: HashMap<&str, Option<OsString>> = changes
-            .iter()
-            .map(|(name, value)| (*name, value.map(OsString::from)))
-            .collect();
-        let found = findings(&|name| {
-            overrides
-                .get(name)
-                .cloned()
-                .unwrap_or_else(|| process_environment(name))
-        });
-        assert!(
-            found.iter().any(|finding| finding.contains(expected)),
-            "changing {:?} should report {expected:?}, got {found:?}",
-            changes.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-        );
-    }
+    assert_findings(&cases);
 }
 
 #[test]
