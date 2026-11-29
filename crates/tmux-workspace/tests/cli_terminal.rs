@@ -38,6 +38,34 @@ async fn bootstrap_exit_restores_terminal_and_retains_leader_through_drain() {
     terminal_case("TERM", false, true).await;
 }
 
+// Run the same PTY case in fresh processes so the two selections never
+// change the environment of other tests running in this binary.
+#[tokio::test]
+async fn terminal_fixture_resolves_tmux_from_path() {
+    const CHILD: &str = "LIBTMUX_TEST_PTY_PATH_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        terminal_case("success", false, false).await;
+        return;
+    }
+    for pin in [None, Some("tmux")] {
+        let mut child = tokio::process::Command::new(std::env::current_exe().unwrap());
+        child
+            .args(["--exact", "terminal_fixture_resolves_tmux_from_path"])
+            .env(CHILD, "1")
+            .env_remove("LIBTMUX_TEST_TMUX");
+        if let Some(pin) = pin {
+            child.env("LIBTMUX_TEST_TMUX", pin);
+        }
+        let output = child.output().await.unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "LIBTMUX_TEST_TMUX={pin:?}: {stdout} {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+}
+
 async fn terminal_case(action: &str, append: bool, tostop: bool) {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
@@ -47,7 +75,12 @@ async fn terminal_case(action: &str, append: bool, tostop: bool) {
     command
         .arg(&helper)
         .arg(env!("CARGO_BIN_EXE_tmux-workspace"))
-        .arg(guard.server().tmux_executable())
+        .arg(
+            guard
+                .server()
+                .resolved_tmux_executable()
+                .expect("fixture tmux executable resolves"),
+        )
         .arg("--socket")
         .arg(guard.socket_path())
         .arg("--fixture-root")
