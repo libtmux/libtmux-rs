@@ -1,32 +1,20 @@
 # example-coverage
 
-Counts the crate-root types that carry a runnable example in
-their own documentation. A type with well-documented methods and no example
-of its own leaves a reader who arrived from a search with nothing to copy.
-`--require-all` fails when any type lacks one.
+`just example-coverage-check` checks crate-root types and derive macros in
+all seven published packages. It follows reexports to the defining crate's
+rustdoc JSON and fails if that evidence is missing. `just example-coverage`
+also reports examples on types in nested public modules. Both commands use
+nightly rustdoc and print counts for runnable Rust, compile-only snippets and
+expected compiler failures. An ignored example or a non-Rust fence cannot
+cover a type. Actual execution is measured by `just doctest` and the example
+and installed-package gates. The public API CI job uploads `rust-type-examples`
+with the public path, defining crate, source location and example classification
+for every visible type, including aliases.
 
-`just example-coverage` prints the count and `just example-coverage-check`
-fails on a gap in `libtmux-core`, `libtmux-blocking`, `libtmux-tokio` or
-`libtmux`. The `public API surface` CI job runs the check. Both read rustdoc's
-JSON, which needs a nightly toolchain.
-
-Hidden modules remain in the JSON so their visible root re-exports are counted.
-A type with its own `#[doc(hidden)]` attribute is excluded.
-
-```console
-$ cargo +nightly rustdoc \
-    --package libtmux \
-    --all-features \
-    -- \
-    -Zunstable-options \
-    --output-format json \
-    --document-hidden-items
-```
+To inspect one crate from a directory containing the sibling rustdoc files:
 
 ```console
-$ uv run scripts/example-coverage/example_coverage.py \
-    --require-all \
-    target/doc/libtmux.json
+$ uv run scripts/example-coverage/example_coverage.py --nested target/doc/libtmux.json
 ```
 
 Run its tests:

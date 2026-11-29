@@ -131,26 +131,23 @@ compat:
 # someone who arrived from a search with nothing to copy, and that gap is
 # invisible unless it is counted.
 #
-# Report which crate-root types lack a runnable example
+# List checked and missing examples across public modules in every published crate.
 [group: 'docs']
-example-coverage: (_example-coverage "libtmux-core") (_example-coverage "libtmux-blocking") (_example-coverage "libtmux-tokio") (_example-coverage "libtmux")
+example-coverage: _example-json
+    uv run scripts/example-coverage/example_coverage.py --nested --directory "${CARGO_TARGET_DIR:-target}/doc"
 
-# Needs nightly for rustdoc's JSON output, so it runs beside `api-check`
-# rather than in `just check`.
-#
-# Fail when any crate-root type lacks a runnable example
+# Check the type pages that readers reach through each crate root.
 [group: 'docs']
-example-coverage-check: (_example-coverage "libtmux-core" "--require-all") (_example-coverage "libtmux-blocking" "--require-all") (_example-coverage "libtmux-tokio" "--require-all") (_example-coverage "libtmux" "--require-all")
+example-coverage-check: _example-json
+    uv run scripts/example-coverage/example_coverage.py --require-all --directory "${CARGO_TARGET_DIR:-target}/doc"
+
+[private]
+_example-json: (_runtime-json "libtmux-core") (_runtime-json "libtmux-blocking") (_runtime-json "libtmux-tokio") (_runtime-json "libtmux") (_runtime-json "libtmux-macros") (_runtime-json "tmux-workspace") (_runtime-json "tmux-mcp")
 
 [private]
 _runtime-json crate:
     cargo +nightly rustdoc --locked --package {{ crate }} --all-features --lib \
         -- -Zunstable-options --output-format json --document-hidden-items
-
-[private]
-_example-coverage crate strict="": (_runtime-json crate)
-    uv run scripts/example-coverage/example_coverage.py {{ strict }} \
-        target/doc/{{ replace(crate, "-", "_") }}.json
 
 # Which format names each listing asks tmux for.
 #

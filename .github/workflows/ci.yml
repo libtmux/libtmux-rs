@@ -210,6 +210,15 @@ jobs:
       # Same toolchain and the same rustdoc JSON, so it rides along here
       # rather than paying for a second nightly build.
       - run: just example-coverage-check
+      - name: Trace documented types through public modules and reexports
+        run: >-
+          uv run scripts/example-coverage/example_coverage.py
+          --nested --directory target/doc --inventory target/type-examples
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-type-examples
+          path: target/type-examples/
+          if-no-files-found: error
 
   # A short fuzz pass over the parsers that read from outside the process. Kept
   # brief and off the pull-request path: this finds things by running for a
