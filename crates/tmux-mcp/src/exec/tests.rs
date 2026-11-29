@@ -4,6 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -63,7 +64,10 @@ impl NativeFrameFixture {
         ));
         std::fs::create_dir_all(root.parent().expect("fixture parent"))
             .expect("fixture parent exists");
-        std::fs::create_dir(&root).expect("fixture owns a fresh directory");
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .expect("fixture owns a fresh directory");
         Self {
             socket: root.join("s"),
             root,
@@ -110,6 +114,14 @@ fn wait_until_gone(binary: &OsStr, socket: &Path) {
 
 async fn native_frame_generation_case(replacement: Option<OsString>) {
     let fixture = NativeFrameFixture::new();
+    assert_eq!(
+        std::fs::metadata(&fixture.root)
+            .expect("socket directory metadata")
+            .permissions()
+            .mode()
+            & 0o7777,
+        0o700,
+    );
     let server = libtmux_tokio::Server::builder()
         .socket_path(&fixture.socket)
         .tmux_executable(&fixture.executable)
