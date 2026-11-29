@@ -1,6 +1,7 @@
 //! Construct a server handle, then start its private daemon.
 
 use std::error::Error;
+use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
 use libtmux_tokio::{NewSession, Server};
@@ -40,6 +41,7 @@ async fn main() -> Result<(), ExampleError> {
     std::fs::create_dir_all(root)?;
     let directory = tempfile::Builder::new()
         .prefix("api-construction-")
+        .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir_in(root)?;
     std::fs::write(
         directory.path().join("owner"),
