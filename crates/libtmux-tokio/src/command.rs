@@ -13,14 +13,7 @@ pub(crate) fn require_features(
     command: &Command,
     version: &crate::TmuxVersion,
 ) -> Result<(), crate::Error> {
-    if let Some((capability, needs)) = command.version_requirement() {
-        version.require(capability, needs)?;
-    }
-    for &(capability, broken, fixed) in command.refused_intervals() {
-        crate::internal::feature_policy::refuse_interval(version, capability, broken, fixed)?;
-    }
-    let words: Vec<_> = command.logical_words().collect();
-    crate::internal::feature_policy::require(&words, version)
+    libtmux_core::driver::feature_policy::require_command(command, version).map_err(Into::into)
 }
 
 pub use libtmux_core::driver::CommandResult;

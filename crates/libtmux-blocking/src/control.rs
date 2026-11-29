@@ -310,22 +310,9 @@ impl ControlSender {
         kind: RequestKind,
     ) -> Result<ControlReply, ControlError> {
         supervisor::check_before_spawn(options)?;
-        if let Some((capability, needs)) = command.version_requirement() {
-            self.shared
-                .identity
-                .version()
-                .require(capability, needs)
-                .map_err(libtmux_core::Error::from)?;
-        }
-        for (_, first, fixed) in command.refused_intervals() {
-            if self.shared.identity.version().has_behavior(first)
-                && !self.shared.identity.version().has_behavior(fixed)
-            {
-                return Err(libtmux_core::Error::UnsupportedVersion.into());
-            }
-        }
         let nonce = fresh_nonce(options)?;
         let bytes = wire(command, nonce, self.shared.limits.max_line_bytes)?;
+        libtmux_core::driver::feature_policy::require_command(command, self.version())?;
         let words: Vec<_> = command.logical_words().collect();
         libtmux_core::control::require_shared_control(&words)?;
         self.submit(bytes, nonce, kind, options)

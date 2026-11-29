@@ -11,8 +11,63 @@ use super::capabilities::{
     NAME_SEPARATORS_REJECTED, SPLIT_WINDOW_PERCENT_SIZE,
 };
 
+/// A command refused locally for the version of the target daemon.
+#[derive(Clone, Debug, thiserror::Error)]
 #[doc(hidden)]
-pub fn require(command: &[impl AsRef<OsStr>], version: &TmuxVersion) -> Result<(), Error> {
+pub enum RequirementError {
+    #[error(transparent)]
+    Version(#[from] crate::VersionError),
+    #[error("{capability} is defective on {found} (fixed in {fixed_in})")]
+    Defective {
+        capability: &'static str,
+        found: TmuxVersion,
+        broken_in: ReleaseVersion,
+        fixed_in: ReleaseVersion,
+    },
+    #[error("{0}")]
+    Layout(&'static str),
+}
+
+impl From<RequirementError> for Error {
+    fn from(refusal: RequirementError) -> Self {
+        match refusal {
+            RequirementError::Version(error) => error.into(),
+            RequirementError::Defective {
+                capability,
+                found,
+                broken_in,
+                fixed_in,
+            } => Self::CapabilityDefective {
+                capability,
+                found,
+                broken_in,
+                fixed_in,
+            },
+            RequirementError::Layout(reason) => Self::from_invalid_layout(reason),
+        }
+    }
+}
+
+/// Check both builder metadata and requirements inferred from literal argv.
+#[doc(hidden)]
+pub fn require_command(
+    command: &crate::Command,
+    version: &TmuxVersion,
+) -> Result<(), RequirementError> {
+    if let Some((capability, floor)) = command.version_requirement() {
+        version.require(capability, floor)?;
+    }
+    for &(name, broken, fixed) in command.refused_intervals() {
+        refuse_interval(version, name, broken, fixed)?;
+    }
+    require(&command.logical_words().collect::<Vec<_>>(), version)
+}
+
+#[doc(hidden)]
+pub fn require(
+    command: &[impl AsRef<OsStr>],
+    version: &TmuxVersion,
+) -> Result<(), RequirementError> {
     let Some((name, arguments)) = command.split_first() else {
         return Ok(());
     };
@@ -76,7 +131,7 @@ pub fn require(command: &[impl AsRef<OsStr>], version: &TmuxVersion) -> Result<(
                     let preset = !flags.iter().any(|(flag, _)| *flag == b'o')
                         && crate::layout::accepts(bytes, 1, false);
                     if !serialized && !preset {
-                        return Err(Error::from_invalid_layout(
+                        return Err(RequirementError::Layout(
                             "tmux 3.3a needs a unique preset or four-hex serialized layout header",
                         ));
                     }
@@ -116,7 +171,7 @@ fn refuse_name_characters(
     version: &TmuxVersion,
     found: &[(u8, Option<&[u8]>)],
     naming: &[u8],
-) -> Result<(), Error> {
+) -> Result<(), RequirementError> {
     for (flag, value) in found {
         if naming.contains(flag) {
             if let Some(value) = value {
@@ -127,7 +182,7 @@ fn refuse_name_characters(
     Ok(())
 }
 
-fn refuse_name_bytes(version: &TmuxVersion, name: &[u8]) -> Result<(), Error> {
+fn refuse_name_bytes(version: &TmuxVersion, name: &[u8]) -> Result<(), RequirementError> {
     if name.iter().any(|byte| matches!(byte, b':' | b'.')) {
         refuse_interval(
             version,
@@ -145,12 +200,12 @@ pub fn refuse_interval(
     capability: &'static str,
     broken_in: ReleaseVersion,
     fixed_in: ReleaseVersion,
-) -> Result<(), Error> {
+) -> Result<(), RequirementError> {
     if version
         .behavior_release()
         .is_some_and(|release| release >= broken_in && release < fixed_in)
     {
-        return Err(Error::CapabilityDefective {
+        return Err(RequirementError::Defective {
             capability,
             found: version.clone(),
             broken_in,

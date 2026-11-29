@@ -235,3 +235,25 @@ fn control_failure_classification_survives_a_second_owner() {
         );
     }
 }
+
+#[test]
+fn sender_rejects_native_release_defects_before_admission() {
+    let Some((_fixture, mode)) = managed() else {
+        return;
+    };
+    let (sender, events) = mode.split();
+    if sender.version().to_string() != "3.7" {
+        return;
+    }
+    for command in [
+        Command::new("break-pane").arg("-d"),
+        Command::new("rename-window").arg("bad:name"),
+    ] {
+        let error: ObjectError = sender.send(command).unwrap_err().into();
+        assert!(
+            matches!(error, ObjectError::CapabilityDefective { .. }),
+            "{error:?}"
+        );
+    }
+    events.shutdown().unwrap();
+}

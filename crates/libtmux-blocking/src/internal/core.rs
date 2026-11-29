@@ -261,14 +261,7 @@ impl Core {
             }
         };
         for member in chain.commands() {
-            if let Some((name, floor)) = member.version_requirement() {
-                version.require(name, floor)?;
-            }
-            for &(name, broken, fixed) in member.refused_intervals() {
-                feature_policy::refuse_interval(&version, name, broken, fixed)?;
-            }
-            let words: Vec<_> = member.logical_words().collect();
-            feature_policy::require(&words, &version)?;
+            feature_policy::require_command(member, &version)?;
         }
         #[cfg(feature = "control-mode")]
         if let Some(result) = self.execute_control(&chain, &options, id, summary.clone())? {

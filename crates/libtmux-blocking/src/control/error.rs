@@ -34,6 +34,7 @@ enum Failure {
         found: libtmux_core::ServerGeneration,
     },
     Policy(ControlCommandRefusal),
+    Requirement(libtmux_core::driver::feature_policy::RequirementError),
     Native {
         source: Arc<std::io::Error>,
         effect: Effect,
@@ -54,7 +55,9 @@ impl ControlError {
     #[must_use]
     pub fn effect(&self) -> Effect {
         match self.0.as_ref() {
-            Failure::Admission(_) | Failure::Policy(_) => Effect::NotSubmitted,
+            Failure::Admission(_) | Failure::Policy(_) | Failure::Requirement(_) => {
+                Effect::NotSubmitted
+            }
             Failure::Core(error) => error.effect(),
             Failure::GenerationChanged { .. } => Effect::NotSubmitted,
             Failure::Native { effect, .. } | Failure::Protocol { effect, .. } => *effect,
@@ -210,6 +213,12 @@ impl From<ControlCommandRefusal> for ControlError {
     }
 }
 
+impl From<libtmux_core::driver::feature_policy::RequirementError> for ControlError {
+    fn from(error: libtmux_core::driver::feature_policy::RequirementError) -> Self {
+        Self(Arc::new(Failure::Requirement(error)))
+    }
+}
+
 impl From<ControlError> for crate::ObjectError {
     fn from(error: ControlError) -> Self {
         fn staged(primary: crate::ObjectError, effect: Effect) -> crate::ObjectError {
@@ -238,6 +247,7 @@ impl From<ControlError> for crate::ObjectError {
                 Effect::NotSubmitted,
             ),
             Failure::Admission(primary) => staged(primary.clone().into(), Effect::NotSubmitted),
+            Failure::Requirement(error) => error.clone().into(),
             Failure::Policy(refusal) => match refusal {
                 ControlCommandRefusal::BlockingCommand => Self::control_mode_blocking(),
                 ControlCommandRefusal::InvalidSubscriptionName => {
@@ -292,6 +302,7 @@ impl fmt::Display for ControlError {
                 }
                 .fmt(formatter)
             }
+            Failure::Requirement(error) => error.fmt(formatter),
             Failure::Policy(refusal) => refusal.fmt(formatter),
             Failure::Native { .. } => formatter.write_str("native control transport failed"),
             Failure::Protocol { fault, .. } => fault.fmt(formatter),
@@ -311,6 +322,7 @@ impl std::error::Error for ControlError {
             Failure::Admission(error) => error,
             Failure::Core(error) => error.as_ref(),
             Failure::GenerationChanged { .. } => return None,
+            Failure::Requirement(error) => error,
             Failure::Policy(refusal) => refusal,
             Failure::Native { source, .. } => source.as_ref(),
             Failure::Protocol { fault, .. } => fault,
