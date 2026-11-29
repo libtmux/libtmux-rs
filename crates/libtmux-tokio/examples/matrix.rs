@@ -57,6 +57,11 @@ impl Witness {
             .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir_in(root)
             .expect("private socket directory");
+        std::fs::write(
+            directory.path().join("owner"),
+            std::process::id().to_string(),
+        )
+        .expect("the example owns its directory");
         let witness = Self { directory };
         let script = b"#!/bin/sh\nprintf 'start\\n' >> \"${0%/*}/started.log\"\nexec tmux \"$@\"\n";
         std::fs::write(witness.executable(), script).expect("the wrapper is written");
