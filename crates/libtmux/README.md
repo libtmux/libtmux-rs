@@ -92,31 +92,16 @@ accepts an absolute socket path and removes only its own verified session.
 It also recovers a verified receipt from a creation error before cleanup.
 It preserves an operation failure together with any cleanup failure.
 
-Run it from this checkout with an external private fixture. The subshell
-owns that daemon, checks that the reader preserved its fixture session,
-and retires it before returning:
+Run the reader against a private socket from this checkout. The fixture
+creates the server, passes its socket to the reader and checks that the
+reader preserved the original sessions before shutting it down.
 
 ```sh
 (
   set -eu
-  mkdir -p /tmp/libtmux-rs-dev
-  directory=$(mktemp -d /tmp/libtmux-rs-dev/mixed.XXXXXX)
-  socket="$directory/socket"
-  cleanup() {
-    tmux -S "$socket" kill-server >/dev/null 2>&1 || return
-    attempts=0
-    while tmux -N -S "$socket" list-sessions >/dev/null 2>&1; do
-      attempts=$((attempts + 1))
-      [ "$attempts" -lt 100 ] || return 1
-      sleep 0.01
-    done
-    rm -f "$socket"
-    rmdir "$directory"
-  }
-  trap cleanup EXIT
-  tmux -S "$socket" -f /dev/null new-session -d -s fixture
-  cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"
-  [ "$(tmux -S "$socket" list-sessions -F '#{session_name}')" = fixture ]
+  reader=$(cargo build --quiet --message-format=json -p libtmux --example api_mixed --features tokio | python3 -c 'import json, sys; print(next(a["executable"] for a in map(json.loads, sys.stdin) if a.get("executable")))')
+  fixture=crates/libtmux-blocking/Cargo.toml
+  cargo run --quiet --manifest-path "$fixture" --features test-support --example reader_fixture -- "$reader"
 )
 ```
 

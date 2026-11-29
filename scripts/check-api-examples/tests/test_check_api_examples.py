@@ -202,13 +202,13 @@ def test_checked_in_mixed_recipe_rejects_a_changed_run(damage):
     if damage == "default":
         command = "cargo run --quiet"
     elif damage == "cleanup":
-        command = command.replace("  trap cleanup EXIT\n", "")
+        command = command.replace("--example reader_fixture", "--example native_workflow")
     elif damage == "endpoint":
-        command = command.replace("/tmp/libtmux-rs-dev/mixed.XXXXXX", "/tmp/shared.XXXXXX")
+        command = command.replace('p["name"] == "libtmux-blocking"', 'p["name"] == "libtmux-tokio"')
     elif damage == "cargo":
         command = command.replace(
-            '  cargo run --quiet -- "$socket"',
-            '  cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"',
+            "cargo build --quiet",
+            "cargo build --quiet -p libtmux",
         )
     else:
         command += "\ntrue"
@@ -227,7 +227,7 @@ def test_checked_in_readme_requires_one_recognised_mixed_recipe(tmp_path, damage
     elif damage == "duplicate":
         readme += readme
     else:
-        readme = readme.replace("--features tokio --", "--features test-support --")
+        readme = readme.replace("--features tokio", "--features test-support")
     write(tmp_path, "crates/libtmux/README.md", readme)
     with pytest.raises(ValueError, match="one mixed-reader shell recipe"):
         CHECK.expected_run_command(tmp_path, package="libtmux", split=True)

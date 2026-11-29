@@ -35,7 +35,7 @@ APPLICATIONS = ("tmux-mcp", "tmux-workspace")
 PACKAGES = (*LIBRARIES, *APPLICATIONS)
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path("/tmp/libtmux-rs-test")
-RECORDER_REVISION = "c5f17c0c24209ea5986c9da51ad961aebc501b5a"
+RECORDER_REVISION = "b475a92475b6027849ffdaa0eb896e6a05073108"
 STREAM_LIMIT = 8 * 1024 * 1024
 
 FIXTURE_PROGRAM = """\
@@ -61,6 +61,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if io::stdin().read_line(&mut line)? == 0 { break; }
             let fields: Vec<_> = line.split_whitespace().collect();
             match fields.as_slice() {
+                ["reader", "name-conflict"] => {
+                    guard.server().new_session("work")?;
+                    println!("ready");
+                }
+                ["reader", scenario] => {
+                    let (hook, command) = match *scenario {
+                        "read-failure" => ("after-list-panes", "select-pane -t %4294967295"),
+                        "read-and-cleanup-failure" => ("after-list-panes", "kill-session -t work ; select-pane -t %4294967295"),
+                        "creation-followup" => ("after-new-session", "select-pane -t %4294967295"),
+                        _ => return Err("unknown reader scenario".into()),
+                    };
+                    guard.server().set_hook(hook, command)?;
+                    println!("ready");
+                }
                 ["link", session, index] if linked.is_none() => {
                     let session = guard.server().session_by_id(&session.parse()?)?
                         .ok_or("missing workspace session")?;
@@ -998,19 +1012,12 @@ def drive_reader(reader: Path, fixture_binary: Path, output: Path, scenario: str
                     timeout=10,
                 ).stdout
 
-            if scenario == "name-conflict":
-                tmux("new-session", "-d", "-s", "work")
-            if scenario == "read-failure":
-                tmux("set-hook", "-g", "after-list-panes", "select-pane -t %4294967295")
-            if scenario == "read-and-cleanup-failure":
-                tmux(
-                    "set-hook",
-                    "-g",
-                    "after-list-panes",
-                    "kill-session -t work ; select-pane -t %4294967295",
-                )
-            if scenario == "creation-followup":
-                tmux("set-hook", "-g", "after-new-session", "select-pane -t %4294967295")
+            if scenario != "success":
+                assert host.stdin is not None
+                host.stdin.write(f"reader {scenario}\n".encode())
+                host.stdin.flush()
+                if stream.line() != b"ready\n":
+                    raise ValueError(f"fixture could not prepare reader scenario {scenario}")
             projection = "#{pid},#{start_time},#{session_id},#{session_name},#{session_windows}"
             before = tmux("list-sessions", "-F", projection)
             result = subprocess.run(

@@ -61,17 +61,22 @@ def expected_run_command(root: Path, *, package: str, split: bool) -> str:
     if not split or package != "libtmux":
         return "cargo run --quiet"
     readme = source_file(root, "crates/libtmux/README.md")["code"]
-    invocation = '  cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"'
+    selector = " -p libtmux --example api_mixed --features tokio"
+    fixture = "  fixture=crates/libtmux-blocking/Cargo.toml"
     recipes = [
         block
         for block in re.findall(r"^```sh\n(.*?)\n```$", readme, re.DOTALL | re.MULTILINE)
-        if invocation in block.split("\n")
+        if selector in block and fixture in block.splitlines()
     ]
-    if len(recipes) != 1 or recipes[0].split("\n").count(invocation) != 1:
+    if len(recipes) != 1 or recipes[0].count(selector) != 1:
         raise ValueError("expected one mixed-reader shell recipe in the facade README")
-    return "\n".join(
-        '  cargo run --quiet -- "$socket"' if line == invocation else line
-        for line in recipes[0].split("\n")
+    return (
+        recipes[0]
+        .replace(selector, "")
+        .replace(
+            fixture,
+            '  fixture=$(cargo metadata --format-version 1 | python3 -c \'import json, sys; print(next(p["manifest_path"] for p in json.load(sys.stdin)["packages"] if p["name"] == "libtmux-blocking"))\')',
+        )
     )
 
 
