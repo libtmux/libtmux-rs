@@ -214,13 +214,16 @@ It prints `native workflow`. The reader has no Tokio or test-support dependency.
 
 ## Isolate a native test
 
-Enable `test-support` in a development dependency to own a foreground daemon,
-private socket and configuration. The fixture uses blocking process ownership:
+In a project beside this checkout, add the facade as a development dependency.
+Its `test-support` feature provides a private socket, configuration and foreground
+daemon for each fixture.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.1.2", features = ["test-support"] }
+libtmux = { path = "../libtmux-rs/crates/libtmux", version = "0.1.2", features = ["test-support"] }
 ```
+
+Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.
 
 ```rust,no_run
 # #[cfg(feature = "test-support")]
