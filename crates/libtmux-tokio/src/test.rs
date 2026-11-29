@@ -202,6 +202,18 @@ enum LeaderObservation {
 }
 
 /// The category of a [`TestServer`] lifecycle failure.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::test::TestServerErrorKind;
+///
+/// fn cleanup_needs_inspection(kind: TestServerErrorKind) -> bool {
+///     matches!(kind, TestServerErrorKind::ShutdownFailed | TestServerErrorKind::CleanupFailed)
+/// }
+/// assert!(cleanup_needs_inspection(TestServerErrorKind::CleanupFailed));
+/// assert!(!cleanup_needs_inspection(TestServerErrorKind::ExecutableNotFound));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum TestServerErrorKind {
@@ -229,6 +241,20 @@ pub enum TestServerErrorKind {
 }
 
 /// A source-less, redacted failure from [`TestServer`].
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_tokio::test::{TestServerError, TestServerErrorKind};
+///
+/// fn advise(error: &TestServerError) -> &'static str {
+///     match error.kind() {
+///         TestServerErrorKind::ExecutableNotFound => "select an installed tmux binary",
+///         TestServerErrorKind::CleanupFailed => "inspect the retained fixture directory",
+///         _ => "report the fixture failure with its lifecycle stage",
+///     }
+/// }
+/// ```
 pub struct TestServerError {
     kind: TestServerErrorKind,
     /// Which step produced it, for kinds several steps can produce.
@@ -313,6 +339,21 @@ impl fmt::Display for TestServerError {
 impl std::error::Error for TestServerError {}
 
 /// A consuming builder for an isolated foreground tmux test server.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::test::TestServer;
+/// use std::time::Duration;
+///
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let fixture = TestServer::builder().lifecycle_timeout(Duration::from_secs(5)).start().await?;
+/// assert!(fixture.daemon_pid() > 1);
+/// fixture.shutdown().await?;
+/// # Ok(())
+/// # }
+/// ```
 #[must_use = "use start to create the isolated test server"]
 pub struct TestServerBuilder {
     executable: OsString,
@@ -339,16 +380,10 @@ const INHERITED_ENVIRONMENT: &[&str] = &[
     "TMUX_TMPDIR",
 ];
 
-/// The tmux to run, unless a caller names one.
-///
-/// `LIBTMUX_TEST_TMUX` first, then `tmux` resolved through `PATH`. The
-/// variable is what the compatibility lane sets to pin a release, and reading
-/// it here is what makes the name true: before this, it steered only the tests
-/// that read it directly, so pointing it at a pinned build and running the
-/// suite produced a green run against whatever `PATH` happened to hold. A pass
-/// about the wrong binary is worse than a failure, because nothing says so.
-fn default_executable() -> OsString {
-    std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| OsString::from("tmux"))
+fn default_executable(configured: Option<OsString>) -> OsString {
+    configured
+        .filter(|value| value.to_str().is_none_or(|text| !text.trim().is_empty()))
+        .unwrap_or_else(|| OsString::from("tmux"))
 }
 
 impl fmt::Debug for TestServerBuilder {
@@ -363,7 +398,7 @@ impl fmt::Debug for TestServerBuilder {
 impl TestServerBuilder {
     fn new() -> Self {
         Self {
-            executable: default_executable(),
+            executable: default_executable(std::env::var_os("LIBTMUX_TEST_TMUX")),
             lifecycle_timeout: scaled(Duration::from_secs(5)),
             output_limits: OutputLimits::default(),
             dispatch_limits: DispatchLimits::default(),
@@ -398,10 +433,8 @@ impl TestServerBuilder {
 
     /// Configure the tmux executable used by the daemon and every client.
     ///
-    /// Defaults to `LIBTMUX_TEST_TMUX`, and to `tmux` resolved through `PATH`
-    /// when that is unset -- so pinning a release across a whole run is the
-    /// variable's job, and this is for a test that needs a particular build
-    /// whatever the run was pointed at.
+    /// An explicit executable overrides `LIBTMUX_TEST_TMUX`. When that variable
+    /// is unset or whitespace-only, the fixture resolves `tmux` on `PATH`.
     ///
     /// ```
     /// use libtmux_tokio::test::TestServer;
@@ -610,6 +643,23 @@ impl TestServerBuilder {
 /// closes the shared executor and reports graceful lifecycle and cleanup
 /// failures; [`Drop`] performs synchronous forced best-effort daemon and file
 /// cleanup whose failures cannot be observed.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::test::TestServer;
+///
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let fixture = TestServer::new().await?;
+/// let socket = fixture.server().socket_path().to_path_buf();
+/// let session = fixture.session("isolated").await?;
+/// assert_eq!(session.name().as_bytes(), b"isolated");
+/// fixture.shutdown().await?;
+/// assert!(!socket.exists());
+/// # Ok(())
+/// # }
+/// ```
 #[must_use = "keep the guard alive or call shutdown to clean up its daemon"]
 pub struct TestServer {
     server: Server,
@@ -1023,6 +1073,21 @@ pub async fn retry_until(
 const RETRY_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
 /// A condition did not hold before its deadline.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::test::retry_until;
+/// use std::time::Duration;
+///
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let result = retry_until(Duration::ZERO, async || false).await;
+/// let timeout = result.err().ok_or("a false condition should time out")?;
+/// assert_eq!(timeout.waited(), Duration::ZERO);
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct RetryTimeout {
     waited: Duration,
@@ -1170,7 +1235,18 @@ pub fn reap_abandoned_servers(older_than: Duration) -> Result<Vec<PathBuf>, Test
         // the directory holding it is, so a half-swept fixture is never left
         // reachable.
         let socket = path.join(SOCKET_NAME);
-        let _ = ProcessCommand::new("tmux")
+        let mut command =
+            ProcessCommand::new(default_executable(std::env::var_os("LIBTMUX_TEST_TMUX")));
+        for name in [
+            "TMUX",
+            "TMUX_PANE",
+            "LIBTMUX_SOCKET",
+            "LIBTMUX_SOCKET_PATH",
+            "LIBTMUX_SOCKET_NAME",
+        ] {
+            command.env_remove(name);
+        }
+        let _ = command
             .arg("-S")
             .arg(&socket)
             .arg("kill-server")

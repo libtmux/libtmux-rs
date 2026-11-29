@@ -724,6 +724,9 @@ fn exposed_no_start_clients_use_the_isolated_environment() {
         .env("TERM", "libtmux-SENTINEL-term")
         .env("TMUX", "/tmp/libtmux-SENTINEL-outside,111,0")
         .env("TMUX_PANE", "%999")
+        .env("LIBTMUX_SOCKET", "sentinel-name")
+        .env("LIBTMUX_SOCKET_NAME", "sentinel-legacy-name")
+        .env("LIBTMUX_SOCKET_PATH", "/nonexistent/sentinel-socket")
         .status()
         .expect("isolated-environment child starts");
     assert!(status.success());
@@ -741,6 +744,8 @@ async fn exposed_no_start_clients_use_the_isolated_environment_inner() {
              version=0\n\
              socket=''\n\
              previous=''\n\
+             test -z \"${{TMUX+x}}${{TMUX_PANE+x}}\" || exit 42\n\
+             test -z \"${{LIBTMUX_SOCKET+x}}${{LIBTMUX_SOCKET_NAME+x}}${{LIBTMUX_SOCKET_PATH+x}}\" || exit 43\n\
              for argument in \"$@\"; do\n\
                case \"$argument\" in libtmux-version-*) version=1; marker=${{argument%%#*}};; esac\n\
                if [ \"$argument\" = '-D' ]; then daemon=1; fi\n\
@@ -755,8 +760,6 @@ async fn exposed_no_start_clients_use_the_isolated_environment_inner() {
                sleep 86400 & wait\n\
              fi\n\
              test \"${{TERM:-}}\" = xterm-256color || exit 41\n\
-             test -z \"${{TMUX:-}}\" || exit 42\n\
-             test -z \"${{TMUX_PANE:-}}\" || exit 43\n\
              if [ \"$version\" = 1 ]; then printf 'unknown command: %s3.3a\\n' \"$marker\" >&2; exit 1; fi\n\
              cat {pid}\n",
             pid = shell_literal(&pid_file),

@@ -549,3 +549,17 @@ fn a_busy_executable_is_waited_for_not_reported() {
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     fs::remove_dir_all(&directory).unwrap();
 }
+
+#[test]
+fn executable_selection_preserves_nonblank_os_strings() {
+    use std::ffi::OsString;
+    use std::os::unix::ffi::OsStringExt as _;
+
+    assert_eq!(super::default_executable(None), "tmux");
+    for blank in ["", " \t\n", "\u{2002}"] {
+        assert_eq!(super::default_executable(Some(blank.into())), "tmux");
+    }
+    for name in [OsString::from(" tmux "), OsString::from_vec(vec![0xff])] {
+        assert_eq!(super::default_executable(Some(name.clone())), name);
+    }
+}
