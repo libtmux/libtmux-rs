@@ -293,6 +293,7 @@ pub fn native_documentation(source: &str) -> String {
         }
         if in_fence {
             match content.trim() {
+                ".await" => continue,
                 "# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;" =>
                 {
                     runtime_wrapper = true;
@@ -385,6 +386,21 @@ async fn send() -> Result<(), Error> {
         assert!(generated.contains("/* ownership lasts through reap */"));
         assert!(!generated.contains(" await"));
         syn::parse_file(&generated).unwrap();
+    }
+
+    #[test]
+    fn a_multiline_chain_preserves_the_calls_around_await() {
+        let source = "/// ```
+/// server.command()
+///     .await
+///     .expect(\"reply\");
+/// ```
+";
+        let native = native_documentation(source);
+        assert!(native.contains(
+            "/// server.command()
+///     .expect("
+        ));
     }
 
     #[test]

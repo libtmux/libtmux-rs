@@ -209,7 +209,6 @@ assert!(matches!(status, OptionValue::Text(_)));
 // A word tmux's table does not list for a choice is refused unsent.
 let refused = server
     .set_typed_global_option("status-position", "sideways")
-    
     .expect_err("not a position tmux has");
 assert!(matches!(
     refused,
