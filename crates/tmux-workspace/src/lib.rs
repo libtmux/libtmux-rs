@@ -305,8 +305,12 @@ impl<'server> WorkspaceBuilder<'server> {
     ///
     /// Returns the original build error after successful cleanup.
     /// [`BuildError::Cleanup`] retains both errors if cleanup fails too.
+    ///
+    /// # Cancel safety
+    ///
     /// Cleanup runs when the awaited build returns an error. Dropping the
-    /// future mid-build can leave applied steps in tmux.
+    /// future during the build or its cleanup can leave a partial session.
+    /// Inspect the daemon before retrying a cancelled build.
     pub async fn build_or_cleanup(&self, workspace: &Workspace) -> Result<Session, BuildError> {
         let mut created = None;
         let result = self.build_recording(workspace, &mut created).await;
