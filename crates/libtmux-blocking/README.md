@@ -27,6 +27,9 @@ native pipes and deadlines. Its normal dependency graph contains no Tokio.
 
 </div>
 
+The default `query` feature lets you [filter panes and session trees](#filter-panes-and-session-trees)
+with typed fields.
+
 [`Server::at`] gives each request five seconds. The builder gives it 30 seconds.
 Both collect up to 32 MiB of stdout and one MiB of stderr. Explicit
 [`RequestOptions`] passed to methods such as [`Server::capture_with`] default
@@ -98,6 +101,109 @@ the socket left by tmux and its private directory:
 $ rm -f -- "$directory/socket" && rmdir -- "$directory"
 ```
 
+## Filter panes and session trees
+
+Use `Pane::filter_fields()` to select active panes at least 80 columns wide.
+Use `SessionTree::filter_fields()` to ask which sessions contain a window
+named `build`. Fetch the rows once with `session.panes()?` or
+`server.hierarchy()?`. Calling `.matching()` on those rows evaluates the
+predicate in memory and makes no further tmux requests.
+
+Run this program with an absolute socket path as above. It creates a
+120-column window, splits it into two full-width panes, and queries the
+result. The session scope cleans up both panes.
+
+<!-- blocking-query-example -->
+
+```rust,no_run
+# #[cfg(feature = "query")]
+# mod example {
+use libtmux_blocking::query::{Filterable as _, QueryIteratorExt as _};
+use libtmux_blocking::{Error, NewSession, Pane, Server, SessionTree, SplitDirection, WindowTree};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute socket path")?;
+    let server = Server::at(socket)?;
+    server.with_session(
+        NewSession::new("readme-query")
+            .window_name("build")
+            .size(120, 40),
+        |session| -> Result<(), Error> {
+            let window = session
+                .active_window()?
+                .expect("the new session has a window");
+            window.split(SplitDirection::Below)?;
+
+            let panes = session.panes()?;
+            let fields = Pane::filter_fields();
+            let wide_active = fields.pane_active.eq(true).and(fields.pane_width.gte(80));
+            let count = panes.iter().matching(&wide_active).count();
+            println!("wide active panes: {count} of {}", panes.len());
+
+            let tree = server.hierarchy()?;
+            let sessions = SessionTree::filter_fields();
+            let windows = WindowTree::filter_fields();
+            let has_build = sessions.windows.any(windows.window.window_name.eq("build"));
+            let found = tree
+                .iter()
+                .matching(&has_build)
+                .any(|row| row.session.id() == session.id());
+            println!("session contains build: {found}");
+            Ok(())
+        },
+    )?;
+    server.shutdown()?;
+    Ok(())
+}
+# }
+# fn main() {}
+```
+
+<!-- /blocking-query-example -->
+
+```text
+wide active panes: 1 of 2
+session contains build: true
+```
+
+If you disable the crate's default features, enable `query` to use these
+traits. Through the facade, the same imports live under
+`libtmux::blocking::query`.
+
+### Query application records
+
+Enable `derive` to use the same predicates on your own records. This example
+selects builds that needed another attempt. It runs without a tmux server.
+
+<!-- blocking-derive-example -->
+
+```rust
+# #[cfg(feature = "derive")]
+# {
+use libtmux_blocking::query::{Filterable as _, QueryIteratorExt as _};
+
+#[derive(libtmux_blocking::Filterable)]
+#[filterable(target = "build")]
+struct Build {
+    branch: String,
+    attempts: u32,
+}
+
+let builds = [
+    Build { branch: "main".into(), attempts: 1 },
+    Build { branch: "release".into(), attempts: 3 },
+];
+let fields = Build::filter_fields();
+let retried = builds.iter().matching(fields.attempts.gt(1)).exactly_one()?;
+assert_eq!(retried.branch, "release");
+# }
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+<!-- /blocking-derive-example -->
+
 ## Confirm ordinary subprocess cleanup
 
 [`Server::close_ordinary`] stops ordinary subprocess admission across every
@@ -148,7 +254,7 @@ $ cargo run -- /absolute/path/to/socket '%0'
 
 A pane key from this client can be passed directly to a Tokio capture on
 the same socket. Use the `libtmux` facade for both namespaces.
-The [runtime architecture decision](https://github.com/libtmux/libtmux-rs/pull/186)
+The [runtime architecture decision](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0001-native-blocking-and-tokio.md)
 describes the shared operations and separate driver lifetimes.
 
 ## Create windows, wait and run a plan
@@ -267,7 +373,7 @@ the guard forces cleanup without reporting its result.
 [`Server::with_session`]: #create-and-clean-a-session
 [`RequestOptions`]: #libtmux-blocking
 [`Server::capture_with`]: #read-pane-bytes-or-share-its-key
-[`Server::capture`]: #read-pane-bytes-or-share-its-key
+[`Server::capture`]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-blocking/src/lib.rs#L547-L578
 [`Server::close_ordinary`]: #confirm-ordinary-subprocess-cleanup
 [`Server::shutdown`]: #confirm-ordinary-subprocess-cleanup
 [`libtmux_core::Error::CleanupPending`]: #confirm-ordinary-subprocess-cleanup

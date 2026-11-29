@@ -712,45 +712,70 @@ def consume(
         for name, spec in mixed.items()
         if name != "libtmux"
     )
+    session_output = b"created and cleaned one session\n"
+    workflow_output = b"native workflow\n"
     lanes = [
         (
             "core",
             "libtmux-core",
             [],
             'fn main() { let _ = libtmux_core::NewSession::new("work"); }\n',
+            b"",
         ),
-        ("blocking", "libtmux", [], blocking),
+        ("blocking", "libtmux", [], blocking, session_output),
         (
             "blocking-direct",
             "libtmux-blocking",
             [],
             readme_program(staged["libtmux-blocking"], "blocking"),
+            session_output,
         ),
-        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking),
+        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking, session_output),
+        (
+            "blocking-query",
+            "libtmux-blocking",
+            [],
+            readme_program(staged["libtmux-blocking"], "blocking-query"),
+            b"wide active panes: 1 of 2\nsession contains build: true\n",
+        ),
         (
             "blocking-workflow",
             "libtmux-blocking",
             ["plan"],
             native_workflow_program(staged["libtmux-blocking"]),
+            workflow_output,
         ),
-        ("facade-workflow", "libtmux", ["blocking", "plan"], native_workflow_program(facade)),
-        ("tokio", "libtmux-tokio", [], readme_program(staged["libtmux-tokio"], "tokio")),
+        (
+            "facade-workflow",
+            "libtmux",
+            ["blocking", "plan"],
+            native_workflow_program(facade),
+            workflow_output,
+        ),
+        (
+            "tokio",
+            "libtmux-tokio",
+            [],
+            readme_program(staged["libtmux-tokio"], "tokio"),
+            b"installed-keeper\n",
+        ),
         (
             "mixed",
             "libtmux",
             mixed["libtmux"]["features"],
             (facade / "examples/api_mixed.rs").read_text(),
+            b"mixed runtime\n",
         ),
     ]
     consumers = []
     mixed_record = {}
     fixture_binary, fixture_record = build_fixture(cargo, directory, staged, versions, output)
-    for lane, package, features, source in lanes:
+    for lane, package, features, source, expected in lanes:
         project = directory / f"reader-{lane}"
         (project / "src").mkdir(parents=True)
         (project / "Cargo.toml").write_text(
             f'[package]\nname = "reader-{lane}"\nversion = "0.0.0"\nedition = "2024"\n'
-            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(lane in {"blocking", "blocking-direct", "tokio"}).lower()}, features = {json.dumps(features)} }}\n'
+            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(lane in {"blocking", "blocking-direct", "blocking-query", "tokio"}).lower()}, features = {json.dumps(features)} }}\n'
             f"{extras if lane in {'tokio', 'mixed'} else ''}\n{patches}"
         )
         (project / "src/main.rs").write_text(source)
@@ -760,17 +785,6 @@ def consume(
         reader_features = check_reader_features(cargo.features(project))
         cargo.run(project, "build", "--locked", "--quiet")
         binary = cargo.target / f"debug/reader-{lane}"
-        expected = (
-            b"native workflow\n"
-            if lane.endswith("-workflow")
-            else b"created and cleaned one session\n"
-            if lane.startswith("blocking")
-            else b"mixed runtime\n"
-            if lane == "mixed"
-            else b"installed-keeper\n"
-            if lane == "tokio"
-            else b""
-        )
         if lane == "core":
             actual = subprocess.run(
                 [str(binary)], capture_output=True, check=True, timeout=30
