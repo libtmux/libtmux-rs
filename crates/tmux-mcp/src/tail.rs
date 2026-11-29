@@ -52,6 +52,19 @@ const MAX_TAIL_OPENERS: usize = 1;
 ///
 /// Opaque by contract: it is rendered as text for the protocol to carry, and
 /// callers pass back what they were given rather than constructing one.
+///
+/// # Examples
+///
+/// ```no_run
+/// use tmux_mcp::Cursor;
+///
+/// fn retained_cursor(cursor: &Cursor) -> Result<(), &'static str> {
+///     let encoded = cursor.encode();
+///     let decoded = Cursor::decode(&encoded).map_err(|_| "stored cursor changed")?;
+///     assert_eq!(&decoded, cursor);
+///     Ok(())
+/// }
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Cursor {
     pane: String,

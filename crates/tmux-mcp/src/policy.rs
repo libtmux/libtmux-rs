@@ -69,6 +69,16 @@ pub fn environment_values_from_env() -> Result<BTreeSet<String>, SurfaceError> {
 }
 
 /// One mechanical group in the advertised MCP tool inventory.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::Toolset;
+///
+/// assert_eq!(Toolset::Inspect.name(), "inspect");
+/// assert_eq!(serde_json::to_value(Toolset::Execute)?, "execute");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Toolset {
@@ -108,6 +118,20 @@ impl Toolset {
 }
 
 /// The startup-frozen request for one MCP tool surface.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_mcp::{Selection, TmuxTools, Toolset};
+///
+/// let selection = Selection::parse(Some("inspect"), Some("send_keys"), Some("send_keys"))?;
+/// assert_eq!(selection.toolsets(), &[Toolset::Inspect]);
+/// let tools = TmuxTools::builder(Server::new()?).selection(selection).build();
+/// assert!(tools.offered().iter().any(|tool| tool.name == "capture_pane"));
+/// assert!(!tools.offered().iter().any(|tool| tool.name == "send_keys"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Selection {
     toolsets: Vec<Toolset>,
@@ -250,6 +274,17 @@ fn parse_names(value: &str, variable: &'static str) -> Result<Vec<String>, Surfa
 }
 
 /// A startup configuration or manifest error.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::Selection;
+///
+/// let invalid = Selection::parse(Some("inspect,unknown"), None, None);
+/// let error = invalid.err().ok_or("unknown toolsets should be refused")?;
+/// assert!(error.to_string().contains("unknown toolset"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SurfaceError(String);
 
@@ -268,6 +303,16 @@ impl fmt::Display for SurfaceError {
 impl std::error::Error for SurfaceError {}
 
 /// What startup can honestly claim about the selected tmux daemon.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::SocketProvenance;
+///
+/// assert!(SocketProvenance::DedicatedMinimal.defaults_to_teardown());
+/// assert!(!SocketProvenance::OperatorSelected.defaults_to_teardown());
+/// assert!(!SocketProvenance::Unknown.defaults_to_teardown());
+/// ```
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SocketProvenance {
@@ -345,6 +390,20 @@ fn connection_report(
 }
 
 /// Assembles a [`TmuxTools`] with the parts the environment usually supplies.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_mcp::{Selection, TmuxTools};
+///
+/// let tools = TmuxTools::builder(Server::new()?)
+///     .selection(Selection::parse(Some("inspect"), None, None)?)
+///     .environment_values(["PATH".to_owned()].into_iter().collect())
+///     .build();
+/// assert!(!tools.offered().is_empty());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug)]
 pub struct Builder {
     server: Server,
@@ -454,6 +513,24 @@ struct Progress {
 /// reports progress by taking one. It is empty unless the client sent a
 /// progress token, and an empty one can be built directly -- which is what
 /// lets these tools be driven without a live client.
+///
+/// # Examples
+///
+/// ```no_run
+/// use rmcp::handler::server::wrapper::Parameters;
+/// use tmux_mcp::{Reporter, RunCommandArgs, RunView, TmuxTools, ToolError};
+/// use tokio_util::sync::CancellationToken;
+///
+/// # async fn example(tools: &TmuxTools, pane: String) -> Result<RunView, ToolError> {
+/// let request = RunCommandArgs {
+///     pane, command: "printf ready".to_owned(), seconds: Some(10), suppress_history: true,
+/// };
+/// let result = tools.run_command(
+///     Parameters(request), CancellationToken::new(), Reporter::none(),
+/// ).await?;
+/// Ok(result.0)
+/// # }
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct Reporter(Option<Progress>);
 

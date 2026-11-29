@@ -53,8 +53,26 @@ pub(crate) use run::{
 /// Split from the wait outcomes rather than shared with them: a run cannot
 /// match a pattern and a wait cannot report a missing shell, and a vocabulary
 /// carrying both would have an agent checking for answers that never come.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::{RunOutcome, RunView};
+///
+/// fn succeeded(run: &RunView) -> bool {
+///     run.outcome == RunOutcome::Completed && run.exit_status == Some(0)
+/// }
+/// let recorded = RunView {
+///     pane: "%7".to_owned(), outcome: RunOutcome::Completed, exit_status: Some(1),
+///     output: String::new(), bytes: 0, truncated: false,
+/// };
+/// assert!(!succeeded(&recorded), "a completed command can still fail");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(
+    description = "How a run finished.\n\nSplit from the wait outcomes rather than shared with them: a run cannot\nmatch a pattern and a wait cannot report a missing shell, and a vocabulary\ncarrying both would have an agent checking for answers that never come."
+)]
 pub enum RunOutcome {
     /// The command ran to completion and reported its status.
     Completed,
@@ -85,8 +103,22 @@ pub enum RunOutcome {
 }
 
 /// How a wait for text finished.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::WaitOutcome;
+///
+/// fn arrived_after_start(outcome: WaitOutcome) -> bool {
+///     matches!(outcome, WaitOutcome::Matched)
+/// }
+/// assert!(arrived_after_start(WaitOutcome::Matched));
+/// assert!(!arrived_after_start(WaitOutcome::PresentAtEntry));
+/// assert!(!arrived_after_start(WaitOutcome::Pending));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(description = "How a wait for text finished.")]
 pub enum WaitOutcome {
     /// A wanted pattern was already in the pane's output before this began
     /// watching, on a row above the one still being typed into, and is not
@@ -132,7 +164,24 @@ pub enum WaitOutcome {
 }
 
 /// What a command did.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::{RunOutcome, RunView};
+///
+/// let recorded = RunView {
+///     pane: "%7".to_owned(), outcome: RunOutcome::Completed, exit_status: Some(0),
+///     output: "tail\n".to_owned(), bytes: 100, truncated: true,
+/// };
+/// assert!(recorded.truncated, "success does not imply complete output");
+/// let response = serde_json::to_value(&recorded)?;
+/// assert_eq!(response["exit_status"], 0);
+/// assert_eq!(response["outcome"], "completed");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "What a command did.")]
 pub struct RunView {
     /// The pane the command ran in.
     pub pane: String,
@@ -157,7 +206,23 @@ pub struct RunView {
 }
 
 /// What a pane said while it was watched for a pattern.
+///
+/// # Examples
+///
+/// ```no_run
+/// use tmux_mcp::{WaitOutcome, WaitView};
+///
+/// fn describe(waited: &WaitView) -> &'static str {
+///     match waited.outcome {
+///         WaitOutcome::Matched => "new matching output arrived",
+///         WaitOutcome::PresentAtEntry => "matching text was already present",
+///         WaitOutcome::Pending => "submit the text before waiting for its result",
+///         _ => "the wait ended without a match",
+///     }
+/// }
+/// ```
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "What a pane said while it was watched for a pattern.")]
 pub struct WaitView {
     /// The pane that was watched.
     pub pane: String,

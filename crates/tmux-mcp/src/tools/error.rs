@@ -14,6 +14,17 @@ use rmcp::model::{CallToolResult, ContentBlock, ErrorCode, ErrorData, IntoConten
 /// Public, and re-exported at the crate root: a caller that invokes
 /// [`crate::TmuxTools`]'s methods directly, rather than over the wire, gets
 /// this type back and needs [`Self::into_error_data`] to read it.
+///
+/// # Examples
+///
+/// ```
+/// use rmcp::model::ErrorData;
+/// use tmux_mcp::ToolError;
+///
+/// let error: ToolError = ErrorData::invalid_params("choose a listed pane", None).into();
+/// let detail = error.into_error_data();
+/// assert_eq!(detail.message, "choose a listed pane");
+/// ```
 #[derive(Debug)]
 pub struct ToolError(ErrorData);
 
