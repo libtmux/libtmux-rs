@@ -79,9 +79,11 @@ impl Server {
             .qualified_version(&options, false)
             .map_err(before_submission)?;
         let (args, _) = queue.into_argv(&["-N".into()]);
-        let (output, late) = self
-            .core
-            .output(version.fence_ordinary_argv(args), options, None)?;
+        let (output, late) = self.core.output(
+            version.fence_ordinary_argv(self.core.fence_generation(args)),
+            options,
+            None,
+        )?;
         if output.status.success() && !late {
             return Ok(());
         }

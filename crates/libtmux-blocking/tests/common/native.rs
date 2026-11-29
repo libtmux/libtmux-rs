@@ -947,3 +947,82 @@ fn parked_limit_counts_a_kept_signal_and_late_lock_grants_are_released()
     unbounded.shutdown()?;
     Ok(())
 }
+
+#[test]
+fn bound_ordinary_requests_refuse_a_replacement_daemon() {
+    let fixture = Fixture::new();
+    let old = fixture
+        .server
+        .bound_to(fixture.server.generation().unwrap())
+        .unwrap();
+    fixture.checked(["kill-server"]);
+    fixture.start();
+    let current = fixture.server.new_session("replacement-session").unwrap();
+    let results = [
+        (
+            "observation",
+            old.observe_pane(current.pane().id()).is_err(),
+        ),
+        (
+            "listing",
+            old.snapshots::<libtmux_core::SessionSnapshot>().is_err(),
+        ),
+        (
+            "capture",
+            old.capture_with(current.pane(), RequestOptions::default())
+                .is_err(),
+        ),
+        ("new session", old.new_session("wrong-daemon").is_err()),
+        (
+            "new window",
+            old.new_window(&current.session_key(), "unwanted").is_err(),
+        ),
+        ("cleanup", old.kill_created_session(&current).is_err()),
+    ];
+    assert!(results.iter().all(|(_, refused)| *refused), "{results:?}");
+    assert!(fixture.server.inspect_session(&current).is_ok());
+}
+
+#[test]
+fn a_bound_ordinary_client_cannot_restart_its_daemon() {
+    let fixture = Fixture::new();
+    let old = fixture
+        .server
+        .bound_to(fixture.server.generation().unwrap())
+        .unwrap();
+    fixture.checked(["kill-server"]);
+    assert!(old.new_session("unexpected-restart").is_err());
+    assert!(
+        !fixture
+            .command()
+            .arg("list-sessions")
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+}
+
+#[cfg(feature = "control-mode")]
+#[test]
+fn a_borrowed_route_cannot_create_a_session_on_a_replacement_daemon() {
+    let fixture = Fixture::new();
+    if !fixture
+        .server
+        .daemon_version()
+        .unwrap()
+        .managed_control_eligible(true)
+    {
+        return;
+    }
+    let mode =
+        crate::control::ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap();
+    let (sender, events) = mode.split();
+    let routed = fixture.server.over_control_mode(&sender).unwrap();
+    fixture.checked(["kill-server"]);
+    fixture.start();
+    assert!(routed.new_session("wrong-daemon").is_err());
+    let sessions = fixture.checked(["list-sessions", "-F", "#{session_name}"]);
+    assert_eq!(sessions.stdout, b"fixture\n");
+    drop((sender, events));
+}

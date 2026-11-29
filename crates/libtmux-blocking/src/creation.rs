@@ -165,7 +165,7 @@ impl Server {
         let nonce = fresh_nonce(&options)?;
         self.dispatch_creation(
             kind,
-            version.fence_ordinary_argv(arguments(nonce)),
+            version.fence_ordinary_argv(self.core.fence_generation(arguments(nonce))),
             options,
             nonce,
         )

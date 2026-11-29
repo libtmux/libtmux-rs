@@ -400,7 +400,7 @@ impl Server {
         let options = self.request_options(options)?;
         let (version, allow_start) = self
             .core
-            .qualified_version(&options, true)
+            .qualified_version(&options, self.core.expected_generation().is_none())
             .map_err(before_submission)?;
         self.create_qualified(request, options, &version, allow_start)
     }
@@ -417,7 +417,7 @@ impl Server {
         if !allow_start {
             arguments.insert(0, "-N".into());
         }
-        let arguments = version.fence_ordinary_argv(arguments);
+        let arguments = version.fence_ordinary_argv(self.core.fence_generation(arguments));
         let (output, late) = self.core.output(arguments, options, Some(nonce))?;
         Reply::new(
             output.status.code(),
@@ -685,11 +685,11 @@ impl Core {
     fn read_output(
         &self,
         operation: CommandKind,
-        args: impl IntoIterator<Item = impl AsRef<OsStr>>,
+        args: Vec<OsString>,
         options: ActiveRequest,
     ) -> Result<(Output, bool), OperationError> {
         let (output, late) = self
-            .output(args, options, None)
+            .output(self.fence_generation(args), options, None)
             .map_err(|error| error.during_read(operation))?;
         if let Some(error) = OperationError::absent_socket(
             self.socket_path(),
