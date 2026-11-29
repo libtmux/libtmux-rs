@@ -1,9 +1,13 @@
-# libtmux contracts
+# Tokio client contracts
 
-What `libtmux` promises beyond the [README](../README.md): how it checks the
-tmux version, which operations need a newer tmux, how a command ends, what an
-error tells a caller, and what the test guard isolates. [`design.md`](design.md) says why the crate is shaped this
-way, and [`findings.md`](findings.md) lists the tmux defects it works around.
+The Tokio client checks daemon versions, supervises subprocesses and owns
+control connections. This guide describes its futures, cancellation and
+test fixtures. The native blocking client accepts the same object keys and
+uses a synchronous `server.shutdown()` to check cleanup across its clones.
+
+The [client README](../README.md) shows how to connect. The
+[design guide](design.md) explains ownership, and the [tmux findings](findings.md)
+describe the upstream behavior behind each workaround.
 
 ## The tmux version check
 

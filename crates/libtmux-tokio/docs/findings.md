@@ -591,8 +591,8 @@ Pending requests receive the frame reason. The first version reported
 gave the caller nothing to act on: a caller who exceeded a budget can raise it,
 where one who lost the connection can only reconnect.
 
-The budgets are 8 MiB for a line and 64 MiB for a block, large enough that
-ordinary output never reaches them.
+The typed clients default to 8 MiB per line and 64 MiB for the whole command
+response, including hook replies and the private fence.
 
 Connections have a separate count. `ControlClientLimits` bounds the persistent
 clients owned by one server, independently of `DispatchLimits`. Combining the
