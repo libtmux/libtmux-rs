@@ -68,6 +68,31 @@ impl Fixture {
     }
 
     #[track_caller]
+    fn stop(&self) {
+        self.checked(["kill-server"]);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let result = self.command().arg("list-sessions").output().unwrap();
+            if Error::absent_socket(
+                self.server.socket_path(),
+                result.status.code(),
+                &result.stdout,
+                &result.stderr,
+                false,
+            )
+            .is_some()
+            {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "fixture socket still accepts clients"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[track_caller]
     fn start(&self) {
         let output = Command::new(&self.executable)
             .arg("-S")
@@ -508,17 +533,7 @@ fn cleanup_cannot_kill_a_replacement_session_with_the_same_id() {
         .server
         .new_session(NewSession::new("original"))
         .unwrap();
-    fixture.checked(["kill-server"]);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        let probe = fixture.command().arg("list-sessions").output().unwrap();
-        let diagnostic = String::from_utf8_lossy(&probe.stderr);
-        if diagnostic.contains("no server running") || diagnostic.contains("error connecting") {
-            break;
-        }
-        assert!(Instant::now() < deadline, "original server still reachable");
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    fixture.stop();
     fixture.start();
     let replacement = fixture
         .server
@@ -955,7 +970,7 @@ fn bound_ordinary_requests_refuse_a_replacement_daemon() {
         .server
         .bound_to(fixture.server.generation().unwrap())
         .unwrap();
-    fixture.checked(["kill-server"]);
+    fixture.stop();
     fixture.start();
     let current = fixture.server.new_session("replacement-session").unwrap();
     let results = [
@@ -990,7 +1005,7 @@ fn a_bound_ordinary_client_cannot_restart_its_daemon() {
         .server
         .bound_to(fixture.server.generation().unwrap())
         .unwrap();
-    fixture.checked(["kill-server"]);
+    fixture.stop();
     assert!(old.new_session("unexpected-restart").is_err());
     assert!(
         !fixture
@@ -1019,7 +1034,7 @@ fn a_borrowed_route_cannot_create_a_session_on_a_replacement_daemon() {
         crate::control::ControlMode::attach(&fixture.server, &"$0".parse().unwrap()).unwrap();
     let (sender, events) = mode.split();
     let routed = fixture.server.over_control_mode(&sender).unwrap();
-    fixture.checked(["kill-server"]);
+    fixture.stop();
     fixture.start();
     assert!(routed.new_session("wrong-daemon").is_err());
     let sessions = fixture.checked(["list-sessions", "-F", "#{session_name}"]);
