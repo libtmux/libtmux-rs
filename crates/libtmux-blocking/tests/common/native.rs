@@ -127,7 +127,7 @@ impl Fixture {
         if let Some(version) = reported_version {
             std::fs::write(self.root.path().join("version"), version).unwrap();
         }
-        std::fs::write(&executable, b"#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\nroot=Path(__file__).parent\nif '-V' in sys.argv[1:] and (root/'version').exists():\n print('tmux '+(root/'version').read_text()); sys.exit(0)\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nos.execvp(program,[program,'-f','/dev/null',*sys.argv[1:]])\n").unwrap();
+        std::fs::write(&executable, b"#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\nroot=Path(__file__).parent\nif (root/'count').exists():\n with (root/'count').open('ab') as count: count.write(b'x')\nif '-V' in sys.argv[1:] and (root/'version').exists():\n print('tmux '+(root/'version').read_text()); sys.exit(0)\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nos.execvp(program,[program,'-f','/dev/null',*sys.argv[1:]])\n").unwrap();
         std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
         executable.into_os_string()
     }
@@ -137,6 +137,20 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = self.command().arg("kill-server").output();
     }
+}
+
+#[test]
+fn ordinary_key_capture_uses_two_clients() {
+    let fixture = Fixture::new();
+    let key = fixture.screen();
+    let server = fixture
+        .server
+        .clone()
+        .with_executable(fixture.isolated_client(None));
+    let count = fixture.root.path().join("count");
+    std::fs::write(&count, b"").unwrap();
+    assert_eq!(server.capture(&key).unwrap(), b"abcdefghijkl\nmno\n\n\n");
+    assert_eq!(std::fs::read(&count).unwrap().len(), 2);
 }
 
 #[test]

@@ -180,6 +180,9 @@ impl OrdinaryPaneProbe {
         if status != Some(1) || !stdout.is_empty() {
             return Err(Error::FramedRead);
         }
+        if let Some(error) = crate::version::unsupported_probe(stderr.trim_ascii()) {
+            return Err(error.into());
+        }
         let report = probe_report(stderr, &self.marker).ok_or(Error::InvalidKey)?;
         let fields: Vec<_> = report.split(',').collect();
         let [pid, started, pane, height, version, history, dead] = fields.as_slice() else {
@@ -498,6 +501,20 @@ mod tests {
 
     fn probe() -> OrdinaryPaneProbe {
         OrdinaryPaneProbe::new("%7".parse().unwrap(), CreationNonce::from_bytes([0x12; 16]))
+    }
+
+    #[test]
+    fn pane_observation_recognises_a_daemon_without_run_shell_command_mode() {
+        let result = probe().decode(
+            Path::new("/socket"),
+            Some(1),
+            b"",
+            b"usage: run-shell [-b] [-t target-pane] shell-command\n",
+            false,
+        );
+        assert!(
+            matches!(result, Err(Error::Version(reason)) if matches!(*reason, crate::VersionError::UnsupportedTmuxVersion { .. }))
+        );
     }
 
     #[test]

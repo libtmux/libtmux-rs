@@ -57,13 +57,14 @@ impl Server {
             Command::new("capture-pane").summary(),
             crate::internal::operation::OperationContext::observation(deadline),
         )?;
-        if let Some(error) = crate::CommandResult::server_gone_for_observation(
+        if let Some(error) = libtmux_core::Error::absent_socket(
             self.socket_path(),
-            "capture-pane",
-            &result,
+            result.exit_code(),
+            result.stdout(),
+            result.stderr(),
             late,
         ) {
-            return Err(error);
+            return Err(error.into());
         }
         let status = result.exit_code();
         let (stdout, stderr) = result.into_streams();
@@ -95,8 +96,17 @@ impl Server {
             pane.clone(),
             crate::internal::operation::nonce()?,
         );
-        let (result, late) = self.core.execute_operation(
-            probe.arguments(),
+        // The metadata reply carries the daemon version. Bound handles check their
+        // generation in the same command queue as that read.
+        let mut arguments = probe.arguments();
+        if let Some(generation) = self.core.expected_generation() {
+            let mut guard = Vec::new();
+            generation.queue_guard().extend_argv(&mut guard);
+            guard.push(OsString::from(";"));
+            arguments.splice(1..1, guard);
+        }
+        let (result, late) = self.core.execute_guarded_observation(
+            arguments,
             Command::new("run-shell").summary(),
             crate::internal::operation::OperationContext::observation(deadline),
         )?;
@@ -106,14 +116,6 @@ impl Server {
                     return Err(libtmux_core::Error::PaneNotFound(pane).into());
                 }
             }
-        }
-        if let Some(error) = crate::CommandResult::server_gone_for_observation(
-            self.socket_path(),
-            "observe pane",
-            &result,
-            late,
-        ) {
-            return Err(error);
         }
         probe
             .decode(

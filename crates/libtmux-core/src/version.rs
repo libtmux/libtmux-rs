@@ -1003,16 +1003,8 @@ impl OrdinaryVersionProbe {
         if cold_diagnostic(reason) {
             return Ok(None);
         }
-        if reason.starts_with(b"usage: run-shell ")
-            || reason.starts_with(b"server version is too old for client")
-            || reason.starts_with(b"usage: tmux ")
-            || reason.starts_with(b"tmux: unknown option")
-        {
-            return Err(VersionError::UnsupportedTmuxVersion {
-                found: TmuxVersion::older_than_probe(),
-                minimum: TmuxVersion::MIN_SUPPORTED,
-            }
-            .into());
+        if let Some(error) = unsupported_probe(reason) {
+            return Err(error.into());
         }
         let report = reason
             .strip_prefix(b"unknown command: ")
@@ -1025,6 +1017,21 @@ impl OrdinaryVersionProbe {
         version.ensure_supported()?;
         Ok(Some(version))
     }
+}
+
+pub(crate) fn unsupported_probe(reason: &[u8]) -> Option<VersionError> {
+    [
+        b"usage: run-shell ".as_slice(),
+        b"server version is too old for client",
+        b"usage: tmux ",
+        b"tmux: unknown option",
+    ]
+    .iter()
+    .any(|prefix| reason.starts_with(prefix))
+    .then(|| VersionError::UnsupportedTmuxVersion {
+        found: TmuxVersion::older_than_probe(),
+        minimum: TmuxVersion::MIN_SUPPORTED,
+    })
 }
 
 fn cold_diagnostic(reason: &[u8]) -> bool {
