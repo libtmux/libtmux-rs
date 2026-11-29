@@ -345,10 +345,12 @@ fn start_request(shared: &Shared, mut request: Request) -> Result<Option<Active>
         .compare_exchange(QUEUED, WRITING, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
-        fail_request(
-            request,
-            ControlError::protocol(ControlFault::Cancelled, false),
-        );
+        let fault = if request.options.is_late() && !request.options.is_cancelled() {
+            ControlFault::Deadline
+        } else {
+            ControlFault::Cancelled
+        };
+        fail_request(request, ControlError::protocol(fault, false));
         return Ok(None);
     }
     shared
@@ -454,6 +456,74 @@ fn read_error(
 mod tests {
     use super::*;
     use std::os::unix::process::CommandExt as _;
+
+    #[test]
+    fn queued_expiry_and_explicit_cancellation_keep_their_unsubmitted_causes() {
+        use std::sync::{Arc, atomic::AtomicU8};
+        use std::time::Duration;
+
+        let fixture = super::super::tests::ProtocolFixture::new("ordinary");
+        let mode = fixture.attach(libtmux_core::control::ControlLimits::default());
+        let shared = &mode.sender.shared;
+        let limit = shared.limits.max_pending_requests;
+        let mut outcomes = Vec::new();
+        for cancelled in [false, true] {
+            let mut options = crate::RequestOptions::default().start().unwrap();
+            if cancelled {
+                options.cancellation.cancel();
+            } else {
+                options.budget.deadline = Instant::now();
+            }
+            let (tx, rx) = mpsc::sync_channel(1);
+            let phase = Arc::new(AtomicU8::new(QUEUED));
+            let nonce = libtmux_core::CreationNonce::from_bytes([0x27; 16]);
+            let request = Request {
+                token: shared.next_token.fetch_add(1, Ordering::Relaxed),
+                nonce,
+                kind: libtmux_core::control::RequestKind::Ordinary,
+                bytes: wire(
+                    &crate::Command::new("display-message")
+                        .arg("-p")
+                        .arg("unsubmitted"),
+                    nonce,
+                    shared.limits.max_line_bytes,
+                )
+                .unwrap(),
+                phase: Arc::clone(&phase),
+                options,
+                tx,
+                completion_gate: None,
+                slot: crate::supervisor::reserve(&shared.available, limit).unwrap(),
+            };
+            let active = start_request(shared, request).unwrap();
+            let started = active.is_some();
+            drop(active);
+            outcomes.push((
+                cancelled,
+                started,
+                rx.recv_timeout(Duration::from_millis(200)),
+                phase.load(Ordering::Acquire),
+                shared.available.load(Ordering::Acquire),
+            ));
+        }
+        mode.shutdown().unwrap();
+        assert!(!fixture.root.path().join("submitted").exists());
+        for (cancelled, started, answer, phase, available) in outcomes {
+            assert!(!started);
+            let error = answer.unwrap().unwrap_err();
+            assert_eq!(
+                error.fault(),
+                Some(if cancelled {
+                    ControlFault::Cancelled
+                } else {
+                    ControlFault::Deadline
+                })
+            );
+            assert_eq!(error.effect(), libtmux_core::Effect::NotSubmitted);
+            assert_eq!(phase, FINISHED);
+            assert_eq!(available, limit);
+        }
+    }
 
     #[test]
     fn a_delayed_control_owner_checks_the_opening_state_before_spawn() {
