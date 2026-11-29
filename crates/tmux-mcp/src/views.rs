@@ -15,7 +15,9 @@ use crate::caller::Relation;
 use crate::schema::ChannelWaitOutcomeSchema;
 
 /// One session, as the protocol sees it.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One session, as the protocol sees it.")]
 pub struct SessionView {
     /// The `$`-prefixed tmux identity.
     pub id: String,
@@ -28,7 +30,9 @@ pub struct SessionView {
 }
 
 /// One window, as the protocol sees it.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One window, as the protocol sees it.")]
 pub struct WindowView {
     /// The `@`-prefixed tmux identity.
     pub id: String,
@@ -49,7 +53,9 @@ pub struct WindowView {
 }
 
 /// One pane, as the protocol sees it.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One pane, as the protocol sees it.")]
 pub struct PaneView {
     /// The `%`-prefixed tmux identity.
     pub id: String,
@@ -71,28 +77,36 @@ pub struct PaneView {
 }
 
 /// Every session on the server.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Every session on the server.")]
 pub struct Sessions {
     /// The sessions, in tmux's own order.
     pub sessions: Vec<SessionView>,
 }
 
 /// Every window asked for.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Every window asked for.")]
 pub struct Windows {
     /// The windows, in tmux's own order.
     pub windows: Vec<WindowView>,
 }
 
 /// Every pane asked for.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Every pane asked for.")]
 pub struct Panes {
     /// The panes, in tmux's own order.
     pub panes: Vec<PaneView>,
 }
 
 /// One pane inside a described window.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One pane inside a described window.")]
 pub struct BranchPane {
     /// The `%`-prefixed tmux identity.
     pub id: String,
@@ -103,7 +117,9 @@ pub struct BranchPane {
 }
 
 /// One window inside a described session.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One window inside a described session.")]
 pub struct BranchWindow {
     /// The `@`-prefixed tmux identity.
     pub id: String,
@@ -120,7 +136,9 @@ pub struct BranchWindow {
 }
 
 /// One session with everything under it.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One session with everything under it.")]
 pub struct Branch {
     /// The `$`-prefixed tmux identity.
     pub id: String,
@@ -133,7 +151,9 @@ pub struct Branch {
 }
 
 /// The whole hierarchy, in one answer.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "The whole hierarchy, in one answer.")]
 pub struct Tree {
     /// Every session, with its windows and their panes.
     pub sessions: Vec<Branch>,
@@ -143,8 +163,12 @@ pub struct Tree {
 ///
 /// Reported rather than inferred: an answer that fell back to the whole
 /// screen looks exactly like a command that printed a great deal.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(
+    description = "Whether tmux knew where the last command's output began.\n\nReported rather than inferred: an answer that fell back to the whole\nscreen looks exactly like a command that printed a great deal."
+)]
 pub enum Marks {
     /// The prompt marks were there, so the text is one command's output.
     Present,
@@ -161,7 +185,9 @@ pub enum Marks {
 }
 
 /// What a pane is showing.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "What a pane is showing.")]
 pub struct Capture {
     /// The pane that was read.
     pub pane: String,
@@ -174,7 +200,9 @@ pub struct Capture {
 }
 
 /// A pane's contents and the state a capture leaves out.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "A pane's contents and the state a capture leaves out.")]
 pub struct Snapshot {
     /// The pane itself.
     pub pane: PaneView,
@@ -203,7 +231,9 @@ pub struct Snapshot {
 }
 
 /// One line of one pane that matched a search.
+#[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One line of one pane that matched a search.")]
 pub struct MatchView {
     /// The pane the line was found in.
     pub pane: String,
@@ -216,7 +246,9 @@ pub struct MatchView {
 }
 
 /// Where a pattern was found.
+#[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Where a pattern was found.")]
 pub struct Matches {
     /// Every matching line, in the order the panes were read.
     pub matches: Vec<MatchView>,
@@ -227,7 +259,9 @@ pub struct Matches {
 }
 
 /// What a pane wrote since a cursor.
+#[doc = concat!("\n\n# Examples\n\nThis complete program follows pane output on the configured server. It requires tmux 3.7 or newer. This type-page copy is compiled; run the standalone program against a tmux endpoint you select.\n\n```no_run\n", include_str!("../examples/follow.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "What a pane wrote since a cursor.")]
 pub struct Since {
     /// The pane that was read.
     pub pane: String,
@@ -249,7 +283,9 @@ pub struct Since {
 }
 
 /// The value of one tmux option.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "The value of one tmux option.")]
 pub struct OptionValue {
     /// The option name.
     pub name: String,
@@ -258,7 +294,9 @@ pub struct OptionValue {
 }
 
 /// How a wait on a channel finished.
+#[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "How a wait on a channel finished.")]
 pub struct ChannelWait {
     /// The channel that was waited on.
     pub channel: String,
@@ -268,14 +306,18 @@ pub struct ChannelWait {
 }
 
 /// A channel that was signalled.
+#[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "A channel that was signalled.")]
 pub struct ChannelSignal {
     /// The channel that was signalled.
     pub channel: String,
 }
 
 /// Keys that were sent.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Keys that were sent.")]
 pub struct Sent {
     /// The pane the caller targeted.
     pub pane: String,
@@ -286,7 +328,9 @@ pub struct Sent {
 }
 
 /// A pane's size after being resized.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "A pane's size after being resized.")]
 pub struct Size {
     /// The pane that was resized.
     pub pane: String,
@@ -297,15 +341,19 @@ pub struct Size {
 }
 
 /// An object that was destroyed.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "An object that was destroyed.")]
 pub struct Killed {
     /// The id of what was destroyed.
     pub id: String,
 }
 
 /// What tmux holds under one environment name.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(description = "What tmux holds under one environment name.")]
 pub enum EnvironmentState {
     /// tmux holds a value and hands it to processes it starts.
     Set,
@@ -314,7 +362,9 @@ pub enum EnvironmentState {
 }
 
 /// One tmux environment entry.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One tmux environment entry.")]
 pub struct EnvironmentEntry {
     /// The variable name.
     pub name: String,
@@ -329,7 +379,9 @@ pub struct EnvironmentEntry {
 }
 
 /// A tmux environment, server-wide or for one session.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "A tmux environment, server-wide or for one session.")]
 pub struct Environment {
     /// The entries, in tmux's own order.
     pub entries: Vec<EnvironmentEntry>,
@@ -338,7 +390,9 @@ pub struct Environment {
 }
 
 /// One tmux hook.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One tmux hook.")]
 pub struct Hook {
     /// The hook name, such as `pane-exited`.
     pub name: String,
@@ -349,14 +403,35 @@ pub struct Hook {
 }
 
 /// The hooks set at one scope.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "The hooks set at one scope.")]
 pub struct Hooks {
     /// The hooks, in tmux's own order.
     pub hooks: Vec<Hook>,
 }
 
 /// A window whose layout was set.
+///
+/// # Examples
+///
+/// The tool returns the applied native layout, which may differ from the name
+/// or abbreviation in the request:
+///
+/// ```no_run
+/// use rmcp::handler::server::wrapper::Parameters;
+/// use tmux_mcp::{Layout, SelectLayoutArgs, TmuxTools, ToolError};
+///
+/// # async fn arrange(tools: &TmuxTools, window: String) -> Result<Layout, ToolError> {
+/// let result: Layout = tools.select_layout(Parameters(SelectLayoutArgs {
+///     window: window.clone(), layout: "even-horizontal".to_owned(),
+/// })).await?.0;
+/// assert_eq!(result.window, window);
+/// Ok(result)
+/// # }
+/// ```
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "A window whose layout was set.")]
 pub struct Layout {
     /// The window that was arranged.
     pub window: String,
@@ -365,14 +440,18 @@ pub struct Layout {
 }
 
 /// A pane that was cleared, respawned, or retitled.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "A pane that was cleared, respawned, or retitled.")]
 pub struct PaneChanged {
     /// The pane that changed.
     pub pane: String,
 }
 
 /// Text that was pasted into a pane.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Text that was pasted into a pane.")]
 pub struct Pasted {
     /// The pane it went into.
     pub pane: String,

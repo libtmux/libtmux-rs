@@ -80,6 +80,22 @@ use rmcp::{ServerHandler, tool_handler};
 use tail::Tails;
 
 /// A tmux server presented as MCP tools.
+///
+/// # Examples
+///
+/// Freeze a read-only surface without contacting tmux:
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_mcp::{Selection, TmuxTools};
+///
+/// let tools = TmuxTools::builder(Server::new()?)
+///     .selection(Selection::parse(Some("inspect"), None, None)?)
+///     .build();
+/// assert!(!tools.offered().is_empty());
+/// assert!(!tools.offered().iter().any(|tool| tool.name == "send_keys"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone)]
 pub struct TmuxTools {
     server: Arc<Server>,
@@ -116,6 +132,34 @@ impl std::fmt::Debug for TmuxTools {
             .field("server", &self.server)
             .field("caller", &self.caller)
             .finish_non_exhaustive()
+    }
+}
+
+impl TmuxTools {
+    /// Borrow the effective capability report frozen when this server was built.
+    ///
+    /// This is the same value served at [`resources::CAPABILITIES_URI`].
+    /// Reading it performs no I/O. It describes startup selection and socket
+    /// provenance; it does not refresh daemon state or probe tmux capabilities.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_tokio::Server;
+    /// use tmux_mcp::{Selection, TmuxTools};
+    ///
+    /// let tools = TmuxTools::builder(Server::new()?)
+    ///     .selection(Selection::parse(Some("inspect"), None, Some("capture_pane"))?)
+    ///     .try_build()?;
+    /// let report = serde_json::to_value(tools.capability_report())?;
+    /// assert_eq!(report["frozen"], true);
+    /// assert!(!report["effectiveTools"].as_array().ok_or("missing tool list")?
+    ///     .iter().any(|name| name == "capture_pane"));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    #[must_use]
+    pub fn capability_report(&self) -> &CapabilityReport {
+        &self.capability_report
     }
 }
 
@@ -221,7 +265,7 @@ impl ServerHandler for TmuxTools {
                 })),
             ));
         }
-        Ok(resources::capabilities(self.capability_report.as_ref())?.into())
+        Ok(resources::capabilities(self.capability_report())?.into())
     }
 
     fn get_info(&self) -> ServerConfig {

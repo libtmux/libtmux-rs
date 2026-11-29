@@ -134,6 +134,13 @@ async fn descriptions_annotations_and_manifest_metadata_survive_the_wire() {
     let listed = wire.client.list_all_tools().await.expect("tools list");
 
     for tool in listed {
+        let schemas = serde_json::to_string(&(&tool.input_schema, &tool.output_schema))
+            .expect("discovery schemas serialise");
+        assert!(
+            !schemas.contains("```"),
+            "{} leaked Rust examples into MCP discovery",
+            tool.name
+        );
         let description = tool.description.expect("controlled description");
         // The safety sentence trails the tool's own text, so a
         // caller that truncates to the first sentence still sees something
@@ -424,6 +431,7 @@ async fn capabilities_resource_reports_the_effective_surface() {
             Selection::parse(Some("inspect"), None, Some("capture_pane")).expect("selection"),
         )
         .build();
+    let typed = serde_json::to_value(tools.capability_report()).expect("typed capability report");
     let wire = Wire::connect(tools).await;
     let resource = wire
         .client
@@ -434,6 +442,7 @@ async fn capabilities_resource_reports_the_effective_surface() {
         panic!("capabilities must be text")
     };
     let report: Value = serde_json::from_str(text).expect("JSON report");
+    assert_eq!(report, typed, "Rust and MCP expose the same frozen report");
     let listed = wire.client.list_all_tools().await.expect("tools list");
     let names: BTreeSet<_> = report["tools"]
         .as_array()

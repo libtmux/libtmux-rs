@@ -284,6 +284,26 @@ impl ReportTool {
 }
 
 /// The frozen, effective MCP surface reported at `tmux://capabilities`.
+///
+/// Borrow it through [`TmuxTools::capability_report`]. The report describes
+/// startup selection; reading it does not contact tmux or refresh its state.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_mcp::{CapabilityReport, Selection, TmuxTools};
+///
+/// let tools = TmuxTools::builder(Server::new()?)
+///     .selection(Selection::parse(Some("inspect"), None, None)?)
+///     .try_build()?;
+/// let report: &CapabilityReport = tools.capability_report();
+/// let wire = serde_json::to_value(report)?;
+/// assert_eq!(wire["schemaVersion"], 2);
+/// assert_eq!(wire["frozen"], true);
+/// assert_eq!(wire["toolsets"], serde_json::json!(["inspect"]));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapabilityReport {

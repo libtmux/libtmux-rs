@@ -79,12 +79,12 @@ libtmux-tokio | api_input | query | | | input: C-c is text
 libtmux-tokio | api_capture | query | | | capture: first line, second line
 libtmux-tokio | inspect  |                                               |    |               | examples | pane
 libtmux-tokio | find     | query                                         | sh |               | in window | pane
-libtmux-tokio | scratch  | test-support                                  |    |               | hello from tmux
+libtmux-tokio | scratch  |  |    |               | hello from tmux
 libtmux-tokio | sweep    | test-support                                  |    |               | fixture
-libtmux-tokio | watch    | control-mode,test-support                     |    |               | on the same socket | control
-libtmux-tokio | matrix   | plan,control-mode,test-support,query |    |               | every mode built the same thing: true
-libtmux-tokio | orchestrate | test-support                              |    |               | 3 of 3 jobs finished
-libtmux-tokio | recover  | test-support                                  |    |               | is_object_gone: false
+libtmux-tokio | watch    | control-mode |    |               | on the same socket | control
+libtmux-tokio | matrix   | plan,control-mode,query |    |               | every mode built the same thing: true
+libtmux-tokio | orchestrate |  |    |               | 3 of 3 jobs finished
+libtmux-tokio | recover  |  |    |               | is_object_gone: false
 libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket
 libtmux-blocking | native_workflow | plan | | | native workflow | native-fixture
 libtmux-blocking | reader_fixture | test-support | | | mixed runtime | native-fixture
@@ -95,6 +95,11 @@ tmux-mcp | readonly |                                               |    | mcp_h
 tmux-mcp | run_and_wait |                                           |    |               | waited: Matched | control
 tmux-mcp | follow   |                                               |    |               | saw 200 of 200 lines, missed: false | control
 tmux-mcp | refused  |                                               |    |               | send_keys refused: Mcp error: -32602: tool send_keys is not offered
+tmux-mcp | wire_capture | | | | wire capture: visible screen, 23 older rows omitted
+tmux-mcp | wire_navigation | | | | wire navigation: session $1, window @4 at index 2, pane %3
+tmux-mcp | wire_environment | | | | wire environment: withheld values and removed names remain distinct
+tmux-mcp | wire_input | | | | wire input: literal text, named keys and byte counts
+tmux-mcp | wire_observation | | | | wire observation: deadline and a capped search are incomplete outcomes
 tmux-workspace | build |                                              |    |               | built editor: 2 panes
 tmux-workspace | strict |                                             |    |               | strict: refused: workspace configuration is invalid at line 8
 """
