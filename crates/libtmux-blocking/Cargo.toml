@@ -20,7 +20,7 @@ query = ["libtmux-core/query"]
 schema = ["libtmux-core/schema", "dep:schemars", "dep:serde_json", "serde"]
 serde = ["libtmux-core/serde", "dep:serde"]
 tracing = ["dep:tracing"]
-unstable-fuzzing = ["libtmux-core/unstable-fuzzing", "query", "serde"]
+unstable-fuzzing = ["libtmux-core/unstable-fuzzing", "control-mode", "query", "serde"]
 control-mode = ["dep:tempfile"]
 test-support = ["dep:tempfile", "rustix/net"]
 
