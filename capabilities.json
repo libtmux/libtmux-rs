@@ -2,9 +2,13 @@
   "capabilities": [
     {
       "apis": [
+        "libtmux_blocking.control.ControlMode.attach",
         "libtmux_tokio.control.ControlMode.attach",
+        "libtmux_blocking.control.ControlMode.attach_with_limits",
         "libtmux_tokio.control.ControlMode.attach_with_limits",
+        "libtmux_blocking.Server.over_control_mode",
         "libtmux_tokio.Server.over_control_mode",
+        "libtmux_blocking.control.ControlSender.run_plan",
         "libtmux_tokio.control.ControlSender.run_plan"
       ],
       "commands": [
@@ -12,7 +16,7 @@
           "command": "attach-session"
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "control-mode",
       "name": "Control mode",
@@ -21,6 +25,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.control.ControlSender.mute_pane",
         "libtmux_tokio.control.ControlSender.mute_pane"
       ],
       "commands": [
@@ -31,7 +36,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "fallback",
       "id": "control-pane-off",
       "name": "Silence a pane in a control client",
@@ -40,6 +45,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Server.delete_buffer",
         "libtmux_tokio.Server.delete_buffer"
       ],
       "commands": [
@@ -50,7 +56,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "buffer-delete-named",
       "name": "Named buffer deletion",
@@ -59,6 +65,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Server.set_buffer",
         "libtmux_tokio.Server.set_buffer"
       ],
       "commands": [
@@ -70,7 +77,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "buffer-rename",
       "name": "Buffer rename",
@@ -79,6 +86,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Window.select_layout",
         "libtmux_tokio.Window.select_layout"
       ],
       "commands": [
@@ -86,7 +94,7 @@
           "command": "select-layout"
         }
       ],
-      "error": "libtmux_tokio.Error.InvalidLayout",
+      "error": "libtmux_core.driver.Error.InvalidLayout",
       "handling": "refuse",
       "id": "layout-without-checksum",
       "name": "Layouts without a checksum",
@@ -95,16 +103,17 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Window.select_layout",
         "libtmux_tokio.Window.select_layout",
-        "libtmux_tokio.Layout.MainHorizontalMirrored",
-        "libtmux_tokio.Layout.MainVerticalMirrored"
+        "libtmux_core.Layout.MainHorizontalMirrored",
+        "libtmux_core.Layout.MainVerticalMirrored"
       ],
       "commands": [
         {
           "command": "select-layout"
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "layout-mirrored-main",
       "name": "Mirrored main layouts",
@@ -113,15 +122,16 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Window.select_layout",
         "libtmux_tokio.Window.select_layout",
-        "libtmux_tokio.LayoutSpec.Saved"
+        "libtmux_core.LayoutSpec.Saved"
       ],
       "commands": [
         {
           "command": "select-layout"
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "layout-json",
       "name": "JSON layout strings",
@@ -130,7 +140,8 @@
     },
     {
       "apis": [
-        "libtmux_tokio.CaptureOptions.trim_blank_cells",
+        "libtmux_core.CaptureOptions.trim_blank_cells",
+        "libtmux_blocking.Pane.capture_with",
         "libtmux_tokio.Pane.capture_with"
       ],
       "commands": [
@@ -141,7 +152,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "capture-trim-blank-cells",
       "name": "Capture without trailing blank cells",
@@ -150,6 +161,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Pane.capture_lines",
         "libtmux_tokio.Pane.capture_lines"
       ],
       "commands": [
@@ -160,7 +172,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "capture-line-flags",
       "name": "Capture with line flags",
@@ -169,6 +181,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Server.typed_key_bindings",
         "libtmux_tokio.Server.typed_key_bindings"
       ],
       "commands": [
@@ -179,7 +192,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "list-keys-format",
       "name": "Typed key bindings",
@@ -198,7 +211,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "pane-border-style-per-pane",
       "name": "Per-pane border styles",
@@ -208,6 +221,7 @@
     {
       "apis": [
         "libtmux_core.Command",
+        "libtmux_blocking.Server.run_plan",
         "libtmux_tokio.Server.run_plan"
       ],
       "commands": [
@@ -218,7 +232,7 @@
           ]
         }
       ],
-      "error": "libtmux_tokio.Error.UnsupportedCapability",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "clipboard-query",
       "name": "Clipboard query",
@@ -234,6 +248,7 @@
   "workarounds": [
     {
       "apis": [
+        "libtmux_blocking.Server.run_shell",
         "libtmux_tokio.Server.run_shell"
       ],
       "commands": [
@@ -252,6 +267,7 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Pane.break_out",
         "libtmux_tokio.Pane.break_out"
       ],
       "commands": [
@@ -270,6 +286,7 @@
     {
       "apis": [
         "libtmux_core.Command",
+        "libtmux_blocking.Server.run_plan",
         "libtmux_tokio.Server.run_plan"
       ],
       "commands": [
@@ -290,9 +307,13 @@
     },
     {
       "apis": [
+        "libtmux_blocking.Server.new_session",
         "libtmux_tokio.Server.new_session",
+        "libtmux_blocking.Session.new_window",
         "libtmux_tokio.Session.new_window",
+        "libtmux_blocking.Session.rename",
         "libtmux_tokio.Session.rename",
+        "libtmux_blocking.Window.rename",
         "libtmux_tokio.Window.rename"
       ],
       "commands": [

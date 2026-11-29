@@ -76,11 +76,15 @@ pub struct Workaround {
 const BREAK_BROKEN: ReleaseVersion = ReleaseVersion::new(3, 7, ReleaseSuffix::FINAL);
 const BREAK_FIXED: ReleaseVersion = ReleaseVersion::new(3, 7, ReleaseSuffix::PATCH_A);
 
-const UNSUPPORTED: &str = "libtmux_tokio.Error.UnsupportedCapability";
+const UNSUPPORTED: &str = "libtmux_core.driver.Error.UnsupportedCapability";
 
 /// Dispatch of an arbitrary command: the checks run on every command a
 /// caller builds, not on one named method.
-const COMMAND_PATHS: &[&str] = &["libtmux_core.Command", "libtmux_tokio.Server.run_plan"];
+const COMMAND_PATHS: &[&str] = &[
+    "libtmux_core.Command",
+    "libtmux_blocking.Server.run_plan",
+    "libtmux_tokio.Server.run_plan",
+];
 
 pub(crate) const CONTROL_MODE: Capability = Capability {
     id: "control-mode",
@@ -90,9 +94,13 @@ pub(crate) const CONTROL_MODE: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
+        "libtmux_blocking.control.ControlMode.attach",
         "libtmux_tokio.control.ControlMode.attach",
+        "libtmux_blocking.control.ControlMode.attach_with_limits",
         "libtmux_tokio.control.ControlMode.attach_with_limits",
+        "libtmux_blocking.Server.over_control_mode",
         "libtmux_tokio.Server.over_control_mode",
+        "libtmux_blocking.control.ControlSender.run_plan",
         "libtmux_tokio.control.ControlSender.run_plan",
     ],
     commands: &[("attach-session", &[])],
@@ -105,7 +113,10 @@ pub(crate) const CONTROL_PANE_OFF: Capability = Capability {
     since: since::CONTROL_PANE_OFF,
     handling: Handling::Fallback,
     error: UNSUPPORTED,
-    apis: &["libtmux_tokio.control.ControlSender.mute_pane"],
+    apis: &[
+        "libtmux_blocking.control.ControlSender.mute_pane",
+        "libtmux_tokio.control.ControlSender.mute_pane",
+    ],
     commands: &[("refresh-client", &["-A"])],
 };
 
@@ -116,7 +127,10 @@ pub(crate) const BUFFER_DELETE_NAMED: Capability = Capability {
     since: since::NAMED_BUFFER_IDENTITY,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
-    apis: &["libtmux_tokio.Server.delete_buffer"],
+    apis: &[
+        "libtmux_blocking.Server.delete_buffer",
+        "libtmux_tokio.Server.delete_buffer",
+    ],
     commands: &[("delete-buffer", &["-b"])],
 };
 
@@ -127,7 +141,10 @@ pub(crate) const BUFFER_RENAME: Capability = Capability {
     since: since::NAMED_BUFFER_IDENTITY,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
-    apis: &["libtmux_tokio.Server.set_buffer"],
+    apis: &[
+        "libtmux_blocking.Server.set_buffer",
+        "libtmux_tokio.Server.set_buffer",
+    ],
     commands: &[("set-buffer", &["-b", "-n"])],
 };
 
@@ -137,8 +154,11 @@ pub(crate) const LAYOUT_WITHOUT_CHECKSUM: Capability = Capability {
     summary: "Apply a layout string or a named layout that tmux validates before use. Nested, an invalid string without a checksum ends the server on 3.3 and 3.3a.",
     since: ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL),
     handling: Handling::Refuse,
-    error: "libtmux_tokio.Error.InvalidLayout",
-    apis: &["libtmux_tokio.Window.select_layout"],
+    error: "libtmux_core.driver.Error.InvalidLayout",
+    apis: &[
+        "libtmux_blocking.Window.select_layout",
+        "libtmux_tokio.Window.select_layout",
+    ],
     commands: &[("select-layout", &[])],
 };
 
@@ -150,9 +170,10 @@ pub(crate) const LAYOUT_MIRRORED_MAIN: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
+        "libtmux_blocking.Window.select_layout",
         "libtmux_tokio.Window.select_layout",
-        "libtmux_tokio.Layout.MainHorizontalMirrored",
-        "libtmux_tokio.Layout.MainVerticalMirrored",
+        "libtmux_core.Layout.MainHorizontalMirrored",
+        "libtmux_core.Layout.MainVerticalMirrored",
     ],
     commands: &[("select-layout", &[])],
 };
@@ -165,8 +186,9 @@ pub(crate) const LAYOUT_JSON: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
+        "libtmux_blocking.Window.select_layout",
         "libtmux_tokio.Window.select_layout",
-        "libtmux_tokio.LayoutSpec.Saved",
+        "libtmux_core.LayoutSpec.Saved",
     ],
     commands: &[("select-layout", &[])],
 };
@@ -179,7 +201,8 @@ pub(crate) const CAPTURE_TRIM_BLANK_CELLS: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_tokio.CaptureOptions.trim_blank_cells",
+        "libtmux_core.CaptureOptions.trim_blank_cells",
+        "libtmux_blocking.Pane.capture_with",
         "libtmux_tokio.Pane.capture_with",
     ],
     commands: &[("capture-pane", &["-T"])],
@@ -192,7 +215,10 @@ pub(crate) const CAPTURE_LINE_FLAGS: Capability = Capability {
     since: since::CAPTURE_LINE_FLAGS,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
-    apis: &["libtmux_tokio.Pane.capture_lines"],
+    apis: &[
+        "libtmux_blocking.Pane.capture_lines",
+        "libtmux_tokio.Pane.capture_lines",
+    ],
     commands: &[("capture-pane", &["-F"])],
 };
 
@@ -203,7 +229,10 @@ pub(crate) const LIST_KEYS_FORMAT: Capability = Capability {
     since: since::LIST_KEYS_FORMAT,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
-    apis: &["libtmux_tokio.Server.typed_key_bindings"],
+    apis: &[
+        "libtmux_blocking.Server.typed_key_bindings",
+        "libtmux_tokio.Server.typed_key_bindings",
+    ],
     commands: &[("list-keys", &["-F"])],
 };
 
@@ -250,7 +279,10 @@ pub(crate) const BREAK_PANE_MISNAMES_WINDOWS: Workaround = Workaround {
     summary: "break-pane gets the new window wrong on exactly tmux 3.7; libtmux refuses it. Nested without -n, it ends the server there; name it with -n or use 3.7a.",
     broken_in: BREAK_BROKEN,
     fixed_in: BREAK_FIXED,
-    apis: &["libtmux_tokio.Pane.break_out"],
+    apis: &[
+        "libtmux_blocking.Pane.break_out",
+        "libtmux_tokio.Pane.break_out",
+    ],
     commands: &[("break-pane", &[])],
 };
 
@@ -271,9 +303,13 @@ pub(crate) const NAME_SEPARATORS_REJECTED: Workaround = Workaround {
     broken_in: BREAK_BROKEN,
     fixed_in: BREAK_FIXED,
     apis: &[
+        "libtmux_blocking.Server.new_session",
         "libtmux_tokio.Server.new_session",
+        "libtmux_blocking.Session.new_window",
         "libtmux_tokio.Session.new_window",
+        "libtmux_blocking.Session.rename",
         "libtmux_tokio.Session.rename",
+        "libtmux_blocking.Window.rename",
         "libtmux_tokio.Window.rename",
     ],
     commands: &[
@@ -290,7 +326,10 @@ pub const RUN_SHELL_OUTPUT_IN_COPY_MODE: Workaround = Workaround {
     summary: "tmux 3.3 through 3.4 send run-shell output to a pane's copy-mode buffer and exit zero; libtmux refuses it.",
     broken_in: ReleaseVersion::new(3, 3, ReleaseSuffix::FINAL),
     fixed_in: ReleaseVersion::new(3, 5, ReleaseSuffix::FINAL),
-    apis: &["libtmux_tokio.Server.run_shell"],
+    apis: &[
+        "libtmux_blocking.Server.run_shell",
+        "libtmux_tokio.Server.run_shell",
+    ],
     commands: &[("run-shell", &[])],
 };
 
