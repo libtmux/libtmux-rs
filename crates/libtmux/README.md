@@ -87,7 +87,12 @@ $ cargo run -- "$directory/socket"
 
 It prints `created and cleaned one session`. The scope kills its session even
 if reading the panes fails. It also cleans up a verified creation receipt
-when creation reports a later failure.
+when creation reports a later failure. After the example succeeds, remove
+the socket left by tmux and its private directory:
+
+```console
+$ rm -f -- "$directory/socket" && rmdir -- "$directory"
+```
 
 ### Capture with both clients
 

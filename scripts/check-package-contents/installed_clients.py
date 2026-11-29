@@ -720,6 +720,12 @@ def consume(
             'fn main() { let _ = libtmux_core::NewSession::new("work"); }\n',
         ),
         ("blocking", "libtmux", [], blocking),
+        (
+            "blocking-direct",
+            "libtmux-blocking",
+            [],
+            readme_program(staged["libtmux-blocking"], "blocking"),
+        ),
         ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking),
         (
             "blocking-workflow",
@@ -744,7 +750,7 @@ def consume(
         (project / "src").mkdir(parents=True)
         (project / "Cargo.toml").write_text(
             f'[package]\nname = "reader-{lane}"\nversion = "0.0.0"\nedition = "2024"\n'
-            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(lane in {"blocking", "tokio"}).lower()}, features = {json.dumps(features)} }}\n'
+            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(lane in {"blocking", "blocking-direct", "tokio"}).lower()}, features = {json.dumps(features)} }}\n'
             f"{extras if lane in {'tokio', 'mixed'} else ''}\n{patches}"
         )
         (project / "src/main.rs").write_text(source)

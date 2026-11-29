@@ -14,14 +14,10 @@ to five seconds and one MiB per stream.
 
 ## Create and clean a session
 
-From a binary project next to this checkout, add the client and shared types:
+From a binary project next to this checkout, add the client:
 
 ```console
 $ cargo add libtmux-blocking --path ../libtmux-rs/crates/libtmux-blocking
-```
-
-```console
-$ cargo add libtmux-core --path ../libtmux-rs/crates/libtmux-core
 ```
 
 Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
@@ -29,9 +25,10 @@ Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
 that session. Its error retains both an operation failure and a cleanup
 failure when both occur.
 
+<!-- blocking-example -->
+
 ```rust,no_run
-use libtmux_blocking::Server;
-use libtmux_core::NewSession;
+use libtmux_blocking::{NewSession, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
@@ -41,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |session| {
             assert_eq!(session.name().as_bytes(), b"readme");
             assert_eq!(session.panes()?.len(), 1);
-            Ok::<_, libtmux_core::driver::Error>(())
+            Ok::<_, libtmux_blocking::Error>(())
         },
     )?;
     server.shutdown()?;
@@ -49,6 +46,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
+
+<!-- /blocking-example -->
 
 Pass an absolute socket path in a private directory you own. These commands
 choose a separate endpoint for this program:
@@ -67,7 +66,12 @@ $ cargo run -- "$directory/socket"
 
 It prints `created and cleaned one session`. The scope kills its session even
 if reading the panes fails. It also cleans up a verified creation receipt
-when creation reports a later failure.
+when creation reports a later failure. After the example succeeds, remove
+the socket left by tmux and its private directory:
+
+```console
+$ rm -f -- "$directory/socket" && rmdir -- "$directory"
+```
 
 ## Confirm ordinary subprocess cleanup
 
