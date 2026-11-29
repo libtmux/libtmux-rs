@@ -204,6 +204,8 @@ api-parity-inventory-check:
 # Require complete declared API parity, including feature and type proof
 [group: 'release']
 api-parity-check:
+    uv run scripts/api-parity/capture_profiles.py target/api-parity-profiles
+    uv run scripts/api-parity/api_parity.py --check-profiles target/api-parity-profiles/captures.json
     uv run scripts/api-parity/api_parity.py --require-parity
 
 # Nightly and a sanitizer, so `fuzz/` is not a workspace member and this is not
