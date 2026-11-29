@@ -26,6 +26,22 @@ use crate::{
 };
 
 /// What one dispatched invocation produced.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_blocking::{Error, plan::{Attribution, StepOutcome}};
+///
+/// # fn example(step: &StepOutcome) -> Result<(), Error> {
+/// if let Some(error) = step.refusal() {
+///     return Err(error);
+/// }
+/// if step.attribution() == Attribution::Merged {
+///     println!("{} operations share this evidence", step.outcomes().len());
+/// }
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct StepOutcome {
     step: Step,
@@ -143,6 +159,21 @@ impl StepOutcome {
 }
 
 /// What running a plan produced.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_blocking::{Error, Server, plan::{Plan, Planner}};
+///
+/// # fn example(server: &Server, plan: &Plan) -> Result<(), Error> {
+/// let result = server.run_plan(plan, Planner::Sequential)?;
+/// assert_eq!(result.operations().len(), plan.len());
+/// for operation in result.operations() {
+///     println!("{}: {:?}", operation.index(), operation.outcome());
+/// }
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct PlanResult {
     operations: Vec<OperationReport>,
