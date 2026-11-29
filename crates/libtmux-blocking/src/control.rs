@@ -427,13 +427,9 @@ impl ControlSender {
         bytes.extend_from_slice(fence.as_bytes());
         bytes.push(b'\n');
         let mut options = options.clone();
-        // The tracker counts protocol framing before the routed payload caps.
         options.budget.bytes_per_stream = options
             .output_limits
-            .stdout_bytes()
-            .saturating_add(options.output_limits.stderr_bytes())
-            .saturating_add(self.shared.limits.max_reply_blocks.saturating_mul(160))
-            .saturating_add(256);
+            .control_reply_wire_bytes(self.shared.limits.max_reply_blocks);
         self.submit(bytes, nonce, RequestKind::Ordinary, &options)
     }
 

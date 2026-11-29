@@ -457,11 +457,7 @@ impl ControlSender {
                 .checked_add(self.timeout)
                 .ok_or_else(Error::control_mode_dispatch_timeout)?,
         );
-        let reply_limit = limits
-            .stdout_bytes()
-            .saturating_add(limits.stderr_bytes())
-            .saturating_add(self.max_reply_blocks.saturating_mul(160))
-            .saturating_add(256);
+        let reply_limit = limits.control_reply_wire_bytes(self.max_reply_blocks);
         self.dispatch_until(
             line,
             sensitive_input,

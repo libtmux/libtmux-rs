@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+const CONTROL_REPLY_BLOCK_FRAMING_BYTES: usize = 160;
+const CONTROL_REPLY_FENCE_FRAMING_BYTES: usize = 256;
+
 /// How many bytes one dispatch may read from each stream.
 ///
 /// Exceeding a budget fails the dispatch with
@@ -64,6 +67,20 @@ impl OutputLimits {
     #[must_use]
     pub const fn stderr_bytes(self) -> usize {
         self.max_stderr_bytes
+    }
+
+    /// A saturated wire allowance for a routed control response drain.
+    ///
+    /// Reserve 160 bytes per permitted block for delimiters and 256 bytes for
+    /// the private request fence. The tracker separately enforces the
+    /// connection's wire ceiling before payload caps are applied.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn control_reply_wire_bytes(self, max_reply_blocks: usize) -> usize {
+        self.stdout_bytes()
+            .saturating_add(self.stderr_bytes())
+            .saturating_add(max_reply_blocks.saturating_mul(CONTROL_REPLY_BLOCK_FRAMING_BYTES))
+            .saturating_add(CONTROL_REPLY_FENCE_FRAMING_BYTES)
     }
 }
 
@@ -396,8 +413,32 @@ impl From<ControlLimits> for crate::control::ControlLimits {
 
 #[cfg(test)]
 mod tests {
-    use super::ControlLimits;
+    use super::{ControlLimits, OutputLimits};
     use std::time::Duration;
+
+    #[test]
+    fn routed_wire_allowance_preserves_framing_and_saturates() {
+        let limits = OutputLimits::default()
+            .max_stdout_bytes(1024)
+            .max_stderr_bytes(2048);
+        assert_eq!(limits.control_reply_wire_bytes(2), 3648);
+        let empty = limits.max_stdout_bytes(0).max_stderr_bytes(0);
+        assert_eq!(empty.control_reply_wire_bytes(0), 256);
+        assert_eq!(empty.control_reply_wire_bytes(3), 736);
+        assert_eq!(empty.control_reply_wire_bytes(usize::MAX), usize::MAX);
+        assert_eq!(
+            limits
+                .max_stdout_bytes(usize::MAX)
+                .control_reply_wire_bytes(0),
+            usize::MAX
+        );
+        assert_eq!(
+            empty
+                .max_stderr_bytes(usize::MAX - 1)
+                .control_reply_wire_bytes(0),
+            usize::MAX
+        );
+    }
 
     #[test]
     fn fluent_control_limits_preserve_exact_wire_budgets_and_raw_defaults() {
