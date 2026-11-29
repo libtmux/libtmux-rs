@@ -272,7 +272,6 @@ impl TestServerError {
     /// let error = TestServer::builder()
     ///     .tmux_executable(missing)
     ///     .start()
-    ///     
     ///     .expect_err("missing executable is rejected");
     /// assert_eq!(error.kind(), TestServerErrorKind::ExecutableNotFound);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
