@@ -17,10 +17,10 @@
 mod containment;
 mod lifecycle;
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Stdio};
@@ -1195,6 +1195,10 @@ pub fn install_executable(path: &Path, script: &str) -> std::io::Result<()> {
 /// `older_than` is a second guard on top, for a fixture whose owner id has
 /// been reused; pass `Duration::ZERO` to rely on the owner check alone.
 ///
+/// A failed or timed-out stop retains the directory and its socket for a
+/// later sweep. Each candidate's client and socket-closure check share a
+/// scaled one-second deadline.
+///
 /// # Errors
 ///
 /// Returns an error when the temporary root cannot be read. A directory that
@@ -1235,31 +1239,99 @@ pub fn reap_abandoned_servers(older_than: Duration) -> Result<Vec<PathBuf>, Test
         // the directory holding it is, so a half-swept fixture is never left
         // reachable.
         let socket = path.join(SOCKET_NAME);
-        let mut command =
-            ProcessCommand::new(default_executable(std::env::var_os("LIBTMUX_TEST_TMUX")));
-        for name in [
-            "TMUX",
-            "TMUX_PANE",
-            "LIBTMUX_SOCKET",
-            "LIBTMUX_SOCKET_PATH",
-            "LIBTMUX_SOCKET_NAME",
-        ] {
-            command.env_remove(name);
+        let executable = default_executable(std::env::var_os("LIBTMUX_TEST_TMUX"));
+        if !stop_abandoned_server(&socket, &executable, scaled(Duration::from_secs(1))) {
+            continue;
         }
-        let _ = command
-            .arg("-S")
-            .arg(&socket)
-            .arg("kill-server")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
         if fs::remove_dir_all(&path).is_ok() {
             reaped.push(path);
         }
     }
 
     Ok(reaped)
+}
+
+fn abandoned_socket_closed(path: &Path) -> bool {
+    use rustix::net::{
+        AddressFamily, SocketAddrUnix, SocketFlags, SocketType, connect, socket_with,
+    };
+
+    match fs::metadata(path) {
+        Ok(metadata) if !metadata.file_type().is_socket() => return true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
+        Err(_) => return false,
+        Ok(_) => {}
+    }
+    let Ok(client) = socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
+        None,
+    ) else {
+        return false;
+    };
+    let Ok(address) = SocketAddrUnix::new(path) else {
+        return false;
+    };
+    matches!(
+        connect(&client, &address),
+        Err(Errno::NOENT | Errno::CONNREFUSED)
+    )
+}
+
+fn stop_abandoned_server(socket: &Path, executable: &OsStr, within: Duration) -> bool {
+    use rustix::process::{Signal, kill_process_group};
+
+    if abandoned_socket_closed(socket) {
+        return true;
+    }
+    let started = Instant::now();
+    let mut command = ProcessCommand::new(executable);
+    for name in [
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ] {
+        command.env_remove(name);
+    }
+    let Ok(mut child) = command
+        .args(["-N", "-S"])
+        .arg(socket)
+        .arg("kill-server")
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => break,
+            Ok(Some(_)) => return false,
+            Ok(None) if started.elapsed() < within => {}
+            Ok(None) | Err(_) => {
+                if let Some(pid) = i32::try_from(child.id()).ok().and_then(Pid::from_raw) {
+                    let _ = kill_process_group(pid, Signal::KILL);
+                } else {
+                    let _ = child.kill();
+                }
+                let _ = child.wait();
+                return false;
+            }
+        }
+        std::thread::sleep(CLEANUP_POLL_INTERVAL);
+    }
+    while !abandoned_socket_closed(socket) {
+        if started.elapsed() >= within {
+            return false;
+        }
+        std::thread::sleep(CLEANUP_POLL_INTERVAL);
+    }
+    true
 }
 
 /// Whether one path is a fixture directory old enough to reap.

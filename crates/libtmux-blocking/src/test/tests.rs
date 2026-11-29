@@ -559,3 +559,82 @@ fn executable_selection_preserves_nonblank_os_strings() {
         assert_eq!(super::default_executable(Some(name.clone())), name);
     }
 }
+
+fn reaper_listener_fixture() -> (tempfile::TempDir, PathBuf, std::os::unix::net::UnixListener) {
+    fs::create_dir_all(super::FIXTURE_ROOT).unwrap();
+    let root = tempfile::Builder::new()
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir_in(super::FIXTURE_ROOT)
+        .unwrap();
+    let socket = root.path().join("s");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    (root, socket, listener)
+}
+
+#[test]
+fn abandoned_socket_probe_distinguishes_live_and_stale_paths() {
+    let (_root, socket, listener) = reaper_listener_fixture();
+    assert!(!super::abandoned_socket_closed(&socket));
+    drop(listener);
+    assert!(super::abandoned_socket_closed(&socket));
+}
+
+#[test]
+fn abandoned_server_stop_failure_preserves_the_live_socket() {
+    let (root, socket, _listener) = reaper_listener_fixture();
+    let executable = root.path().join("refuse-stop");
+    super::install_executable(&executable, "#!/bin/sh\nexit 73\n").unwrap();
+    assert!(!super::stop_abandoned_server(
+        &socket,
+        executable.as_os_str(),
+        Duration::from_millis(20)
+    ));
+    assert!(socket.exists() && root.path().exists());
+}
+
+#[test]
+fn abandoned_stop_success_cannot_hide_a_surviving_socket() {
+    let (root, socket, _listener) = reaper_listener_fixture();
+    let executable = root.path().join("false-success");
+    super::install_executable(&executable, "#!/bin/sh\nexit 0\n").unwrap();
+    let started = Instant::now();
+    assert!(!super::stop_abandoned_server(
+        &socket,
+        executable.as_os_str(),
+        Duration::from_millis(20)
+    ));
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(socket.exists());
+}
+
+#[test]
+fn abandoned_stop_timeout_reaps_its_client_and_keeps_the_socket() {
+    let (root, socket, _listener) = reaper_listener_fixture();
+    let executable = root.path().join("stalled-stop");
+    let pid_path = root.path().join("client-pid");
+    super::install_executable(
+        &executable,
+        &format!(
+            "#!/bin/sh\nprintf '%s' \"$$\" > '{}'\nexec sleep 30\n",
+            pid_path.display()
+        ),
+    )
+    .unwrap();
+    let within = super::scaled(Duration::from_secs(1));
+    let started = Instant::now();
+    assert!(!super::stop_abandoned_server(
+        &socket,
+        executable.as_os_str(),
+        within
+    ));
+    assert!(started.elapsed() < super::scaled(Duration::from_secs(5)));
+    let pid = fs::read_to_string(pid_path)
+        .unwrap()
+        .parse::<i32>()
+        .unwrap();
+    assert_eq!(
+        rustix::process::test_kill_process(Pid::from_raw(pid).unwrap()),
+        Err(Errno::SRCH)
+    );
+    assert!(socket.exists());
+}
