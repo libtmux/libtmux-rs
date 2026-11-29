@@ -6,7 +6,10 @@ use crate::control::{ControlLimits, ControlMode};
 use crate::test::TestServer;
 use crate::{ControlClientLimits, RequestOptions, RequestTimeout, SessionId};
 
-#[allow(clippy::unwrap_used, reason = "fixture setup failures must fail these control contract tests")]
+#[allow(
+    clippy::unwrap_used,
+    reason = "fixture setup failures must fail these control contract tests"
+)]
 fn fixture(limits: ControlClientLimits) -> Option<(TestServer, SessionId)> {
     let guard = TestServer::builder()
         .control_client_limits(limits)

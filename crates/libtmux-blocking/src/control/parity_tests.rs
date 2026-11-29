@@ -249,7 +249,7 @@ fn sender_rejects_native_release_defects_before_admission() {
         Command::new("break-pane").arg("-d"),
         Command::new("rename-window").arg("bad:name"),
     ] {
-        let error: ObjectError = sender.send(command).unwrap_err().into();
+        let error = sender.send(command).unwrap_err();
         assert!(
             matches!(error, ObjectError::CapabilityDefective { .. }),
             "{error:?}"
