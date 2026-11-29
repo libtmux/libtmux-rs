@@ -49,7 +49,7 @@ See the [migration notes](docs/migration.md) for the native driver split.
 [`tmux-mcp`][pkg-mcp] are also in the workspace, under
 [Packages](#packages).
 
-[released-guide]: https://github.com/libtmux/libtmux-rs/blob/1027012583abdc8b07ea0fd071e0c6cacb051278/README.md
+[released-guide]: https://libtmux.org/en/rs/v0.1.2/
 
 **Contents** — [Quick start](#quick-start) ·
 [Where to start](#where-to-start) ·

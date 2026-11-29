@@ -1,8 +1,8 @@
 <!-- libtmux-logo -->
 <div align="center">
   <picture>
-    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/HEAD/crates/tmux-workspace/assets/logo.svg" type="image/svg+xml">
-    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/HEAD/crates/tmux-workspace/assets/logo.png" width="128" height="128" alt="libtmux for Rust workspace">
+    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/tmux-workspace/assets/logo.svg" type="image/svg+xml">
+    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/tmux-workspace/assets/logo.png" width="128" height="128" alt="libtmux for Rust workspace">
   </picture>
 </div>
 <!-- /libtmux-logo -->

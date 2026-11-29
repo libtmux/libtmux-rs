@@ -195,7 +195,7 @@ asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
 
 Not for you if you need Windows without WSL, because tmux does not run there.
 
-[released-guide]: https://github.com/libtmux/libtmux-rs/blob/1027012583abdc8b07ea0fd071e0c6cacb051278/README.md
+[released-guide]: https://libtmux.org/en/rs/v0.1.2/
 
 ## Work in panes
 
