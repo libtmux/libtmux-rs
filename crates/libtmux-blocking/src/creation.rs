@@ -220,6 +220,7 @@ impl Server {
             self.core.command(arguments),
             options,
             Some((self.socket_path().to_owned(), nonce, kind)),
+            false,
         )?;
         let receipt = Reply::new(
             output.status.code(),

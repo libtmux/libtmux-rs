@@ -709,7 +709,14 @@ impl Core {
         options: ActiveRequest,
         creation_nonce: Option<CreationNonce>,
     ) -> Result<(Output, bool), OperationError> {
-        let command = self.command(args);
+        let mut command = self.configuration().command();
+        let globals = command.get_args().len();
+        command.args(args);
+        let keep_stdin_open = command
+            .get_args()
+            .skip(globals)
+            .take_while(|word| *word == "-N" || *word == "-C")
+            .any(|word| word == "-C");
         self.children.dispatch_ordinary(
             command,
             options,
@@ -720,6 +727,7 @@ impl Core {
                     libtmux_core::CreationKind::Session,
                 )
             }),
+            keep_stdin_open,
         )
     }
 
