@@ -214,6 +214,24 @@ def cargo_options(row: Row) -> list[str]:
     return options
 
 
+def native_reader_key(row: Row) -> str:
+    """The reader whose execution exercises this native-fixture row."""
+    return "libtmux|api_mixed" if row.example == "reader_fixture" else row.key
+
+
+def native_reader_keys(rows: Iterable[Row]) -> set[str]:
+    """Only readers that need a stable executable for the native fixture."""
+    return {native_reader_key(row) for row in rows if row.needs_word("native-fixture")}
+
+
+def cargo_build(row: Row, readers: set[str]) -> list[str]:
+    """Preserve compiler diagnostics while recording a needed reader's path."""
+    command = ["cargo", "build", *cargo_options(row)]
+    if row.key in readers:
+        command.append("--message-format=json-render-diagnostics")
+    return command
+
+
 def example_executable(output: str, row: Row) -> Path:
     """The executable Cargo built for this example, rather than a dependency."""
     artifacts = [json.loads(line) for line in output.splitlines() if line.strip()]
@@ -279,7 +297,7 @@ class Fixture:
 def cargo_run(row: Row, fixture: Fixture) -> list[str]:
     """The `cargo run` command for a row; its environment is `run_environment`."""
     if row.needs_word("native-fixture"):
-        reader = "libtmux|api_mixed" if row.example == "reader_fixture" else row.key
+        reader = native_reader_key(row)
         owner = Row("libtmux-blocking", "reader_fixture", "test-support", "", "", "", "")
         return ["cargo", "run", *cargo_options(owner), "--", str(fixture.examples[reader])]
     arguments = row.arguments.split()
@@ -424,23 +442,25 @@ def main() -> int:
         # cost. A driven example measures how long its server takes to answer,
         # and a cold build inside that window reads as a server that never did.
         print(f"building {len(rows)} examples")
+        readers = native_reader_keys(rows)
         for row in rows:
             built = subprocess.run(
-                ["cargo", "build", *cargo_options(row), "--message-format=json"],
+                cargo_build(row, readers),
                 cwd=ROOT,
-                stdout=subprocess.PIPE,
+                stdout=subprocess.PIPE if row.key in readers else None,
                 text=True,
                 check=False,
             )
             if built.returncode != 0:
                 return built.returncode
-            # Both clients ship `native_workflow`; Cargo's unhashed executable
-            # path is reused, so retain each build before another can replace it.
-            executable = example_executable(built.stdout, row)
-            copied = run_dir / "examples" / row.crate / row.example
-            copied.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(executable, copied)
-            fixture.examples[row.key] = copied
+            if row.key in readers:
+                # Both clients ship `native_workflow`; Cargo's unhashed executable
+                # path is reused, so retain each build before another can replace it.
+                executable = example_executable(built.stdout, row)
+                copied = run_dir / "examples" / row.crate / row.example
+                copied.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(executable, copied)
+                fixture.examples[row.key] = copied
 
         print("\n=== sandbox: variables that name a server are not followed")
         failure = sandbox_probe(fixture, run_dir / "probe.out")
