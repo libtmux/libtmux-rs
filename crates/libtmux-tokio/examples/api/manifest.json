@@ -59,10 +59,10 @@
         "libtmux_tokio::Server::inspect_session",
         "libtmux_core::NewSession",
         "libtmux_tokio::Session::new_window",
-        "libtmux_tokio::NewWindowOptions",
+        "libtmux_core::NewWindow",
         "libtmux_tokio::Window::split",
         "libtmux_tokio::Pane::split",
-        "libtmux_tokio::SplitOptions"
+        "libtmux_core::SplitPane"
       ],
       "expectedOutput": "creation: 2 windows, 4 panes"
     },

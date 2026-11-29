@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::time::Duration;
 
-use libtmux_tokio::{NewSession, NewWindowOptions, Server, SplitDirection, SplitOptions};
+use libtmux_tokio::{NewSession, NewWindow, Server, SplitDirection, SplitPane};
 
 type ExampleError = Box<dyn Error>;
 
@@ -21,12 +21,12 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
         .await?;
     let session = server.inspect_session(&receipt).await?;
     let window = session
-        .new_window(NewWindowOptions::new("logs").command("cat"))
+        .new_window(NewWindow::new("logs").command("cat"))
         .await?;
     let pane = window
-        .split(SplitOptions::new(SplitDirection::Below).command("cat"))
+        .split(SplitPane::new(SplitDirection::Below).command("cat"))
         .await?;
-    pane.split(SplitOptions::new(SplitDirection::Right).command("cat"))
+    pane.split(SplitPane::new(SplitDirection::Right).command("cat"))
         .await?;
     check(
         session.windows().await?.len() == 2,
