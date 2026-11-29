@@ -35,7 +35,7 @@ APPLICATIONS = ("tmux-mcp", "tmux-workspace")
 PACKAGES = (*LIBRARIES, *APPLICATIONS)
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path("/tmp/libtmux-rs-test")
-RECORDER_REVISION = "ce836b7c72d37bbe400ff5e70e3abab2285e3539"
+RECORDER_REVISION = "e5e5292255a610cc18aee703e73f605e04531fd1"
 STREAM_LIMIT = 8 * 1024 * 1024
 
 FIXTURE_PROGRAM = """\
@@ -638,10 +638,10 @@ def run_workspace_examples(
         for name, (source, provenance) in programs.items():
             target = output / "workspace-readers" / name
             command = [str(cargo.target / "debug" / name)]
-            if document == "README.md":
+            if name in {"workspace_readme_1", "workspace_library_3"}:
                 observed = record_workspace_preview(recorder, target, command)
             else:
-                observed = record(recorder, target, command, "")
+                observed = record(recorder, target, command, "--allow-default-socket")
                 check_record(observed, target, b"", require_capture=False)
             records.append(
                 {

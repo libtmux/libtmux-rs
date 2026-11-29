@@ -49,12 +49,12 @@ cleanup result so the docs job can compare them with the examples copied
 from its HTML and Markdown.
 
 The workspace README and library guide each supply their own dependency
-block. Their four complete programs compile in separate consumer projects
-using those literal blocks, with only checkout paths rebound to the staged
-archives. The production preview rejects fixture features and runs with the
-shared recorder's profile that refuses any tmux invocation. The live library examples use the ordinary Tokio client and clean up their
-created sessions. The preview runs without contacting tmux. The report retains stdout, cleanup, page, manifest and program
-digests beside the declared dependencies.
+block. The gate compiles their four programs using those blocks and the
+staged archives. Both previews run with tmux execution forbidden. The freeze
+and build examples use `Server::new()` with a private default socket. The
+recorder checks that their daemons have stopped when the programs return.
+The report records stdout, cleanup, declared dependencies and the digests
+of each page, manifest and program.
 
 The mixed program is copied from the facade archive. The pinned bare
 recorder from `libtmux/docs` verifies its raw stdout against native captures
