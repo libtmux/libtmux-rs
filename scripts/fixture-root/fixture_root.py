@@ -30,9 +30,11 @@ failed reporting a closed pane.
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sandbox"))
+from sandbox_runner import answers, clean_environment, pick_tmux
 
 DEFAULT_ROOT = Path("/tmp/libtmux-rs-test")
 
@@ -54,16 +56,9 @@ def pid_alive(pid: int) -> bool:
 
 def server_answers(socket: Path) -> bool:
     """Whether a tmux server listens on `socket`."""
-    try:
-        result = subprocess.run(
-            ["tmux", "-S", str(socket), "list-sessions"],
-            capture_output=True,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
-    except OSError:
-        return False
-    return result.returncode == 0
+    environ = clean_environment(os.environ)
+    executable = pick_tmux(environ)
+    return executable is not None and answers(executable, socket, environ)
 
 
 def abandoned(root: Path) -> list[Path]:
