@@ -39,6 +39,9 @@ from pathlib import Path
 
 from compat_lanes import Lane, LaneError, load_lanes, resolve_ref, run_selected
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sandbox"))
+from sandbox_runner import clean_environment
+
 WORKER_MODE = "__libtmux_tfc_worker"
 BUILD_ROOT_PREFIX = "/tmp/libtmux-tmux-format-compat."
 ROOT = Path(__file__).resolve().parents[2]
@@ -239,7 +242,7 @@ def run(
     result = subprocess.run(
         list(argv),
         cwd=cwd,
-        env={**os.environ, **(env or {})},
+        env={**clean_environment(os.environ), **(env or {})},
         stdout=subprocess.PIPE if capture else None,
         text=True,
         check=False,

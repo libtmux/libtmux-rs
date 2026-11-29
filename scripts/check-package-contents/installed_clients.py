@@ -1090,6 +1090,7 @@ def drive_applications(binaries: Path, fixture_binary: Path, output: Path) -> No
         "TMUX_PANE",
         "LIBTMUX_SOCKET",
         "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
         "LIBTMUX_TOOLS",
         "LIBTMUX_EXCLUDE_TOOLS",
         "LIBTMUX_ENVIRONMENT_VALUES",

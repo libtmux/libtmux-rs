@@ -38,6 +38,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixture-root"))
 from fixture_root import abandoned
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sandbox"))
+from sandbox_runner import clean_environment
+
 ROOT = Path(__file__).resolve().parents[2]
 DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 
@@ -252,6 +255,8 @@ class Fixture:
     """A tmux server this script owns, which the `pane` examples are handed by name."""
 
     def __init__(self, directory: Path) -> None:
+        self.environ = clean_environment(os.environ)
+        self.executable = self.environ.get("LIBTMUX_TEST_TMUX", "tmux")
         self.directory = directory
         self.socket = directory / "server.sock"
         self.tmux_value = ""
@@ -260,7 +265,8 @@ class Fixture:
 
     def tmux(self, *arguments: str) -> str:
         return subprocess.run(
-            ["tmux", "-f", "/dev/null", "-S", str(self.socket), *arguments],
+            [self.executable, "-f", "/dev/null", "-S", str(self.socket), *arguments],
+            env=self.environ,
             capture_output=True,
             stdin=subprocess.DEVNULL,
             text=True,
@@ -287,7 +293,8 @@ class Fixture:
 
     def stop(self) -> None:
         subprocess.run(
-            ["tmux", "-f", "/dev/null", "-S", str(self.socket), "kill-server"],
+            [self.executable, "-f", "/dev/null", "-S", str(self.socket), "kill-server"],
+            env=self.environ,
             capture_output=True,
             stdin=subprocess.DEVNULL,
             check=False,
@@ -308,7 +315,7 @@ def cargo_run(row: Row, fixture: Fixture) -> list[str]:
 
 def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
     """`cargo run`, naming the fixture server for a `pane` example and no other."""
-    environ = dict(os.environ)
+    environ = clean_environment(os.environ)
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
     if row.needs_word("pane"):
         environ["LIBTMUX_SANDBOX_TMUX"] = fixture.tmux_value
@@ -381,6 +388,7 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
         TMUX_PANE="%0",
         LIBTMUX_SOCKET_PATH=str(fixture.socket),
         LIBTMUX_SOCKET="not-the-default",
+        LIBTMUX_SOCKET_NAME="not-the-default",
     )
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
     with probe.open("wb") as log:

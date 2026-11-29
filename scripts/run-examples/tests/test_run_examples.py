@@ -135,3 +135,30 @@ def test_only_the_three_native_fixture_readers_need_copied_builds() -> None:
     for row in rows:
         command = run_examples.cargo_build(row, readers)
         assert ("--message-format=json-render-diagnostics" in command) is (row.key in readers)
+
+
+def test_fixture_and_teardown_use_the_selected_tmux_without_ambient_selectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "selected tmux"
+    calls = tmp_path / "calls"
+    binary.write_text(
+        "#!/bin/sh\n"
+        'test -z "${TMUX+x}${TMUX_PANE+x}${LIBTMUX_SOCKET+x}'
+        '${LIBTMUX_SOCKET_PATH+x}${LIBTMUX_SOCKET_NAME+x}" || exit 70\n'
+        f'echo "$@" >> "{calls}"\n'
+    )
+    binary.chmod(0o700)
+    monkeypatch.setenv("LIBTMUX_TEST_TMUX", str(binary))
+    for name in (
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ):
+        monkeypatch.setenv(name, "ambient")
+    fixture = run_examples.Fixture(tmp_path)
+    fixture.tmux("-V")
+    fixture.stop()
+    assert [line.split()[-1] for line in calls.read_text().splitlines()] == ["-V", "kill-server"]
