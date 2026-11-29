@@ -11,14 +11,30 @@ use super::{ControlBlock, ControlReply};
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::{control::BlockResult, driver::Error};
+/// use libtmux_core::control::BlockResult;
+/// # use libtmux_core::{CreationNonce, control::{Completion, ControlLimits, RequestKind, Tracker}};
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let mut tracker = Tracker::new("$0".parse()?, ControlLimits::default());
+/// # tracker.feed(b"%begin 1 1 0\n%end 1 1 0\n%session-changed $0 work\n")?;
+/// # assert!(matches!(tracker.next_completion(), Some(Completion::Opened)));
+/// # tracker.register(7, CreationNonce::from_bytes([0xab; 16]), RequestKind::Ordinary)?;
+/// # tracker.feed(concat!(
+/// #     "%begin 1 2 1\neditor\nbuild\n%end 1 2 1\n",
+/// #     "%begin 1 3 1\n%end 1 3 1\n",
+/// #     "unknown command: libtmux-control-fence:abababababababababababababababab\n",
+/// # ).as_bytes())?;
+/// # let Some(Completion::Reply { reply, .. }) = tracker.next_completion() else {
+/// #     return Err("missing list-windows reply".into());
+/// # };
 ///
-/// fn listed_lines(reply: &BlockResult) -> Result<usize, Error> {
-///     if let Some(error) = reply.refusal_for("list-windows") {
-///         return Err(error);
-///     }
-///     Ok(reply.output().len())
+/// let windows = BlockResult::from(reply);
+/// if let Some(error) = windows.refusal_for("list-windows") {
+///     return Err(error.into());
 /// }
+/// assert_eq!(windows.output().len(), 2);
+/// assert_eq!(windows.output()[1].as_bytes(), b"build");
+/// # Ok(())
+/// # }
 /// ```
 #[derive(Clone, Eq, PartialEq)]
 pub struct BlockResult {
