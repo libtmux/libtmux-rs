@@ -294,7 +294,7 @@ def test_feature_directive_changes_are_not_hidden_by_all_feature_union(tmp_path:
 def test_unknown_and_duplicate_records_fail_closed(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     path = root / "crates/libtmux-tokio/docs/public-api.txt"
-    path.write_text("macro libtmux_tokio::unknown\n")
+    path.write_text("future_kind libtmux_tokio::unknown\n")
     with pytest.raises(ValueError, match="unknown public inventory"):
         api.build_report(root)
     path.write_text("struct libtmux_tokio::Server\nstruct libtmux_tokio::Server\n")

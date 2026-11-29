@@ -49,6 +49,45 @@ distinct. Source feature fingerprints detect drift but do not establish each
 item's minimal compiled feature profile. Missing profile and associated-item
 evidence keeps the strict requirement red.
 
+## Compiled feature profiles
+
+The capture runner supplies a JSON file whose `profiles` array names the
+profile, Cargo feature flags, physical target triple and both drivers. Each
+driver has a `ledger` path and its paired `rustdoc` JSON path. Relative paths
+resolve against that capture file. Required profiles are no-default,
+default, each named public feature, all features, and control with plan when
+both are available.
+
+Record the compact evidence from physical captures:
+
+```console
+$ uv run scripts/api-parity/api_parity.py --record-profiles /absolute/path/captures.json
+```
+
+Replay and check without writing:
+
+```console
+$ uv run scripts/api-parity/api_parity.py --check-profiles /absolute/path/captures.json
+```
+
+The recorder re-extracts each public ledger from its paired rustdoc file,
+checks the crate and exact target triple, and requires the all profile to
+reproduce the checked-in baseline. It records presence bits against that
+baseline, exceptions for declarations outside the all profile, and a hash of
+every reconstructed physical ledger. Trait implementation associated types
+come from rustdoc, including iterator and stream `Item` definitions.
+
+`crates/libtmux/docs/api-profiles.json` contains source and manifest digests,
+profile flags, compact declarations and associated types. It stores Linux
+platform scope so identical public declarations compare across developer and
+CI architectures. Exact triples remain in the physical capture artefacts.
+The compact evidence does not duplicate the full ledgers or embed a git SHA.
+Changing compiled source inputs, a presence bit, an associated type or a
+physical ledger invalidates its check.
+
+Recording profiles alone does not assert API coverage. The strict comparison
+uses them separately and still fails for uncovered declarations or adapters.
+
 ## Reviewed mappings
 
 Each mapping names exact existing declarations, a reason and source evidence.

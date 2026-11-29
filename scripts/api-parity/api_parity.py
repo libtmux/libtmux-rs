@@ -26,6 +26,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+import profiles as profile_evidence
+
 PACKAGES = ("libtmux-core", "libtmux-blocking", "libtmux-tokio", "libtmux")
 DRIVERS = ("libtmux-blocking", "libtmux-tokio")
 JSON_REPORT = Path("crates/libtmux/docs/api-parity.json")
@@ -46,6 +48,10 @@ KINDS = frozenset(
         "type_alias",
         "use",
         "variant",
+        "proc_macro",
+        "macro",
+        "union",
+        "primitive",
     ]
 )
 OBJECTS = frozenset(("Session", "Window", "Pane", "Client", "WindowLink"))
@@ -175,10 +181,46 @@ def normalise(line: str, package: str, exported: dict[str, str]) -> str:
         line = re.sub(rf"(?<![\w:]){re.escape(public)}(?!\w)", lambda _, value=target: value, line)
     namespace = package.replace("-", "_")
     line = line.replace(f"{namespace}::", "driver::")
-    if package == "libtmux-blocking":
+    if package == "libtmux-blocking" and not line.startswith(("impl ", "impl<")):
         for name, target in BLOCKING_IMPORTS.items():
             line = re.sub(rf"(?<![\w:]){name}(?![\w:])", lambda _, value=target: value, line)
-    return line
+    return parameter_names(line)
+
+
+def parameter_names(line: str) -> str:
+    """Argument labels do not participate in a Rust function's call contract."""
+    found = re.search(r"\bfn\b", line)
+    if not found:
+        return line
+    stack = []
+    start = None
+    opening = {"<": ">", "(": ")", "[": "]", "{": "}"}
+    for index in range(found.end(), len(line)):
+        char = line[index]
+        if char == "(" and not stack:
+            start = index
+            break
+        if char in opening:
+            stack.append(opening[char])
+        elif stack and char == stack[-1] and line[index - 1] != "-":
+            stack.pop()
+    if start is None:
+        return line
+    arguments = []
+    at = start + 1
+    for index in range(at, len(line)):
+        char = line[index]
+        if char in opening:
+            stack.append(opening[char])
+        elif stack and char == stack[-1] and line[index - 1] != "-":
+            stack.pop()
+        elif not stack and char in (",", ")"):
+            argument = line[at:index].strip()
+            arguments.append(re.sub(r"^(?:mut )?(?!self\b)\w+: (?!:)", "", argument))
+            at = index + 1
+            if char == ")":
+                return line[: start + 1] + ", ".join(arguments) + line[index:]
+    raise ValueError("incomplete public function input list")
 
 
 def record_key(line: str, package: str) -> str:
@@ -458,8 +500,60 @@ def checked_mappings(
                 "kind": kind,
                 "reason": entry["reason"],
                 "status": status,
+                "_blocking": entry["blocking"],
             }
     return mapped, digest(data)
+
+
+def profile_gaps(
+    captured: dict[str, Any], inventories: dict[str, list[str]], mappings: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    result = []
+    accepted = {"matching", "runtime-async-only"}
+    for profile in profile_evidence.expanded(captured, inventories):
+        declarations = {package: profile["drivers"][package]["declarations"] for package in DRIVERS}
+        exports = {package: aliases(declarations[package]) for package in DRIVERS}
+        native = {record_key(line, DRIVERS[0]): line for line in declarations[DRIVERS[0]]}
+        gaps = []
+        for line in declarations[DRIVERS[1]]:
+            counterpart = native.get(record_key(line, DRIVERS[1]))
+            status = compare_record(counterpart, line, exports)
+            mapping = mappings.get(line)
+            if status not in accepted and not (
+                mapping
+                and set(mapping["_blocking"]) <= set(declarations[DRIVERS[0]])
+                and (counterpart is None or mapping["kind"] == "closure-adapter")
+            ):
+                gaps.append({"tokio": line, "blocking": counterpart, "status": status})
+        native_types = {}
+        for line in profile["drivers"][DRIVERS[0]]["associated_types"]:
+            header, _, definition = line.partition(" ::type ")
+            name, _, suffix = definition.partition(" = ")
+            native_types[normalise(header, DRIVERS[0], exports[DRIVERS[0]]), name] = normalise(
+                suffix, DRIVERS[0], exports[DRIVERS[0]]
+            )
+        type_gaps = []
+        for line in profile["drivers"][DRIVERS[1]]["associated_types"]:
+            header, _, definition = line.partition(" ::type ")
+            name, _, suffix = definition.partition(" = ")
+            key = normalise(header, DRIVERS[1], exports[DRIVERS[1]])
+            if key.startswith("impl Stream "):
+                key = key.replace("impl Stream ", "impl Iterator ", 1)
+            expected = normalise(suffix, DRIVERS[1], exports[DRIVERS[1]])
+            actual = native_types.get((key, name))
+            if actual != expected:
+                type_gaps.append({"tokio": line, "blocking_definition": actual})
+        result.append(
+            {
+                "profile": profile["name"],
+                "platform": profile["target"],
+                "tokio_records": len(declarations[DRIVERS[1]]),
+                "blocking_records": len(declarations[DRIVERS[0]]),
+                "uncovered": gaps,
+                "associated_type_differences": type_gaps,
+            }
+        )
+    return result
 
 
 def build_report(root: Path) -> dict[str, Any]:
@@ -467,8 +561,12 @@ def build_report(root: Path) -> dict[str, Any]:
     inputs = {}
     for package in PACKAGES:
         inventories[package], inputs[package] = read_inventory(root, package)
+    compiled_profiles, profile_issues = profile_evidence.load(root, inventories)
     exports = {package: aliases(inventories[package]) for package in DRIVERS}
     mappings, mapping_digest = checked_mappings(root, inventories)
+    profile_checks = (
+        [] if compiled_profiles is None else profile_gaps(compiled_profiles, inventories, mappings)
+    )
     sides = {
         package: {record_key(line, package): line for line in inventories[package]}
         for package in DRIVERS
@@ -509,7 +607,10 @@ def build_report(root: Path) -> dict[str, Any]:
             "tokio": right,
         }
         if verified:
-            row["verified_mappings"] = verified
+            row["verified_mappings"] = [
+                {name: value for name, value in item.items() if not name.startswith("_")}
+                for item in verified
+            ]
         kind = declaration_kind(left or right or "")
         if kind == "function" and ": " in (left or right or ""):
             capability_counts[status] += 1
@@ -532,12 +633,14 @@ def build_report(root: Path) -> dict[str, Any]:
         elif right is None:
             status = "missing-tokio"
         feature_rows.append({"feature": name, "status": status, "blocking": left, "tokio": right})
-    unresolved = []
-    if any(value["source_feature_directives"] for value in features.values()):
-        unresolved.append(
-            "Minimal per-item feature profiles are not recorded; all-features presence does not prove feature parity."
-        )
+    unresolved = profile_issues.copy()
     if any(
+        profile["uncovered"] or profile["associated_type_differences"] for profile in profile_checks
+    ):
+        unresolved.append(
+            "One or more compiled profiles have uncovered declarations or different associated types."
+        )
+    if compiled_profiles is None and any(
         line.startswith(("impl Iterator ", "impl Stream "))
         for package in DRIVERS
         for line in inventories[package]
@@ -604,6 +707,14 @@ def build_report(root: Path) -> dict[str, Any]:
         "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
         "features": features,
         "feature_comparison": feature_rows,
+        "compiled_profiles": None
+        if compiled_profiles is None
+        else {
+            "path": str(profile_evidence.EVIDENCE),
+            "sha256": digest((root / profile_evidence.EVIDENCE).read_bytes()),
+            "profiles": [entry["name"] for entry in compiled_profiles["profiles"]],
+        },
+        "profile_comparison": profile_checks,
         "groups": dict(sorted(groups.items())),
     }
 
@@ -765,8 +876,28 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--record", action="store_true")
     mode.add_argument("--check-inventory", action="store_true")
     mode.add_argument("--require-parity", action="store_true")
+    mode.add_argument("--record-profiles", type=Path, metavar="CAPTURES")
+    mode.add_argument("--check-profiles", type=Path, metavar="CAPTURES")
     args = parser.parse_args(argv)
     try:
+        if args.record_profiles or args.check_profiles:
+            inventories = {package: read_inventory(args.root, package)[0] for package in DRIVERS}
+            captured = profile_evidence.record(
+                args.root, args.record_profiles or args.check_profiles, inventories
+            )
+            expected = json.dumps(captured, indent=2, sort_keys=True) + "\n"
+            path = args.root / profile_evidence.EVIDENCE
+            if args.record_profiles:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(expected)
+            elif not path.is_file() or path.read_text() != expected:
+                raise ValueError(
+                    "compiled profile evidence changed; review captures and run --record-profiles"
+                )
+            print(
+                f"Compiled profiles {'recorded' if args.record_profiles else 'current'}: {len(captured['profiles'])}; API coverage is checked separately."
+            )
+            return 0
         report = build_report(args.root)
         expected = {
             JSON_REPORT: json.dumps(report, indent=2, sort_keys=True) + "\n",
