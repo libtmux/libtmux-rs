@@ -1474,13 +1474,11 @@ async fn empty_tmux_context_allows_freezing_an_isolated_default_endpoint() {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
     let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .permissions(PermissionsExt::from_mode(0o700))
         .tempdir_in("/tmp/libtmux-rs-test")
         .unwrap();
     assert_eq!(
-        std::os::unix::fs::PermissionsExt::mode(
-            &std::fs::metadata(directory.path()).unwrap().permissions(),
-        ) & 0o7777,
+        PermissionsExt::mode(&std::fs::metadata(directory.path()).unwrap().permissions()) & 0o7777,
         0o700,
     );
     let sockets = directory
@@ -1833,13 +1831,12 @@ async fn append_rechecks_after_python_runtime_and_before_script() {
         assert_eq!(first.id(), second.id());
         let pane = current_pane(&first).await;
         let directory = tempfile::Builder::new()
-            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+            .permissions(PermissionsExt::from_mode(0o700))
             .tempdir_in("/tmp/libtmux-rs-test")
             .unwrap();
         assert_eq!(
-            std::os::unix::fs::PermissionsExt::mode(
-                &std::fs::metadata(directory.path()).unwrap().permissions(),
-            ) & 0o7777,
+            PermissionsExt::mode(&std::fs::metadata(directory.path()).unwrap().permissions())
+                & 0o7777,
             0o700,
         );
         let alias = directory.path().join("socket");
