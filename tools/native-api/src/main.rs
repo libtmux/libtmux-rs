@@ -60,7 +60,10 @@ fn run() -> Result<(), Box<dyn Error>> {
     if modules.is_empty() {
         modules.extend(MODULES.iter().map(|module| (*module).to_owned()));
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+    // Cargo can reuse a generator compiled in another checkout of this workspace.
+    let manifest = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")), PathBuf::from);
+    let root = manifest
         .parent()
         .and_then(Path::parent)
         .ok_or("the generator must live under the workspace tools directory")?;
