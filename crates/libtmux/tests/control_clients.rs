@@ -1,6 +1,10 @@
 //! The facade exposes shared typed control replies and limits for both clients.
 
-#![cfg(all(feature = "control-mode", feature = "test-support"))]
+#![cfg(all(
+    feature = "control-mode",
+    feature = "test-support",
+    any(feature = "blocking", feature = "tokio")
+))]
 
 use libtmux::protocol::control::BlockResult;
 
