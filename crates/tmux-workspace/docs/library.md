@@ -1,5 +1,5 @@
 Build tmux workspaces from [tmuxp](https://tmuxp.git-pull.com/)-style YAML,
-using [libtmux](https://docs.rs/libtmux).
+using [libtmux-tokio](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio).
 
 This is the library. The package also ships the `tmux-workspace` command, a
 native tmuxp: `cargo install tmux-workspace`, and
@@ -25,33 +25,32 @@ windows:
       - htop
 ```
 
-The Rust examples use `libtmux_tokio::test::TestServer` to own and clean up their
-daemon. Add `libtmux-tokio` with `test-support` alongside this crate and Tokio, as
-shown under [Install](#install). An application connecting to an existing
-server can omit that feature and the guard's shutdown call.
+The Rust examples use the normal Tokio client. `Server::new` selects the
+configured endpoint or lets tmux choose; tests can supply a private endpoint
+in the process environment. Add the dependencies under [Install](#install).
+Each example kills only the session it creates.
 
-Freeze a session someone built by hand back into one:
+Freeze a session back into one. This example scopes a temporary session:
 
 ```rust
-use libtmux_tokio::test::TestServer;
-use tmux_workspace::{freeze, Workspace};
+use libtmux_tokio::{NewSession, Server};
+use tmux_workspace::{Workspace, freeze};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Runs for real, against an isolated tmux under `/tmp/libtmux-rs-test/`.
-    // Your own code reaches a session someone left running through
-    // `libtmux_tokio::Server::new()?`.
-    let guard = TestServer::new().await?;
-    let session = guard.session("dev").await?;
-
-    let workspace = freeze(&session).await?;
-    let yaml = workspace.to_yaml();
-
-    // Keep it wherever the project keeps them:
-    //   std::fs::write("dev.yaml", &yaml)?;
-    assert_eq!(Workspace::from_yaml(&yaml)?, workspace);
-
-    guard.shutdown().await?;
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("workspace-freeze-{}", std::process::id())),
+            async |session| {
+                let workspace = freeze(session).await?;
+                let yaml = workspace.to_yaml();
+                assert_eq!(Workspace::from_yaml(&yaml)?, workspace);
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
@@ -63,30 +62,28 @@ running, not the command someone typed to start it.
 Build it:
 
 ```rust
-use libtmux_tokio::test::TestServer;
+use libtmux_tokio::{Error, Server};
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Runs for real, against an isolated tmux under `/tmp/libtmux-rs-test/`.
-    // Your own code reads the file, so a `./` start directory is the file's,
-    // and uses `libtmux_tokio::Server::new()?`:
-    //   let workspace = Workspace::from_file("dev.yaml")?;
-    let source = "
+    let mut workspace = Workspace::from_yaml(
+        "
 session_name: dev
 windows:
   - window_name: editor
     panes: [/bin/sh, /bin/sh]
-";
-    let workspace = Workspace::from_yaml(source)?;
-
-    let guard = TestServer::new().await?;
-    let session = WorkspaceBuilder::new(guard.server()).build(&workspace).await?;
-
-    assert_eq!(session.name().to_string_lossy(), "dev");
-    assert_eq!(session.windows().await?.len(), 1);
-
-    guard.shutdown().await?;
+",
+    )?;
+    workspace.session_name = format!("workspace-build-{}", std::process::id());
+    let server = Server::new()?;
+    let session = WorkspaceBuilder::new(&server).build(&workspace).await?;
+    let observed = session.windows().await.map(|windows| {
+        assert_eq!(session.name().as_bytes(), workspace.session_name.as_bytes());
+        assert_eq!(windows.len(), 1);
+    });
+    let observed = Error::after_cleanup(observed, session.kill().await);
+    Error::after_cleanup(observed, server.shutdown().await)?;
     Ok(())
 }
 ```
@@ -110,14 +107,13 @@ plan's steps, build, and freeze the result back to YAML.
 ## See what it would do first
 
 `plan` returns the work without doing any of it, so a caller can print it,
-count it, or decide against it:
+count it, or decide against it. This program needs no runtime or daemon:
 
 ```rust
-use libtmux_tokio::test::TestServer;
+use libtmux_tokio::Server;
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = Workspace::from_yaml(
         "
 session_name: dev
@@ -126,22 +122,15 @@ windows:
     panes: [/bin/sh, /bin/sh]
 ",
     )?;
-
-    let guard = TestServer::new().await?;
-    let plan = WorkspaceBuilder::new(guard.server()).plan(&workspace);
-
-    // Nothing has reached tmux, but every command is already known.
+    let server = Server::new()?;
+    let plan = WorkspaceBuilder::new(&server).plan(&workspace);
     let commands: Vec<_> = plan
         .preview()
         .into_iter()
         .flatten()
         .map(|command| command.summary().to_string())
         .collect();
-
     assert!(commands[0].contains("new-session"));
-    assert_eq!(guard.server().sessions().await?.len(), 0, "nothing ran");
-
-    guard.shutdown().await?;
     Ok(())
 }
 ```
@@ -231,10 +220,11 @@ Set its `Cargo.toml` dependencies to:
 ```toml
 [dependencies]
 tmux-workspace = { path = "../libtmux-rs/crates/tmux-workspace", default-features = false }
-libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio", features = ["test-support"] }
+libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
 `default-features = false` leaves the command and its dependencies out. Save
 any complete Rust example from this page as `src/main.rs`, then run
-`cargo run --quiet`. Each example owns a private daemon through `TestServer`.
+`cargo run --quiet`. The preview starts no daemon. The live examples own their
+sessions and close their clients without killing an existing daemon.

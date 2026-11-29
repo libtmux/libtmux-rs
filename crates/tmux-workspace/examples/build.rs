@@ -1,14 +1,14 @@
 //! Read a workspace, see what it would do, build it, and read it back.
 //!
 //! The command does all of this for a file; a program does it with the
-//! library when the workspace is data it made itself. Everything runs against
-//! an isolated tmux under `/tmp/libtmux-rs-test/`, removed at the end.
+//! library when the workspace is data it made itself. It selects the normal
+//! configured endpoint and kills only the session it creates.
 //!
 //! ```console
 //! $ cargo run --example build
 //! ```
 
-use libtmux_tokio::test::TestServer;
+use libtmux_tokio::{Error, Server};
 use tmux_workspace::{Workspace, WorkspaceBuilder, freeze};
 
 const WORKSPACE: &str = "
@@ -26,9 +26,10 @@ windows:
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let workspace = Workspace::from_yaml(WORKSPACE)?;
-    let guard = TestServer::new().await?;
-    let builder = WorkspaceBuilder::new(guard.server());
+    let mut workspace = Workspace::from_yaml(WORKSPACE)?;
+    workspace.session_name = format!("workspace-example-{}", std::process::id());
+    let server = Server::new()?;
+    let builder = WorkspaceBuilder::new(&server);
 
     // Every step the build will take, before any of them runs. A step whose
     // target is created by an earlier one has no id to show until then.
@@ -45,15 +46,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     let session = builder.build(&workspace).await?;
-    for window in session.windows().await? {
-        let panes = window.panes().await?.len();
-        let noun = if panes == 1 { "pane" } else { "panes" };
-        println!("built {}: {panes} {noun}", window.name().to_string_lossy());
+    let observed = async {
+        for window in session.windows().await? {
+            let panes = window.panes().await?.len();
+            let noun = if panes == 1 { "pane" } else { "panes" };
+            println!("built {}: {panes} {noun}", window.name().to_string_lossy());
+        }
+        println!("{}", freeze(&session).await?.to_yaml());
+        Ok::<_, Error>(())
     }
-
-    // What is running now, as a workspace again: the shape, not the history.
-    println!("{}", freeze(&session).await?.to_yaml());
-
-    guard.shutdown().await?;
+    .await;
+    let observed = Error::after_cleanup(observed, session.kill().await);
+    Error::after_cleanup(observed, server.shutdown().await)?;
     Ok(())
 }

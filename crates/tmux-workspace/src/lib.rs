@@ -16,6 +16,16 @@ use libtmux_core::plan::{
 use libtmux_tokio::{Server, Session, SessionId};
 
 /// A failure while building a workspace.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_workspace::{BuildError, Workspace};
+///
+/// let configured = Workspace::from_yaml("session_name: []\nwindows: []\n")
+///     .map_err(BuildError::from);
+/// assert!(matches!(configured, Err(BuildError::Config(_))));
+/// ```
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BuildError {
@@ -62,6 +72,21 @@ pub enum BuildError {
 }
 
 /// Creates tmux sessions from workspace configurations.
+///
+/// # Examples
+///
+/// Preview a build without a runtime or daemon:
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_workspace::{Workspace, WorkspaceBuilder};
+///
+/// let workspace = Workspace::from_yaml("session_name: build\nwindows: []\n")?;
+/// let server = Server::new()?;
+/// let plan = WorkspaceBuilder::new(&server).plan(&workspace);
+/// assert!(!plan.is_empty());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug)]
 pub struct WorkspaceBuilder<'server> {
     server: &'server Server,
@@ -96,9 +121,7 @@ impl<'server> WorkspaceBuilder<'server> {
     /// ",
     /// )?;
     ///
-    /// let server = libtmux_tokio::Server::builder()
-    ///     .socket_path("/tmp/libtmux-rs-test/plan-example.sock")
-    ///     .build()?;
+    /// let server = libtmux_tokio::Server::new()?;
     /// let plan = WorkspaceBuilder::new(&server).plan(&workspace);
     ///
     /// // Nothing has run, but the first command is already known.
