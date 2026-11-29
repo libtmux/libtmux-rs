@@ -11,13 +11,16 @@
 
 # libtmux-tokio
 
-[![CI]][actions] [![MSRV]][rust-1.85]
+[![CI]][actions]
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
+[![License]][license] [![MSRV]][rust-1.85]
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
 [actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
 [MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
 [rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
+[License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
+[license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
 **Drive tmux from Rust: typed, async control over servers, sessions, windows,
 and panes.**

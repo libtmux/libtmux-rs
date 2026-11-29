@@ -1,7 +1,31 @@
+<!-- libtmux-logo -->
+<div align="center">
+  <picture>
+    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/libtmux/assets/logo.svg" type="image/svg+xml">
+    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/libtmux/assets/logo.png" width="128" height="128" alt="libtmux for Rust">
+  </picture>
+</div>
+<!-- /libtmux-logo -->
+
+<div align="center">
+
 # libtmux-blocking
+
+[![CI]][actions]
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
+[![License]][license] [![MSRV]][rust-1.85]
+
+[CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
+[actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
+[MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
+[rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
+[License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
+[license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
 Drive tmux synchronously against an explicit Unix socket. The client uses
 native pipes and deadlines. Its normal dependency graph contains no Tokio.
+
+</div>
 
 [`Server::at`] gives each request five seconds. The builder gives it 30 seconds.
 Both collect up to 32 MiB of stdout and one MiB of stderr. Explicit
@@ -14,7 +38,8 @@ to five seconds and one MiB per stream.
 
 ## Create and clean a session
 
-From a binary project next to this checkout, add the client:
+`libtmux-blocking` is unpublished. From a binary project next to this
+checkout, add the client:
 
 ```console
 $ cargo add libtmux-blocking --path ../libtmux-rs/crates/libtmux-blocking
@@ -121,9 +146,8 @@ Save it as `src/main.rs` and pass the socket and pane to read:
 $ cargo run -- /absolute/path/to/socket '%0'
 ```
 
-The [mixed-client program](https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-new_session/)
-creates a session with this client and passes its pane key directly to a Tokio
-capture on the same socket. Use the `libtmux` facade for both namespaces.
+A pane key from this client can be passed directly to a Tokio capture on
+the same socket. Use the `libtmux` facade for both namespaces.
 The [runtime architecture decision](https://github.com/libtmux/libtmux-rs/pull/186)
 describes the shared operations and separate driver lifetimes.
 
@@ -238,3 +262,14 @@ shutdown confirms child cleanup and removes the owned socket files; dropping
 the guard forces cleanup without reporting its result.
 
 [Changelog](CHANGELOG.md)
+
+[`Server::at`]: #create-and-clean-a-session
+[`Server::with_session`]: #create-and-clean-a-session
+[`RequestOptions`]: #libtmux-blocking
+[`Server::capture_with`]: #read-pane-bytes-or-share-its-key
+[`Server::capture`]: #read-pane-bytes-or-share-its-key
+[`Server::close_ordinary`]: #confirm-ordinary-subprocess-cleanup
+[`Server::shutdown`]: #confirm-ordinary-subprocess-cleanup
+[`libtmux_core::Error::CleanupPending`]: #confirm-ordinary-subprocess-cleanup
+[`libtmux_core::Error::Closed`]: #confirm-ordinary-subprocess-cleanup
+[`libtmux_core::Error::Shutdown`]: #confirm-ordinary-subprocess-cleanup

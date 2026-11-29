@@ -1,8 +1,32 @@
+<!-- libtmux-logo -->
+<div align="center">
+  <picture>
+    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/libtmux/assets/logo.svg" type="image/svg+xml">
+    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/libtmux/assets/logo.png" width="128" height="128" alt="libtmux for Rust">
+  </picture>
+</div>
+<!-- /libtmux-logo -->
+
+<div align="center">
+
 # libtmux-core
+
+[![CI]][actions]
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
+[![License]][license] [![MSRV]][rust-1.85]
+
+[CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
+[actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
+[MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
+[rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
+[License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
+[license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
 `libtmux-core` describes tmux operations and decodes their replies without
 performing I/O or choosing an async runtime. Applications normally use a
 transport crate; use the core when recording operations or writing a driver.
+
+</div>
 
 The native driver crates are unpublished. From a binary project beside this
 checkout, add the core without a runtime dependency:
