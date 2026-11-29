@@ -1281,6 +1281,7 @@ pub struct PaneOutput {
     events: ControlEvents,
     closed: bool,
     ending: Option<PaneOutputEnd>,
+    membership_error: Option<Error>,
     sender: ControlSender,
     narrow_dirty: bool,
     narrow_handle: Option<tokio::task::JoinHandle<Result<Option<PaneOutputEnd>, Error>>>,
@@ -1294,6 +1295,7 @@ impl PaneOutput {
             events,
             closed: false,
             ending: None,
+            membership_error: None,
             sender,
             narrow_dirty: false,
             narrow_handle: None,
@@ -1430,6 +1432,18 @@ impl PaneOutput {
 
     fn terminal(&mut self, error: Option<Error>) -> Poll<Option<Result<Vec<u8>, Error>>> {
         self.closed = true;
+        if let Some(primary) = self.membership_error.take() {
+            let failure = match error {
+                Some(Error::OperationCleanupPending { .. } | Error::ShutdownPending) => {
+                    Error::OperationCleanupPending {
+                        source: Box::new(primary),
+                    }
+                }
+                Some(terminal) => retain_cleanup(primary, terminal),
+                None => primary,
+            };
+            return Poll::Ready(Some(Err(failure)));
+        }
         let cause = self.ending.unwrap_or(PaneOutputEnd::ConnectionEnded);
         Poll::Ready(Some(Err(match error {
             None
@@ -1471,12 +1485,11 @@ impl Stream for PaneOutput {
                     this.end_after_notices(PaneOutputEnd::ConnectionEnded);
                 }
                 Poll::Ready(outcome) => {
-                    this.closed = true;
-                    let _ = this.events.stop.send(());
-                    return Poll::Ready(Some(Err(match outcome {
+                    this.membership_error = Some(match outcome {
                         Ok(Err(error)) => error,
-                        _ => Error::control_mode_closed(),
-                    })));
+                        _ => lost_connection_task(),
+                    });
+                    this.end_after_notices(PaneOutputEnd::ConnectionEnded);
                 }
             }
         }

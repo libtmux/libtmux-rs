@@ -775,3 +775,37 @@ fn unfinished_lines_stop_at_the_shared_budget_without_a_newline() {
         Err(libtmux_core::control::ControlFault::LineLimit { limit: 64 })
     ));
 }
+
+#[tokio::test]
+async fn a_membership_failure_drains_buffered_output() {
+    let (events, wire) = events(ControlLimits::default(), Ok(()));
+    let (commands, _queued) = mpsc::channel(1);
+    let mut output = PaneOutput::new(
+        "%3".parse().unwrap(),
+        events,
+        sender(commands, Duration::from_secs(1)),
+    );
+    let failed = tokio::spawn(async {
+        Err(Error::from_unreadable_format_value(
+            "#{pane_id}",
+            crate::IdParseError::new('%'),
+        ))
+    });
+    while !failed.is_finished() {
+        tokio::task::yield_now().await;
+    }
+    output.narrow_handle = Some(failed);
+    wire.feed(b"%output %3 before-watch-error\n").unwrap();
+    wire.finish();
+    let first = output.next_chunk().await;
+    assert!(
+        matches!(&first, Some(Ok(bytes)) if bytes == b"before-watch-error"),
+        "first item: {first:?}"
+    );
+    assert!(matches!(
+        output.next_chunk().await,
+        Some(Err(Error::UnreadableFormatValue { .. }))
+    ));
+    assert!(output.next_chunk().await.is_none());
+    output.shutdown().await.unwrap();
+}

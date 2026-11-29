@@ -271,3 +271,44 @@ impl Iterator for PaneOutput {
 }
 
 impl std::iter::FusedIterator for PaneOutput {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::control::tests::ProtocolFixture;
+
+    #[test]
+    fn a_membership_failure_drains_buffered_output() {
+        let fixture = ProtocolFixture::new("ordinary");
+        let (sender, events) = fixture
+            .attach(crate::control::ControlLimits::default())
+            .split();
+        {
+            let mut state = events.shared.lock();
+            state.tracker.discard_notices();
+            state
+                .tracker
+                .feed(b"%output %3 before-watch-error\n")
+                .unwrap();
+        }
+        let mut output = PaneOutput::new("%3".parse().unwrap(), events, sender);
+        let (send, receive) = mpsc::channel();
+        send.send(Err(Error::from_unreadable_format_value(
+            "#{pane_id}",
+            crate::IdParseError::new('%'),
+        )))
+        .unwrap();
+        output.narrow = Some(receive);
+        let first = output.next_chunk();
+        assert!(
+            matches!(&first, Some(Ok(bytes)) if bytes == b"before-watch-error"),
+            "first item: {first:?}"
+        );
+        assert!(matches!(
+            output.next_chunk(),
+            Some(Err(Error::UnreadableFormatValue { .. }))
+        ));
+        assert!(output.next_chunk().is_none());
+        output.shutdown().unwrap();
+    }
+}
