@@ -34,9 +34,8 @@ $ uv run --project scripts pytest scripts/check-package-contents
 archives. It requires exact sibling versions and checks that every native
 dependency resolves to its extracted archive. The pure, blocking,
 blocking-control, Tokio and mixed configurations each run separately.
-The blocking configurations compile and run the complete displayed program
-from the staged facade README, with its default features in the blocking
-lane. The report retains the program's digest and checks its stdout and
+The blocking readers compile and run the programs copied from the native
+client and facade READMEs. The default facade lane uses its default features. The report retains the program's digest and checks its stdout and
 owned-endpoint cleanup.
 
 The ordinary Tokio consumer comes from its archived README and lists the
@@ -53,9 +52,8 @@ The workspace README and library guide each supply their own dependency
 block. Their four complete programs compile in separate consumer projects
 using those literal blocks, with only checkout paths rebound to the staged
 archives. The production preview rejects fixture features and runs with the
-shared recorder's profile that refuses any tmux invocation. The library
-examples declare `test-support` explicitly and must retire their owned
-daemons. The report retains stdout, cleanup, page, manifest and program
+shared recorder's profile that refuses any tmux invocation. The live library examples use the ordinary Tokio client and clean up their
+created sessions. The preview runs without contacting tmux. The report retains stdout, cleanup, page, manifest and program
 digests beside the declared dependencies.
 
 The mixed program is copied from the facade archive. The pinned bare
