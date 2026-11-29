@@ -426,7 +426,15 @@ impl ControlSender {
             })?;
         bytes.extend_from_slice(fence.as_bytes());
         bytes.push(b'\n');
-        self.submit(bytes, nonce, RequestKind::Ordinary, options)
+        let mut options = options.clone();
+        // The tracker counts protocol framing before the routed payload caps.
+        options.budget.bytes_per_stream = options
+            .output_limits
+            .stdout_bytes()
+            .saturating_add(options.output_limits.stderr_bytes())
+            .saturating_add(self.shared.limits.max_reply_blocks.saturating_mul(160))
+            .saturating_add(256);
+        self.submit(bytes, nonce, RequestKind::Ordinary, &options)
     }
 
     fn submit(
@@ -920,3 +928,7 @@ mod tests;
 #[cfg(test)]
 #[path = "control/parity_tests.rs"]
 mod parity_tests;
+
+#[cfg(test)]
+#[path = "control/limit_tests.rs"]
+mod limit_tests;

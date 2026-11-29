@@ -77,10 +77,11 @@ impl ControlSender {
     }
 
     fn ordered(&self, command: &Command, kind: RequestKind) -> Result<(), Error> {
-        let options = self
+        let mut options = self
             .native_server()
             .core
             .request(std::time::Instant::now().checked_add(self.timeout))?;
+        options.budget.bytes_per_stream = self.shared.limits.max_reply_bytes;
         let sensitive = command.summary().sensitive_argument_count() > 0;
         let reply = BlockResult::from(self.send_kind(command, &options, kind)?)
             .with_sensitive_input(sensitive);
