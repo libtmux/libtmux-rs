@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use super::tests::managed;
-use super::{ControlFault, ControlLimits, ControlMode, ControlSender};
+use super::{ControlFault, ControlLimits, ControlMode, ControlNotice, ControlSender, Event};
 use crate::{Command, ObjectError, OutputLimits, Server};
 
 fn display(bytes: usize) -> Command {
@@ -145,17 +145,39 @@ fn ordered_helpers_use_the_connection_reply_ceiling() {
     let owner = Server::builder()
         .socket_path(fixture.server.socket_path())
         .tmux_executable(fixture.server.tmux_executable())
-        .output_limits(OutputLimits::default().max_stdout_bytes(1024))
+        .output_limits(OutputLimits::default().max_stdout_bytes(64))
         .build()
         .unwrap();
     let mode = ControlMode::attach_raw(&owner, &"$0".parse().unwrap()).unwrap();
+    let peer = mode.sender.clone();
+    let pane = "%0".parse::<libtmux_core::PaneId>().unwrap();
+    assert!(mode.sender.continue_pane(pane.clone()).unwrap().succeeded());
+    assert!(mode.sender.pause_pane(pane.clone()).unwrap().succeeded());
+    assert_eq!(peer.send(display(1)).unwrap().blocks()[0].output(), b"x\n");
+    assert!(mode.sender.continue_pane(pane.clone()).unwrap().succeeded());
+    assert_eq!(peer.send(display(1)).unwrap().blocks()[0].output(), b"x\n");
+    let flow: Vec<_> = std::iter::from_fn(|| peer.shared.lock().tracker.next_notice())
+        .filter_map(|notice| match notice {
+            ControlNotice::Event(event @ (Event::Paused { .. } | Event::Continued { .. })) => {
+                Some(event)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        flow,
+        [
+            Event::Continued { pane: pane.clone() },
+            Event::Paused { pane: pane.clone() },
+            Event::Continued { pane: pane.clone() },
+        ]
+    );
     fixture.checked([
         "set-hook",
         "-g",
         "after-refresh-client",
         &format!("display-message -p {}", "x".repeat(1023)),
     ]);
-    let pane = "%0".parse().unwrap();
     mode.sender
         .mute_pane(&pane)
         .expect("hook output fits the connection limit");
@@ -166,7 +188,18 @@ fn ordered_helpers_use_the_connection_reply_ceiling() {
 
 #[test]
 fn genuine_protocol_overflow_still_closes_routed_and_ordered_connections() {
-    for ordered in [false, true] {
+    enum Operation {
+        Routed,
+        Mute,
+        Pause,
+        Continue,
+    }
+    for operation in [
+        Operation::Routed,
+        Operation::Mute,
+        Operation::Pause,
+        Operation::Continue,
+    ] {
         let Some((fixture, initial)) = managed() else {
             return;
         };
@@ -180,21 +213,23 @@ fn genuine_protocol_overflow_still_closes_routed_and_ordered_connections() {
             },
         )
         .unwrap();
-        let error = if ordered {
-            fixture.checked([
-                "set-hook",
-                "-g",
-                "after-refresh-client",
-                &format!("display-message -p {}", "x".repeat(1023)),
-            ]);
-            mode.sender.mute_pane(&"%0".parse().unwrap()).unwrap_err()
-        } else {
-            fixture
+        fixture.checked([
+            "set-hook",
+            "-g",
+            "after-refresh-client",
+            &format!("display-message -p {}", "x".repeat(1023)),
+        ]);
+        let pane = "%0".parse().unwrap();
+        let error = match operation {
+            Operation::Routed => fixture
                 .server
                 .over_control_mode(&mode.sender)
                 .unwrap()
                 .cmd(display(1023))
-                .unwrap_err()
+                .unwrap_err(),
+            Operation::Mute => mode.sender.mute_pane(&pane).unwrap_err(),
+            Operation::Pause => mode.sender.pause_pane(pane).unwrap_err().into(),
+            Operation::Continue => mode.sender.continue_pane(pane).unwrap_err().into(),
         };
         assert_eq!(fault(&error), Some(ControlFault::ReplyLimit { limit: 512 }));
         assert!(mode.sender.send(display(1)).is_err());

@@ -323,12 +323,7 @@ impl ControlSender {
         reason = "public dispatch consumes one logical command"
     )]
     pub fn send_raw(&self, command: Command) -> Result<ControlReply, ControlError> {
-        let mut options = self
-            .native_server()
-            .core
-            .request(Instant::now().checked_add(self.timeout))?;
-        options.budget.bytes_per_stream = self.shared.limits.max_reply_bytes;
-        self.send_kind(&command, &options, RequestKind::Ordinary)
+        self.send_kind(&command, RequestKind::Ordinary)
     }
 
     /// Dispatch without allowing a cancelled reply to answer another caller.
@@ -372,10 +367,23 @@ impl ControlSender {
         command: Command,
         options: RequestOptions,
     ) -> Result<ControlReply, ControlError> {
-        self.send_kind(&command, &options.start()?, RequestKind::Ordinary)
+        self.send_kind_with(&command, &options.start()?, RequestKind::Ordinary)
     }
 
     fn send_kind(
+        &self,
+        command: &Command,
+        kind: RequestKind,
+    ) -> Result<ControlReply, ControlError> {
+        let mut options = self
+            .native_server()
+            .core
+            .request(Instant::now().checked_add(self.timeout))?;
+        options.budget.bytes_per_stream = self.shared.limits.max_reply_bytes;
+        self.send_kind_with(command, &options, kind)
+    }
+
+    fn send_kind_with(
         &self,
         command: &Command,
         options: &ActiveRequest,
@@ -514,10 +522,6 @@ impl ControlSender {
             &Command::new("refresh-client")
                 .arg("-A")
                 .arg(format!("{pane}:pause")),
-            &self
-                .native_server()
-                .core
-                .request(Instant::now().checked_add(self.timeout))?,
             RequestKind::Pause(pane),
         )
     }
@@ -532,10 +536,6 @@ impl ControlSender {
             &Command::new("refresh-client")
                 .arg("-A")
                 .arg(format!("{pane}:continue")),
-            &self
-                .native_server()
-                .core
-                .request(Instant::now().checked_add(self.timeout))?,
             RequestKind::Continue(pane),
         )
     }
