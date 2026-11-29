@@ -115,13 +115,10 @@ Unset, deadlines are what they always were. It is not a fix for a test that
 waits on the wrong thing: it moves the ceiling, so a hung fixture takes that
 much longer to say so.
 
-Prefer that over prepending to `PATH`. `TestServer` used to read only `PATH`,
-so the variable steered the format-compatibility tests and nothing else, and a
-run pinned that way passed against whichever tmux `PATH` held. A pass about
-the wrong binary reports nothing and looks exactly like a pass about the right
-one. `just compat` builds each pinned release and runs the whole suite against
-it, so a test that depends on behaviour a release does not have needs a
-`libtmux_core::since::*` gate rather than an assumption about the machine.
+The compatibility matrix sets the selector for each pinned release. Gate
+version-specific behaviour with `libtmux_core::since::*`. See
+[the harness environment](#nothing-selects-a-server) for socket isolation
+and how ordinary programs find the selected binary.
 
 Doctests are a separate target and are part of the gate:
 
@@ -205,6 +202,21 @@ held and `fork` failing with `No space left on device` in an unrelated build.
 
 ### Nothing selects a server
 
+Run one suite against an installed tmux by naming its executable:
+
+```console
+$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux cargo test -p libtmux-blocking --all-features
+```
+
+The test harness reads `LIBTMUX_TEST_TMUX` first. An empty or
+whitespace-only value uses `tmux` from `PATH`. The harness puts the selected
+executable on the program's `PATH` as well, so code copied from the public
+guides runs against the same version. Applications use their normal executable
+selection. The [proposed harness contract][harness-env] defines these names
+across ports.
+
+[harness-env]: https://github.com/libtmux/central/blob/aa06634f3781f858c63249a5227543e62e40679e/docs/decisions/0006-test-harness-environment.md
+
 A tmux command that names no socket follows an inherited `TMUX` to the server
 its caller is inside, and otherwise lands on the default socket under
 `TMUX_TMPDIR`. A suite started from a tmux pane could drive, or `kill-server`,
@@ -218,12 +230,20 @@ its own environment first in `PATH` and exports `VIRTUAL_ENV`, `UV` and
 `UV_RUN_RECURSION_DEPTH`, which the runner removes again so the binary sees the
 caller's environment. Before the binary runs, the runner:
 
-- unsets `TMUX`, `TMUX_PANE`, `LIBTMUX_SOCKET` and `LIBTMUX_SOCKET_PATH`;
-- makes a fresh owner-only directory under `TMPDIR`, exits 78
+- unsets `TMUX`, `TMUX_PANE`, `LIBTMUX_SOCKET`, `LIBTMUX_SOCKET_PATH` and the legacy
+  `LIBTMUX_SOCKET_NAME` for the program and its tmux clients;
+- makes a fresh owner-only directory under `/tmp/libtmux-rs-test/` (or under
+  an explicit alternate `TMPDIR`), exits 78
   when it cannot, or when `TMPDIR` is relative, missing or so long that the
   default socket path would pass 100 bytes once links are resolved (`sun_path`
   holds 104 on macOS and 108 on Linux), and sets `TMUX_TMPDIR` and
   `LIBTMUX_TEST_SANDBOX` to it.
+
+Before starting or stopping a default or named (`-L`) server, a harness
+checks that the nonempty `LIBTMUX_TEST_SANDBOX` equals `TMUX_TMPDIR` and
+that the directory is private (mode `0700`). An explicit `-S` fixture may
+omit both markers when it owns a fresh `0700` directory and clears the five
+ambient selectors. The owner removes the directory at teardown.
 
 After the binary exits, the runner searches the whole directory for sockets,
 without following links, since a test can start a server with `-S` on a path of
@@ -255,19 +275,15 @@ runner. The window is the whole run, so a tmux server the developer starts in
 another terminal while a long `cargo run` or the doctest check is going fails
 it.
 
-`[env]` in the same file covers what the runner does not wrap. It sets the four
-variables to empty, and `TMUX_TMPDIR` and `LIBTMUX_TEST_SANDBOX` to
-`.cargo/tmux-sandbox`, a directory of the checkout. Cargo 1.97.1 runs doctests
-through the runner; 1.85.0 and 1.88.0 do not (measured), so on those toolchains
-a doctest gets `[env]` and no sweep.
+Cargo empties the five selectors before invoking tools and supplies a checkout
+fallback directory. The per-binary runner removes the selectors and replaces
+the fallback with a private directory. Older Cargo versions (1.85 and 1.88)
+start doctests directly through rustdoc. `scripts/sandbox/sandbox_rustdoc.py`
+runs those rustdoc invocations inside the same sandbox. On the pinned
+toolchain Cargo supplies the runner to rustdoc itself. Rustdoc can merge live
+examples into one program. They run in sequence within that socket directory
+so two examples never share an active session.
 
-- `[env]` empties the variables rather than removing them because it cannot
-  unset one. The `libtmux` core, `tmux-workspace` and `tmux-mcp` read an empty
-  one as unset. The `from_env` constructors fail on an empty `TMUX` or
-  `TMUX_PANE` as they do on an unset one, with a different error.
-- The fallback directory is committed because tmux ignores a `TMUX_TMPDIR` that
-  does not exist and falls back to `/tmp` (measured on 3.8a), which is the
-  default socket this exists to avoid. Nothing is meant to listen in it.
 - `cargo test` and `cargo run` get the runner and `[env]` when their working
   directory is inside the checkout: Cargo reads `.cargo/config.toml` from the
   working directory, not from `--manifest-path`. The libtmux canary,
@@ -292,7 +308,7 @@ a doctest gets `[env]` and no sweep.
   applies to it. The canary refuses to run there.
 
 `crates/libtmux-tokio/tests/sandbox_canary.rs` asserts that the runner applied: the
-four variables are unset, and `TMUX_TMPDIR` is a directory of this user's that
+five variables are unset, and `TMUX_TMPDIR` is a directory of this user's that
 is not the committed fallback. It resolves the default socket under the sandbox
 and fails if a server is listening on it; a leftover socket file is not one,
 since tmux never unlinks its socket. It starts a bare tmux client, with no `-L`
@@ -303,27 +319,11 @@ failure names variables and never their values.
 `crates/libtmux-tokio/tests/sandbox_runner.rs` runs the runner around small commands
 and has a test for each of its behaviours, among them the leaked server above.
 
-A doctest is a process of its own, so it gets the sandbox only through the
-environment it inherits. `crates/libtmux-tokio/tests/sandbox_doctest.md` is a doctest
-that asserts what it inherited, accepting either the runner's directory or the
-fallback, and starts a bare tmux client to see where its server lands.
-`just doctest-sandbox` runs it as `cargo test --doc` does and requires that it
-came through the runner, then with the runner swapped for a pass-through and
-requires that it came through `[env]`. It then breaks the sandbox one way at a
-time, naming a server in each of the four variables, moving `TMUX_TMPDIR`,
-putting the server somewhere else, and expecting the wrong way in, and requires
-each run to fail, name what is wrong and print no value. The check needs a
-checkout path short enough for `.cargo/tmux-sandbox/tmux-<uid>/default` to fit
-in 100 bytes. The file is outside the package, as the other sandbox tests are,
-and `lib.rs` includes it only while doctests run.
-
-The fallback directory takes the checkout's umask, because git records no
-directory modes; the runner's is owner-only. What tmux keeps private is
-`tmux-<uid>` inside either, which tmux creates 0700 and refuses to use when
-others can reach it (measured on 3.8a); the canary checks that one when it
-exists, and that the default socket path fits in `sun_path`. The canary and the
-runner tests are not packaged: a published crate has no `.cargo/config.toml` and
-no runner.
+`just doctest-sandbox` runs a real default-socket client, then deliberately
+breaks each selector, the sandbox markers, directory permissions and the
+client's socket destination. Each broken run must fail for the injected reason.
+The checks name variables and omit their values. These checkout-specific
+canaries are excluded from the published packages.
 
 ## Flaky, or broken?
 
@@ -463,11 +463,11 @@ the manifest check alone does not establish native execution.
 
 The gates worth explaining:
 
-**Doctests must actually run.** A `#[cfg(feature = "…")]` inside a doctest
-reads the doctest's own crate, which has no features, so it is always false:
-the example compiles to nothing and passes vacuously. Gate the doc attribute
-instead — `#![cfg_attr(feature = "x", doc = "…")]`. When adding a doctest for
-gated API, break it once and confirm it fails.
+**Run the feature that an example teaches.** A feature guard inside a doctest
+can remove its body in a minimal build. The pinned Cargo toolchain passes the
+selected crate features to rustdoc. Exercise the enabled configuration and
+break a reached assertion once to confirm the example runs. Use `no_run`
+when the gate only compiles the example.
 
 **The public surface is recorded.** Each of `libtmux-core`, `libtmux-blocking`,
 `libtmux-tokio` and `libtmux` owns a `docs/public-api.txt` inventory of public
@@ -495,18 +495,14 @@ parity and fails while callable, type, feature or proof gaps remain. Neither
 command proves runtime behaviour equivalence. The maintainer workflow and
 mapping rules are in [`api-parity/README.md`](../scripts/api-parity/README.md).
 
-**Every crate-root type has a runnable example.**
-`just example-coverage-check` fails on a type added without one. It reads
-rustdoc's JSON for all four runtime crates and takes every `struct`, `enum`,
-`trait` and `type_alias` reachable at a crate's root; shared types are checked
-in their defining crate. A type counts as covered when its own documentation
-carries a fenced block. Methods do not count, and a trivial accessor inherits
-the example on its type. The escape hatch is the one the failure names: add an
-example, or make the type private if it is not part of the surface.
-
-Write it against a real `TestServer` where behavior is the point: an example
-that runs is the only kind that catches a wrong belief about tmux, which is
-what they keep catching.
+**Check the example on a type's page.** `just example-coverage-check` reads
+all seven packages' rustdoc JSON files and resolves reexports to their defining
+types. A Rust block may be runnable, compile-only or an expected compiler
+failure. Ignored and non-Rust fences leave the page uncovered. `just
+example-coverage` also lists gaps in nested public modules. Neither command
+executes a program. `just doctest` and `just examples` exercise the examples.
+The public API job attaches the per-type source map as `rust-type-examples`.
+The CLI, MCP and staged reader checks cover the interfaces described above.
 
 **The fixture root has to be empty afterwards.** `just fixture-root` lists
 anything left in `/tmp/libtmux-rs-test/` and fails. It runs after `doctest`
