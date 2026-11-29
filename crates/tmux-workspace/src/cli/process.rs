@@ -293,8 +293,7 @@ pub(super) async fn edit(options: &ArgMatches, report: &mut Reporter) -> Result<
 }
 
 pub(super) async fn diagnostics(report: &Reporter) -> Result<()> {
-    let tmux = std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into());
-    let version = tokio::process::Command::new(tmux)
+    let version = tokio::process::Command::new("tmux")
         .arg("-V")
         .stdin(Stdio::null())
         .kill_on_drop(true)

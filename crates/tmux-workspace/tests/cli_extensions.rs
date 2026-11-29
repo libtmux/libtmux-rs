@@ -47,8 +47,10 @@ async fn load(directory: &Path, guard: &TestServer, files: &[&str], pane: Option
         .arg("--json")
         .current_dir(directory)
         .env_clear()
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .env("LIBTMUX_TEST_TMUX", guard.server().tmux_executable())
+        .env(
+            "PATH",
+            support::tmux_path(directory, guard.server().tmux_executable()),
+        )
         .env("HOME", directory)
         .env("SHELL", "/bin/sh")
         .env("TMUXP_CONFIGDIR", directory.join(".tmuxp"))

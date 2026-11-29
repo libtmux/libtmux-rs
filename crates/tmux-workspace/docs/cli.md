@@ -42,6 +42,9 @@ $ tmux-workspace search session:api window:logs
 
 ## Choosing the tmux server
 
+The command finds `tmux` through `PATH`. An attached load reuses that executable
+for its final attach or client switch.
+
 `load` and `freeze` use the first of these that names a socket:
 
 1. `-S`, a socket path, or `-L`, a socket name.

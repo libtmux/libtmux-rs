@@ -140,11 +140,24 @@ def terminal_descriptors(pid):
 def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
     directory = Path(tempfile.mkdtemp(prefix="terminal-", dir=fixture_root))
     socket = Path(socket_name)
+    executable_directory = directory / "bin"
+    executable_directory.mkdir(mode=0o700)
+    (executable_directory / "tmux").symlink_to(tmux)
     environment = dict(
-        os.environ, HOME=str(directory), LIBTMUX_TEST_TMUX=tmux, TERM="xterm-256color", NO_COLOR="1"
+        os.environ,
+        HOME=str(directory),
+        PATH=os.pathsep.join((str(executable_directory), os.environ.get("PATH", ""))),
+        TERM="xterm-256color",
+        NO_COLOR="1",
     )
-    environment.pop("TMUX", None)
-    environment.pop("TMUX_PANE", None)
+    for name in (
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ):
+        environment.pop(name, None)
 
     def native(*argv):
         completed = subprocess.run(

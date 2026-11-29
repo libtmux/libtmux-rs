@@ -12,7 +12,6 @@ fn cli(arguments: &[&str]) -> Output {
         .env_clear()
         .env("PATH", "/unavailable")
         .env("HOME", "/unavailable")
-        .env("LIBTMUX_TEST_TMUX", "/unavailable/tmux")
         .env("TMUX_WORKSPACE_PYTHON", "/unavailable/python")
         .env("TMUXP_PROGRESS_LINES", "invalid-but-dormant")
         .output()

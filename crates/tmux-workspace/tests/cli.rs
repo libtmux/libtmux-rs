@@ -938,6 +938,7 @@ fn at_pane(
 }
 
 fn command_at(arguments: &[&str], directory: &Path) -> Command {
+    support::require_sandbox();
     let mut command = Command::new(env!("CARGO_BIN_EXE_tmux-workspace"));
     command
         .args(arguments)
@@ -945,11 +946,76 @@ fn command_at(arguments: &[&str], directory: &Path) -> Command {
         .env("HOME", directory)
         .env("TMUXP_CONFIGDIR", directory.join(".tmuxp"))
         .env("XDG_CONFIG_HOME", directory.join(".config"))
-        .env_remove("TMUX")
-        .env_remove("TMUX_PANE")
-        .env_remove("LIBTMUX_SOCKET")
-        .env_remove("LIBTMUX_SOCKET_PATH");
+        .env_remove("LIBTMUX_TEST_TMUX");
+    support::clear_server_variables(&mut command);
+    if let Some(executable) = std::env::var_os("LIBTMUX_TEST_TMUX")
+        .filter(|value| !value.as_encoded_bytes().iter().all(u8::is_ascii_whitespace))
+    {
+        command.env("PATH", support::tmux_path(directory, executable));
+    }
     command
+}
+
+#[tokio::test]
+async fn native_commands_ignore_the_fixture_executable_variable() {
+    let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    std::fs::write(
+        directory.path().join("workspace.json"),
+        r#"{"session_name":"native-path","windows":[{"panes":["blank"]}]}"#,
+    )
+    .unwrap();
+    let path = support::tmux_path(directory.path(), guard.server().tmux_executable());
+    let output = command_at(
+        &[
+            "load",
+            "-d",
+            "-S",
+            guard.socket_path().to_str().unwrap(),
+            "workspace.json",
+        ],
+        directory.path(),
+    )
+    .env("PATH", &path)
+    .env("LIBTMUX_TEST_TMUX", directory.path().join("missing-tmux"))
+    .output()
+    .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(
+        guard
+            .server()
+            .session("native-path")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn diagnostics_ignore_the_fixture_executable_variable() {
+    let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let expected = Command::new(guard.server().tmux_executable())
+        .arg("-V")
+        .output()
+        .unwrap();
+    let output = command_at(&["debug-info", "--json"], directory.path())
+        .env(
+            "PATH",
+            support::tmux_path(directory.path(), guard.server().tmux_executable()),
+        )
+        .env("LIBTMUX_TEST_TMUX", directory.path().join("missing-tmux"))
+        .output()
+        .unwrap();
+    guard.shutdown().await.unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let diagnostic: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(diagnostic["tmux_available"], true, "{diagnostic}");
+    assert_eq!(
+        diagnostic["tmux_version"],
+        String::from_utf8(expected.stdout).unwrap().trim()
+    );
 }
 
 async fn current_pane(session: &libtmux_tokio::Session) -> String {
@@ -1390,6 +1456,7 @@ async fn empty_tmux_context_allows_freezing_an_isolated_default_endpoint() {
     let output = command_at(&["freeze", "borrowed", "--json"], directory.path())
         .env("TMUX", "")
         .env("TMUX_TMPDIR", directory.path())
+        .env("LIBTMUX_TEST_SANDBOX", directory.path())
         .output()
         .unwrap();
     guard.shutdown().await.unwrap();
@@ -1411,7 +1478,9 @@ fn link_socket(directory: &Path, name: &str, target: &Path) {
 /// environment whose private `TMUX_TMPDIR` holds no server of its own.
 fn freeze_without_a_flag(directory: &Path, variables: &[(&str, &std::ffi::OsStr)]) -> Output {
     let mut command = command_at(&["freeze", "borrowed", "--json"], directory);
-    command.env("TMUX_TMPDIR", directory);
+    command
+        .env("TMUX_TMPDIR", directory)
+        .env("LIBTMUX_TEST_SANDBOX", directory);
     for (name, value) in variables {
         command.env(name, value);
     }
@@ -1463,6 +1532,7 @@ async fn a_socket_flag_leaves_both_socket_variables_unread() {
         directory.path(),
     )
     .env("TMUX_TMPDIR", directory.path())
+    .env("LIBTMUX_TEST_SANDBOX", directory.path())
     .env(
         "LIBTMUX_SOCKET_PATH",
         "/tmp/libtmux-rs-test/never-read.sock",
@@ -1777,6 +1847,7 @@ fn cli(arguments: &[&str]) -> Output {
         .env_remove("TMUX_PANE")
         .env_remove("LIBTMUX_SOCKET")
         .env_remove("LIBTMUX_SOCKET_PATH")
+        .env_remove("LIBTMUX_SOCKET_NAME")
         .output()
         .expect("run workspace CLI")
 }
@@ -1939,13 +2010,10 @@ async fn color_validation_preserves_sessions_and_256_reaches_tmux() {
             .args(options)
             .args(files)
             .current_dir(directory.path())
-            .env("LIBTMUX_TEST_TMUX", &wrapper)
+            .env("PATH", support::tmux_path(directory.path(), &wrapper))
             .env("TMUX_WORKSPACE_PYTHON", &python)
             .env("WORKSPACE_TMUX_TRACE", &trace)
-            .env(
-                "WORKSPACE_REAL_TMUX",
-                std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into()),
-            )
+            .env("WORKSPACE_REAL_TMUX", guard.server().tmux_executable())
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
             .output()
@@ -2596,7 +2664,14 @@ async fn bootstrap_resolves_only_its_executable_from_the_config_directory() {
                 &caller,
             );
             let mut search_paths = vec![config_directory.clone()];
-            search_paths.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
+            let path = command
+                .get_envs()
+                .find_map(|(name, value)| (name == "PATH").then_some(value).flatten())
+                .map_or_else(
+                    || std::env::var_os("PATH").unwrap(),
+                    std::ffi::OsStr::to_owned,
+                );
+            search_paths.extend(std::env::split_paths(&path));
             command.env("PATH", std::env::join_paths(search_paths).unwrap());
             let output = command.output().unwrap();
             let expected_cwd = match start {
@@ -3682,9 +3757,7 @@ async fn machine_error_codes_match_the_ten_condition_table() {
         "--json",
         directory.path().join("bogus.yaml").to_str().unwrap(),
     ]);
-    // `cli()` already runs with PATH stripped of tmux and no
-    // LIBTMUX_TEST_TMUX override; an otherwise-valid document reaches the
-    // point of actually starting it.
+    // An otherwise-valid document reaches executable lookup with no tmux on PATH.
     let unavailable = cli(&[
         "load",
         "-d",
@@ -3822,7 +3895,7 @@ async fn unreadable_pane_state_is_reported_as_itself_rather_than_a_timeout() {
         ],
         directory.path(),
     )
-    .env("LIBTMUX_TEST_TMUX", &wrapper)
+    .env("PATH", support::tmux_path(directory.path(), &wrapper))
     .env("REAL_TMUX", guard.server().tmux_executable())
     .output()
     .unwrap();
@@ -5216,12 +5289,10 @@ async fn the_attach_handoff_carries_the_endpoint_flags() {
         ],
         directory.path(),
     )
-    .env("LIBTMUX_TEST_TMUX", &wrapper)
+    .env("PATH", support::tmux_path(directory.path(), &wrapper))
+    .env("LIBTMUX_TEST_TMUX", directory.path().join("missing-tmux"))
     .env("WORKSPACE_TMUX_TRACE", &trace)
-    .env(
-        "WORKSPACE_REAL_TMUX",
-        std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into()),
-    )
+    .env("WORKSPACE_REAL_TMUX", guard.server().tmux_executable())
     .env("TMUX_PANE", &pane)
     .env(
         "TMUX",
@@ -5287,7 +5358,7 @@ exec "$WORKSPACE_REAL_TMUX" "$@"
         directory.path(),
     );
     command
-        .env("LIBTMUX_TEST_TMUX", &wrapper)
+        .env("PATH", support::tmux_path(directory.path(), &wrapper))
         .env("WORKSPACE_REAL_TMUX", guard.server().tmux_executable())
         .env("WORKSPACE_SOCKET", guard.socket_path())
         .env("WORKSPACE_OLD_TMUX", replacement.unwrap_or_default());

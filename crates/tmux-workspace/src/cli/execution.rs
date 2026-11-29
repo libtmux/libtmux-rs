@@ -191,9 +191,6 @@ pub(super) fn server(args: &ArgMatches) -> Result<Server> {
     if flag(args, "colors256") {
         builder = builder.colors(256);
     }
-    if let Some(executable) = std::env::var_os("LIBTMUX_TEST_TMUX") {
-        builder = builder.tmux_executable(executable);
-    }
     Ok(builder.build()?)
 }
 
