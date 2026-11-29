@@ -52,7 +52,7 @@ jobs:
   # A pull request builds `latest` without publishing; this port has no
   # preview role.
   build:
-    uses: libtmux/docs/.github/workflows/port-docs.yml@3fb9ed43e27f1472b702a7e67d0b02492de3c660
+    uses: libtmux/docs/.github/workflows/port-docs.yml@940d7fdeedede631af1a3d1872e0f464e8369dfe
     with:
       port: rs
       tag-prefix: libtmux@
@@ -111,7 +111,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: libtmux/docs
-          ref: 3fb9ed43e27f1472b702a7e67d0b02492de3c660
+          ref: 940d7fdeedede631af1a3d1872e0f464e8369dfe
           path: verifier
           sparse-checkout: scripts/verify-rust-archives.mjs
           sparse-checkout-cone-mode: false
@@ -140,7 +140,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@3fb9ed43e27f1472b702a7e67d0b02492de3c660
+    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@940d7fdeedede631af1a3d1872e0f464e8369dfe
     with:
       # Unprefixed by locale: reusable-deploy prepends <locale>/ itself when
       # `port` is set, so this becomes en/rs/<version>.
