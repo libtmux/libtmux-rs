@@ -11,6 +11,9 @@ import pytest
 VERSIONS = {
     "libtmux": "0.1.2",
     "libtmux-macros": "0.1.2",
+    "libtmux-core": "0.1.2",
+    "libtmux-blocking": "0.1.2",
+    "libtmux-tokio": "0.1.2",
     "tmux-mcp": "0.2.0",
     "tmux-workspace": "0.1.2",
 }
@@ -42,6 +45,17 @@ def test_each_crate_is_held_to_its_own_version(tmp_path: Path) -> None:
     listing = tree(tmp_path, {"README.md": text})
     (problem,) = check.check_versions(tmp_path, "tmux-mcp", listing, VERSIONS)
     assert "tmux-mcp 0.1.2, not 0.2.0" in problem
+
+
+@pytest.mark.parametrize("crate", ["libtmux-core", "libtmux-blocking", "libtmux-tokio"])
+def test_rustdoc_manifest_examples_check_the_named_crate(tmp_path: Path, crate: str) -> None:
+    declaration = f'{crate} = {{ version = "0.1", features = ["test-support"] }}'
+    listing = tree(
+        tmp_path,
+        {"src/test.rs": f"//! ```toml\n//! {declaration}\n//! ```\n// {declaration}\n"},
+    )
+    (problem,) = check.check_versions(tmp_path, crate, listing, VERSIONS)
+    assert f"src/test.rs, which tells the reader to depend on {crate} 0.1, not 0.1.2" in problem
 
 
 def test_a_link_to_a_file_that_ships_passes(tmp_path: Path) -> None:
