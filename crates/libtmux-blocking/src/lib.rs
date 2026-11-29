@@ -575,7 +575,7 @@ impl Server {
     /// }
     /// ```
     pub fn capture(&self, pane: &PaneKey) -> Result<Vec<u8>, Error> {
-        self.capture_request(pane, None).map_err(Into::into)
+        self.capture_grid(pane, false)
     }
 
     /// Capture a generation-checked pane under explicit request limits.
