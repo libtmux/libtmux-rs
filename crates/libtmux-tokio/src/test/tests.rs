@@ -624,20 +624,20 @@ fn abandoned_stop_timeout_reaps_its_client_and_keeps_the_socket() {
         ),
     )
     .unwrap();
-    let within = super::scaled(Duration::from_secs(1));
+    let within = scaled(Duration::from_secs(1));
     let started = Instant::now();
     assert!(!super::stop_abandoned_server(
         &socket,
         executable.as_os_str(),
         within
     ));
-    assert!(started.elapsed() < super::scaled(Duration::from_secs(5)));
+    assert!(started.elapsed() < scaled(Duration::from_secs(5)));
     let pid = fs::read_to_string(pid_path)
         .unwrap()
         .parse::<i32>()
         .unwrap();
     assert_eq!(
-        rustix::process::test_kill_process(Pid::from_raw(pid).unwrap()),
+        test_kill_process(Pid::from_raw(pid).unwrap()),
         Err(Errno::SRCH)
     );
     assert!(socket.exists());

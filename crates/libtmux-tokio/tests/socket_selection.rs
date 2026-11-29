@@ -562,21 +562,24 @@ fn the_socket_path_variable_starts_the_server_a_bare_dash_s_finds() {
     let private = Private::new();
     private.create_root();
     let socket = private.directory.path().join("named.sock");
-    let output = directory_output(
-        ProcessCommand::new(std::env::current_exe().expect("test executable"))
-            .args([
-                "--exact",
-                "the_socket_path_variable_starts_the_server_a_bare_dash_s_finds",
-                "--nocapture",
-                "--test-threads=1",
-            ])
-            .env_clear()
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env(CHILD, private.directory.path())
-            .env("TMUX_TMPDIR", private.root())
-            .env("LIBTMUX_TEST_SANDBOX", private.root())
-            .env(SOCKET_PATH, &socket),
-    );
+    let mut command = ProcessCommand::new(std::env::current_exe().expect("test executable"));
+    command
+        .args([
+            "--exact",
+            "the_socket_path_variable_starts_the_server_a_bare_dash_s_finds",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .env(CHILD, private.directory.path())
+        .env("TMUX_TMPDIR", private.root())
+        .env("LIBTMUX_TEST_SANDBOX", private.root())
+        .env(SOCKET_PATH, &socket);
+    if let Some(tmux) = std::env::var_os("LIBTMUX_TEST_TMUX") {
+        command.env("LIBTMUX_TEST_TMUX", tmux);
+    }
+    let output = directory_output(&mut command);
     assert!(
         output.status.success(),
         "{}",
