@@ -30,9 +30,8 @@ doctest:
     cargo test --locked --package libtmux-tokio --doc --features test-support
     cargo test --locked --package libtmux --doc --features test-support
 
-# Each doctest is a process of its own, and rustdoc gives it the sandbox only
-# through the environment it inherits. A canary doctest asserts that, and a
-# second run proves the assertion can fail.
+# The doctest binary inherits the sandbox environment. Run the canary there,
+# then break the sandbox to verify that the canary detects it.
 #
 # Check that a doctest runs inside the tmux sandbox
 [group: 'test']

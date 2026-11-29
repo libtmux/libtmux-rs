@@ -249,16 +249,22 @@ After the initial version check, an unbound handle uses four dispatches.
 A bound handle reuses its generation and needs three. The count does not
 grow with the number of objects.
 
-[`Server::sessions`] and [`Session::windows`][session-windows] are its narrower
-siblings:
+Use [`Server::sessions`] or [`Session::windows`][session-windows] for a
+narrower listing. This example creates one session so the tree has something
+to display even on a fresh socket. The snapshot remains readable after the
+scope kills that session.
 
 ```rust
-use libtmux_tokio::Server;
+use libtmux_tokio::{NewSession, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
-    for branch in server.hierarchy().await? {
+    let example = NewSession::new(format!("libtmux-hierarchy-{}", std::process::id()));
+    let tree = server
+        .with_session(example, async |_| server.hierarchy().await)
+        .await?;
+    for branch in tree {
         println!("{}", branch.session.name().to_string_lossy());
         for window in &branch.windows {
             println!("  {}", window.window.name().to_string_lossy());
@@ -700,9 +706,9 @@ retry can repeat it.
 
 ### Dropping a future: a deadline for one call
 
-A caller that wants a shorter deadline for one command does not need an API for
-it. Dropping the future is what signals the group, so wrapping the call is a
-per-call deadline with the cleanup already attached:
+Wrap a command in `tokio::time::timeout` to give its client a shorter deadline.
+The example uses a named socket to keep its wait-for channel on a separate
+daemon. Signalling the channel releases a wait that tmux has already received.
 
 ```rust
 use libtmux_tokio::{Command, NewSession, Server};
@@ -710,18 +716,23 @@ use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let socket = format!("libtmux-cancel-{}", std::process::id());
+    let server = Server::builder()
+        .socket_name(socket)
+        .config_file("/dev/null")
+        .build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-cancel-{}", std::process::id()))
+            NewSession::new("deadline")
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
                 let bounded = tokio::time::timeout(
                     Duration::from_millis(400),
-                    server.cmd(Command::new("run-shell").arg("sleep 3")),
+                    server.cmd(Command::new("wait-for").arg("ready")),
                 )
                 .await;
+                server.signal_channel("ready").await?;
                 assert!(bounded.is_err());
                 assert_eq!(session.windows().await?.len(), 1);
                 Ok::<_, Box<dyn std::error::Error>>(())

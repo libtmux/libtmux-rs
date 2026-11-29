@@ -1,8 +1,8 @@
 The tmux sandbox, checked from inside a doctest.
 
-`cargo test --doc` runs every doctest as a process of its own, so the sandbox
-reaches it through the target runner or, on older toolchains, the sandbox
-around rustdoc. This block checks the inherited environment before starting a
+The target runner gives each doctest binary a private socket directory.
+Rustdoc can run several examples in that binary. Older toolchains inherit
+the sandbox around rustdoc. This check verifies the environment, starts a
 bare tmux client and checks where its default socket lands.
 
 ```rust

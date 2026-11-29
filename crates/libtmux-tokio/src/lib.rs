@@ -475,9 +475,9 @@ pub struct MigrationGuide;
 
 /// Checks that a doctest runs inside the tmux sandbox.
 ///
-/// Each doctest is its own process, so the sandbox reaches it only through
-/// the environment. `scripts/sandbox/check_doctest_sandbox.py` runs this and breaks the
-/// sandbox to show it fails. Only the checkout has the included file.
+/// The canary checks the environment and the default socket inherited by
+/// the doctest binary. `scripts/sandbox/check_doctest_sandbox.py` runs it
+/// with a broken sandbox to verify each check.
 #[cfg(doctest)]
 #[doc = include_str!("../tests/sandbox_doctest.md")]
 pub struct SandboxCanary;
