@@ -153,25 +153,24 @@ def test_archived_guides_preserve_reader_setup_and_source(tmp_path: Path) -> Non
 
 
 @pytest.mark.parametrize(
-    ("document", "program_count", "fixtures"),
+    ("document", "program_count", "uses_runtime"),
     [("README.md", 1, False), ("docs/library.md", 3, True)],
 )
 def test_workspace_readers_use_the_dependencies_declared_on_their_page(
-    tmp_path: Path, document: str, program_count: int, *, fixtures: bool
+    tmp_path: Path, document: str, program_count: int, *, uses_runtime: bool
 ) -> None:
     staged = {name: clients.ROOT / "crates" / name for name in clients.PACKAGES}
     project = tmp_path / "consumer"
     programs = clients.prepare_workspace_readers(project, staged, document)
     package = tomllib.loads((project / "Cargo.toml").read_text())
     declared = package["dependencies"]
-    assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | ({"tokio"} if fixtures else set())
+    assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | ({"tokio"} if uses_runtime else set())
     assert declared["tmux-workspace"] == {
         "path": str(staged["tmux-workspace"]),
         "default-features": False,
     }
     assert declared["libtmux-tokio"] == {
         "path": str(staged["libtmux-tokio"]),
-        **({"features": ["test-support"]} if fixtures else {}),
     }
     assert len(programs) == program_count
     for source, provenance in programs.values():

@@ -633,8 +633,7 @@ def run_workspace_examples(
         project = directory / f"workspace-{Path(document).stem.lower()}"
         programs = prepare_workspace_readers(project, staged, document)
         check_dependency_tree(cargo.tree(project), staged, expect_tokio=True)
-        if document == "README.md":
-            check_reader_features(cargo.features(project))
+        check_reader_features(cargo.features(project))
         cargo.run(project, "build", "--locked", "--quiet", "--bins")
         for name, (source, provenance) in programs.items():
             target = output / "workspace-readers" / name
