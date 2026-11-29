@@ -147,11 +147,13 @@ supports generation-guarded cleanup.
 ```rust,no_run
 # #[cfg(feature = "plan")]
 # mod native_example {
+//! Create windows, wait for pane text and run a marked plan.
+
 use std::time::Duration;
 
 use libtmux::blocking::{ObjectError, PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{CreatedPane, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -175,7 +177,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 PaneWait::Arrived
             );
             assert_eq!(
-                pane.creation_receipt().map(|receipt| receipt.pane()),
+                pane.creation_receipt().map(CreatedPane::pane),
                 Some(pane.key())
             );
 

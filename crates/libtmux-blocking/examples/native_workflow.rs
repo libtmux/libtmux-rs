@@ -1,8 +1,10 @@
+//! Create windows, wait for pane text and run a marked plan.
+
 use std::time::Duration;
 
 use libtmux_blocking::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
 use libtmux_blocking::{
-    NewSession, NewWindow, ObjectError, PaneWait, Server, SplitDirection, SplitPane,
+    CreatedPane, NewSession, NewWindow, ObjectError, PaneWait, Server, SplitDirection, SplitPane,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -27,7 +29,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 PaneWait::Arrived
             );
             assert_eq!(
-                pane.creation_receipt().map(|receipt| receipt.pane()),
+                pane.creation_receipt().map(CreatedPane::pane),
                 Some(pane.key())
             );
 
