@@ -192,56 +192,25 @@ def test_shared_alias_needs_the_same_workspace_dependency(tmp_path: Path) -> Non
         api.build_report(root)
 
 
-def test_runtime_policy_cannot_hide_a_missing_pane_operation(tmp_path: Path) -> None:
+def test_unknown_policy_kind_cannot_waive_a_domain_operation(tmp_path: Path) -> None:
     declaration = "function libtmux_blocking::Pane::kill: fn(&self)"
     root = fixture(tmp_path, blocking=[declaration, "struct libtmux_blocking::Server"])
     policy(root, mapping("runtime-policy", [declaration], []))
-    with pytest.raises(ValueError, match="cannot waive a domain"):
-        api.build_report(root)
-
-
-def test_iteration_trait_cannot_hide_a_missing_receiver(tmp_path: Path) -> None:
-    declaration = "impl Stream for libtmux_tokio::control::PaneOutput"
-    root = fixture(tmp_path, tokio=[declaration, "struct libtmux_tokio::control::PaneOutput"])
-    policy(root, mapping("runtime-interface", [], [declaration]))
-    with pytest.raises(ValueError, match="actual object in both clients"):
-        api.build_report(root)
-
-
-def test_notice_adapter_checks_receiver_and_shared_payload(tmp_path: Path) -> None:
-    left = "impl Iterator for libtmux_blocking::control::ControlEvents"
-    right = "function libtmux_tokio::control::ControlEvents::next_notice: async fn(&mut self) -> Option<Result<libtmux_tokio::control::ControlNotice, libtmux_tokio::Error>>"
-    receive = "function libtmux_blocking::control::ControlEvents::next_event: fn(&mut self) -> Result<Option<libtmux_blocking::control::ControlNotice>, libtmux_blocking::control::ControlError>"
-    root = fixture(
-        tmp_path,
-        blocking=[
-            left,
-            receive,
-            "enum libtmux_blocking::control::ControlNotice = libtmux_core::control::ControlNotice",
-        ],
-        tokio=[
-            right,
-            "enum libtmux_tokio::control::ControlNotice = libtmux_core::control::ControlNotice",
-        ],
-    )
-    (root / "crates/libtmux-blocking/src/control.rs").write_text(
-        "type Item = Result<ControlNotice, ControlError>;\nself.next_event().transpose()\n"
-    )
-    policy(root, mapping("iterator-adapter", [left], [right]))
-    assert api.build_report(root)["driver_status_counts"]["verified-adapter"] == 2
-    changed = right.replace("::next_notice:", "::unrelated:")
-    inventory = root / "crates/libtmux-tokio/docs/public-api.txt"
-    inventory.write_text(inventory.read_text().replace(right, changed))
-    policy(root, mapping("iterator-adapter", [left], [changed]))
-    with pytest.raises(ValueError, match="no matching fallible notice"):
+    with pytest.raises(ValueError, match="unknown mapping kind"):
         api.build_report(root)
 
 
 def test_duplicate_mapping_identifiers_are_rejected(tmp_path: Path) -> None:
-    first = "struct libtmux_blocking::CancellationToken"
-    second = "struct libtmux_blocking::RequestOptions"
-    root = fixture(tmp_path, blocking=[first, second])
-    policy(root, mapping("runtime-policy", [first], []), mapping("runtime-policy", [second], []))
+    first = "function libtmux_blocking::Server::first: fn() -> u8"
+    second = "function libtmux_blocking::Server::second: fn() -> u16"
+    first_async = first.replace("libtmux_blocking", "libtmux_tokio").replace("fn()", "async fn()")
+    second_async = second.replace("libtmux_blocking", "libtmux_tokio").replace("fn()", "async fn()")
+    root = fixture(tmp_path, blocking=[first, second], tokio=[first_async, second_async])
+    policy(
+        root,
+        mapping("closure-adapter", [first], [first_async]),
+        mapping("closure-adapter", [second], [second_async]),
+    )
     with pytest.raises(ValueError, match="duplicate parity mapping ID"):
         api.build_report(root)
 
@@ -300,3 +269,55 @@ def test_unknown_and_duplicate_records_fail_closed(tmp_path: Path) -> None:
     path.write_text("struct libtmux_tokio::Server\nstruct libtmux_tokio::Server\n")
     with pytest.raises(ValueError, match="sorted and unique"):
         api.build_report(root)
+
+
+def test_equal_alias_spelling_does_not_prove_shared_cargo_identity(tmp_path: Path) -> None:
+    root = fixture(
+        tmp_path,
+        blocking=["struct libtmux_blocking::PaneId = libtmux_core::target::PaneId"],
+        tokio=["struct libtmux_tokio::PaneId = libtmux_core::target::PaneId"],
+    )
+    (root / "Cargo.toml").write_text(
+        '[workspace.dependencies]\nlibtmux-core = { path = "different-core" }\n'
+    )
+    with pytest.raises(ValueError, match="same workspace Cargo core identity"):
+        api.build_report(root)
+
+
+def test_native_additions_do_not_waive_or_create_a_tokio_obligation(tmp_path: Path) -> None:
+    root = fixture(
+        tmp_path,
+        blocking=[
+            "function libtmux_blocking::Server::native_policy: fn(&self)",
+            "struct libtmux_blocking::Server",
+        ],
+    )
+    report = api.build_report(root)
+    assert report["tokio_to_native"] == {
+        "source_records": 1,
+        "covered_records": 1,
+        "uncovered_records": 0,
+        "all_features_percent": 100.0,
+        "native_additions": 1,
+    }
+    assert report["parity_status"] == "declared-complete"
+
+
+def test_report_status_and_missing_plan_claims_follow_the_actual_surface(tmp_path: Path) -> None:
+    left = "function libtmux_blocking::Server::run_plan: fn(&self) -> u8"
+    right = "function libtmux_tokio::Server::run_plan: async fn(&self) -> u8"
+    root = fixture(
+        tmp_path,
+        blocking=[left, "struct libtmux_blocking::Server"],
+        tokio=[right, "struct libtmux_tokio::Server"],
+    )
+    complete = api.markdown(api.build_report(root))
+    assert "**DECLARED-COMPLETE**" in complete
+    assert "run_plan is absent" not in complete
+    assert "Uncovered native callable paths" not in complete
+    (root / "crates/libtmux-blocking/docs/public-api.txt").write_text(
+        "struct libtmux_blocking::Server\n"
+    )
+    incomplete = api.markdown(api.build_report(root))
+    assert "**INCOMPLETE**" in incomplete
+    assert "`run_plan`" in incomplete

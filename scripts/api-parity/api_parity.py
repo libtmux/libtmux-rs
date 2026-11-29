@@ -187,11 +187,10 @@ def normalise(line: str, package: str, exported: dict[str, str]) -> str:
     return parameter_names(line)
 
 
-def parameter_names(line: str) -> str:
-    """Argument labels do not participate in a Rust function's call contract."""
+def function_input_range(line: str) -> tuple[int, int] | None:
     found = re.search(r"\bfn\b", line)
     if not found:
-        return line
+        return None
     stack = []
     start = None
     opening = {"<": ">", "(": ")", "[": "]", "{": "}"}
@@ -205,10 +204,29 @@ def parameter_names(line: str) -> str:
         elif stack and char == stack[-1] and line[index - 1] != "-":
             stack.pop()
     if start is None:
+        return None
+    for index in range(start + 1, len(line)):
+        char = line[index]
+        if char in opening:
+            stack.append(opening[char])
+        elif stack and char == stack[-1] and line[index - 1] != "-":
+            stack.pop()
+        elif not stack and char == ")":
+            return start, index
+    raise ValueError("incomplete public function input list")
+
+
+def parameter_names(line: str) -> str:
+    """Argument labels do not participate in a Rust function's call contract."""
+    bounds = function_input_range(line)
+    if bounds is None:
         return line
+    start, end = bounds
+    opening = {"<": ">", "(": ")", "[": "]", "{": "}"}
+    stack = []
     arguments = []
     at = start + 1
-    for index in range(at, len(line)):
+    for index in range(at, end + 1):
         char = line[index]
         if char in opening:
             stack.append(opening[char])
@@ -233,7 +251,11 @@ def record_key(line: str, package: str) -> str:
 def output_type(line: str | None) -> str | None:
     if line is None or declaration_kind(line) != "function" or ": " not in line:
         return None
-    return line.split(" -> ", 1)[1] if " -> " in line else "()"
+    bounds = function_input_range(line)
+    if bounds is None:
+        raise ValueError("public function has no input list")
+    suffix = line[bounds[1] + 1 :].strip()
+    return suffix.removeprefix("-> ").split(" where ", 1)[0] if suffix.startswith("-> ") else "()"
 
 
 def compare_record(
@@ -309,20 +331,10 @@ def feature_evidence(root: Path, package: str) -> dict[str, Any]:
     }
 
 
-def checked_mappings(
-    root: Path, inventories: dict[str, list[str]]
-) -> tuple[dict[str, dict[str, Any]], str]:
-    """Validate individual mappings; no prefix or missing-counterpart waiver exists."""
-    path = root / MAPPINGS
-    data = path.read_bytes()
-    policy = json.loads(data)
-    if set(policy) != {"schema_version", "mappings"} or policy["schema_version"] != 1:
-        raise ValueError("unsupported parity mapping schema")
-    root_manifest = tomllib.loads((root / "Cargo.toml").read_text())
-    core_dependency = (
-        root_manifest.get("workspace", {}).get("dependencies", {}).get("libtmux-core", {})
-    )
-    same_core = core_dependency.get("path") == "crates/libtmux-core" and all(
+def same_workspace_core(root: Path) -> bool:
+    manifest = tomllib.loads((root / "Cargo.toml").read_text())
+    origin = manifest.get("workspace", {}).get("dependencies", {}).get("libtmux-core", {})
+    return origin.get("path") == "crates/libtmux-core" and all(
         tomllib.loads((root / "crates" / package / "Cargo.toml").read_text())
         .get("dependencies", {})
         .get("libtmux-core", {})
@@ -330,6 +342,18 @@ def checked_mappings(
         is True
         for package in (*DRIVERS, "libtmux")
     )
+
+
+def checked_mappings(
+    root: Path, inventories: dict[str, list[str]], compiled_profiles: dict[str, Any] | None = None
+) -> tuple[dict[str, dict[str, Any]], str]:
+    """Validate individual mappings; no prefix or missing-counterpart waiver exists."""
+    path = root / MAPPINGS
+    data = path.read_bytes()
+    policy = json.loads(data)
+    if set(policy) != {"schema_version", "mappings"} or policy["schema_version"] != 1:
+        raise ValueError("unsupported parity mapping schema")
+    same_core = same_workspace_core(root)
     mapped = {}
     identifiers = set()
     for entry in policy["mappings"]:
@@ -384,98 +408,38 @@ def checked_mappings(
                 if " = " not in declaration or declaration.split(" = ", 1)[1] != origin:
                     raise ValueError("shared mapping is not the same Cargo-origin alias")
             status = "verified-shared-core"
-        elif kind == "runtime-policy":
-            allowed = {"RequestOptions", "RequestTimeout", "CancellationToken"}
-            companions = {
-                "capture_with",
-                "generation_with",
-                "new_session_with",
-                "observe_pane_with",
-                "snapshots_with",
-                "send_with",
-                "attach_with_options",
-            }
-            for package, declaration in present:
-                _owner, name = owner_and_name(declaration)
-                root_name = declaration_path(declaration).split("::")[1]
-                if package != DRIVERS[0] or (root_name not in allowed and name not in companions):
-                    raise ValueError("runtime policy cannot waive a domain API")
-            for counterpart in entry.get("counterparts", []):
-                if counterpart not in inventories[DRIVERS[1]]:
-                    raise ValueError("blocking policy companion has no actual Tokio operation")
-            if any(
-                declaration_path(line).split("::")[1] not in allowed for _, line in present
-            ) and not entry.get("counterparts"):
-                raise ValueError("runtime policy companion needs an actual counterpart")
-            status = "runtime-specific"
-        elif kind == "runtime-scheduling":
-            for package, declaration in present:
-                target = declaration_path(declaration)
-                if package != DRIVERS[1] or not (
-                    target.startswith("libtmux_tokio::test::RetryTimeout")
-                    or target == "libtmux_tokio::test::retry_until"
-                ):
-                    raise ValueError(
-                        "runtime scheduling cannot waive a domain API or whole test module"
-                    )
-            status = "runtime-specific"
-        elif kind == "runtime-interface":
-            for package, declaration in present:
-                if not declaration.startswith(
-                    ("impl Stream for ", "impl Iterator for ", "impl FusedIterator for ")
-                ):
-                    raise ValueError("runtime interface is not a standard iteration trait")
-                relative = declaration_path(declaration).removeprefix(
-                    package.replace("-", "_") + "::"
+        elif kind == "iteration-adapter":
+            if len(entry["blocking"]) != 1 or len(entry["tokio"]) != 1:
+                raise ValueError("iteration adapter needs one concrete receiver in each driver")
+            left, right = entry["blocking"][0], entry["tokio"][0]
+            if not left.startswith("impl Iterator for ") or not right.startswith(
+                "impl Stream for "
+            ):
+                raise ValueError(
+                    "iteration adapter needs standard Iterator and Stream implementations"
                 )
-                if not all(
-                    f"struct {driver.replace('-', '_')}::{relative}" in inventories[driver]
-                    for driver in DRIVERS
-                ):
-                    raise ValueError("runtime interface has no actual object in both clients")
-            status = "runtime-specific"
-        elif kind == "iterator-adapter":
-            blocking = entry["blocking"]
-            tokio = entry["tokio"]
-            expected = "impl Iterator for libtmux_blocking::control::ControlEvents"
-            receive = next(
-                (
-                    line
-                    for line in inventories[DRIVERS[0]]
-                    if line.startswith(
-                        "function libtmux_blocking::control::ControlEvents::next_event:"
-                    )
-                ),
-                "",
-            )
-            if (
-                blocking != [expected]
-                or len(tokio) != 1
-                or declaration_path(tokio[0])
-                != "libtmux_tokio::control::ControlEvents::next_notice"
-                or output_type(tokio[0])
-                != "Option<Result<libtmux_tokio::control::ControlNotice, libtmux_tokio::Error>>"
-            ):
-                raise ValueError("iterator adapter has no matching fallible notice payload")
-            if (
-                output_type(receive)
-                != "Result<Option<libtmux_blocking::control::ControlNotice>, libtmux_blocking::control::ControlError>"
-            ):
-                raise ValueError("blocking iterator receive payload changed")
-            if not all(
-                aliases(inventories[driver]).get(
-                    f"{driver.replace('-', '_')}::control::ControlNotice"
+            exports = {package: aliases(inventories[package]) for package in DRIVERS}
+            if normalise(left, DRIVERS[0], exports[DRIVERS[0]]) != normalise(
+                right, DRIVERS[1], exports[DRIVERS[1]]
+            ).replace("impl Stream ", "impl Iterator ", 1):
+                raise ValueError("iteration adapter changes its concrete receiver")
+            if compiled_profiles is None:
+                raise ValueError("iteration adapter requires compiled associated Item evidence")
+            values = []
+            for package, implementation in zip(DRIVERS, (left, right), strict=True):
+                prefix = implementation + " ::type Item = "
+                definitions = [
+                    line.removeprefix(prefix)
+                    for line in compiled_profiles["baselines"][package]["associated_types"]
+                    if line.startswith(prefix)
+                ]
+                if len(definitions) != 1:
+                    raise ValueError("iteration adapter has no unambiguous compiled Item type")
+                values.append(normalise(definitions[0], package, exports[package]))
+            if values[0] != values[1]:
+                raise ValueError(
+                    "iteration adapter changes the compiled Item payload or error type"
                 )
-                == "libtmux_core::control::ControlNotice"
-                for driver in DRIVERS
-            ):
-                raise ValueError("iterator adapter notices have different Cargo types")
-            source = (root / "crates/libtmux-blocking/src/control.rs").read_text()
-            if (
-                "type Item = Result<ControlNotice, ControlError>;" not in source
-                or "self.next_event().transpose()" not in source
-            ):
-                raise ValueError("iterator adapter implementation evidence changed")
             status = "verified-adapter"
         elif kind == "closure-adapter":
             if len(entry["blocking"]) != 1 or len(entry["tokio"]) != 1:
@@ -563,7 +527,9 @@ def build_report(root: Path) -> dict[str, Any]:
         inventories[package], inputs[package] = read_inventory(root, package)
     compiled_profiles, profile_issues = profile_evidence.load(root, inventories)
     exports = {package: aliases(inventories[package]) for package in DRIVERS}
-    mappings, mapping_digest = checked_mappings(root, inventories)
+    if any(exports.values()) and not same_workspace_core(root):
+        raise ValueError("shared aliases require the same workspace Cargo core identity")
+    mappings, mapping_digest = checked_mappings(root, inventories, compiled_profiles)
     profile_checks = (
         [] if compiled_profiles is None else profile_gaps(compiled_profiles, inventories, mappings)
     )
@@ -590,6 +556,8 @@ def build_report(root: Path) -> dict[str, Any]:
         raw_statuses[raw_status] += 1
         verified = [mappings[line] for line in (left, right) if line in mappings]
         status = verified[0]["status"] if verified else raw_status
+        if right is None:
+            status = "native-addition"
         if verified and len({item["status"] for item in verified}) != 1:
             raise ValueError(f"incompatible mappings for {key}")
         if raw_status == "declaration-difference" and not (
@@ -654,6 +622,7 @@ def build_report(root: Path) -> dict[str, Any]:
         "verified-shared-core",
         "verified-adapter",
         "runtime-specific",
+        "native-addition",
     )
     gaps = sum(count for status, count in statuses.items() if status not in compatible)
     feature_gaps = sum(
@@ -684,22 +653,40 @@ def build_report(root: Path) -> dict[str, Any]:
                 owner, _, name = relative.rpartition("::")
                 owners[owner].append(name)
         callable_owners[package] = dict(sorted(owners.items()))
+    shared_owners: Counter[str] = Counter()
+    for line in inventories[PACKAGES[0]]:
+        if declaration_kind(line) == "function" and ": " in line:
+            owner, _, _ = declaration_path(line).removeprefix("libtmux_core::").rpartition("::")
+            shared_owners[owner] += 1
+    source_rows = [
+        row for group in groups.values() for row in group["drivers"] if row["tokio"] is not None
+    ]
+    covered = sum(row["status"] in compatible for row in source_rows)
     return {
-        "schema_version": 1,
-        "scope": "checked-in declared public surface; behavior equivalence is not inferred",
+        "schema_version": 2,
+        "scope": "Tokio-to-native declared coverage in recorded feature profiles; behavior equivalence is not inferred",
         "parity_status": "incomplete"
         if gaps or feature_gaps or unresolved
         else "declared-complete",
         "inputs": inputs,
         "mapping_policy": {"path": str(MAPPINGS), "sha256": mapping_digest},
         "coverage": coverage,
+        "tokio_to_native": {
+            "source_records": len(source_rows),
+            "covered_records": covered,
+            "uncovered_records": len(source_rows) - covered,
+            "all_features_percent": (covered * 10000 // len(source_rows)) / 100,
+            "native_additions": statuses["native-addition"],
+        },
         "driver_status_counts": dict(sorted(statuses.items())),
         "raw_driver_record_counts": dict(sorted(raw_statuses.items())),
         "declared_function_counts": dict(sorted(capability_counts.items())),
         "callable_owners": callable_owners,
+        "shared_callable_owners": dict(sorted(shared_owners.items())),
+        "driver_aliases": exports,
         "count_definitions": {
             "raw_driver_record_counts": "Every driver path/declaration record, including aliases, fields, traits and variants; not a count of operations.",
-            "driver_status_counts": "Raw rows after individually checked shared-type, runtime-policy and adapter mappings; original declarations/status are retained.",
+            "driver_status_counts": "Tokio-to-native rows after individual mappings; native-only declarations are additions, not obligations. Original declarations/status remain visible.",
             "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
             "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend.",
         },
@@ -723,19 +710,24 @@ def markdown(report: dict[str, Any]) -> str:
     def wrap(value: str) -> list[str]:
         return textwrap.wrap(value, width=80, break_long_words=False, break_on_hyphens=False)
 
+    coverage = report["tokio_to_native"]
     lines = [
-        "# Blocking and Tokio public API parity",
+        "# Tokio to native public API coverage",
         "",
-        f"Declared parity status: **{report['parity_status'].upper()}**.",
+        f"Declared coverage status: **{report['parity_status'].upper()}**.",
         "",
         *wrap(
-            "This inventory checks every recorded public declaration. A current inventory does not prove full API or runtime behaviour parity."
+            f"All-feature Tokio declarations covered: {coverage['covered_records']}/{coverage['source_records']} ({coverage['all_features_percent']:g}%). Full declared coverage also requires every recorded feature profile and associated type to pass. Runtime behaviour equivalence is separate."
         ),
         "",
         "## Scope and counts",
         "",
         *wrap(
-            "A record is an exported path, declaration, field, variant or trait implementation. It is not a distinct operation. Re-exports can expose the same Cargo type through different paths; getters and builder setters are distinct calls, but do not each represent a tmux command."
+            "A record is an exported path, declaration, field, variant or trait implementation. It is not a distinct operation. Shared Cargo types are defined once in core; getters and builder setters are distinct calls, but do not each represent a tmux command."
+        ),
+        "",
+        *wrap(
+            "Coverage runs from Tokio to the native blocking driver. Native additions remain visible and do not waive a Tokio obligation. The comparison ignores argument labels and the runtime namespace, resolves shared Cargo aliases, and automatically permits only async fn versus fn. Closure and iteration differences need individual positive mappings."
         ),
         "",
         "| Package | Public records |",
@@ -750,7 +742,7 @@ def markdown(report: dict[str, Any]) -> str:
         ),
         "",
         *wrap(
-            "The next table applies individual positive mappings for shared Cargo types, runtime policy and native iteration adapters. Each row retains its raw status and exact declarations in the JSON. No namespace is exempted."
+            "Raw missing paths can represent different runtime interfaces or additional native entry points. The reviewed comparison below retains every raw declaration and status in the JSON; no namespace is exempted."
         ),
         "",
         "| Reviewed comparison | Records | Declared callable records |",
@@ -760,12 +752,14 @@ def markdown(report: dict[str, Any]) -> str:
             for status, count in report["driver_status_counts"].items()
         ),
         "",
+        "## Object and workflow methods",
+        "",
         *wrap(
-            "Callable records exclude re-export-only function paths. The following owner groups help distinguish missing object workflows from path differences. Same-name calls can still have different inputs, outputs or errors."
+            "Callable records exclude re-export-only function paths. Same-name calls can still have different inputs, outputs or errors; those types are compared separately. Shared Plan data and plan execution, snapshot data and object accessors, and control notices and subscriptions each retain their own obligations."
         ),
         "",
-        "| Owner | Blocking calls | Tokio calls | Same names |",
-        "| --- | ---: | ---: | ---: |",
+        "| Owner | Blocking calls | Tokio calls | Same names | Shared core calls |",
+        "| --- | ---: | ---: | ---: | ---: |",
     ]
     owners = report["callable_owners"]
     for owner in (
@@ -786,59 +780,32 @@ def markdown(report: dict[str, Any]) -> str:
     ):
         left = set(owners[DRIVERS[0]].get(owner, []))
         right = set(owners[DRIVERS[1]].get(owner, []))
-        lines.append(f"| `{owner}` | {len(left)} | {len(right)} | {len(left & right)} |")
+        origin = report["driver_aliases"][DRIVERS[1]].get(f"libtmux_tokio::{owner}", "")
+        shared = (
+            report["shared_callable_owners"].get(origin.rsplit("::", 1)[-1], 0) if origin else 0
+        )
+        lines.append(f"| `{owner}` | {len(left)} | {len(right)} | {len(left & right)} | {shared} |")
     lines += [
+        "",
+        *wrap(
+            "Re-exported builders expose their defining core methods directly. Their zero driver-local counts do not mean those methods are absent; the shared core column counts that surface once."
+        ),
         "",
         "## Grouped surface",
         "",
-        *wrap(
-            "Shared core and facade records are included once in their defining inventories. Driver gap columns below exclude verified common-root re-exports and runtime mappings; they still count declarations rather than capabilities."
-        ),
-        "",
-        "| Group | Shared core | Facade | Missing blocking | Missing Tokio | Different declarations |",
+        "| Group | Shared core | Facade | Uncovered Tokio | Native additions | Different declarations |",
         "| --- | ---: | ---: | ---: | ---: | ---: |",
     ]
+    adapters = {}
+    missing: dict[str, list[str]] = defaultdict(list)
     for name, group in report["groups"].items():
         counts = Counter(row["status"] for row in group["drivers"])
         lines.append(
-            f"| {name} | {len(group['shared_core'])} | {len(group['facade'])} | {counts['missing-blocking']} | {counts['missing-tokio']} | {counts['declaration-difference']} |"
+            f"| {name} | {len(group['shared_core'])} | {len(group['facade'])} | {counts['missing-blocking']} | {counts['native-addition']} | {counts['declaration-difference']} |"
         )
-    lines += [
-        "",
-        *wrap(
-            "For example, core Plan declarations are available through the common facade, while blocking Server::run_plan is absent. A shared Plan type does not supply plan execution. The same distinction applies to snapshot types versus live object methods, and to ControlNotice versus subscriptions or per-pane output iteration."
-        ),
-        "",
-        "## Feature gates and proof limits",
-        "",
-    ]
-    for proof in report["unresolved_proofs"]:
-        lines += [*wrap(proof), ""]
-    lines += [
-        *wrap(
-            "Exact Cargo feature definitions, forwarding and source cfg directive fingerprints are in [the JSON inventory](api-parity.json). Source directives detect feature changes; they are not a compiled minimal-feature matrix."
-        ),
-        "",
-        "| Feature | Comparison |",
-        "| --- | --- |",
-        *(f"| `{row['feature']}` | {row['status']} |" for row in report["feature_comparison"]),
-        "",
-        *wrap(report["runtime_allowance"]),
-        "",
-        *wrap(
-            "The ControlEvents iterator mapping verifies the shared notice payload and synchronous receive adapter. It does not equate native error hierarchies or shutdown ownership: those declarations remain visible separately. Tokio scheduling and blocking timeout/cancellation types are mapped individually, with source evidence."
-        ),
-        "",
-        "## Missing blocking callable paths",
-        "",
-        *wrap(
-            "These are declared Tokio calls without a blocking counterpart after the positive mappings. This includes accessors and builder methods; the count is not a count of native commands."
-        ),
-        "",
-    ]
-    missing: dict[str, list[str]] = defaultdict(list)
-    for group in report["groups"].values():
         for row in group["drivers"]:
+            for mapping in row.get("verified_mappings", []):
+                adapters[mapping["id"]] = mapping
             if (
                 row["status"] == "missing-blocking"
                 and row["tokio"].startswith("function ")
@@ -847,22 +814,55 @@ def markdown(report: dict[str, Any]) -> str:
                 path = declaration_path(row["tokio"]).removeprefix("libtmux_tokio::")
                 owner, _, method = path.rpartition("::")
                 missing[owner].append(method)
-    for owner, methods in sorted(missing.items()):
+    lines += ["", "## Verified runtime adapters", ""]
+    for identifier, mapping in sorted(adapters.items()):
+        lines += [f"### `{identifier}`", "", *wrap(mapping["reason"]), ""]
+    lines += [
+        "## Compiled feature profiles",
+        "",
+        *wrap(
+            "[Compact profile evidence](api-profiles.json) reconstructs each physical ledger byte for byte and checks associated Item/Fields types extracted from rustdoc. The checked scope is the recorded Linux named profiles below, including isolated features and control with plan. It does not assert every unrecorded feature combination or runtime behaviour."
+        ),
+        "",
+        "| Profile | Tokio records | Blocking records | Uncovered | Associated type differences |",
+        "| --- | ---: | ---: | ---: | ---: |",
+    ]
+    for row in report["profile_comparison"]:
+        lines.append(
+            f"| `{row['profile']}` | {row['tokio_records']} | {row['blocking_records']} | {len(row['uncovered'])} | {len(row['associated_type_differences'])} |"
+        )
+    lines += [
+        "",
+        "## Feature routing and proof limits",
+        "",
+        "| Feature | Comparison |",
+        "| --- | --- |",
+        *(f"| `{row['feature']}` | {row['status']} |" for row in report["feature_comparison"]),
+        "",
+    ]
+    for proof in report["unresolved_proofs"]:
+        lines += [*wrap(proof), ""]
+    if not report["unresolved_proofs"]:
         lines += [
-            f"### `{owner}` ({len(methods)})",
-            "",
-            *wrap(", ".join(f"`{method}`" for method in sorted(methods)) + "."),
+            *wrap(
+                "No declaration, feature-profile or associated-type proof gap remains in this captured scope. This is not a runtime behaviour verdict; lifecycle, byte, receipt and cancellation contracts require their native tests."
+            ),
             "",
         ]
+    if missing:
+        lines += ["## Uncovered native callable paths", ""]
+        for owner, methods in sorted(missing.items()):
+            lines += [
+                f"### `{owner}` ({len(methods)})",
+                "",
+                *wrap(", ".join(f"`{method}`" for method in sorted(methods)) + "."),
+                "",
+            ]
     lines += [
         "## Verification",
         "",
         *wrap(
-            "`just api-parity-inventory-check` verifies exact grouping, input fingerprints and current reports. It explicitly reports incomplete parity."
-        ),
-        "",
-        *wrap(
-            "`just api-parity-check` additionally requires complete declarations, feature routing and profile/type proof. It fails while any gap remains. CI runs the strict check after checking the public API baselines against rustdoc."
+            "`just api-parity-inventory-check` verifies report freshness. It does not require coverage. `just api-parity-check` requires complete Tokio-to-native declarations and captured profile/type proof. CI rebuilds the public baselines and physical profiles before checking the compact evidence and strict comparison."
         ),
         "",
     ]
@@ -914,8 +914,12 @@ def main(argv: list[str] | None = None) -> int:
                         f"parity inventory drift: {path}; review the changes and run --record"
                     )
         counts = report["driver_status_counts"]
+        coverage = report["tokio_to_native"]
         print(
-            f"Declared API parity {report['parity_status'].upper()}: {counts}. Inventory {'recorded' if args.record else 'current'}; behavior parity is not asserted."
+            f"Tokio-to-native declared coverage {report['parity_status'].upper()}: "
+            f"{coverage['covered_records']}/{coverage['source_records']} all-feature records, "
+            f"{len(report['profile_comparison'])} compiled profiles; {counts}. "
+            f"Inventory {'recorded' if args.record else 'current'}; runtime behavior is not asserted."
         )
         if (
             not args.record

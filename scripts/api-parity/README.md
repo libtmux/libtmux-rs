@@ -24,9 +24,10 @@ Require full declared parity:
 $ just api-parity-check
 ```
 
-The current surface is incomplete. A fresh inventory can pass its freshness
-check while the strict requirement fails. Do not replace the strict CI step
-with the freshness check to make an incomplete API look complete.
+The strict requirement checks Tokio-to-native declared coverage in the
+recorded feature profiles. A fresh inventory can pass its freshness check
+while that requirement fails. Do not replace the strict CI step with the
+freshness check to make an incomplete API look complete.
 
 ## Inputs and outputs
 
@@ -37,17 +38,18 @@ once in the grouped inventory. The JSON retains both native declarations,
 explicit return types, raw status, mapping status and source fingerprints.
 
 `crates/libtmux/docs/api-parity.json` is the machine-readable report, with
-`schema_version = 1`. Its Markdown companion defines the counts, summarises
+`schema_version = 2`. Its Markdown companion defines the counts, summarises
 groups and lists missing blocking callable paths. Records include re-exports,
 fields, variants and trait implementations: their count is not a count of
 operations. The script never infers runtime behaviour equivalence.
 
-Only `async fn` versus `fn` with otherwise equal normalised declarations is an
-automatic allowance. Exact shared-core aliases resolve to their Cargo source;
-similar names do not establish type identity. Native error types remain
-distinct. Source feature fingerprints detect drift but do not establish each
-item's minimal compiled feature profile. Missing profile and associated-item
-evidence keeps the strict requirement red.
+Normalisation removes argument labels and the runtime namespace, resolves
+shared aliases, and automatically permits only `async fn` versus `fn`.
+Receiver ownership, bounds, inputs, outputs and errors remain compared.
+Shared aliases require the same workspace Cargo core; similar names do not
+establish type identity. Native additions remain visible without creating or
+waiving a Tokio obligation. Missing profile and associated-item evidence
+keeps the strict requirement red.
 
 ## Compiled feature profiles
 
@@ -96,17 +98,17 @@ mapping. There are no namespace or prefix exemptions.
 
 - `shared-core-export` verifies a facade route to the identical core export
   and the same workspace Cargo dependency in both native drivers and facade.
-- `runtime-policy` covers individual blocking request policy declarations and
-  companions whose Tokio base operation exists. It cannot waive a domain
-  operation.
-- `runtime-scheduling` covers the Tokio retry scheduler and its timeout type.
-- `runtime-interface` covers standard native iteration traits only when the
-  concrete receiver type exists in both drivers.
-- `iterator-adapter` verifies the shared control notice payload and blocking
-  `Iterator` adapter to `ControlEvents::next_notice`. Error and shutdown
-  declarations remain separately visible.
+- `iteration-adapter` pairs one concrete `Iterator` with its `Stream`
+  counterpart. Its compiled `Item` payload and error types must agree;
+  profile checks reject an absent counterpart or different associated type.
 - `closure-adapter` requires an actual callable on each side and checks its
   full signature after replacing only async closure traits and `async fn`.
+
+The current policy uses five closure adapters and two iteration adapters.
+Raw paths, fields, variants and implementations remain in the report, with
+separate counts for source obligations and native additions. The declared
+coverage verdict does not assert every unrecorded feature combination, other
+target platforms or runtime behaviour.
 
 Review mappings together with the source they cite. A new public operation
 needs a real counterpart; adding a mapping does not implement it. New or

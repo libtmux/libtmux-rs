@@ -252,3 +252,53 @@ def test_an_all_feature_adapter_does_not_waive_a_missing_profile_counterpart(
     assert missing["uncovered"] == [
         {"tokio": right, "blocking": None, "status": "missing-blocking"}
     ]
+
+
+def test_stream_iterator_mapping_requires_identical_compiled_item_types(tmp_path: Path) -> None:
+    path, inventories = captures(tmp_path)
+    extractor = profiles.renderer(tmp_path)
+    for name in ("no-default", "default", "all"):
+        raw = tmp_path / f"{name}-libtmux-tokio.json"
+        data = json.loads(raw.read_text())
+        data["index"]["2"]["inner"]["impl"]["trait"]["path"] = "Stream"
+        data["paths"]["9"]["path"][-1] = "Stream"
+        raw.write_text(json.dumps(data))
+        lines = extractor.surface(str(raw))
+        (tmp_path / f"{name}-libtmux-tokio.txt").write_bytes(profiles.ledger_bytes(lines))
+        inventories["libtmux-tokio"] = lines
+    evidence = profiles.record(tmp_path, path, inventories)
+    policy = tmp_path / api.MAPPINGS
+    policy.parent.mkdir(parents=True)
+    policy.write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "mappings": [
+                    {
+                        "id": "iteration-server",
+                        "kind": "iteration-adapter",
+                        "reason": "Concrete, paired receiver with compiled Item evidence.",
+                        "blocking": ["impl Iterator for libtmux_blocking::Server"],
+                        "tokio": ["impl Stream for libtmux_tokio::Server"],
+                        "evidence": [],
+                    }
+                ],
+            }
+        )
+    )
+    checked, _ = api.checked_mappings(tmp_path, inventories, evidence)
+    assert checked["impl Stream for libtmux_tokio::Server"]["status"] == "verified-adapter"
+    evidence["baselines"]["libtmux-blocking"]["associated_types"][0] = (
+        "impl Iterator for libtmux_blocking::Server ::type Item = u16"
+    )
+    with pytest.raises(ValueError, match="changes the compiled Item payload"):
+        api.checked_mappings(tmp_path, inventories, evidence)
+    with pytest.raises(ValueError, match="requires compiled associated Item evidence"):
+        api.checked_mappings(tmp_path, inventories)
+
+
+def test_output_type_does_not_confuse_a_callback_or_function_pointer_return() -> None:
+    declaration = "function libtmux_tokio::Server::scoped: async fn<T>(&self, body: impl AsyncFnOnce() -> T) -> Result<T, Error>"
+    assert api.output_type(declaration) == "Result<T, Error>"
+    pointer = "function libtmux_tokio::Server::factory: fn() -> fn(u8) -> u32"
+    assert api.output_type(pointer) == "fn(u8) -> u32"
