@@ -56,6 +56,6 @@ def test_the_tmux_that_lands_elsewhere_names_its_own_socket(
     recorder.write_text(f"#!{sys.executable}\nimport sys\nprint(*sys.argv[1:], sep=chr(10))\n")
     recorder.chmod(0o755)
     monkeypatch.setenv("PATH", f"{on_path}{os.pathsep}{os.environ['PATH']}")
-    wrapper = check.write_tmux_elsewhere(tmp_path)
+    wrapper = check.write_tmux_elsewhere(tmp_path, str(recorder))
     result = subprocess.run([wrapper, "list-sessions"], capture_output=True, text=True, check=True)
     assert result.stdout.split() == ["-S", f"{tmp_path}/server.sock", "list-sessions"]

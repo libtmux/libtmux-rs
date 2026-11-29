@@ -1,13 +1,9 @@
 The tmux sandbox, checked from inside a doctest.
 
 `cargo test --doc` runs every doctest as a process of its own, so the sandbox
-reaches it only through the environment it inherits: the runner on the pinned
-toolchain, `[env]` in `.cargo/config.toml` on an older one. This block asserts
-what it inherited and then starts a bare tmux client to see where the server
-lands. It names a variable when one is wrong and never prints a value.
-`scripts/sandbox/check_doctest_sandbox.py` says through `LIBTMUX_DOCTEST_EXPECTS`
-which way in it should have come, and runs it again with the sandbox broken
-in turn, where it must fail each time.
+reaches it through the target runner or, on older toolchains, the sandbox
+around rustdoc. This block checks the inherited environment before starting a
+bare tmux client and checks where its default socket lands.
 
 ```rust
 use std::os::unix::fs::MetadataExt as _;
@@ -17,10 +13,9 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 fn main() {
-    // The runner unsets these and `[env]` empties them; either is no server.
-    for name in ["TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH"] {
+    for name in ["TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH", "LIBTMUX_SOCKET_NAME"] {
         assert!(
-            std::env::var_os(name).is_none_or(|value| value.is_empty()),
+            std::env::var_os(name).is_none(),
             "{name} is set; this doctest is not in the tmux sandbox",
         );
     }
@@ -47,8 +42,8 @@ fn main() {
         "LIBTMUX_TEST_SANDBOX is another user's"
     );
     assert!(
-        metadata.mode() & 0o002 == 0,
-        "LIBTMUX_TEST_SANDBOX is world-writable",
+        metadata.mode() & 0o777 == 0o700,
+        "LIBTMUX_TEST_SANDBOX needs mode 0700",
     );
 
     // sun_path holds 104 bytes on macOS and 108 on Linux.
@@ -58,23 +53,6 @@ fn main() {
         "the default socket path under LIBTMUX_TEST_SANDBOX is over 100 \
          bytes; use a shorter checkout path or TMPDIR",
     );
-    // Only the check script sets this, to say which way in it expects.
-    let fallback = sandbox.ends_with(".cargo/tmux-sandbox");
-    let unset = std::env::var_os("TMUX").is_none();
-    match std::env::var("LIBTMUX_DOCTEST_EXPECTS").as_deref() {
-        Ok("runner") => {
-            assert!(
-                unset && !fallback,
-                "the runner did not reach this doctest"
-            );
-        }
-        Ok("env") => assert!(
-            !unset && fallback,
-            "`[env]` and not the runner should have reached this doctest",
-        ),
-        _ => {}
-    }
-
     assert!(
         UnixStream::connect(&socket).is_err(),
         "something listens on the sandbox's default socket",

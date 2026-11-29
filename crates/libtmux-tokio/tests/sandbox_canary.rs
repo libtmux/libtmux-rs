@@ -1,8 +1,7 @@
 //! The tmux environment Cargo gives every test, checked from inside one.
 //!
-//! `.cargo/config.toml` empties `TMUX`, `TMUX_PANE`, `LIBTMUX_SOCKET` and
-//! `LIBTMUX_SOCKET_PATH` and points `TMUX_TMPDIR` at `.cargo/tmux-sandbox`; the
-//! runner then unsets the four and gives the process a directory of its own.
+//! The Cargo runner removes all five ambient server selectors and supplies
+//! a fresh, owner-only directory for default and named sockets.
 //! This file asserts the result, starts a bare tmux client to see where its
 //! default socket lands, and runs itself again in the environment of a tmux
 //! pane, where it must fail. A failure names a variable,
@@ -63,7 +62,13 @@ fn findings(lookup: Lookup<'_>) -> Vec<String> {
 
     // The runner unsets them. `[env]` can only empty them, so empty means the
     // runner did not wrap this process.
-    for name in ["TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH"] {
+    for name in [
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ] {
         if lookup(name).is_some() {
             found.push(format!("{name} is set; the sandbox runner unsets it"));
         }
@@ -117,12 +122,9 @@ fn findings(lookup: Lookup<'_>) -> Vec<String> {
     if metadata.uid() != uid() {
         found.push("LIBTMUX_TEST_SANDBOX belongs to another user".to_owned());
     }
-    if metadata.mode() & 0o002 != 0 {
-        found.push("LIBTMUX_TEST_SANDBOX is world-writable".to_owned());
+    if metadata.mode() & 0o777 != 0o700 {
+        found.push("LIBTMUX_TEST_SANDBOX needs mode 0700".to_owned());
     }
-    // The sandbox itself takes the checkout's umask, since git records no
-    // directory modes. What tmux keeps private is this one, which it creates
-    // 0700 and refuses unless it is ours and closed to others.
     if let Ok(metadata) = std::fs::symlink_metadata(&per_user) {
         if !metadata.is_dir() || metadata.uid() != uid() || metadata.mode() & 0o077 != 0 {
             found.push(
@@ -195,12 +197,24 @@ struct Landing {
 /// Start a server with a bare client (no `-L`, no `-S`) whose `TMUX_TMPDIR` is
 /// `tmux_tmpdir`, see whether a server listens at `expected`, and stop the one it started.
 fn bare_client_lands(tmux_tmpdir: &Path, expected: &Path) -> Landing {
+    assert_eq!(
+        std::fs::metadata(tmux_tmpdir)
+            .expect("socket directory")
+            .mode()
+            & 0o777,
+        0o700,
+        "the socket directory is private"
+    );
     let actual = tmux_tmpdir.join(format!("tmux-{}", uid())).join("default");
     let client = |arguments: &[&OsStr]| {
         Command::new(tmux())
             .args(arguments)
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
+            .env_remove("LIBTMUX_SOCKET")
+            .env_remove("LIBTMUX_SOCKET_PATH")
+            .env_remove("LIBTMUX_SOCKET_NAME")
+            .env("LIBTMUX_TEST_SANDBOX", tmux_tmpdir)
             .env("TMUX_TMPDIR", tmux_tmpdir)
             .env("SHELL", "/bin/sh")
             .stdin(Stdio::null())
@@ -268,7 +282,10 @@ fn the_bare_client_assertion_fails_when_the_server_lands_elsewhere() {
     }
     let sandbox = PathBuf::from(std::env::var_os("LIBTMUX_TEST_SANDBOX").unwrap_or_default());
     let expected = sandbox.join(format!("tmux-{}", uid())).join("default");
-    let elsewhere = tempfile::tempdir().expect("scratch directory");
+    let elsewhere = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in(&sandbox)
+        .expect("private scratch directory");
 
     let landing = bare_client_lands(elsewhere.path(), &expected);
 
@@ -314,9 +331,13 @@ fn each_finding_names_what_is_wrong() {
     let fallback = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.cargo/tmux-sandbox");
     let fallback = fallback.to_str().expect("UTF-8 fallback path");
 
-    let cases: [Case<'_>; 16] = [
+    let cases: [Case<'_>; 17] = [
         ("TMUX is set", &[("TMUX", Some("/tmp/decoy.sock,1,0"))]),
         ("TMUX is set", &[("TMUX", Some(""))]),
+        (
+            "LIBTMUX_SOCKET_NAME is set",
+            &[("LIBTMUX_SOCKET_NAME", Some(""))],
+        ),
         ("TMUX_PANE is set", &[("TMUX_PANE", Some("%9"))]),
         ("LIBTMUX_SOCKET is set", &[("LIBTMUX_SOCKET", Some("name"))]),
         ("LIBTMUX_SOCKET is set", &[("LIBTMUX_SOCKET", Some(""))]),
@@ -366,7 +387,7 @@ fn each_finding_names_what_is_wrong() {
             ],
         ),
         (
-            "world-writable",
+            "needs mode 0700",
             &[
                 ("TMUX_TMPDIR", Some("/tmp")),
                 ("LIBTMUX_TEST_SANDBOX", Some("/tmp")),
