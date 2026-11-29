@@ -342,8 +342,9 @@ impl Pane {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
     /// # let name = format!("libtmux-locating-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux_blocking::Pane;
     ///

@@ -707,8 +707,8 @@ retry can repeat it.
 ### Dropping a future: a deadline for one call
 
 Wrap a command in `tokio::time::timeout` to give its client a shorter deadline.
-The example uses its own named socket so its wait and signal belong to the
-session it creates. Signalling releases the wait if tmux already received it.
+The example uses a named socket to keep its wait-for channel on a separate
+daemon. Signalling the channel releases a wait that tmux has already received.
 
 ```rust
 use libtmux_tokio::{Command, NewSession, Server};

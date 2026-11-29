@@ -317,8 +317,9 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
     /// # let name = format!("libtmux-locating-window-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::Window;
     ///
