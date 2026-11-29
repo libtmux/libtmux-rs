@@ -473,9 +473,9 @@ impl ControlSender {
                 }
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
-            if options.cancellation.is_cancelled() || options.is_late() {
+            if options.is_cancelled() || options.is_late() {
                 let submitted = cancel(&phase);
-                let fault = if options.cancellation.is_cancelled() {
+                let fault = if options.is_cancelled() {
                     ControlFault::Cancelled
                 } else {
                     ControlFault::Deadline
@@ -745,8 +745,8 @@ impl Shared {
                 return Err(reported);
             }
             drop(state);
-            if options.cancellation.is_cancelled() || options.is_late() {
-                let fault = if options.cancellation.is_cancelled() {
+            if options.is_cancelled() || options.is_late() {
+                let fault = if options.is_cancelled() {
                     ControlFault::Cancelled
                 } else {
                     ControlFault::Deadline

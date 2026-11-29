@@ -153,8 +153,8 @@ fn drive(
             return Ok(());
         }
         let ready = shared.lock().ready;
-        if !ready && (options.cancellation.is_cancelled() || options.is_late()) {
-            let fault = if options.cancellation.is_cancelled() {
+        if !ready && (options.is_cancelled() || options.is_late()) {
+            let fault = if options.is_cancelled() {
                 ControlFault::Cancelled
             } else {
                 ControlFault::Deadline
@@ -231,7 +231,7 @@ fn progress(
 ) -> Result<(), ControlError> {
     if let Some(current) = active {
         if let Some(request) = &current.request {
-            if request.options.cancellation.is_cancelled() || request.options.is_late() {
+            if request.options.is_cancelled() || request.options.is_late() {
                 cancel(&request.phase);
             }
             if request.phase.load(Ordering::Acquire) == DRAINING {
@@ -320,7 +320,7 @@ fn completions(
             }
             Some(Completion::Drained { token }) => {
                 let request = take_request(active, token)?;
-                let fault = if request.options.cancellation.is_cancelled() {
+                let fault = if request.options.is_cancelled() {
                     ControlFault::Cancelled
                 } else {
                     ControlFault::Deadline
@@ -337,7 +337,7 @@ fn completions(
 }
 
 fn start_request(shared: &Shared, mut request: Request) -> Result<Option<Active>, ControlError> {
-    if request.options.cancellation.is_cancelled() || request.options.is_late() {
+    if request.options.is_cancelled() || request.options.is_late() {
         cancel(&request.phase);
     }
     if request

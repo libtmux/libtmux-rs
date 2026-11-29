@@ -868,8 +868,15 @@ if '-V' in sys.argv:
     print('tmux 3.8')
     sys.exit(0)
 if 'attach-session' not in sys.argv:
-    nonce = re.search(r'challenge:([0-9a-f]{32}):', sys.argv[-1]).group(1)
-    os.write(2, f'unknown command: libtmux-control-challenge:{nonce}:3.8,123,456,$0\n'.encode())
+    probe = sys.argv[-1]
+    if probe.startswith('libtmux-version-'):
+        report = probe.replace('#{version}', '3.8')
+    elif probe.startswith('libtmux-generation:'):
+        report = probe.replace('#{pid},#{start_time}', '123,456')
+    else:
+        nonce = re.search(r'challenge:([0-9a-f]{32}):', probe).group(1)
+        report = f'libtmux-control-challenge:{nonce}:3.8,123,456,$0'
+    os.write(2, f'unknown command: {report}\n'.encode())
     sys.exit(1)
 
 (root / 'pid').write_text(str(os.getpid()))
@@ -967,4 +974,37 @@ fn pause_and_continue_use_the_senders_reply_timeout() {
         ));
     }
     mode.shutdown().unwrap();
+}
+
+#[test]
+fn source_shutdown_cancels_only_its_request_on_a_borrowed_connection() {
+    let fixture = ProtocolFixture::new("park");
+    let (sender, events) = fixture.attach(ControlLimits::default()).split();
+    let source = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(fixture.server.tmux_executable())
+        .default_timeout(Duration::MAX)
+        .build()
+        .unwrap();
+    let routed = source.over_control_mode(&sender).unwrap();
+    let (result, completed) = mpsc::channel();
+    let worker = std::thread::spawn(move || {
+        result
+            .send(routed.cmd(Command::new("display-message").arg("-p").arg("park")))
+            .unwrap();
+    });
+    fixture.wait_for("started");
+    source.shutdown().unwrap();
+    let cancelled = completed.recv_timeout(Duration::from_millis(300));
+    std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
+    worker.join().unwrap();
+    let error = cancelled
+        .expect("shutdown should wake a routed caller")
+        .unwrap_err();
+    assert_eq!(terminal_fault(&error), Some(ControlFault::Cancelled));
+    let reply = sender
+        .send(Command::new("display-message").arg("-p").arg("later"))
+        .unwrap();
+    assert!(reply.succeeded());
+    events.shutdown().unwrap();
 }

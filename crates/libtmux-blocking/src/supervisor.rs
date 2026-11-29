@@ -179,6 +179,11 @@ impl Children {
         self
     }
 
+    pub(super) fn owned_request(&self, mut options: ActiveRequest) -> ActiveRequest {
+        options.owner_cancellation = self.ordinary.cancellation.clone();
+        options
+    }
+
     pub(super) fn ensure_open(&self) -> Result<(), Error> {
         if self.ordinary.lock().closed {
             Err(Error::Closed)
@@ -366,7 +371,7 @@ impl Children {
     fn dispatch_inner(
         &self,
         command: Command,
-        mut options: ActiveRequest,
+        options: ActiveRequest,
         creation: Option<CreationReceipt>,
         output_mode: OutputMode,
         reservation: Option<Arc<dyn Send + Sync>>,
@@ -377,7 +382,7 @@ impl Children {
         } else {
             self.reserve_ordinary(&options)?
         };
-        options.owner_cancellation = self.ordinary.cancellation.clone();
+        let options = self.owned_request(options);
         let waiter = options.clone();
         let (tx, rx) = mpsc::channel();
         #[cfg(test)]

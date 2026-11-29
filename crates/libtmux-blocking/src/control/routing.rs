@@ -77,7 +77,8 @@ impl Core {
         {
             return Ok(None);
         }
-        let reply = sender.send_chain(chain, options)?;
+        let options = self.children.owned_request(options.clone());
+        let reply = sender.send_chain(chain, &options)?;
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
         for block in reply.blocks() {
