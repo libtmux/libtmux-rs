@@ -19,3 +19,10 @@ Notable changes to `libtmux-blocking`.
   failures. Enable `control-mode` with tmux 3.7 final or newer and a compatible
   client.
   ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
+### Fixed
+
+- `Pane::wait_for_text` and joined captures on tmux 3.3a could return
+  `FramedRead` when the client exited before executing its command. The
+  blocking client now holds the control input open until the command finishes.
+  ([#189](https://github.com/libtmux/libtmux-rs/issues/189))
