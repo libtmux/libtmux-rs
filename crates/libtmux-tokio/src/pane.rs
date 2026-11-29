@@ -259,8 +259,8 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///         .command("exec /bin/sh"),
 ///     async |session| {
 ///         let pane = session.panes().await?.into_iter().next().ok_or("session has no pane")?;
-///         // Input echo cannot satisfy the wait for the joined word.
-///         pane.send_line("printf '%s\\n' rea''dy").await?;
+///         // Print on a new row even when the first shell prompt arrives after the input.
+///         pane.send_line("printf '\\n%s\\n' rea''dy").await?;
 ///         assert_eq!(pane.wait_for_text("ready", Duration::from_secs(5)).await?, PaneWait::Arrived);
 ///         assert!(pane.capture().await?.iter().any(|line| line.as_bytes() == b"ready"));
 ///         Ok::<_, Box<dyn std::error::Error>>(())
