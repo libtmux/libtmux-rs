@@ -11,7 +11,7 @@
 //! $ cargo run --example follow
 //! ```
 
-use libtmux_tokio::test::TestServer;
+use libtmux_tokio::{NewSession, Server};
 use rmcp::handler::server::wrapper::Parameters;
 use serde_json::json;
 use tmux_mcp::{Reporter, Selection, TmuxTools};
@@ -25,48 +25,62 @@ fn args<T: serde::de::DeserializeOwned>(
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-    let tools = TmuxTools::builder(guard.server().clone())
-        // Not the caller's own tmux: this example has none to protect.
-        .caller(None)
-        .selection(Selection::parse(Some("inspect,manage,execute"), None, None)?)
-        .build();
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("mcp-follow-{}", std::process::id())).command("exec /bin/sh"),
+            async |session| {
+                let tools = TmuxTools::builder(server.clone())
+                    .selection(Selection::parse(
+                        Some("inspect,manage,execute"),
+                        None,
+                        None,
+                    )?)
+                    .build();
 
-    tools
-        .create_session(args(json!({"name": "follow"}))?)
-        .await?;
-    let pane = tools.list_panes().await?.0.panes.remove(0).id;
+                let pane = session
+                    .panes()
+                    .await?
+                    .into_iter()
+                    .next()
+                    .ok_or("session has no pane")?
+                    .id()
+                    .to_string();
 
-    // The first call starts watching and returns the screen and a cursor.
-    let start = tools.capture_since(args(json!({"pane": pane}))?).await?.0;
+                // The first call starts watching and returns the screen and a cursor.
+                let start = tools.capture_since(args(json!({"pane": pane}))?).await?.0;
 
-    tools
-        .send_keys(args(json!({
-            "pane": pane,
-            "text": "for i in $(seq 1 200); do echo line-$i; done",
-            "enter": true
-        }))?)
-        .await?;
-    tools
-        .wait_for_text(
-            args(json!({"pane": pane, "patterns": ["line-200"], "seconds": 10}))?,
-            CancellationToken::new(),
-            Reporter::none(),
+                tools
+                    .send_keys(args(json!({
+                        "pane": pane,
+                        "text": "for i in $(seq 1 200); do echo line-$i; done",
+                        "enter": true
+                    }))?)
+                    .await?;
+                tools
+                    .wait_for_text(
+                        args(json!({"pane": pane, "patterns": ["line-200"], "seconds": 10}))?,
+                        CancellationToken::new(),
+                        Reporter::none(),
+                    )
+                    .await?;
+
+                // The next call, with that cursor, returns everything written since.
+                let since = tools
+                    .capture_since(args(json!({"pane": pane, "cursor": start.cursor}))?)
+                    .await?
+                    .0;
+                let lines = since
+                    .text
+                    .lines()
+                    .filter(|line| line.starts_with("line-"))
+                    .count();
+                println!("saw {lines} of 200 lines, missed: {}", since.missed);
+
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
         )
         .await?;
-
-    // The next call, with that cursor, returns everything written since.
-    let since = tools
-        .capture_since(args(json!({"pane": pane, "cursor": start.cursor}))?)
-        .await?
-        .0;
-    let lines = since
-        .text
-        .lines()
-        .filter(|line| line.starts_with("line-"))
-        .count();
-    println!("saw {lines} of 200 lines, missed: {}", since.missed);
-
-    guard.shutdown().await?;
+    server.shutdown().await?;
     Ok(())
 }

@@ -19,18 +19,19 @@ use expand::expand_filterable;
 ///
 /// The required `target` is the stable name embedded in portable expressions.
 /// Every supported field produces one member of the generated `<Type>Fields`
-/// companion. Bring `renamed_libtmux::query::Filterable` into scope to call
+/// companion. Bring `libtmux::query::Filterable` into scope to call
 /// `filter_fields`.
 ///
-/// Enable the core crate's `derive` feature and use its root `Filterable`
+/// Enable `libtmux`'s `derive` feature and use its root `Filterable`
 /// re-export. A deliberate direct dependency on `libtmux-macros` must exactly
 /// match the `libtmux` version because the expansion uses a hidden core ABI.
 ///
 /// # Examples
 ///
 /// ```
-/// use renamed_libtmux::Filterable;
-/// use renamed_libtmux::query::{Filterable as _, QueryIteratorExt as _};
+/// # extern crate renamed_libtmux as libtmux;
+/// use libtmux::Filterable;
+/// use libtmux::query::{Filterable as _, QueryIteratorExt as _};
 ///
 /// #[derive(Filterable)]
 /// #[filterable(target = "task")]

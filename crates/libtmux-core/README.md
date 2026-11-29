@@ -4,6 +4,13 @@
 performing I/O or choosing an async runtime. Applications normally use a
 transport crate; use the core when recording operations or writing a driver.
 
+The native driver crates are unpublished. From a binary project beside this
+checkout, add the core without a runtime dependency:
+
+```console
+$ cargo add libtmux-core --path ../libtmux-rs/crates/libtmux-core
+```
+
 > Releases are numbered `0.1.N`, and each release increments `N`. The API is
 > not settled: any release may change or remove exported identifiers, and the
 > changelog marks each break. Pin an exact version to avoid one.
