@@ -10,10 +10,11 @@ pub use freeze::freeze;
 use std::path::Path;
 
 use libtmux_core::plan::{
-    KillWindow, NewSession, NewWindow, PaneSlot, Pause, Plan, Planner, SelectLayout, SelectPane,
-    SelectWindow, SendKeys, SessionSlot, SetEnvironment, SetOption, Slot, SplitWindow, WindowSlot,
+    KillWindow, NewSession, NewWindow, OperationReport, OperationValue, PaneSlot, Pause, Plan,
+    Planner, SelectLayout, SelectPane, SelectWindow, SendKeys, SessionSlot, SetEnvironment,
+    SetOption, Slot, SplitWindow, WindowSlot,
 };
-use libtmux_tokio::{Server, Session, SessionId};
+use libtmux_tokio::{CreatedSession, Server, Session};
 
 /// A failure while building a workspace.
 ///
@@ -57,6 +58,16 @@ pub enum BuildError {
         detail: String,
     },
 
+    /// A build failed and killing its verified session also failed.
+    #[error("{build}. Cleaning up the created session also failed: {cleanup}")]
+    Cleanup {
+        /// The failure that interrupted the build.
+        #[source]
+        build: Box<BuildError>,
+        /// The error returned while killing the session recorded by tmux.
+        cleanup: Box<libtmux_tokio::Error>,
+    },
+
     /// The first session creation has no verified receipt.
     ///
     /// No existing session is adopted and no later build step runs. Inspect the
@@ -69,6 +80,15 @@ pub enum BuildError {
         #[source]
         source: Box<libtmux_tokio::Error>,
     },
+}
+
+// A workspace plan starts with exactly one session creation. Later operations
+// can carry window and pane receipts of their own.
+fn first_session_receipt(operations: &[OperationReport]) -> Option<&CreatedSession> {
+    match operations.first()?.value()? {
+        OperationValue::CreatedSession(session) => Some(session),
+        _ => None,
+    }
 }
 
 /// Creates tmux sessions from workspace configurations.
@@ -260,7 +280,9 @@ impl<'server> WorkspaceBuilder<'server> {
     ///
     /// Windows and panes are created in the order the configuration lists
     /// them. Nothing is attached: the caller decides whether to take over a
-    /// terminal.
+    /// terminal. A failure after acknowledged creation can leave a partial
+    /// workspace for inspection. Use [`Self::build_or_cleanup`] when the
+    /// caller wants that session killed on error.
     ///
     /// # Errors
     ///
@@ -269,6 +291,42 @@ impl<'server> WorkspaceBuilder<'server> {
     /// creation effect. No session is adopted by name after a missing receipt.
     /// Layout validation failures preserve their cause before creation starts.
     pub async fn build(&self, workspace: &Workspace) -> Result<Session, BuildError> {
+        self.build_recording(workspace, &mut None).await
+    }
+
+    /// Build a workspace and clean up its verified session on a build error.
+    ///
+    /// On success the caller owns the returned session. On failure the first
+    /// operation's receipt identifies the session and its daemon generation.
+    /// An unacknowledged creation remains uncertain. Global option changes
+    /// made before the failure remain in effect.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original build error after successful cleanup.
+    /// [`BuildError::Cleanup`] retains both errors if cleanup fails too.
+    /// Cleanup runs when the awaited build returns an error. Dropping the
+    /// future mid-build can leave applied steps in tmux.
+    pub async fn build_or_cleanup(&self, workspace: &Workspace) -> Result<Session, BuildError> {
+        let mut created = None;
+        let result = self.build_recording(workspace, &mut created).await;
+        match (result, created) {
+            (Err(build), Some(receipt)) => match self.server.kill_created_session(&receipt).await {
+                Ok(()) => Err(build),
+                Err(cleanup) => Err(BuildError::Cleanup {
+                    build: Box::new(build),
+                    cleanup: Box::new(cleanup),
+                }),
+            },
+            (result, _) => result,
+        }
+    }
+
+    async fn build_recording(
+        &self,
+        workspace: &Workspace,
+        created: &mut Option<CreatedSession>,
+    ) -> Result<Session, BuildError> {
         self.server
             .validate_layouts(workspace.windows.iter().filter_map(|window| {
                 window
@@ -281,23 +339,28 @@ impl<'server> WorkspaceBuilder<'server> {
         let plan = self.plan(workspace);
         // Marked, because a workspace is mostly a creation followed by the
         // typing that decorates it, which is the shape the fold is for.
-        let result = self
-            .server
-            .run_plan(&plan, Planner::Marked)
-            .await
-            .map_err(|source| {
-                if source.operation_effect() == Some(libtmux_core::Effect::Unknown)
-                    && source.creation_receipt().is_none()
-                    && !matches!(&source, libtmux_tokio::Error::PlanInterrupted { .. })
-                {
-                    BuildError::CreationUnconfirmed {
-                        name: workspace.session_name.clone(),
-                        source: Box::new(source),
-                    }
-                } else {
-                    BuildError::Tmux(source)
+        let result = self.server.run_plan(&plan, Planner::Marked).await;
+        *created = match &result {
+            Ok(plan) => first_session_receipt(plan.operations()),
+            Err(source @ libtmux_tokio::Error::PlanInterrupted { completed, .. }) => {
+                first_session_receipt(completed).or_else(|| source.creation_receipt())
+            }
+            Err(source) => source.creation_receipt(),
+        }
+        .cloned();
+        let result = result.map_err(|source| {
+            if source.operation_effect() == Some(libtmux_core::Effect::Unknown)
+                && source.creation_receipt().is_none()
+                && !matches!(&source, libtmux_tokio::Error::PlanInterrupted { .. })
+            {
+                BuildError::CreationUnconfirmed {
+                    name: workspace.session_name.clone(),
+                    source: Box::new(source),
                 }
-            })?;
+            } else {
+                BuildError::Tmux(source)
+            }
+        })?;
         if !result.is_complete() {
             let refusal = result
                 .steps()
@@ -318,20 +381,15 @@ impl<'server> WorkspaceBuilder<'server> {
             };
         }
 
-        let created = result
-            .created(0)
-            .and_then(|id| id.to_str())
-            .and_then(|id| id.parse::<SessionId>().ok())
+        let receipt = created
+            .as_ref()
             .ok_or_else(|| BuildError::MissingInitialWindow {
                 name: workspace.session_name.clone(),
             })?;
         self.server
-            .session_by_id(&created)
+            .inspect_session(receipt)
             .await
-            .map_err(|error| error.after_effect("workspace-build"))?
-            .ok_or_else(|| BuildError::MissingInitialWindow {
-                name: workspace.session_name.clone(),
-            })
+            .map_err(|error| error.after_effect("workspace-build").into())
     }
 
     fn session_op(workspace: &Workspace) -> NewSession {

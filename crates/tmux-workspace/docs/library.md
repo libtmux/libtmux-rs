@@ -77,7 +77,7 @@ windows:
     )?;
     workspace.session_name = format!("workspace-build-{}", std::process::id());
     let server = Server::new()?;
-    let session = WorkspaceBuilder::new(&server).build(&workspace).await?;
+    let session = WorkspaceBuilder::new(&server).build_or_cleanup(&workspace).await?;
     let observed = session.windows().await.map(|windows| {
         assert_eq!(session.name().as_bytes(), workspace.session_name.as_bytes());
         assert_eq!(windows.len(), 1);
@@ -88,7 +88,9 @@ windows:
 }
 ```
 
-Builds validate every configured layout before sessions change. Unique name
+`build_or_cleanup` kills a partially built session when tmux supplied its
+creation receipt. `build` leaves a partially built workspace available for
+inspection. Both validate every configured layout before sessions change. Unique name
 abbreviations use the running daemon's version; a cold endpoint uses the
 selected client. Custom layouts need a checksum, a nonempty tree and enough
 pane cells, with at most 256 nested groups. Geometry correction and pruning

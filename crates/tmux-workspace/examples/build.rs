@@ -45,7 +45,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let session = builder.build(&workspace).await?;
+    let session = builder.build_or_cleanup(&workspace).await?;
     let observed = async {
         for window in session.windows().await? {
             let panes = window.panes().await?.len();

@@ -245,7 +245,7 @@ async fn an_unconfirmed_build_does_not_adopt_an_existing_session() {
     let original_windows = original.windows().await.expect("original windows");
     let conflicting = Workspace::from_yaml("session_name: taken\nwindows:\n- window_name: must-not-replace\n  panes: [blank]\n- window_name: must-not-add\n  panes: [blank]\n").expect("conflicting workspace");
     let error = builder
-        .build(&conflicting)
+        .build_or_cleanup(&conflicting)
         .await
         .expect_err("a second build is refused");
 
@@ -367,6 +367,62 @@ windows: []
     );
 
     guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+#[tokio::test]
+async fn build_or_cleanup_preserves_the_keeper_after_a_window_hook_refuses() {
+    let guard = TestServer::new().await.unwrap();
+    let server = guard.server();
+    let keeper = guard.session("keeper").await.unwrap();
+    server
+        .set_hook("after-new-window", "select-pane -t %4294967295")
+        .await
+        .unwrap();
+    let workspace =
+        Workspace::from_yaml("session_name: scoped-build\nwindows:\n- window_name: editor\n")
+            .unwrap();
+    let error = WorkspaceBuilder::new(server)
+        .build_or_cleanup(&workspace)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, BuildError::Tmux(_)), "{error:?}");
+    let sessions = server.sessions().await.unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].key(), keeper.key());
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn build_or_cleanup_keeps_the_build_and_cleanup_failures() {
+    let guard = TestServer::new().await.unwrap();
+    let server = guard.server();
+    let keeper = guard.session("keeper").await.unwrap();
+    server
+        .set_hook(
+            "after-new-window",
+            "kill-session -t =lost-build ; select-pane -t %4294967295",
+        )
+        .await
+        .unwrap();
+    let workspace =
+        Workspace::from_yaml("session_name: lost-build\nwindows:\n- window_name: editor\n")
+            .unwrap();
+    let error = WorkspaceBuilder::new(server)
+        .build_or_cleanup(&workspace)
+        .await
+        .unwrap_err();
+    let BuildError::Cleanup { build, cleanup } = error else {
+        panic!("expected both failures: {error:?}");
+    };
+    assert!(matches!(*build, BuildError::Tmux(_)), "{build:?}");
+    assert!(
+        cleanup.is_object_gone() || cleanup.kind() == libtmux_tokio::ErrorKind::Refused,
+        "{cleanup:?}"
+    );
+    let sessions = server.sessions().await.unwrap();
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].key(), keeper.key());
+    guard.shutdown().await.unwrap();
 }
 
 #[tokio::test]
