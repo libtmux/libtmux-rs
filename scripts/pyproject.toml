@@ -12,7 +12,9 @@ dev = [
   "pytest-asyncio>=1.4",
   "pyyaml>=6.0",
   "ruff>=0.17",
-  "ty>=0.0.101",
+  # The workspace bridge embeds Python that imports this runtime.
+  "tmuxp==1.74.0",
+  "ty==0.0.113",
 ]
 
 [tool.uv]
@@ -22,6 +24,9 @@ package = false
 # gives the same answer on every machine. A relative value needs uv 0.9.17 or
 # newer.
 exclude-newer = "3 days"
+
+[tool.uv.exclude-newer-package]
+ty = false
 
 [tool.pytest.ini_options]
 # Each script is a plain module in its own directory, so its tests import it by

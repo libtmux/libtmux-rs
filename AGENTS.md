@@ -2,7 +2,7 @@
 
 Rules for this repository: `libtmux` for Rust, a port of the Python library of
 the same name. Nothing here is Python except the support scripts under
-`scripts/` and the pseudo-terminal fixtures of the `tmux-workspace` tests, which
+`scripts/` and the embedded Python bridge and pseudo-terminal fixtures in `tmux-workspace`, which
 use uv, ruff, ty and pytest as [`.github/SCRIPTS.md`](.github/SCRIPTS.md) says.
 Any other convention you recognise from that project (mypy, for one) does not
 apply unless a file here says so.
