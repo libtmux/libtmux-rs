@@ -26,6 +26,7 @@ include = [
     "/examples/api/*.json",
     "/examples/api/*.toml",
     "/src/**/*.rs",
+    "/tests/**/*.rs",
 ]
 
 [features]

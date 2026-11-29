@@ -116,3 +116,64 @@ async fn tokio_control_uses_the_same_shared_limits_and_block_result_through_the_
     events.shutdown().await.unwrap();
     guard.shutdown().await.unwrap();
 }
+
+#[cfg(all(feature = "blocking", feature = "tokio"))]
+#[tokio::test]
+async fn public_control_reply_limits_are_independent_of_ordinary_stdout_limits() {
+    use libtmux::{Command, blocking, tokio as asynchronous};
+
+    let ordinary = blocking::OutputLimits::default().max_stdout_bytes(1024);
+    let limits = blocking::ControlLimits::default()
+        .max_line_bytes(8192)
+        .max_block_bytes(8192);
+    let native = blocking::test::TestServer::builder()
+        .output_limits(ordinary)
+        .start()
+        .unwrap();
+    if !native
+        .server()
+        .daemon_version()
+        .unwrap()
+        .managed_control_eligible(true)
+    {
+        native.shutdown().unwrap();
+        return;
+    }
+    let session = native.session("native-reply-budget").unwrap();
+    let mode =
+        blocking::control::ControlMode::attach_with_limits(native.server(), session.id(), limits)
+            .unwrap();
+    let message = "x".repeat(2048);
+    let native_reply = mode.send(Command::new("display-message").arg("-p").arg(&message));
+    let native_shutdown = mode.shutdown();
+    let native_socket = native.server().socket_path().to_owned();
+    let native_cleanup = native.shutdown();
+    assert!(!native_socket.exists());
+
+    let guard = asynchronous::test::TestServer::builder()
+        .output_limits(ordinary)
+        .start()
+        .await
+        .unwrap();
+    let session = guard.session("tokio-reply-budget").await.unwrap();
+    let mode = asynchronous::control::ControlMode::attach_with_limits(
+        guard.server(),
+        session.id(),
+        limits,
+    )
+    .await
+    .unwrap();
+    let tokio_reply = mode
+        .send(Command::new("display-message").arg("-p").arg(&message))
+        .await;
+    mode.shutdown().await.unwrap();
+    guard.shutdown().await.unwrap();
+    check_reply(&tokio_reply.unwrap(), message.as_bytes());
+    check_reply(
+        &native_reply
+            .expect("control uses its response budget rather than the ordinary stdout cap"),
+        message.as_bytes(),
+    );
+    native_shutdown.unwrap();
+    native_cleanup.unwrap();
+}

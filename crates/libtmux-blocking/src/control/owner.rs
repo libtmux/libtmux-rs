@@ -173,7 +173,7 @@ fn drive(
         let read = read_output(pipes, shared)?;
         read_error(
             pipes,
-            options.budget.bytes_per_stream,
+            options.output_limits.stderr_bytes(),
             &mut stderr_bytes,
             &mut stderr_eof,
         )?;
@@ -523,6 +523,57 @@ mod tests {
             assert_eq!(phase, FINISHED);
             assert_eq!(available, limit);
         }
+    }
+
+    #[test]
+    fn the_control_owner_uses_the_stderr_budget_for_its_error_pipe() {
+        use std::sync::Arc;
+        use std::time::Duration;
+
+        let fixture = super::super::tests::ProtocolFixture::new("ordinary");
+        let mode = fixture.attach(libtmux_core::control::ControlLimits::default());
+        let shared = Arc::clone(&mode.sender.shared);
+        let mut command = Command::new("/bin/sh");
+        command
+            .args(["-c", "printf xx >&2"])
+            .process_group(0)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+        let mut child = OwnedChild::new(command.spawn().unwrap());
+        let mut pipes = pipes(&mut child).unwrap();
+        let (_requests, queued) = mpsc::channel();
+        let mut options = crate::RequestOptions::default().start().unwrap();
+        options.output_limits = crate::OutputLimits::default().max_stderr_bytes(1);
+        let (stop, stopped) = mpsc::channel();
+        let bounded = Arc::clone(&shared);
+        let watchdog = std::thread::spawn(move || {
+            if matches!(
+                stopped.recv_timeout(Duration::from_secs(2)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                bounded.stop.store(true, Ordering::Release);
+            }
+        });
+        let result = drive(
+            &mut child, &mut pipes, &shared, &queued, &options, &mut None,
+        );
+        stop.send(()).unwrap();
+        watchdog.join().unwrap();
+        child.finish().unwrap();
+        mode.shutdown().unwrap();
+        let error = result.unwrap_err();
+        assert!(
+            matches!(
+                std::error::Error::source(&error)
+                    .and_then(|source| source.downcast_ref::<libtmux_core::Error>()),
+                Some(libtmux_core::Error::OutputLimit {
+                    stream: "stderr",
+                    limit: 1
+                })
+            ),
+            "{error:?}"
+        );
     }
 
     #[test]

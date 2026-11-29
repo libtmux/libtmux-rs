@@ -301,6 +301,8 @@ pub struct ControlSender {
 impl ControlSender {
     /// Dispatch under the default absolute request budget.
     ///
+    /// The configured control reply budget bounds the complete response drain.
+    ///
     /// # Errors
     ///
     /// Returns the same classified failures as [`Self::send_with`].
@@ -321,10 +323,11 @@ impl ControlSender {
         reason = "public dispatch consumes one logical command"
     )]
     pub fn send_raw(&self, command: Command) -> Result<ControlReply, ControlError> {
-        let options = self
+        let mut options = self
             .native_server()
             .core
             .request(Instant::now().checked_add(self.timeout))?;
+        options.budget.bytes_per_stream = self.shared.limits.max_reply_bytes;
         self.send_kind(&command, &options, RequestKind::Ordinary)
     }
 
@@ -353,6 +356,9 @@ impl ControlSender {
     }
 
     /// Send with an explicit policy and retain the complete protocol reply.
+    ///
+    /// The byte budget covers the complete response drain, including hooks.
+    /// Connection stderr keeps the budget selected at attachment.
     ///
     /// # Errors
     ///
