@@ -151,9 +151,9 @@ supports generation-guarded cleanup.
 
 use std::time::Duration;
 
-use libtmux::blocking::{ObjectError, PaneWait, Server};
+use libtmux::blocking::{PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{CreatedPane, NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -164,7 +164,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         NewSession::new("native-workflow")
             .size(120, 40)
             .command("exec sleep 30"),
-        |session| -> Result<(), ObjectError> {
+        |session| -> Result<(), Error> {
             let window = session
                 .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
             assert_eq!(window.name().as_bytes(), b"literal#{window_id}");

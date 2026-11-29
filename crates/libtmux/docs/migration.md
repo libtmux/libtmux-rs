@@ -15,6 +15,11 @@ imports can pass a `libtmux::PaneKey` between them. Offline tools can depend on
 | `plan.run(&server, planner)` | `server.run_plan(&plan, planner)` on either server. Await the Tokio call. |
 | `plan.run_over_control_mode(&sender)` | `sender.run_plan(&plan)` on either control sender. Await the Tokio call. |
 
+Use `libtmux::Error` as the return error when calling either live client with `?`.
+The blocking and Tokio namespaces re-export that same Rust type. For low-level
+operation failures, such as an unfinished cleanup from `close_ordinary()`,
+use `libtmux::OperationError`.
+
 Use the pane key on the receipt for a capture. To read session metadata,
 pass the receipt to either client's `inspect_session`. If session creation
 fails, `error.creation_receipt()` can still identify the session a hook

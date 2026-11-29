@@ -20,17 +20,18 @@ assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 
 #[cfg(feature = "derive")]
 pub use libtmux_core::Filterable;
+pub use libtmux_core::driver::Error;
 #[cfg(feature = "plan")]
 pub use libtmux_core::plan;
 pub use libtmux_core::{
     Availability, ClientSnapshot, Command, CommandChain, CommandKind, CommandSummary, CreatedPane,
-    CreatedSession, CreatedWindow, CreationReceipt, Effect, Error, FormatCodecError, IdParseError,
-    NewSession, NewWindow, ObjectKey, OptionScope, PaneId, PaneKey, PaneProgressState, PaneSize,
-    PaneSnapshot, PaneTarget, ReleaseSuffix, ReleaseVersion, ServerGeneration, ServerIdentity,
-    SessionId, SessionKey, SessionName, SessionNameError, SessionSnapshot, SessionTarget, Snapshot,
-    SnapshotList, SplitDirection, SplitPane, TmuxArg, TmuxText, TmuxVersion, VersionError,
-    WindowId, WindowKey, WindowLinkSnapshot, WindowPlacement, WindowSnapshot, WindowTarget,
-    escape_format, options, since,
+    CreatedSession, CreatedWindow, CreationReceipt, Effect, Error as OperationError,
+    FormatCodecError, IdParseError, NewSession, NewWindow, ObjectKey, OptionScope, PaneId, PaneKey,
+    PaneProgressState, PaneSize, PaneSnapshot, PaneTarget, ReleaseSuffix, ReleaseVersion,
+    ServerGeneration, ServerIdentity, SessionId, SessionKey, SessionName, SessionNameError,
+    SessionSnapshot, SessionTarget, Snapshot, SnapshotList, SplitDirection, SplitPane, TmuxArg,
+    TmuxText, TmuxVersion, VersionError, WindowId, WindowKey, WindowLinkSnapshot, WindowPlacement,
+    WindowSnapshot, WindowTarget, escape_format, options, since,
 };
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};

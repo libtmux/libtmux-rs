@@ -3,8 +3,8 @@
 use std::io::{self, Write};
 use std::time::Duration;
 
-use libtmux::tokio::{Error, PaneWait, Server};
-use libtmux::{CreatedSession, NewSession, blocking};
+use libtmux::tokio::{PaneWait, Server};
+use libtmux::{CreatedSession, Error, NewSession, blocking};
 use tokio::runtime::Builder;
 
 enum CaptureOutcome {
@@ -54,16 +54,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map_err(|error| error.after_creation(receipt.clone()));
             let cleanup = blocking
                 .kill_created_session(&receipt)
-                .map_err(|error| Error::from(error).after_creation(receipt.clone()));
+                .map_err(|error| error.after_creation(receipt.clone()));
             Error::after_cleanup(captured, cleanup)
         }
         Err(error) => {
             let cleanup = error.creation_receipt().map_or(Ok(()), |receipt| {
                 blocking
                     .kill_created_session(receipt)
-                    .map_err(|cleanup| Error::from(cleanup).after_creation(receipt.clone()))
+                    .map_err(|cleanup| cleanup.after_creation(receipt.clone()))
             });
-            Error::after_cleanup(Err(error.into()), cleanup)
+            Error::after_cleanup(Err(error), cleanup)
         }
     };
     let captured = Error::after_cleanup(captured, blocking.close_ordinary().map_err(Error::from));
