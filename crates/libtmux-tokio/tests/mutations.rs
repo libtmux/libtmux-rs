@@ -1407,7 +1407,7 @@ async fn a_taken_name_does_not_prove_an_unacknowledged_creation_never_ran() {
     );
     assert!(error.creation_receipt().is_none());
     assert!(!error.is_transient());
-    assert!(error.to_string().contains("Check the server"));
+    assert!(error.to_string().contains("inspect the server"));
 
     // The first session is untouched by the refusal.
     let sessions = server.sessions().await.expect("sessions");

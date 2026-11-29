@@ -213,7 +213,7 @@ pub enum Error {
     },
     /// A clean native reply reports a duplicate name without a verified receipt.
     #[error(
-        "tmux reports the session name is in use. Check the server before repeating the request."
+        "tmux reports the session name is in use. Before retrying, inspect the server."
     )]
     SessionNameInUse,
     /// An observation lost its reply after dispatch.
