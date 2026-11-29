@@ -6,7 +6,7 @@
 //!
 //! ```console
 //! $ cargo run --example matrix \
-//!     --features plan,control-mode,test-support,query
+//!     --features plan,control-mode,query
 //! ```
 //!
 //! The `processes` column is counted, not asserted: every tmux the example
@@ -21,12 +21,12 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use libtmux_tokio::Server;
 use libtmux_tokio::plan::{
     Attribution, NewSession, NewWindow, Outcome, Plan, Planner, SelectPane, SendKeys, SetOption,
 };
 use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux_tokio::test::{TestServer, TestServerBuilder};
+use libtmux_tokio::{Server, Session};
+type ExampleError = Box<dyn std::error::Error>;
 
 /// One row of the comparison.
 struct Row {
@@ -50,21 +50,15 @@ struct Witness {
 
 impl Witness {
     fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a scratch directory");
+        let root = std::path::Path::new("/tmp/libtmux-rs-dev");
+        std::fs::create_dir_all(root).expect("example directory");
+        let directory = tempfile::Builder::new()
+            .prefix("matrix-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in(root)
+            .expect("private socket directory");
         let witness = Self { directory };
-        let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
-            .filter(|value| value.to_str().is_none_or(|text| !text.trim().is_empty()))
-            .unwrap_or_else(|| "tmux".into());
-        let mut script = b"#!/bin/sh\nprintf 'start\\n' >> \"${0%/*}/started.log\"\nexec '".to_vec();
-        // A selected executable may contain quotes or non-UTF-8 bytes.
-        for &byte in executable.as_encoded_bytes() {
-            if byte == b'\'' {
-                script.extend_from_slice(b"'\\''");
-            } else {
-                script.push(byte);
-            }
-        }
-        script.extend_from_slice(b"' \"$@\"\n");
+        let script = b"#!/bin/sh\nprintf 'start\\n' >> \"${0%/*}/started.log\"\nexec tmux \"$@\"\n";
         std::fs::write(witness.executable(), script).expect("the wrapper is written");
         std::fs::set_permissions(witness.executable(), std::fs::Permissions::from_mode(0o755))
             .expect("the wrapper is executable");
@@ -80,17 +74,17 @@ impl Witness {
         self.directory.path().join("started.log")
     }
 
-    /// A fixture whose every tmux, daemon and clients alike, is this wrapper.
-    fn server(&self) -> TestServerBuilder {
-        TestServer::builder().tmux_executable(self.executable())
+    fn server(&self) -> Result<Server, libtmux_tokio::Error> {
+        Server::builder()
+            .socket_path(self.directory.path().join("tmux.sock"))
+            .config_file("/dev/null")
+            .tmux_executable(self.executable())
+            .build()
     }
 
     /// How many tmux processes have started so far.
-    fn started(&self) -> usize {
-        std::fs::read_to_string(self.log())
-            .expect("the log is readable")
-            .lines()
-            .count()
+    fn started(&self) -> std::io::Result<usize> {
+        Ok(std::fs::read_to_string(self.log())?.lines().count())
     }
 }
 
@@ -119,28 +113,27 @@ fn workload(name: &str) -> Plan {
 ///
 /// This is the "query output" column: if a mode changed what was built, this
 /// is where it would show.
-async fn query(server: &Server, session: &str) -> String {
+async fn query(server: &Server, session: &str) -> Result<String, ExampleError> {
     // Scoped to the session the workload built: the control-mode rows need a
     // session of their own to attach to, and counting the whole server would
     // compare that fixture rather than the work.
     let session = server
         .session(session)
-        .await
-        .expect("the session is readable")
-        .expect("the workload built its session");
-    let windows = session.windows().await.expect("windows list");
+        .await?
+        .ok_or("the workload did not build its session")?;
+    let windows = session.windows().await?;
     let mut panes = Vec::new();
     for window in &windows {
-        panes.extend(window.panes().await.expect("panes list"));
+        panes.extend(window.panes().await?);
     }
 
     let fields = libtmux_tokio::Pane::filter_fields();
     let active = panes.iter().matching(&fields.pane_active.eq(true)).count();
-    format!(
+    Ok(format!(
         "{} panes, {} windows, {active} active",
         panes.len(),
         windows.len()
-    )
+    ))
 }
 
 /// How each outcome column is summarised.
@@ -157,20 +150,19 @@ fn fidelity(outcomes: impl IntoIterator<Item = Outcome>, attribution: Attributio
     }
 }
 
-async fn run_subprocess(mode: &'static str, planner: Planner, name: &str) -> Row {
-    let witness = Witness::new();
-    let guard = witness.server().start().await.expect("tmux starts");
-    let server = guard.server();
-
+async fn run_subprocess(
+    witness: &Witness,
+    server: &Server,
+    mode: &'static str,
+    planner: Planner,
+    name: &str,
+) -> Result<Row, ExampleError> {
     let plan = workload(name);
-    let before = witness.started();
+    let before = witness.started()?;
     let started = Instant::now();
-    let result = server
-        .run_plan(&plan, planner)
-        .await
-        .expect("the plan runs");
+    let result = server.run_plan(&plan, planner).await?;
     let elapsed = started.elapsed();
-    let processes = witness.started() - before;
+    let processes = witness.started()? - before;
 
     let attribution = result
         .steps()
@@ -196,11 +188,10 @@ async fn run_subprocess(mode: &'static str, planner: Planner, name: &str) -> Row
                 .map(libtmux_tokio::plan::OperationReport::outcome),
             attribution,
         ),
-        query: query(server, name).await,
+        query: query(server, name).await?,
     };
 
-    guard.shutdown().await.expect("tmux shuts down");
-    row
+    Ok(row)
 }
 
 /// Which way a plan reaches tmux over one control-mode connection.
@@ -213,43 +204,16 @@ enum Connection {
     Routed,
 }
 
-async fn run_control_mode(connection: Connection, name: &str) -> Option<Row> {
-    let witness = Witness::new();
-    let guard = witness.server().start().await.expect("tmux starts");
-    let server = guard.server();
-    let report = server
-        .format(None, "tmux #{version}")
-        .await
-        .expect("daemon release");
-    let mut report = report.as_bytes().to_vec();
-    report.push(b'\n');
-    let version = libtmux_tokio::TmuxVersion::parse_output(&report).expect("daemon release parses");
-    if !version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION) {
-        println!(
-            "control rows require tmux {}",
-            libtmux_tokio::since::CONTROL_ACQUISITION
-        );
-        guard.shutdown().await.expect("fixture closes");
-        return None;
-    }
-
-    // Control mode attaches to a session, so the plan cannot be the thing that
-    // creates its own connection. One session is made first; the workload then
-    // builds its own beside it.
-    let receipt = server
-        .new_session("control-host")
-        .await
-        .expect("host session");
-    let host = server
-        .inspect_session(&receipt)
-        .await
-        .expect("inspect created session");
-
+async fn run_control_mode(
+    witness: &Witness,
+    server: &Server,
+    host: &Session,
+    connection: Connection,
+    name: &str,
+) -> Result<Row, ExampleError> {
     // Counted from here, so the connection's own process is in the row.
-    let before = witness.started();
-    let control = libtmux_tokio::control::ControlMode::attach(server, host.id())
-        .await
-        .expect("control mode attaches");
+    let before = witness.started()?;
+    let control = libtmux_tokio::control::ControlMode::attach(server, host.id()).await?;
     let (sender, events) = control.split();
 
     let plan = workload(name);
@@ -257,19 +221,16 @@ async fn run_control_mode(connection: Connection, name: &str) -> Option<Row> {
     let (mode, result) = match connection {
         Connection::Streaming => ("control-mode/streaming", sender.run_plan(&plan).await),
         Connection::Routed => {
-            let routed = server
-                .over_control_mode(&sender)
-                .await
-                .expect("the connection reaches this server");
+            let routed = server.over_control_mode(&sender).await?;
             (
                 "control-mode/routed",
                 routed.run_plan(&plan, Planner::Sequential).await,
             )
         }
     };
-    let result = result.expect("the plan runs");
+    let result = result?;
     let elapsed = started.elapsed();
-    let processes = witness.started() - before;
+    let processes = witness.started()? - before;
 
     let row = Row {
         mode,
@@ -284,29 +245,59 @@ async fn run_control_mode(connection: Connection, name: &str) -> Option<Row> {
                 .map(libtmux_tokio::plan::OperationReport::outcome),
             Attribution::PerCommand,
         ),
-        query: query(server, name).await,
+        query: query(server, name).await?,
     };
 
-    events.shutdown().await.expect("control mode shuts down");
-    guard.shutdown().await.expect("tmux shuts down");
-    Some(row)
+    events.shutdown().await?;
+    Ok(row)
 }
 
-#[tokio::main]
-async fn main() {
+async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError> {
+    let receipt = server.new_session("matrix-host").await?;
+    let host = server.inspect_session(&receipt).await?;
     let mut rows = vec![
-        run_subprocess("async/sequential", Planner::Sequential, "async-seq").await,
-        run_subprocess("async/folded", Planner::Folding, "async-fold").await,
-        run_subprocess("async/marked-fold", Planner::Marked, "async-marked").await,
+        run_subprocess(
+            witness,
+            server,
+            "async/sequential",
+            Planner::Sequential,
+            "async-seq",
+        )
+        .await?,
+        run_subprocess(
+            witness,
+            server,
+            "async/folded",
+            Planner::Folding,
+            "async-fold",
+        )
+        .await?,
+        run_subprocess(
+            witness,
+            server,
+            "async/marked-fold",
+            Planner::Marked,
+            "async-marked",
+        )
+        .await?,
     ];
     if !std::env::args_os().any(|argument| argument == "--baseline") {
-        for (connection, name) in [
-            (Connection::Streaming, "control"),
-            (Connection::Routed, "routed"),
-        ] {
-            if let Some(row) = run_control_mode(connection, name).await {
-                rows.push(row);
+        if server
+            .daemon_version()
+            .await?
+            .has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION)
+        {
+            for (connection, name) in [
+                (Connection::Streaming, "control"),
+                (Connection::Routed, "routed"),
+            ] {
+                rows.push(run_control_mode(witness, server, &host, connection, name).await?);
             }
+        } else {
+            println!(
+                "control rows require tmux {}",
+                libtmux_tokio::since::CONTROL_ACQUISITION
+            );
         }
     }
 
@@ -343,7 +334,7 @@ async fn main() {
     );
 
     println!();
-    what_a_fold_costs_when_something_fails().await;
+    what_a_fold_costs_when_something_fails(server).await
 }
 
 /// The price of sharing an invocation, paid only when something goes wrong.
@@ -351,9 +342,7 @@ async fn main() {
 /// Above, every mode succeeded and the folded rows read `merged` -- a shared
 /// verdict that happened to be good news. This runs the same two operations
 /// with a target tmux will refuse, so the difference is visible.
-async fn what_a_fold_costs_when_something_fails() {
-    let guard = TestServer::builder().start().await.expect("tmux starts");
-    let server = guard.server();
+async fn what_a_fold_costs_when_something_fails(server: &Server) -> Result<(), ExampleError> {
     let absent: libtmux_tokio::PaneId = "%999".parse().expect("a pane id");
 
     println!("the same failure, dispatched two ways:");
@@ -362,10 +351,7 @@ async fn what_a_fold_costs_when_something_fails() {
         plan.add(libtmux_tokio::plan::KillPane::new(absent.clone()));
         plan.add(SendKeys::new(absent.clone()).text("never runs").enter());
 
-        let result = server
-            .run_plan(&plan, planner)
-            .await
-            .expect("the plan runs");
+        let result = server.run_plan(&plan, planner).await?;
         println!(
             "  {:<12} {} dispatch(es) -> {:?}",
             format!("{planner:?}"),
@@ -380,5 +366,23 @@ async fn what_a_fold_costs_when_something_fails() {
     println!("  Sequential names the failing operation; Folding cannot, because tmux");
     println!("  reports one status for the group whichever member failed.");
 
-    guard.shutdown().await.expect("tmux shuts down");
+    Ok(())
+}
+
+#[tokio::main]
+async fn main() -> Result<(), ExampleError> {
+    let witness = Witness::new();
+    let server = witness.server()?;
+    let comparison = compare(&witness, &server).await;
+    let killed = server.kill().await;
+    let cleanup = libtmux_tokio::Error::after_cleanup(killed, server.shutdown().await);
+    if let Err(error) = cleanup {
+        let path = witness.directory.keep();
+        let operation = comparison
+            .err()
+            .map_or_else(String::new, |e| format!("comparison: {e}; "));
+        return Err(format!("{operation}cleanup: {error}; inspect {}", path.display()).into());
+    }
+    witness.directory.close()?;
+    comparison
 }

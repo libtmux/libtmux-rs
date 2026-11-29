@@ -1,7 +1,7 @@
 //! Run several jobs in panes and wait for all of them, without polling.
 //!
 //! ```console
-//! $ cargo run --example orchestrate --features test-support
+//! $ cargo run --example orchestrate
 //! ```
 //!
 //! The shape most orchestration wants: start work in more than one pane, find
@@ -20,7 +20,6 @@
 
 use std::time::Duration;
 
-use libtmux_tokio::test::unique_name;
 use libtmux_tokio::{ChannelWait, NewWindowOptions, Server};
 
 /// What to run, and the name it answers to.
@@ -32,72 +31,74 @@ const JOBS: [(&str, &str); 3] = [
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // An example must not build sessions on whatever server the reader happens
-    // to be using, so this one gets a socket of its own, in a directory this
-    // project owns rather than straight into the temporary directory.
-    let root = std::path::Path::new("/tmp/libtmux-rs-dev");
-    std::fs::create_dir_all(root)?;
-    let socket = root.join(format!("{}.sock", unique_name("libtmux-orchestrate")));
-    let server = Server::builder().socket_path(&socket).build()?;
-    println!("server on {}", socket.display());
+    let server = Server::new()?;
+    let tmux = server
+        .resolved_tmux_executable()
+        .ok_or("tmux was not found on PATH")?;
+    println!("server on {}", server.socket_path().display());
 
     // The scope kills the session whether the body succeeds or fails, so a
     // job that misbehaves does not leave a session behind.
     let finished = server
-        .with_session(unique_name("orchestrate").as_str(), async |session| {
-            let mut channels = Vec::new();
+        .with_session(
+            format!("libtmux-jobs-{}", std::process::id()),
+            async |session| {
+                let mut channels = Vec::new();
 
-            for (name, work) in JOBS {
-                // The channel name has to be unique on the server, not just in
-                // this session: a channel is a name the whole server shares.
-                let channel = unique_name(&format!("done-{name}"));
+                for (name, work) in JOBS {
+                    // The channel name has to be unique on the server, not just in
+                    // this session: a channel is a name the whole server shares.
+                    let channel = format!("libtmux-done-{}-{name}", std::process::id());
 
-                // `wait-for -S` runs inside the pane, where tmux finds its own
-                // server through `$TMUX`. Held together with `;` rather than
-                // `&&` so a failing job still reports that it ended -- an
-                // orchestrator wants to hear about a failure, not wait out its
-                // deadline.
-                let script = format!("{work}; tmux wait-for -S {channel}");
-                let window = session
-                    .new_window(NewWindowOptions::new(name).command(script))
-                    .await?;
+                    // `wait-for -S` runs inside the pane, where tmux finds its own
+                    // server through `$TMUX`. Held together with `;` rather than
+                    // `&&` so a failing job still reports that it ended -- an
+                    // orchestrator wants to hear about a failure, not wait out its
+                    // deadline.
+                    // The pane can have a different PATH from the launching process.
+                    let script = format!(r#"{work}; "$JOB_TMUX" wait-for -S "$JOB_CHANNEL""#);
+                    let window = session
+                        .new_window(
+                            NewWindowOptions::new(name)
+                                .command(script)
+                                .environment("JOB_TMUX", tmux.as_os_str())
+                                .environment("JOB_CHANNEL", &channel),
+                        )
+                        .await?;
 
-                println!("  {name} started in window {}", window.id());
-                channels.push((name, channel));
-            }
-
-            // Every job is running by now. Waiting for them in order costs
-            // nothing extra: the last one to finish sets the total, and the
-            // ones that finished already have their signals waiting.
-            let mut finished = 0;
-            for (name, channel) in channels {
-                match server
-                    .wait_for_channel(&channel, Duration::from_secs(10))
-                    .await?
-                {
-                    ChannelWait::Signalled => {
-                        println!("  {name} finished");
-                        finished += 1;
-                    }
-                    // A deadline is an outcome rather than an error, so an
-                    // orchestrator can report the job that hung and still act
-                    // on the ones that did not.
-                    _ => println!("  {name} did not finish in time"),
+                    println!("  {name} started in window {}", window.id());
+                    channels.push((name, channel));
                 }
-            }
 
-            // `with_session` is generic over the body's error, so the body
-            // has to name one. Everything here fails as a `libtmux_tokio::Error`.
-            Ok::<_, libtmux_tokio::Error>(finished)
-        })
+                // Every job is running by now. Waiting for them in order costs
+                // nothing extra: the last one to finish sets the total, and the
+                // ones that finished already have their signals waiting.
+                let mut finished = 0;
+                for (name, channel) in channels {
+                    match server
+                        .wait_for_channel(&channel, Duration::from_secs(10))
+                        .await?
+                    {
+                        ChannelWait::Signalled => {
+                            println!("  {name} finished");
+                            finished += 1;
+                        }
+                        // A deadline is an outcome rather than an error, so an
+                        // orchestrator can report the job that hung and still act
+                        // on the ones that did not.
+                        _ => println!("  {name} did not finish in time"),
+                    }
+                }
+
+                // `with_session` is generic over the body's error, so the body
+                // has to name one. Everything here fails as a `libtmux_tokio::Error`.
+                Ok::<_, libtmux_tokio::Error>(finished)
+            },
+        )
         .await?;
 
     println!("{finished} of {} jobs finished", JOBS.len());
 
-    // tmux does not unlink its socket when the server exits, so whatever named
-    // one owns removing it.
-    server.kill().await?;
-    std::fs::remove_file(&socket).ok();
-    println!("server gone, socket removed");
+    server.shutdown().await?;
     Ok(())
 }

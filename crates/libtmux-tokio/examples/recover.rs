@@ -1,7 +1,7 @@
 //! Tell the failures apart when something disappears under you.
 //!
 //! ```console
-//! $ cargo run --example recover --features test-support
+//! $ cargo run --example recover
 //! ```
 //!
 //! Panes and windows go away while a program is holding them: somebody types
@@ -12,23 +12,33 @@
 //! This makes each failure happen rather than describing it, because the arms
 //! that matter are the ones a healthy server never reaches.
 
-use libtmux_tokio::test::unique_name;
 use libtmux_tokio::{NewWindowOptions, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // An example must not build sessions on whatever server the reader happens
-    // to be using, so this one gets a socket of its own, in a directory this
-    // project owns rather than straight into the temporary directory.
-    let root = std::path::Path::new("/tmp/libtmux-rs-dev");
-    std::fs::create_dir_all(root)?;
-    let socket = root.join(format!("{}.sock", unique_name("libtmux-recover")));
-    let server = Server::builder().socket_path(&socket).build()?;
-    println!("server on {}", socket.display());
+    let server = Server::new()?;
+    println!("server on {}", server.socket_path().display());
 
-    let receipt = server.new_session(unique_name("home").as_str()).await?;
-    let home = server.inspect_session(&receipt).await?;
+    let pid = std::process::id();
+    server
+        .with_session(format!("libtmux-home-{pid}"), async |home| {
+            server
+                .with_session(format!("libtmux-elsewhere-{pid}"), async |elsewhere| {
+                    recover(&server, home, elsewhere).await
+                })
+                .await?;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })
+        .await?;
+    server.shutdown().await?;
+    Ok(())
+}
 
+async fn recover(
+    server: &Server,
+    home: &libtmux_tokio::Session,
+    elsewhere: &libtmux_tokio::Session,
+) -> Result<(), Box<dyn std::error::Error>> {
     // A window killed out from under a handle. The handle still names it, and
     // the name is now the only thing left.
     let doomed = home.new_window(NewWindowOptions::new("doomed")).await?;
@@ -62,11 +72,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // window running in the other, so "the link is gone" must not read as
     // "the window is gone" or a caller discards a handle that still works.
     let shared = home.new_window(NewWindowOptions::new("shared")).await?;
-    let receipt = server
-        .new_session(unique_name("elsewhere").as_str())
-        .await?;
-    let elsewhere = server.inspect_session(&receipt).await?;
-    shared.link_to(&elsewhere, None).await?;
+    shared.link_to(elsewhere, None).await?;
 
     let links = server.windows().await?;
     let count = links.iter().filter(|w| w.id() == shared.id()).count();
@@ -100,10 +106,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let alive = server.window_by_id(shared.id()).await?.is_some();
     println!("  and the window is still alive: {alive}");
 
-    home.kill().await?;
-    elsewhere.kill().await?;
-    server.kill().await?;
-    std::fs::remove_file(&socket).ok();
-    println!("told three failures apart, server gone, socket removed");
     Ok(())
 }
