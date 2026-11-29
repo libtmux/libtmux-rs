@@ -2,7 +2,7 @@
 #![cfg(unix)]
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use std::process::Command;
+use std::{path::Path, process::Command};
 
 mod support;
 
@@ -42,9 +42,6 @@ fn a_cleared_child_without_the_helper_loses_it() {
 
 #[test]
 fn a_pane_environment_is_refused_and_no_value_is_printed() {
-    if !support::in_checkout() {
-        return;
-    }
     let rerun = |environment: Option<&[(&str, &str)]>| {
         let mut command = Command::new(std::env::current_exe().expect("test executable"));
         command.args([
@@ -78,4 +75,49 @@ fn a_pane_environment_is_refused_and_no_value_is_printed() {
     assert!(!passes && text.contains("1 failed"), "a pane got through");
     assert!(text.contains("TMUX is set"), "{text}");
     assert!(!text.contains("decoy"), "a failure printed a value");
+}
+
+#[test]
+fn directory_routing_requires_matching_private_sandbox_markers() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let directory = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let public = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(public.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+    for (sandbox, tmpdir, legacy) in [
+        (None, Some(directory.path()), false),
+        (Some(directory.path()), None, false),
+        (Some(directory.path()), Some(other.path()), false),
+        (Some(Path::new(".")), Some(Path::new(".")), false),
+        (Some(public.path()), Some(public.path()), false),
+        (Some(directory.path()), Some(directory.path()), true),
+    ] {
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "a_cleared_child_keeps_the_callers_tmux_tmpdir",
+                "--nocapture",
+            ])
+            .env_clear();
+        if let Some(sandbox) = sandbox {
+            child.env("LIBTMUX_TEST_SANDBOX", sandbox);
+        }
+        if let Some(tmpdir) = tmpdir {
+            child.env("TMUX_TMPDIR", tmpdir);
+        }
+        if legacy {
+            child.env("LIBTMUX_SOCKET_NAME", "private-legacy-value");
+        }
+        let output = child.output().unwrap();
+        assert!(
+            !output.status.success(),
+            "an invalid sandbox reached the cleared child: {output:?}"
+        );
+        assert!(
+            !String::from_utf8_lossy(&output.stderr).contains("private-legacy-value"),
+            "a failure printed a variable value"
+        );
+    }
 }

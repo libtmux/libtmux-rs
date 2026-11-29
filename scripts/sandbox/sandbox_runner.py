@@ -22,6 +22,7 @@ import contextlib
 import os
 import re
 import secrets
+import shlex
 import shutil
 import signal
 import stat
@@ -53,7 +54,13 @@ STOP_PAUSE = 0.1
 # wedged; waiting longer would hang the run that wraps every test binary.
 TMUX_SECONDS = 10
 CARGO_FALLBACK = "/.cargo/tmux-sandbox"
-SERVER_VARIABLES = ("TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH")
+SERVER_VARIABLES = (
+    "TMUX",
+    "TMUX_PANE",
+    "LIBTMUX_SOCKET",
+    "LIBTMUX_SOCKET_PATH",
+    "LIBTMUX_SOCKET_NAME",
+)
 HELD = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
 
 
@@ -106,6 +113,13 @@ def choose_parent(environ: Mapping[str, str]) -> Path:
     sandbox_runner.Refused: TMPDIR is not an absolute path
     """
     parent = environ.get("TMPDIR") or "/tmp"
+    if parent.rstrip("/") == "/tmp":
+        owned = Path("/tmp/libtmux-rs-test")
+        try:
+            owned.mkdir(mode=0o700, exist_ok=True)
+        except OSError:
+            raise Refused("cannot create the fixture root") from None
+        parent = str(owned)
     parent = parent.removesuffix("/")
     if not parent.startswith("/"):
         raise Refused("TMPDIR is not an absolute path")
@@ -137,22 +151,76 @@ def make_sandbox(parent: Path) -> Path:
             continue
         except OSError:
             break
+        try:
+            (sandbox / "owner").write_text(f"{os.getpid()}\n")
+        except OSError:
+            shutil.rmtree(sandbox, ignore_errors=True)
+            break
         return sandbox
     raise Refused("cannot create a private TMUX_TMPDIR under TMPDIR")
 
 
+def clean_environment(environ: Mapping[str, str]) -> dict[str, str]:
+    """Remove inherited server selectors and empty executable overrides."""
+    kept = {name: value for name, value in environ.items() if name not in SERVER_VARIABLES}
+    if not kept.get("LIBTMUX_TEST_TMUX", "").strip():
+        kept.pop("LIBTMUX_TEST_TMUX", None)
+    return kept
+
+
+def use_selected_tmux(environ: dict[str, str], sandbox: Path) -> None:
+    """Let ordinary programs invoking `tmux` use the same executable as fixtures."""
+    wanted = environ.get("LIBTMUX_TEST_TMUX")
+    if not wanted:
+        return
+    path = environ.get("PATH", os.defpath)
+    selected = shutil.which(wanted, path=path)
+    if selected and selected == shutil.which("tmux", path=path):
+        return
+    executable = os.path.abspath(selected or wanted) if selected or os.sep in wanted else wanted
+    tools = sandbox / "harness-bin"
+    tools.mkdir(mode=0o700)
+    launcher = tools / "tmux"
+    # A selected script can itself call tmux. Give it the original search path.
+    launcher.write_bytes(
+        os.fsencode(
+            f'#!/bin/sh\nexport PATH={shlex.quote(path)}\nexec {shlex.quote(executable)} "$@"\n'
+        )
+    )
+    launcher.chmod(0o700)
+    environ["PATH"] = str(tools) + os.pathsep + path
+    environ["LIBTMUX_TEST_TMUX"] = str(launcher)
+
+
 def child_environment(environ: Mapping[str, str], sandbox: Path, named_tmux: str) -> dict[str, str]:
     """What the binary inherits: no server, the sandbox, and a named `TMUX` if given."""
-    kept = {
-        name: value
-        for name, value in environ.items()
-        if name not in (*SERVER_VARIABLES, "LIBTMUX_SANDBOX_TMUX", "LIBTMUX_SANDBOX_FALLBACK_ROOT")
-    }
+    kept = clean_environment(environ)
+    kept.pop("LIBTMUX_SANDBOX_TMUX", None)
+    kept.pop("LIBTMUX_SANDBOX_FALLBACK_ROOT", None)
+    use_selected_tmux(kept, sandbox)
     kept["TMUX_TMPDIR"] = str(sandbox)
     kept["LIBTMUX_TEST_SANDBOX"] = str(sandbox)
     if named_tmux:
         kept["TMUX"] = named_tmux
     return kept
+
+
+def verify_sandbox(environ: Mapping[str, str], directory: Path) -> None:
+    """Refuse socket routing if the marker or owner-only directory changed."""
+    if environ.get("TMUX_TMPDIR") != str(directory) or environ.get("LIBTMUX_TEST_SANDBOX") != str(
+        directory
+    ):
+        raise Refused("TMUX_TMPDIR and LIBTMUX_TEST_SANDBOX must name the private directory")
+    try:
+        metadata = directory.lstat()
+    except OSError:
+        raise Refused("the private socket directory is unavailable") from None
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or metadata.st_uid != os.getuid()
+        or stat.S_IMODE(metadata.st_mode) != 0o700
+    ):
+        raise Refused("the socket directory must belong to this user and have mode 0700")
 
 
 def find_sockets(root: Path) -> tuple[list[Path], bool]:
@@ -217,11 +285,8 @@ def stop(tmux: str, socket: Path, environ: Mapping[str, str]) -> bool:
 
 def pick_tmux(environ: Mapping[str, str]) -> str | None:
     """`$LIBTMUX_TEST_TMUX`, else `tmux`, whichever is there to run; `None` if neither."""
-    path = environ.get("PATH")
-    wanted = environ.get("LIBTMUX_TEST_TMUX") or "tmux"
-    if shutil.which(wanted, path=path) is None:
-        wanted = "tmux"
-    return wanted if shutil.which(wanted, path=path) is not None else None
+    wanted = environ.get("LIBTMUX_TEST_TMUX", "")
+    return shutil.which(wanted if wanted.strip() else "tmux", path=environ.get("PATH"))
 
 
 class Interrupts:
@@ -302,7 +367,12 @@ def run(argv: Sequence[str], environ: MutableMapping[str, str]) -> int:
 
     parent = choose_parent(environ)
     sandbox = make_sandbox(parent)
-    binary_environment = child_environment(environ, sandbox, named_tmux)
+    try:
+        binary_environment = child_environment(environ, sandbox, named_tmux)
+        verify_sandbox(binary_environment, sandbox)
+    except (OSError, Refused):
+        shutil.rmtree(sandbox, ignore_errors=True)
+        raise
 
     if named_tmux:
         say("LIBTMUX_SANDBOX_TMUX is set: true; TMUX comes from it and TMUX_PANE is unset")
@@ -326,11 +396,9 @@ def run(argv: Sequence[str], environ: MutableMapping[str, str]) -> int:
     tmux = pick_tmux(environ)
     # The sweep names each socket with -S, so a server of the caller's cannot be
     # chosen by an inherited TMUX.
-    ask = {
-        name: value
-        for name, value in binary_environment.items()
-        if name not in ("TMUX", "TMUX_PANE")
-    }
+    ask = clean_environment(environ)
+    ask["TMUX_TMPDIR"] = ask["LIBTMUX_TEST_SANDBOX"] = str(sandbox)
+    verify_sandbox(ask, sandbox)
 
     left: list[str] = []
     stuck: list[str] = []

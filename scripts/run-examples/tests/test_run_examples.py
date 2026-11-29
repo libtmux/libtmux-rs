@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import socket
 from pathlib import Path
 
 import pytest
@@ -67,10 +69,106 @@ def test_only_a_pane_example_is_handed_the_fixture_server(tmp_path: Path) -> Non
     assert "LIBTMUX_SANDBOX_TMUX" not in run_examples.run_environment(plain, fixture)
 
 
-def test_a_cargo_example_command_names_its_crate_features_and_arguments() -> None:
+def test_a_cargo_example_command_names_its_crate_features_and_arguments(tmp_path: Path) -> None:
     (row,) = run_examples.parse_table("libtmux | find | query | sh | | in window | pane\n")
-    command = run_examples.cargo_run(row)
+    command = run_examples.cargo_run(row, run_examples.Fixture(tmp_path))
     assert command[:3] == ["cargo", "run", "--quiet"]
     assert command[command.index("--manifest-path") + 1] == "crates/libtmux/Cargo.toml"
     assert command[command.index("--features") + 1] == "query"
     assert command[-2:] == ["--", "sh"]
+
+
+def test_mixed_reader_receives_the_socket_as_a_single_argument(tmp_path: Path) -> None:
+    rows = run_examples.parse_table(run_examples.TABLE)
+    mixed = next(row for row in rows if row.key == "libtmux|api_mixed")
+    fixture = run_examples.Fixture(tmp_path / "private directory")
+    assert mixed.features.split(",") == ["blocking", "tokio"]
+    fixture.examples[mixed.key] = tmp_path / "mixed"
+    assert run_examples.cargo_run(mixed, fixture)[-2:] == [
+        str(tmp_path / "mixed"),
+        str(fixture.socket),
+    ]
+
+
+@pytest.mark.parametrize(
+    "key", ["libtmux-blocking|native_workflow", "libtmux|native_workflow", "libtmux|api_mixed"]
+)
+def test_copied_workflows_run_as_ordinary_readers(tmp_path: Path, key: str) -> None:
+    rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
+    fixture = run_examples.Fixture(tmp_path)
+    fixture.examples = {key: tmp_path / "copied reader"}
+    command = run_examples.cargo_run(rows[key], fixture)
+    assert command[1].endswith("/scripts/sandbox/sandbox_runner.py")
+    assert command[-2:] == [str(tmp_path / "copied reader"), str(fixture.socket)]
+    assert "test-support" not in rows[key].features.split(",")
+
+
+def test_build_output_selects_the_example_executable_not_a_dependency(tmp_path: Path) -> None:
+    (row,) = run_examples.parse_table("libtmux | native_workflow | blocking,plan\n")
+    binary = tmp_path / "target/debug/examples/native_workflow"
+    output = "\n".join(
+        json.dumps(record)
+        for record in [
+            {"reason": "compiler-artifact", "target": {"name": "libtmux", "kind": ["lib"]}},
+            {
+                "reason": "compiler-artifact",
+                "target": {"name": "native_workflow", "kind": ["example"]},
+                "executable": str(binary),
+            },
+            {"reason": "build-finished", "success": True},
+        ]
+    )
+    assert run_examples.example_executable(output, row) == binary
+
+
+def test_only_the_three_native_fixture_readers_need_copied_builds() -> None:
+    rows = run_examples.parse_table(run_examples.TABLE)
+    readers = run_examples.native_reader_keys(rows)
+    assert readers == {
+        "libtmux-blocking|native_workflow",
+        "libtmux|native_workflow",
+        "libtmux|api_mixed",
+    }
+    for row in rows:
+        command = run_examples.cargo_build(row, readers)
+        assert ("--message-format=json-render-diagnostics" in command) is (row.key in readers)
+
+
+def test_fixture_and_teardown_use_the_selected_tmux_without_ambient_selectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    binary = tmp_path / "selected tmux"
+    calls = tmp_path / "calls"
+    binary.write_text(
+        "#!/bin/sh\n"
+        'test -z "${TMUX+x}${TMUX_PANE+x}${LIBTMUX_SOCKET+x}'
+        '${LIBTMUX_SOCKET_PATH+x}${LIBTMUX_SOCKET_NAME+x}" || exit 70\n'
+        f'echo "$@" >> "{calls}"\n'
+    )
+    binary.chmod(0o700)
+    monkeypatch.setenv("LIBTMUX_TEST_TMUX", str(binary))
+    for name in (
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ):
+        monkeypatch.setenv(name, "ambient")
+    fixture = run_examples.Fixture(tmp_path)
+    fixture.tmux("-V")
+    fixture.stop()
+    assert [line.split()[-1] for line in calls.read_text().splitlines()] == ["-V", "kill-server"]
+
+
+def test_failed_stop_preserves_the_socket_for_inspection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LIBTMUX_TEST_TMUX", "/bin/false")
+    fixture = run_examples.Fixture(tmp_path)
+    with socket.socket(socket.AF_UNIX) as listener:
+        listener.bind(str(fixture.socket))
+        listener.listen()
+        with pytest.raises(RuntimeError, match="retained"):
+            fixture.stop()
+        assert fixture.socket.is_socket()

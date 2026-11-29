@@ -10,6 +10,20 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 /// What the binary was asked to do.
+///
+/// # Examples
+///
+/// Parse startup selection without connecting to tmux:
+///
+/// ```
+/// use std::ffi::{OsStr, OsString};
+/// use tmux_mcp::cli::{Options, Stop};
+///
+/// let options = Options::parse(["--socket-name", "work"].map(OsString::from))?;
+/// assert_eq!(options.socket_name.as_deref(), Some(OsStr::new("work")));
+/// assert!(options.socket_path.is_none());
+/// # Ok::<(), Stop>(())
+/// ```
 #[derive(Debug, Default, Eq, PartialEq)]
 pub struct Options {
     /// The socket path to talk to, from `-S`.
@@ -19,6 +33,18 @@ pub struct Options {
 }
 
 /// Why the binary is stopping before it serves anything.
+///
+/// # Examples
+///
+/// Help is a successful early exit; an incomplete selector is a usage error:
+///
+/// ```
+/// use std::ffi::OsString;
+/// use tmux_mcp::cli::{Options, Stop};
+///
+/// assert_eq!(Options::parse([OsString::from("--help")]), Err(Stop::Help));
+/// assert!(matches!(Options::parse([OsString::from("--socket")]), Err(Stop::Misuse(_))));
+/// ```
 #[derive(Debug, Eq, PartialEq)]
 pub enum Stop {
     /// Print the help text and exit successfully.

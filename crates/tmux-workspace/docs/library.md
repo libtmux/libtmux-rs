@@ -1,5 +1,5 @@
 Build tmux workspaces from [tmuxp](https://tmuxp.git-pull.com/)-style YAML,
-using [libtmux](https://docs.rs/libtmux).
+using [libtmux-tokio](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio).
 
 This is the library. The package also ships the `tmux-workspace` command, a
 native tmuxp: `cargo install tmux-workspace`, and
@@ -25,33 +25,32 @@ windows:
       - htop
 ```
 
-The Rust examples use `libtmux::test::TestServer` to own and clean up their
-daemon. Add `libtmux` with `test-support` alongside this crate and Tokio, as
-shown under [Install](#install). An application connecting to an existing
-server can omit that feature and the guard's shutdown call.
+The Rust examples use the normal Tokio client. `Server::new` selects the
+configured endpoint or lets tmux choose; tests can supply a private endpoint
+in the process environment. Add the dependencies under [Install](#install).
+Each example kills only the session it creates.
 
-Freeze a session someone built by hand back into one:
+Freeze a session back into one. This example scopes a temporary session:
 
 ```rust
-use libtmux::test::TestServer;
-use tmux_workspace::{freeze, Workspace};
+use libtmux_tokio::{NewSession, Server};
+use tmux_workspace::{Workspace, freeze};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Runs for real, against an isolated tmux under `/tmp/libtmux-rs-test/`.
-    // Your own code reaches a session someone left running through
-    // `libtmux::Server::new()?`.
-    let guard = TestServer::new().await?;
-    let session = guard.server().new_session("dev").await?;
-
-    let workspace = freeze(&session).await?;
-    let yaml = workspace.to_yaml();
-
-    // Keep it wherever the project keeps them:
-    //   std::fs::write("dev.yaml", &yaml)?;
-    assert_eq!(Workspace::from_yaml(&yaml)?, workspace);
-
-    guard.shutdown().await?;
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("workspace-freeze-{}", std::process::id())),
+            async |session| {
+                let workspace = freeze(session).await?;
+                let yaml = workspace.to_yaml();
+                assert_eq!(Workspace::from_yaml(&yaml)?, workspace);
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
@@ -63,40 +62,46 @@ running, not the command someone typed to start it.
 Build it:
 
 ```rust
-use libtmux::test::TestServer;
+use libtmux_tokio::{Error, Server};
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Runs for real, against an isolated tmux under `/tmp/libtmux-rs-test/`.
-    // Your own code reads the file, so a `./` start directory is the file's,
-    // and uses `libtmux::Server::new()?`:
-    //   let workspace = Workspace::from_file("dev.yaml")?;
-    let source = "
+    let mut workspace = Workspace::from_yaml(
+        "
 session_name: dev
 windows:
   - window_name: editor
     panes: [/bin/sh, /bin/sh]
-";
-    let workspace = Workspace::from_yaml(source)?;
-
-    let guard = TestServer::new().await?;
-    let session = WorkspaceBuilder::new(guard.server()).build(&workspace).await?;
-
-    assert_eq!(session.name().to_string_lossy(), "dev");
-    assert_eq!(session.windows().await?.len(), 1);
-
-    guard.shutdown().await?;
+",
+    )?;
+    workspace.session_name = format!("workspace-build-{}", std::process::id());
+    let server = Server::new()?;
+    let session = WorkspaceBuilder::new(&server).build_or_cleanup(&workspace).await?;
+    let observed = session.windows().await.map(|windows| {
+        assert_eq!(session.name().as_bytes(), workspace.session_name.as_bytes());
+        assert_eq!(windows.len(), 1);
+    });
+    let observed = Error::after_cleanup(observed, session.kill().await);
+    Error::after_cleanup(observed, server.shutdown().await)?;
     Ok(())
 }
 ```
 
-Builds validate every configured layout before sessions change. Unique name
+`build_or_cleanup` kills a partially built session when tmux supplied its
+creation receipt. `build` leaves a partially built workspace available for
+inspection. Both validate every configured layout before sessions change. Unique name
 abbreviations use the running daemon's version; a cold endpoint uses the
 selected client. Custom layouts need a checksum, a nonempty tree and enough
 pane cells, with at most 256 nested groups. Geometry correction and pruning
 remain tmux's responsibility. An empty layout string leaves the default
 arrangement in place.
+
+If the first creation has no verified receipt, `build` returns
+[`BuildError::CreationUnconfirmed`](crate::BuildError::CreationUnconfirmed)
+with the requested session name and original tmux error. It adopts no session
+by name and runs no later build step. Inspect the server before repeating the
+build: creation may have run even when a duplicate-name diagnostic was printed.
 
 `cargo run --example build` does all of this end to end: parse, list the
 plan's steps, build, and freeze the result back to YAML.
@@ -104,14 +109,13 @@ plan's steps, build, and freeze the result back to YAML.
 ## See what it would do first
 
 `plan` returns the work without doing any of it, so a caller can print it,
-count it, or decide against it:
+count it, or decide against it. This program needs no runtime or daemon:
 
 ```rust
-use libtmux::test::TestServer;
+use libtmux_tokio::Server;
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let workspace = Workspace::from_yaml(
         "
 session_name: dev
@@ -120,22 +124,15 @@ windows:
     panes: [/bin/sh, /bin/sh]
 ",
     )?;
-
-    let guard = TestServer::new().await?;
-    let plan = WorkspaceBuilder::new(guard.server()).plan(&workspace);
-
-    // Nothing has reached tmux, but every command is already known.
+    let server = Server::new()?;
+    let plan = WorkspaceBuilder::new(&server).plan(&workspace);
     let commands: Vec<_> = plan
         .preview()
         .into_iter()
         .flatten()
         .map(|command| command.summary().to_string())
         .collect();
-
     assert!(commands[0].contains("new-session"));
-    assert_eq!(guard.server().sessions().await?.len(), 0, "nothing ran");
-
-    guard.shutdown().await?;
     Ok(())
 }
 ```
@@ -154,7 +151,7 @@ where tmuxp's behaviour is surprising:
   so the next one is typed onto the same line. A pane's `enter: false` covers
   its `shell_command_before` commands, which are typed first.
 - `sleep_before` and `sleep_after` hold the same way, and are waited for in
-  tmux: each is a `libtmux::plan::Pause` between the commands it separates.
+  tmux: each is a `libtmux_tokio::plan::Pause` between the commands it separates.
 - `~` and `$NAME` or `${NAME}` expand from the loading process's environment
   in names, start directories, and `environment` and option values. An unset
   variable stays as written, and there is no escape: a frozen name holding
@@ -212,21 +209,24 @@ document the same way, tmuxp's; the last section of
 
 ## Install
 
-The command is a default feature; a library dependent leaves it, and clap
-with it, out:
+The native driver crates are unpublished. Start a binary project beside a
+`libtmux-rs` checkout:
 
 ```console
-$ cargo add tmux-workspace --no-default-features
+$ cargo new workspace-example
+$ cd workspace-example
 ```
 
-<details>
-<summary>Cargo.toml</summary>
+Set its `Cargo.toml` dependencies to:
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.1.2", default-features = false }
-libtmux = { version = "0.1.2", features = ["test-support"] }
+tmux-workspace = { path = "../libtmux-rs/crates/tmux-workspace", default-features = false }
+libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
-</details>
+`default-features = false` leaves the command and its dependencies out. Save
+any complete Rust example from this page as `src/main.rs`, then run
+`cargo run --quiet`. The preview starts no daemon. The live examples own their
+sessions and close their clients without killing an existing daemon.

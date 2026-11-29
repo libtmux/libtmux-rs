@@ -1,0 +1,21 @@
+# Changelog
+
+Notable changes to `libtmux-blocking`.
+
+## Unreleased
+
+### Added
+
+- `libtmux-blocking` creates sessions, arranges windows and panes, sends input,
+  waits and captures output synchronously. It uses the same requests and
+  snapshots as the Tokio client and has no Tokio runtime dependency.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- `Server::with_session`, `Session::with_window` and `Window::with_pane` clean
+  up the objects they create after success or failure. Their errors preserve
+  both the operation and cleanup failures when both occur.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- `ControlMode` sends commands, receives subscriptions and streams pane bytes
+  through blocking iterators. Streams report missed output and connection
+  failures. Enable `control-mode` with tmux 3.7 final or newer and a compatible
+  client.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))

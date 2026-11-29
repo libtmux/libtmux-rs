@@ -14,9 +14,10 @@ pull requests live in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Headings are sentence case: `## Platform support`, not `## Platform Support`.
 - `tmux` is lowercase everywhere, including at the start of a sentence —
   rewrite the sentence instead.
-- Crate names are as published and in backticks: `libtmux`, `libtmux-macros`,
-  `tmux-mcp`, `tmux-workspace`. The repository is `libtmux-rs`; the crate is
-  `libtmux`. They are not interchangeable.
+- Crate names are as published and in backticks: `libtmux-core`,
+  `libtmux-blocking`, `libtmux-tokio`, `libtmux`, `libtmux-macros`, `tmux-mcp`
+  and `tmux-workspace`. The repository is `libtmux-rs`; `libtmux` names the
+  facade crate. They are not interchangeable.
 - Write `prerelease`, not `pre-release`. Write `changelog`, not `change log`.
 - Rust is capitalised; `rustdoc`, `rustfmt`, `clippy`, and `cargo` are not,
   except at the start of a sentence.
@@ -46,11 +47,13 @@ Both the root `README.md` and each crate's `README.md` follow this shape:
 - **Short paragraphs, no inventories.** Keep paragraphs to three lines or
   fewer, turn lists of facts into bullets, and omit feature inventories,
   toolchain patch versions, CI matrix logs, and gate boilerplate.
-- **Executable examples.** Rust examples on the five wired README pages (listed
+- **Executable examples.** Rust examples on the wired README pages (listed
   in [`CONTRIBUTING.md`](CONTRIBUTING.md)) are compiled by `cargo test --doc`,
   and longer programs live in `examples/` where `just examples` runs them.
-  Examples start with their imports and own a private server through
-  `TestServer`, never shell `tmux`, `tmux kill-server`, or `rm`.
+  Start examples with imports. Show ordinary operations through the public
+  client. Use scoped helpers to clean up created objects, including on failure.
+  The example harness supplies a private socket and the selected tmux binary.
+  Use `TestServer` in an example about owning or tearing down a test daemon.
 - **Headline features.** Typed queries, the planner and `Planner::explain`,
   chaining, and control mode each get a section with a linked heading and an
   example. Describe none the crate lacks.
@@ -87,10 +90,10 @@ channel inside a type is not documentation.
 
 **Sections, when they say something.**
 
-- `# Examples` on every crate-root type. This is enforced, though the check is
-  cruder than the rule: it accepts any fenced block in the type's own
-  documentation, so the heading is the convention and the block is the gate.
-  See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- Use `# Examples` on public type pages. A visible reexport can link to the
+  defining type's example. Mark snippets that only compile with `no_run`
+  and expected compiler rejections with `compile_fail`. The example coverage
+  report distinguishes those blocks from runnable Rust.
 - `# Errors` on anything returning `Result`, naming the conditions rather than
   restating that it can fail.
 - `# Panics` where a caller could trip one. Where nothing can, "Never panics"
@@ -114,8 +117,8 @@ shows. Hide the setup with `#` so the example stays short and still compiles:
 
 ```rust
 /// ```no_run
-/// # async fn example(server: &libtmux::Server) -> Result<(), libtmux::Error> {
-/// use libtmux::AccessMode;
+/// # async fn example(server: &libtmux_tokio::Server) -> Result<(), libtmux_tokio::Error> {
+/// use libtmux_tokio::AccessMode;
 ///
 /// server.grant_access("observer", AccessMode::ReadOnly).await?;
 /// # Ok(())
@@ -123,9 +126,9 @@ shows. Hide the setup with `#` so the example stays short and still compiles:
 /// ```
 ```
 
-The hidden `async fn example` wrapper is the shape used throughout this crate.
-Use `no_run` when the example needs a server it does not start, and a real
-`TestServer` when the behavior is the point.
+A `no_run` example may borrow a server from its caller. For an executable
+example, call the function and check its result. Keep setup visible when the
+reader needs it to reproduce the behaviour.
 
 **Link with intra-doc links.** `[`Server::hierarchy`]` over "see the hierarchy
 method below" — the link survives a rename and a reader can follow it.
@@ -163,8 +166,10 @@ keeping the same brevity and upkeep bar.
 ## Changelog
 
 Each published crate keeps its own `CHANGELOG.md` beside its `Cargo.toml`
-(`crates/libtmux/CHANGELOG.md`, `crates/libtmux-macros/CHANGELOG.md`,
-`crates/tmux-mcp/CHANGELOG.md`, `crates/tmux-workspace/CHANGELOG.md`), and an
+(`crates/libtmux-core/CHANGELOG.md`, `crates/libtmux-blocking/CHANGELOG.md`,
+`crates/libtmux-tokio/CHANGELOG.md`, `crates/libtmux/CHANGELOG.md`,
+`crates/libtmux-macros/CHANGELOG.md`, `crates/tmux-mcp/CHANGELOG.md` and
+`crates/tmux-workspace/CHANGELOG.md`), and an
 entry lives in the single file of the crate it changes. The root
 `CHANGELOG.md` holds cross-crate changes, documentation, CI, tests, release
 tooling, and each release's opening version summary.

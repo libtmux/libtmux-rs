@@ -9,13 +9,24 @@ pub use freeze::freeze;
 
 use std::path::Path;
 
-use libtmux::plan::{
-    KillWindow, NewSession, NewWindow, PaneSlot, Pause, Plan, Planner, SelectLayout, SelectPane,
-    SelectWindow, SendKeys, SessionSlot, SetEnvironment, SetOption, Slot, SplitWindow, WindowSlot,
+use libtmux_core::plan::{
+    KillWindow, NewSession, NewWindow, OperationReport, OperationValue, PaneSlot, Pause, Plan,
+    Planner, SelectLayout, SelectPane, SelectWindow, SendKeys, SessionSlot, SetEnvironment,
+    SetOption, Slot, SplitWindow, WindowSlot,
 };
-use libtmux::{Server, Session, SessionId};
+use libtmux_tokio::{CreatedSession, Server, Session};
 
 /// A failure while building a workspace.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_workspace::{BuildError, Workspace};
+///
+/// let configured = Workspace::from_yaml("session_name: []\nwindows: []\n")
+///     .map_err(BuildError::from);
+/// assert!(matches!(configured, Err(BuildError::Config(_))));
+/// ```
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum BuildError {
@@ -25,7 +36,7 @@ pub enum BuildError {
 
     /// tmux refused an operation, or could not be reached.
     #[error(transparent)]
-    Tmux(#[from] libtmux::Error),
+    Tmux(#[from] libtmux_tokio::Error),
 
     /// tmux created a session without the window it always creates.
     ///
@@ -47,18 +58,55 @@ pub enum BuildError {
         detail: String,
     },
 
-    /// A session with the requested name already exists.
+    /// A build failed and killing its verified session also failed.
+    #[error("{build}. Cleaning up the created session also failed: {cleanup}")]
+    Cleanup {
+        /// The failure that interrupted the build.
+        #[source]
+        build: Box<BuildError>,
+        /// The error returned while killing the session recorded by tmux.
+        cleanup: Box<libtmux_tokio::Error>,
+    },
+
+    /// The first session creation has no verified receipt.
     ///
-    /// Building into an existing session would interleave windows with
-    /// whatever is already there, so it is refused rather than guessed at.
-    #[error("a session named {name} already exists")]
-    SessionExists {
-        /// The name that was already taken.
+    /// No existing session is adopted and no later build step runs. Inspect the
+    /// server before repeating the build: the requested creation may have run.
+    #[error("workspace session {name} creation was not acknowledged: {source}")]
+    CreationUnconfirmed {
+        /// The application-owned session name requested by the workspace.
         name: String,
+        /// The original creation failure, including its effect evidence.
+        #[source]
+        source: Box<libtmux_tokio::Error>,
     },
 }
 
+// A workspace plan starts with exactly one session creation. Later operations
+// can carry window and pane receipts of their own.
+fn first_session_receipt(operations: &[OperationReport]) -> Option<&CreatedSession> {
+    match operations.first()?.value()? {
+        OperationValue::CreatedSession(session) => Some(session),
+        _ => None,
+    }
+}
+
 /// Creates tmux sessions from workspace configurations.
+///
+/// # Examples
+///
+/// Preview a build without a runtime or daemon:
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_workspace::{Workspace, WorkspaceBuilder};
+///
+/// let workspace = Workspace::from_yaml("session_name: build\nwindows: []\n")?;
+/// let server = Server::new()?;
+/// let plan = WorkspaceBuilder::new(&server).plan(&workspace);
+/// assert!(!plan.is_empty());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug)]
 pub struct WorkspaceBuilder<'server> {
     server: &'server Server,
@@ -93,9 +141,7 @@ impl<'server> WorkspaceBuilder<'server> {
     /// ",
     /// )?;
     ///
-    /// let server = libtmux::Server::builder()
-    ///     .socket_path("/tmp/libtmux-rs-test/plan-example.sock")
-    ///     .build()?;
+    /// let server = libtmux_tokio::Server::new()?;
     /// let plan = WorkspaceBuilder::new(&server).plan(&workspace);
     ///
     /// // Nothing has run, but the first command is already known.
@@ -234,13 +280,57 @@ impl<'server> WorkspaceBuilder<'server> {
     ///
     /// Windows and panes are created in the order the configuration lists
     /// them. Nothing is attached: the caller decides whether to take over a
-    /// terminal.
+    /// terminal. A failure after acknowledged creation can leave a partial
+    /// workspace for inspection. Use [`Self::build_or_cleanup`] when the
+    /// caller wants that session killed on error.
     ///
     /// # Errors
     ///
-    /// Returns an error when a session of the same name exists, or when tmux
-    /// refuses any step.
+    /// Returns an error when tmux refuses a step or its reply is unconfirmed.
+    /// [`BuildError::CreationUnconfirmed`] preserves an unknown initial
+    /// creation effect. No session is adopted by name after a missing receipt.
+    /// Layout validation failures preserve their cause before creation starts.
     pub async fn build(&self, workspace: &Workspace) -> Result<Session, BuildError> {
+        self.build_recording(workspace, &mut None).await
+    }
+
+    /// Build a workspace and clean up its verified session on a build error.
+    ///
+    /// On success the caller owns the returned session. On failure the first
+    /// operation's receipt identifies the session and its daemon generation.
+    /// An unacknowledged creation remains uncertain. Global option changes
+    /// made before the failure remain in effect.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original build error after successful cleanup.
+    /// [`BuildError::Cleanup`] retains both errors if cleanup fails too.
+    ///
+    /// # Cancel safety
+    ///
+    /// Cleanup runs when the awaited build returns an error. Dropping the
+    /// future during the build or its cleanup can leave a partial session.
+    /// Inspect the daemon before retrying a cancelled build.
+    pub async fn build_or_cleanup(&self, workspace: &Workspace) -> Result<Session, BuildError> {
+        let mut created = None;
+        let result = self.build_recording(workspace, &mut created).await;
+        match (result, created) {
+            (Err(build), Some(receipt)) => match self.server.kill_created_session(&receipt).await {
+                Ok(()) => Err(build),
+                Err(cleanup) => Err(BuildError::Cleanup {
+                    build: Box::new(build),
+                    cleanup: Box::new(cleanup),
+                }),
+            },
+            (result, _) => result,
+        }
+    }
+
+    async fn build_recording(
+        &self,
+        workspace: &Workspace,
+        created: &mut Option<CreatedSession>,
+    ) -> Result<Session, BuildError> {
         self.server
             .validate_layouts(workspace.windows.iter().filter_map(|window| {
                 window
@@ -253,20 +343,33 @@ impl<'server> WorkspaceBuilder<'server> {
         let plan = self.plan(workspace);
         // Marked, because a workspace is mostly a creation followed by the
         // typing that decorates it, which is the shape the fold is for.
-        let result = plan.run(self.server, Planner::Marked).await?;
+        let result = self.server.run_plan(&plan, Planner::Marked).await;
+        *created = match &result {
+            Ok(plan) => first_session_receipt(plan.operations()),
+            Err(source @ libtmux_tokio::Error::PlanInterrupted { completed, .. }) => {
+                first_session_receipt(completed).or_else(|| source.creation_receipt())
+            }
+            Err(source) => source.creation_receipt(),
+        }
+        .cloned();
+        let result = result.map_err(|source| {
+            if source.operation_effect() == Some(libtmux_core::Effect::Unknown)
+                && source.creation_receipt().is_none()
+                && !matches!(&source, libtmux_tokio::Error::PlanInterrupted { .. })
+            {
+                BuildError::CreationUnconfirmed {
+                    name: workspace.session_name.clone(),
+                    source: Box::new(source),
+                }
+            } else {
+                BuildError::Tmux(source)
+            }
+        })?;
         if !result.is_complete() {
-            // Asked after the fact rather than checked before: a name can be
-            // taken between a check and a create, so tmux refusing is the only
-            // answer that cannot be stale.
             let refusal = result
                 .steps()
                 .iter()
-                .find_map(libtmux::plan::StepOutcome::refusal);
-            if matches!(refusal.as_ref(), Some(libtmux::Error::SessionExists { .. })) {
-                return Err(BuildError::SessionExists {
-                    name: workspace.session_name.clone(),
-                });
-            }
+                .find_map(libtmux_tokio::plan::StepOutcome::refusal);
             return match refusal {
                 Some(error) if result.created(0).is_some() => {
                     Err(error.after_effect("workspace-build").into())
@@ -282,20 +385,15 @@ impl<'server> WorkspaceBuilder<'server> {
             };
         }
 
-        let created = result
-            .created(0)
-            .and_then(|id| id.to_str())
-            .and_then(|id| id.parse::<SessionId>().ok())
+        let receipt = created
+            .as_ref()
             .ok_or_else(|| BuildError::MissingInitialWindow {
                 name: workspace.session_name.clone(),
             })?;
         self.server
-            .session_by_id(&created)
+            .inspect_session(receipt)
             .await
-            .map_err(|error| error.after_effect("workspace-build"))?
-            .ok_or_else(|| BuildError::MissingInitialWindow {
-                name: workspace.session_name.clone(),
-            })
+            .map_err(|error| error.after_effect("workspace-build").into())
     }
 
     fn session_op(workspace: &Workspace) -> NewSession {
@@ -460,16 +558,6 @@ fn referenced(text: &str) -> impl Iterator<Item = &str> {
             .then_some(name)
     })
 }
-
-/// Compiles the `libtmux-macros` README's examples, and nothing else.
-///
-/// It cannot be compiled from `libtmux-macros`, whose only dependency on
-/// `libtmux` is deliberately renamed so the UI tests prove the derive resolves
-/// the crate. Here `libtmux` is an ordinary dependency under its own name,
-/// which is the case a reader of that README is in.
-#[cfg(doctest)]
-#[doc = include_str!("../libtmux-macros-README.md")]
-pub struct MacrosReadme;
 
 /// The `tmux-workspace` command's reference, rendered with the library's
 /// documentation so it is readable on docs.rs and a link to it is checked

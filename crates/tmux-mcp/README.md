@@ -1,8 +1,8 @@
 <!-- libtmux-logo -->
 <div align="center">
   <picture>
-    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/HEAD/crates/tmux-mcp/assets/logo.svg" type="image/svg+xml">
-    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/HEAD/crates/tmux-mcp/assets/logo.png" width="128" height="128" alt="libtmux for Rust MCP">
+    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/tmux-mcp/assets/logo.svg" type="image/svg+xml">
+    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/tmux-mcp/assets/logo.png" width="128" height="128" alt="libtmux for Rust MCP">
   </picture>
 </div>
 <!-- /libtmux-logo -->
@@ -412,6 +412,28 @@ Each result row keeps its own `content`, `structuredContent`, `_meta`, and
 
 ## The tools
 
+### [`select_window`][select_window]: choose a listed link
+
+[`list_windows`][list_windows] returns one row per session link. Copy the row's
+`link` object into [`select_window`][select_window] or
+[`move_window`][move_window], including the observed daemon generation:
+
+```json
+{
+  "link": {
+    "session_id": "$1",
+    "index": 2,
+    "window_id": "@3",
+    "generation": {"pid": 123, "started": 456}
+  }
+}
+```
+
+Those example values stand for the link returned by your listing. Selection
+and movement check its session, index, window and generation in the command
+queue. A `link_gone` error requires a fresh listing; another session may still
+hold the window. A successful move returns the new placement in `link`.
+
 Tools belong to toolsets, and an operator grants or withholds a toolset as a
 whole. The [generated tool reference](TOOLS.md) lists every tool's routes and
 capabilities, and the [tool pages][tools] publish it.
@@ -537,11 +559,14 @@ fields.
 ### Asking first: annotations
 
 The server has no confirmation policy. A client decides whether to ask a
-person before a call from each tool's four MCP annotations, derived from its
-capability record.
+person before a call. Every tool's whole-call hints are `readOnlyHint: false`,
+`destructiveHint: true`, `idempotentHint: false`, and `openWorldHint: true`.
+
+Configured aliases, hooks and jobs can add effects even to inspect calls.
+Capability records describe direct operations separately from these hints.
 
 Selecting tools shapes what a client is offered, not the tmux user's authority.
-[The contract][contract-asking] maps tools to annotations.
+[The contract][contract-asking] explains the whole-call annotations.
 
 ## What comes back
 
@@ -560,8 +585,11 @@ without reading prose:
 {"kind": "object_gone", "retryable": false, "stale": true}
 ```
 
-- **`stale`** means the target is gone, so look again before you retry.
+- **`stale`** means the saved observation changed, so refresh the listing.
 - **`retryable`** means the same call is safe to repeat unchanged.
+- **`link_gone`** means the saved window placement was withdrawn or reindexed.
+  **`object_gone`** means the window has no surviving link, and
+  **`server_replaced`** means the reference names another daemon generation.
 - **`partial_effect`** (a `kind`) means tmux accepted part of a multi-step call
   before a later step failed. Inspect the current state first.
 
@@ -650,7 +678,7 @@ This crate: the `tmux-mcp` command a client launches, and the library behind
 it. [`TmuxTools`] is the tool surface, and [`Selection`] is the toolset
 choice.
 
-### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux): the client under it
+### [`libtmux-tokio`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio): the client under it
 
 The async tmux client and object model that every tool calls. [Its
 README][libtmux-guide] covers filtering, waiting, and control mode.
@@ -743,7 +771,7 @@ or [MIT license](LICENSE-MIT) at your option.
 [example-refused]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/examples/refused.rs
 [example-readonly]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/examples/readonly.rs
 [example-budget]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/examples/budget.rs
-[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md
+[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/README.md
 [workspace-agent]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-workspace/README.md#let-an-agent-watch-it
 [toolset-inspect]: https://libtmux.org/en/rs/latest/mcp/topics/tool-selection/#toolsets-inspect
 [toolset-manage]: https://libtmux.org/en/rs/latest/mcp/topics/tool-selection/#toolsets-manage

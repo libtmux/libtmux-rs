@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import os
-import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import fixture_root
@@ -51,20 +51,24 @@ def test_a_socket_nothing_answers_on_is_a_leak(tmp_path: Path) -> None:
     assert fixture_root.abandoned(tmp_path) == [path]
 
 
-@pytest.mark.skipif(shutil.which("tmux") is None, reason="needs tmux")
-def test_a_socket_a_server_answers_on_is_in_use(tmp_path: Path) -> None:
-    path = tmp_path / "live.sock"
-    env = {**os.environ, "TMUX": "", "SHELL": "/bin/sh"}
-    subprocess.run(
-        ["tmux", "-f", "/dev/null", "-S", str(path), "new-session", "-d"],
-        check=True,
-        env=env,
-        stdin=subprocess.DEVNULL,
-    )
-    try:
-        assert fixture_root.abandoned(tmp_path) == []
-    finally:
-        subprocess.run(["tmux", "-S", str(path), "kill-server"], check=False, capture_output=True)
+def test_a_socket_a_server_answers_on_is_in_use() -> None:
+    env = fixture_root.clean_environment(os.environ)
+    tmux = fixture_root.pick_tmux(env)
+    if tmux is None:
+        pytest.skip("needs the selected tmux")
+    env["SHELL"] = "/bin/sh"
+    fixture_root.DEFAULT_ROOT.mkdir(mode=0o700, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=fixture_root.DEFAULT_ROOT) as owned:
+        directory = Path(owned)
+        path = directory / "live.sock"
+        command = [tmux, "-f", "/dev/null", "-S", str(path)]
+        subprocess.run(
+            [*command, "new-session", "-d"], check=True, env=env, stdin=subprocess.DEVNULL
+        )
+        try:
+            assert fixture_root.abandoned(directory) == []
+        finally:
+            subprocess.run([*command, "kill-server"], check=True, env=env, capture_output=True)
 
 
 def test_an_absent_root_leaks_nothing_and_says_so(
@@ -87,3 +91,26 @@ def test_a_leak_fails_and_names_what_is_left(
     err = capsys.readouterr().err
     assert "the fixture root still holds:\n  stray\n" in err
     assert "TestServer" in err
+
+
+def test_liveness_probe_uses_the_selected_tmux_and_clears_server_selectors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selected = tmp_path / "selected tmux"
+    selected.write_text(
+        "#!/bin/sh\n"
+        'test -z "${TMUX+x}${TMUX_PANE+x}${LIBTMUX_SOCKET+x}'
+        '${LIBTMUX_SOCKET_PATH+x}${LIBTMUX_SOCKET_NAME+x}" || exit 1\n'
+        'test "$1" = "-N" && test "$2" = "-S" && test "$4" = "list-sessions"\n'
+    )
+    selected.chmod(0o700)
+    monkeypatch.setenv("LIBTMUX_TEST_TMUX", str(selected))
+    for name in (
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ):
+        monkeypatch.setenv(name, "inherited")
+    assert fixture_root.server_answers(tmp_path / "socket")

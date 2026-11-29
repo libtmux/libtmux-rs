@@ -6,7 +6,19 @@ pub(super) fn rules() -> Value {
             "HOME",
             "Path expansion and default configuration directories",
         ),
-        ("PATH", "Native executable, editor, and Python lookup"),
+        ("PATH", "Native tmux executable, editor, and Python lookup"),
+        (
+            "LIBTMUX_SOCKET_PATH",
+            "Socket path when neither -S nor -L is supplied; empty or whitespace is unset; wins over LIBTMUX_SOCKET",
+        ),
+        (
+            "LIBTMUX_SOCKET",
+            "Socket name when -S and -L are absent and LIBTMUX_SOCKET_PATH is unset; empty or whitespace is unset",
+        ),
+        (
+            "TMUX_TMPDIR",
+            "Native tmux directory for default and named sockets; ignored by an explicit socket path",
+        ),
         (
             "TMUXP_CONFIGDIR",
             "Nonempty value selects the workspace configuration directory",
@@ -21,7 +33,6 @@ pub(super) fn rules() -> Value {
             "Selected socket fallback, current-session identity, and attach versus switch-client",
         ),
         ("TMUX_PANE", "Current pane and append target selection"),
-        ("LIBTMUX_TEST_TMUX", "Explicit tmux executable selection"),
         (
             "SHELL",
             "Pane shell fallback when the workspace does not select one",

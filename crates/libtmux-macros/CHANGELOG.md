@@ -16,6 +16,13 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `Filterable` derives work through `libtmux-core`, `libtmux-blocking`,
+  `libtmux-tokio` or `libtmux`, including renamed dependencies. Enable
+  `derive` on the package you use. Plain-value queries need no runtime.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
 ## 0.1.2 - 2026-11-01
 
 No entries for `libtmux-macros`.

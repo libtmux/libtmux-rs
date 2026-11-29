@@ -12,6 +12,15 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 /// A workspace configuration failure.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_workspace::{ConfigError, Workspace};
+///
+/// let invalid = Workspace::from_yaml("session_name: []\nwindows: []\n");
+/// assert!(matches!(invalid, Err(ConfigError::Invalid { .. })));
+/// ```
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum ConfigError {
@@ -97,6 +106,17 @@ impl Problem {
 }
 
 /// One workspace: a session and the windows it should contain.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_workspace::Workspace;
+///
+/// let workspace = Workspace::from_yaml("session_name: build\nwindows: []\n")?;
+/// assert_eq!(workspace.session_name, "build");
+/// assert!(workspace.windows.is_empty());
+/// # Ok::<(), tmux_workspace::ConfigError>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Workspace {
     /// The session name to create.
@@ -125,6 +145,20 @@ pub struct Workspace {
 }
 
 /// One window and the panes it should contain.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_workspace::Workspace;
+///
+/// let workspace = Workspace::from_yaml(
+///     "session_name: build\nwindows:\n  - window_name: tests\n    panes: [cargo test]\n",
+/// )?;
+/// let window = &workspace.windows[0];
+/// assert_eq!(window.window_name.as_deref(), Some("tests"));
+/// assert_eq!(window.panes.len(), 1);
+/// # Ok::<(), tmux_workspace::ConfigError>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WindowConfig {
     /// The window name, or `None` to let tmux choose.
@@ -161,6 +195,20 @@ pub struct WindowConfig {
 /// The default is a pane that runs nothing and would press Enter after
 /// anything it were given, which is what tmuxp's `- pane`, `- blank` and an
 /// empty `-` all mean.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_workspace::{PaneConfig, ShellCommand};
+///
+/// let pane = PaneConfig {
+///     shell_commands: vec![ShellCommand::new("cargo test")],
+///     enter: false,
+///     ..PaneConfig::default()
+/// };
+/// assert!(!pane.enter, "leave the command for a person to submit");
+/// assert_eq!(pane.shell_commands[0].cmd, "cargo test");
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PaneConfig {
     /// Commands run in this pane before [`Self::shell_commands`], in order,
@@ -258,7 +306,7 @@ pub struct ShellCommand {
     pub enter: Option<bool>,
     /// How long to wait before typing it. `None` keeps whatever is in force.
     ///
-    /// The wait is a [`libtmux::plan::Pause`], so it happens in tmux and
+    /// The wait is a [`libtmux_tokio::plan::Pause`], so it happens in tmux and
     /// holds the steps after it. tmux keeps typed input until the pane reads
     /// it, so a sleep that only waited for a shell to start is not needed.
     pub sleep_before: Option<Duration>,

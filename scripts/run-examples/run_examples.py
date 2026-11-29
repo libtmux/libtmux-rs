@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -38,6 +39,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixture-root"))
 from fixture_root import abandoned
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "sandbox"))
+from sandbox_runner import clean_environment
+
 ROOT = Path(__file__).resolve().parents[2]
 DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 
@@ -48,7 +52,8 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 #
 # The last column is a list of words: `control` for an example that needs
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
-# pane does and is handed this script's server by name.
+# pane does and is handed this script's server by name, and `socket` for one
+# that takes the fixture socket as a command-line argument. `copied` runs the example binary retained at build time.
 #
 # The column before it is what the example must print, and it answers two
 # questions a leak check cannot.
@@ -65,27 +70,35 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 # matched nothing every time; `scratch` printed a line count and none of the
 # session it built. Naming what each is for makes that a failure.
 TABLE = """
-libtmux  | api_construction | query | | | construction: private daemon started by new_session
-libtmux  | api_listings | query | | | listings: 1 session, 2 windows, 2 panes
-libtmux  | api_creation | query | | | creation: 2 windows, 4 panes
-libtmux  | api_query | query | | | query: prod-api
-libtmux  | api_cardinality | query | | | cardinality: none, one, multiple
-libtmux  | api_input | query | | | input: C-c is text
-libtmux  | api_capture | query | | | capture: first line, second line
-libtmux  | inspect  |                                               |    |               | examples | pane
-libtmux  | find     | query                                         | sh |               | in window | pane
-libtmux  | scratch  | test-support                                  |    |               | hello from tmux
-libtmux  | sweep    | test-support                                  |    |               | fixture
-libtmux  | watch    | control-mode,test-support                     |    |               | on the same socket | control
-libtmux  | matrix   | plan,control-mode,blocking,test-support,query |    |               | every mode built the same thing: true
-libtmux  | orchestrate | test-support                              |    |               | 3 of 3 jobs finished
-libtmux  | recover  | test-support                                  |    |               | is_object_gone: false
+libtmux-tokio | api_construction | query | | | construction: private daemon started by new_session
+libtmux-tokio | api_listings | query | | | listings: 1 session, 2 windows, 2 panes
+libtmux-tokio | api_creation | query | | | creation: 2 windows, 4 panes
+libtmux-tokio | api_query | query | | | query: prod-api
+libtmux-tokio | api_cardinality | query | | | cardinality: none, one, multiple
+libtmux-tokio | api_input | query | | | input: C-c is text
+libtmux-tokio | api_capture | query | | | capture: first line, second line
+libtmux-tokio | inspect  |                                               |    |               | examples | pane
+libtmux-tokio | find     | query                                         | sh |               | in window | pane
+libtmux-tokio | scratch  |  |    |               | hello from tmux
+libtmux-tokio | sweep    | test-support                                  |    |               | fixture
+libtmux-tokio | watch    | control-mode |    |               | on the same socket | control
+libtmux-tokio | matrix   | plan,control-mode,query |    |               | every mode built the same thing: true
+libtmux-tokio | orchestrate |  |    |               | 3 of 3 jobs finished
+libtmux-tokio | recover  |  |    |               | is_object_gone: false
+libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
+libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
+libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
 tmux-mcp | run_and_wait |                                           |    |               | waited: Matched | control
 tmux-mcp | follow   |                                               |    |               | saw 200 of 200 lines, missed: false | control
 tmux-mcp | refused  |                                               |    |               | send_keys refused: Mcp error: -32602: tool send_keys is not offered
+tmux-mcp | wire_capture | | | | wire capture: visible screen, 23 older rows omitted
+tmux-mcp | wire_navigation | | | | wire navigation: session $1, window @4 at index 2, pane %3
+tmux-mcp | wire_environment | | | | wire environment: withheld values and removed names remain distinct
+tmux-mcp | wire_input | | | | wire input: literal text, named keys and byte counts
+tmux-mcp | wire_observation | | | | wire observation: deadline and a capped search are incomplete outcomes
 tmux-workspace | build |                                              |    |               | built editor: 2 panes
 tmux-workspace | strict |                                             |    |               | strict: refused: workspace configuration is invalid at line 8
 """
@@ -132,8 +145,8 @@ class Row:
 def parse_table(text: str) -> list[Row]:
     """The rows of `text`: `#` comments and blank lines dropped, fields trimmed.
 
-    >>> parse_table("# note\\nlibtmux | scratch | test-support | | | hello # why\\n")
-    [Row(crate='libtmux', example='scratch', features='test-support', arguments='', driver='', expect='hello', needs='')]
+    >>> parse_table("# note\\nlibtmux-tokio | scratch | | | | hello # why\\n")
+    [Row(crate='libtmux-tokio', example='scratch', features='', arguments='', driver='', expect='hello', needs='')]
     """
     rows = []
     for raw in text.splitlines():
@@ -208,22 +221,56 @@ def cargo_options(row: Row) -> list[str]:
     return options
 
 
+def native_reader_keys(rows: Iterable[Row]) -> set[str]:
+    """Readers exercised as external programs against the owned private socket."""
+    return {row.key for row in rows if row.needs_word("copied")}
+
+
+def cargo_build(row: Row, readers: set[str]) -> list[str]:
+    """Preserve compiler diagnostics while recording a needed reader's path."""
+    command = ["cargo", "build", *cargo_options(row)]
+    if row.key in readers:
+        command.append("--message-format=json-render-diagnostics")
+    return command
+
+
+def example_executable(output: str, row: Row) -> Path:
+    """The executable Cargo built for this example, rather than a dependency."""
+    artifacts = [json.loads(line) for line in output.splitlines() if line.strip()]
+    paths = [
+        Path(artifact["executable"])
+        for artifact in artifacts
+        if artifact.get("reason") == "compiler-artifact"
+        and artifact.get("target", {}).get("name") == row.example
+        and "example" in artifact.get("target", {}).get("kind", [])
+        and artifact.get("executable")
+    ]
+    if len(paths) != 1:
+        raise ValueError(f"expected one executable for {row.key}, found {len(paths)}")
+    return paths[0]
+
+
 class Fixture:
     """A tmux server this script owns, which the `pane` examples are handed by name."""
 
     def __init__(self, directory: Path) -> None:
+        self.environ = clean_environment(os.environ)
+        self.executable = self.environ.get("LIBTMUX_TEST_TMUX", "tmux")
         self.directory = directory
         self.socket = directory / "server.sock"
         self.tmux_value = ""
         self.version = ""
+        self.examples: dict[str, Path] = {}
 
     def tmux(self, *arguments: str) -> str:
         return subprocess.run(
-            ["tmux", "-f", "/dev/null", "-S", str(self.socket), *arguments],
+            [self.executable, "-f", "/dev/null", "-S", str(self.socket), *arguments],
+            env=self.environ,
             capture_output=True,
             stdin=subprocess.DEVNULL,
             text=True,
             check=True,
+            timeout=10,
         ).stdout.strip()
 
     def start(self) -> None:
@@ -245,22 +292,45 @@ class Fixture:
         self.version = self.tmux("display-message", "-p", "#{version}")
 
     def stop(self) -> None:
-        subprocess.run(
-            ["tmux", "-f", "/dev/null", "-S", str(self.socket), "kill-server"],
-            capture_output=True,
-            stdin=subprocess.DEVNULL,
-            check=False,
-        )
+        try:
+            self.tmux("kill-server")
+        except subprocess.CalledProcessError as error:
+            if self.socket.exists():
+                raise RuntimeError(f"kill-server failed; retained {self.directory}") from error
+            return
+
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            try:
+                with socket.socket(socket.AF_UNIX) as probe:
+                    probe.settimeout(0.1)
+                    probe.connect(str(self.socket))
+            except (FileNotFoundError, ConnectionRefusedError):
+                return
+            except TimeoutError:
+                pass
+            time.sleep(0.05)
+        raise RuntimeError(f"server still listening; retained {self.directory}")
 
 
-def cargo_run(row: Row) -> list[str]:
+def cargo_run(row: Row, fixture: Fixture) -> list[str]:
     """The `cargo run` command for a row; its environment is `run_environment`."""
-    return ["cargo", "run", *cargo_options(row), "--", *row.arguments.split()]
+    arguments = row.arguments.split()
+    if row.needs_word("socket"):
+        arguments.append(str(fixture.socket))
+    if row.needs_word("copied"):
+        return [
+            sys.executable,
+            str(ROOT / "scripts/sandbox/sandbox_runner.py"),
+            str(fixture.examples[row.key]),
+            *arguments,
+        ]
+    return ["cargo", "run", *cargo_options(row), "--", *arguments]
 
 
 def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
     """`cargo run`, naming the fixture server for a `pane` example and no other."""
-    environ = dict(os.environ)
+    environ = clean_environment(os.environ)
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
     if row.needs_word("pane"):
         environ["LIBTMUX_SANDBOX_TMUX"] = fixture.tmux_value
@@ -268,10 +338,12 @@ def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
 
 
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
+    listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
+    original = fixture.tmux(*listing) if row.needs_word("copied") else None
     with (
         out.open("wb") as log,
         subprocess.Popen(
-            cargo_run(row),
+            cargo_run(row, fixture),
             cwd=ROOT,
             env=run_environment(row, fixture),
             stdin=subprocess.DEVNULL,
@@ -288,6 +360,9 @@ def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
             sys.stdout.buffer.write(chunk)
             sys.stdout.buffer.flush()
             log.write(chunk)
+    if original is not None and fixture.tmux(*listing) != original:
+        print(f"{row.key} changed the existing sessions or daemon", file=sys.stderr)
+        return False
     return child.returncode == 0
 
 
@@ -299,7 +374,7 @@ def run_driven(row: Row, fixture: Fixture, out: Path) -> bool:
     with (
         out.open("wb") as log,
         subprocess.Popen(
-            cargo_run(row),
+            cargo_run(row, fixture),
             cwd=ROOT,
             env=run_environment(row, fixture),
             stdin=subprocess.PIPE,
@@ -333,6 +408,7 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
         TMUX_PANE="%0",
         LIBTMUX_SOCKET_PATH=str(fixture.socket),
         LIBTMUX_SOCKET="not-the-default",
+        LIBTMUX_SOCKET_NAME="not-the-default",
     )
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
     with probe.open("wb") as log:
@@ -342,7 +418,7 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
                 "run",
                 "--quiet",
                 "--manifest-path",
-                "crates/libtmux/Cargo.toml",
+                "crates/libtmux-tokio/Cargo.toml",
                 "--example",
                 "inspect",
             ],
@@ -394,10 +470,25 @@ def main() -> int:
         # cost. A driven example measures how long its server takes to answer,
         # and a cold build inside that window reads as a server that never did.
         print(f"building {len(rows)} examples")
+        readers = native_reader_keys(rows)
         for row in rows:
-            built = subprocess.run(["cargo", "build", *cargo_options(row)], cwd=ROOT, check=False)
+            built = subprocess.run(
+                cargo_build(row, readers),
+                cwd=ROOT,
+                stdout=subprocess.PIPE if row.key in readers else None,
+                text=True,
+                check=False,
+            )
             if built.returncode != 0:
                 return built.returncode
+            if row.key in readers:
+                # Both clients ship `native_workflow`; Cargo's unhashed executable
+                # path is reused, so retain each build before another can replace it.
+                executable = example_executable(built.stdout, row)
+                copied = run_dir / "examples" / row.crate / row.example
+                copied.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(executable, copied)
+                fixture.examples[row.key] = copied
 
         print("\n=== sandbox: variables that name a server are not followed")
         failure = sandbox_probe(fixture, run_dir / "probe.out")
@@ -409,7 +500,7 @@ def main() -> int:
             if row.needs_word("control") and not qualified:
                 print("positive control example requires a daemon ranking at or above tmux 3.7")
                 continue
-            out = run_dir / f"{row.example}.out"
+            out = run_dir / f"{row.crate}.{row.example}.out"
             if row.driver:
                 ran = run_driven(row, fixture, out)
                 if ran:
@@ -427,7 +518,7 @@ def main() -> int:
                 failures.append(row.key.replace("|", "/"))
     finally:
         fixture.stop()
-        shutil.rmtree(run_dir, ignore_errors=True)
+        shutil.rmtree(run_dir)
 
     leaked = [str(entry) for entry in abandoned(DEV_ROOT)]
     status = 0

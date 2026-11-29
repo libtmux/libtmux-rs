@@ -4,10 +4,47 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
 const FRAME_PREFIX: &str = "__LIBTMUX_MCP_DONE_";
+
+#[test]
+fn failed_pane_lookup_preserves_the_stream_error_and_child_cleanup() {
+    let stream = || Error::ControlGap {
+        dropped: 2,
+        included_pause: true,
+    };
+    let lookup = || Error::ServerGone {
+        command: "list-panes",
+        kind: libtmux_tokio::ServerGoneKind::Stopped,
+    };
+    let is_stream = |error: &Error| matches!(error, Error::ControlGap { dropped: 2, .. });
+
+    assert!(is_stream(&with_lookup_cleanup(stream(), lookup())));
+
+    let failed = Error::OperationAndCleanup {
+        primary: Box::new(lookup()),
+        cleanup: Box::new(Error::ControlGap {
+            dropped: 7,
+            included_pause: false,
+        }),
+    };
+    assert!(matches!(
+        with_lookup_cleanup(stream(), failed),
+        Error::OperationAndCleanup { primary, cleanup }
+            if is_stream(&primary) && matches!(*cleanup, Error::ControlGap { dropped: 7, .. })
+    ));
+
+    let pending = Error::OperationCleanupPending {
+        source: Box::new(lookup()),
+    };
+    assert!(matches!(
+        with_lookup_cleanup(stream(), pending),
+        Error::OperationCleanupPending { source } if is_stream(&source)
+    ));
+}
 
 struct NativeFrameFixture {
     root: std::path::PathBuf,
@@ -27,12 +64,24 @@ impl NativeFrameFixture {
         ));
         std::fs::create_dir_all(root.parent().expect("fixture parent"))
             .expect("fixture parent exists");
-        std::fs::create_dir(&root).expect("fixture owns a fresh directory");
-        Self {
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&root)
+            .expect("fixture owns a fresh directory");
+        let fixture = Self {
             socket: root.join("s"),
             root,
             executable,
-        }
+        };
+        assert_eq!(
+            std::fs::metadata(&fixture.root)
+                .expect("socket directory metadata")
+                .permissions()
+                .mode()
+                & 0o7777,
+            0o700,
+        );
+        fixture
     }
 }
 
@@ -74,14 +123,14 @@ fn wait_until_gone(binary: &OsStr, socket: &Path) {
 
 async fn native_frame_generation_case(replacement: Option<OsString>) {
     let fixture = NativeFrameFixture::new();
-    let server = libtmux::Server::builder()
+    let server = libtmux_tokio::Server::builder()
         .socket_path(&fixture.socket)
         .tmux_executable(&fixture.executable)
         .config_file("/dev/null")
         .build()
         .expect("server handle");
     server
-        .new_session(libtmux::NewSessionOptions::new("original").command("exec sleep 60"))
+        .new_session(libtmux_tokio::NewSession::new("original").command("exec sleep 60"))
         .await
         .expect("original daemon starts");
     let generation = server.generation().await.expect("checked generation");
@@ -217,40 +266,6 @@ fn finding_a_needle_reports_where_it_starts() {
     assert_eq!(find(b"abcdef", b"xy"), None);
     assert_eq!(find(b"ab", b"abcdef"), None);
     assert_eq!(find(b"abc", b""), None);
-}
-
-/// A wait that timed out must not report `Deadline` over a buffer that
-/// already contains a match (a timeout report holding the matched text in
-/// its own `tail`).
-#[test]
-fn reconcile_deadline_promotes_a_match_the_buffer_already_holds() {
-    let patterns = Patterns::compile(&["MARK".to_owned()], false, false).expect("pattern compiles");
-
-    let (outcome, index, pattern) =
-        reconcile_deadline(WaitOutcome::Deadline, None, None, &patterns, b"...MARK...");
-    assert_eq!(outcome, WaitOutcome::Matched);
-    assert_eq!(index, Some(0));
-    assert_eq!(pattern, Some("MARK".to_owned()));
-
-    // A genuine timeout with nothing to reclassify stays a timeout.
-    let (outcome, index, pattern) = reconcile_deadline(
-        WaitOutcome::Deadline,
-        None,
-        None,
-        &patterns,
-        b"nothing here",
-    );
-    assert_eq!(outcome, WaitOutcome::Deadline);
-    assert_eq!(index, None);
-    assert_eq!(pattern, None);
-
-    // A terminal outcome that already carries its own reason is untouched,
-    // even when the buffer also happens to contain a wanted pattern.
-    let (outcome, index, pattern) =
-        reconcile_deadline(WaitOutcome::Cancelled, None, None, &patterns, b"...MARK...");
-    assert_eq!(outcome, WaitOutcome::Cancelled);
-    assert_eq!(index, None);
-    assert_eq!(pattern, None);
 }
 
 #[test]
@@ -1189,7 +1204,7 @@ async fn a_staged_frame_removes_itself_and_refuses_an_occupied_path() {
 /// `output.shutdown()`; every other shutdown error is real and must discard
 /// the view being built. Nothing in the ordinary tool path can reach that
 /// branch, since [`crate::exec::wait_for_text`] always attaches with
-/// [`libtmux::ControlLimits::default`], which no ordinary pane output
+/// [`libtmux_tokio::ControlLimits::default`], which no ordinary pane output
 /// exceeds -- this is why `wait_for_text_with_limits` exists.
 ///
 /// Attaches before sending the adversarial line, rather than sending it a
@@ -1198,18 +1213,22 @@ async fn a_staged_frame_removes_itself_and_refuses_an_occupied_path() {
 /// is complete before the flood starts instead of racing it.
 #[tokio::test]
 async fn wait_for_text_surfaces_a_frame_budget_error_instead_of_tolerating_it() {
-    use libtmux::ControlLimits;
-    use libtmux::test::TestServer;
+    use libtmux_tokio::ControlLimits;
+    use libtmux_tokio::test::TestServer;
 
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let Some(guard) = crate::test_support::control_fixture(guard).await else {
         return;
     };
     let server = guard.server();
-    let session = server
+    let receipt = server
         .new_session("wait-frame-budget")
         .await
         .expect("session starts");
+    let session = server
+        .inspect_session(&receipt)
+        .await
+        .expect("inspect created session");
     let pane = session.panes().await.expect("panes list").remove(0);
 
     // Comfortably above the connection's own opening handshake and the
@@ -1283,7 +1302,7 @@ async fn a_wait_attached_before_the_send_matches_output_not_its_submitted_echo()
 
     use crate::{SendKeysArgs, TmuxTools};
 
-    let guard = libtmux::test::TestServer::builder()
+    let guard = libtmux_tokio::test::TestServer::builder()
         .start()
         .await
         .expect("tmux starts");
@@ -1291,16 +1310,20 @@ async fn a_wait_attached_before_the_send_matches_output_not_its_submitted_echo()
         return;
     };
     let server = guard.server();
-    let session = server
+    let receipt = server
         .new_session("echo-contract-s2-before")
         .await
         .expect("session starts");
+    let session = server
+        .inspect_session(&receipt)
+        .await
+        .expect("inspect created session");
     let pane = session.panes().await.expect("panes list").remove(0);
 
-    libtmux::test::retry_until(Duration::from_secs(2), async || {
+    libtmux_tokio::test::retry_until(Duration::from_secs(2), async || {
         server
             .cmd(
-                libtmux::Command::new("display-message")
+                libtmux_tokio::Command::new("display-message")
                     .arg("-p")
                     .arg("-t")
                     .arg(pane.id().to_string())
@@ -1377,4 +1400,142 @@ async fn a_wait_attached_before_the_send_matches_output_not_its_submitted_echo()
     );
 
     guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+#[tokio::test]
+async fn a_stalled_pane_lookup_after_detach_obeys_the_wait_budget() {
+    use libtmux_tokio::test::{TestServer, retry_until};
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let guard = TestServer::new().await.expect("tmux starts");
+    let Some(guard) = crate::test_support::control_fixture(guard).await else {
+        return;
+    };
+    let native = guard.server();
+    let session = guard.session("wait-limits").await.expect("session starts");
+    let id = session
+        .panes()
+        .await
+        .expect("list panes")
+        .remove(0)
+        .id()
+        .clone();
+    let directory = guard.socket_path().parent().expect("socket directory");
+    let executable = directory.join("tmux-wait");
+    let stalled = directory.join("listing-started");
+    let armed = directory.join("detaching");
+    let mut script = OsString::from("#!/bin/sh\ncd ");
+    script.push(quote_shell_word(directory.as_os_str()));
+    script.push(" || exit 1\nfor arg do\n  if [ \"$arg\" = list-panes ] && [ -f detaching ]; then\n    echo $$ > listing-started\n    exec sleep 60\n  fi\ndone\nexec ");
+    script.push(quote_shell_word(
+        native
+            .resolved_tmux_executable()
+            .expect("tmux executable")
+            .as_os_str(),
+    ));
+    script.push(" \"$@\"\n");
+    std::fs::write(&executable, script.as_bytes()).expect("write test client");
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))
+        .expect("executable");
+    let server = libtmux_tokio::Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(&executable)
+        .build()
+        .expect("client");
+    let pane = server
+        .pane_by_id(&id)
+        .await
+        .expect("pane lookup")
+        .expect("live pane");
+    let patterns = Patterns::compile(&["never-printed".into()], false, false).expect("pattern");
+    let stops = Patterns::compile(&[], false, false).expect("stop patterns");
+    let echoes = PaneEchoes::new();
+    for expected in [WaitOutcome::Deadline, WaitOutcome::Cancelled] {
+        let output = pane.stream_output().await.expect("observer attached");
+        let token = CancellationToken::new();
+        let detach = async {
+            let clients = native.clients().await.expect("attached clients");
+            assert_eq!(clients.len(), 1);
+            std::fs::write(&armed, []).expect("arm lookup stall");
+            clients
+                .into_iter()
+                .next()
+                .expect("observer")
+                .detach()
+                .await
+                .expect("detach observer");
+            retry_until(Duration::from_secs(2), async || stalled.exists())
+                .await
+                .expect("post-detach lookup reached tmux");
+            if expected == WaitOutcome::Cancelled {
+                token.cancel();
+            }
+        };
+        let wait = wait_on_output(
+            &pane,
+            output,
+            &patterns,
+            &stops,
+            if expected == WaitOutcome::Cancelled {
+                Duration::from_secs(30)
+            } else {
+                Duration::from_secs(1)
+            },
+            &token,
+            EchoContext {
+                echoes: &echoes,
+                key: None,
+            },
+        );
+        let (result, ()) =
+            tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(wait, detach) })
+                .await
+                .expect("wait must interrupt a stalled pane lookup");
+        let view = result.expect("clean observer termination");
+        assert_eq!(view.outcome, expected);
+        assert_eq!(view.matched_index, None);
+        assert_eq!(view.matched_pattern, None);
+        std::fs::remove_file(&armed).expect("disarm");
+        std::fs::remove_file(&stalled).expect("remove marker");
+    }
+    server.shutdown().await.expect("reap abandoned lookup");
+    std::fs::remove_file(executable).expect("remove test client");
+    guard.shutdown().await.expect("fixture closes");
+}
+
+#[tokio::test]
+async fn a_wait_without_patterns_reports_the_first_fresh_text() {
+    let guard = libtmux_tokio::test::TestServer::new()
+        .await
+        .expect("tmux starts");
+    let Some(guard) = crate::test_support::control_fixture(guard).await else {
+        return;
+    };
+    let session = guard.session("any-output").await.expect("session starts");
+    let pane = session.panes().await.expect("list panes").remove(0);
+    let output = pane.stream_output().await.expect("observer attached");
+    pane.send_line("printf any-output-witness")
+        .await
+        .expect("send line");
+    let patterns = Patterns::compile(&[], false, false).expect("empty patterns");
+    let echo = PaneEchoes::new();
+    let view = wait_on_output(
+        &pane,
+        output,
+        &patterns,
+        &patterns,
+        Duration::from_secs(4),
+        &CancellationToken::new(),
+        EchoContext {
+            echoes: &echo,
+            key: None,
+        },
+    )
+    .await
+    .expect("wait completes");
+    assert_eq!(view.outcome, WaitOutcome::Matched);
+    assert!(view.bytes > 0);
+    assert!(!view.text.is_empty());
+    assert_eq!(view.matched_pattern, None);
+    guard.shutdown().await.expect("fixture closes");
 }

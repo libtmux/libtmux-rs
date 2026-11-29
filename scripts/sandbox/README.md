@@ -10,8 +10,9 @@ gives the reasoning and the exit statuses.
 | File | What it does |
 | --- | --- |
 | `sandbox_runner.py` | The Cargo target runner in `.cargo/config.toml`. It runs one binary with no inherited server and a private `TMUX_TMPDIR`, then stops any server the binary left there and removes the directory. |
+| `sandbox_rustdoc.py` | Runs merged doctests in sequence. When Cargo omits its test runner, it also gives rustdoc a private socket directory. |
 | `sandbox_outside.py` | Looks, and only looks, at the default sockets a bare client would use outside the sandbox. Shared by the other two. |
-| `check_doctest_sandbox.py` | Runs the doctest canary through the runner and through `[env]` alone, then breaks the sandbox one way at a time. Each broken run must fail, name what is wrong and print no value. `just doctest-sandbox` runs it. |
+| `check_doctest_sandbox.py` | Runs the doctest canary through the runner and in an explicit private directory, then breaks the sandbox one way at a time. Each broken run must fail, name what is wrong and print no value. `just doctest-sandbox` runs it. |
 
 Cargo runs `sandbox_runner.py` through `uv run --script` for every binary, so
 `uv` must be on `PATH`. It removes the `PATH` entry and the variables `uv`
@@ -29,7 +30,7 @@ Run the runner by hand around a command:
 $ scripts/sandbox/sandbox_runner.py sh -c 'echo $TMUX_TMPDIR'
 ```
 
-Run the tests here. `crates/libtmux/tests/sandbox_runner.rs` runs the runner
+Run the tests here. `crates/libtmux-tokio/tests/sandbox_runner.rs` runs the runner
 around real tmux servers, and `sandbox_canary.rs` asserts what it did:
 
 ```console

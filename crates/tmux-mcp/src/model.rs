@@ -7,8 +7,10 @@ use crate::schema::{
 };
 
 /// Arguments naming one session.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments naming one session.")]
 pub struct SessionArgs {
     /// The session, by `$`-prefixed id as `list_sessions` reports it, or by
     /// name.
@@ -16,8 +18,10 @@ pub struct SessionArgs {
 }
 
 /// Arguments for creating a session.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for creating a session.")]
 pub struct CreateSessionArgs {
     /// The name for the new session. It must not already exist.
     pub name: String,
@@ -27,24 +31,30 @@ pub struct CreateSessionArgs {
 }
 
 /// Arguments naming one pane.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments naming one pane.")]
 pub struct PaneArgs {
     /// The `%`-prefixed pane id, as `list_panes` reports it.
     pub pane: String,
 }
 
 /// Arguments naming one window.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments naming one window.")]
 pub struct WindowArgs {
     /// The `@`-prefixed window id, as `list_windows` reports it.
     pub window: String,
 }
 
 /// Arguments for moving focus between panes.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for moving focus between panes.")]
 pub struct SelectPaneArgs {
     /// The `%`-prefixed pane to select, or to move relative to.
     pub pane: String,
@@ -59,8 +69,10 @@ pub struct SelectPaneArgs {
 }
 
 /// Arguments for running a command and waiting for it.
+#[doc = concat!("\n\n# Examples\n\nThis complete program runs and waits in its own scoped session on the configured server. It requires tmux 3.7 or newer. This type-page copy is compiled; run the standalone program against a tmux endpoint you select.\n\n```no_run\n", include_str!("../examples/run_and_wait.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for running a command and waiting for it.")]
 pub struct RunCommandArgs {
     /// The `%`-prefixed pane to run in.
     pub pane: String,
@@ -81,8 +93,10 @@ pub struct RunCommandArgs {
 }
 
 /// Arguments for reading a tmux environment.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for reading a tmux environment.")]
 pub struct ShowEnvironmentArgs {
     /// The session whose environment to read, by `$`-prefixed id or name.
     ///
@@ -91,8 +105,10 @@ pub struct ShowEnvironmentArgs {
 }
 
 /// Arguments for reading the hooks set at a scope.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for reading the hooks set at a scope.")]
 pub struct ShowHooksArgs {
     /// The session whose hooks to read, by `$`-prefixed id or name. Omit for
     /// the server's own.
@@ -100,8 +116,22 @@ pub struct ShowHooksArgs {
 }
 
 /// Arguments for arranging a window's panes.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::SelectLayoutArgs;
+///
+/// let request: SelectLayoutArgs = serde_json::from_value(serde_json::json!({
+///     "window": "@4", "layout": "even-horizontal",
+/// }))?;
+/// assert_eq!(request.window, "@4");
+/// assert_eq!(request.layout, "even-horizontal");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for arranging a window's panes.")]
 pub struct SelectLayoutArgs {
     /// The `@`-prefixed window to arrange.
     pub window: String,
@@ -114,8 +144,10 @@ pub struct SelectLayoutArgs {
 }
 
 /// Arguments for putting text into a pane without typing it.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for putting text into a pane without typing it.")]
 pub struct PasteTextArgs {
     /// The `%`-prefixed pane to paste into.
     pub pane: String,
@@ -127,8 +159,10 @@ pub struct PasteTextArgs {
 }
 
 /// Arguments for waiting until a pane says something.
+#[doc = concat!("\n\n# Examples\n\nThis complete program runs and waits in its own scoped session on the configured server. It requires tmux 3.7 or newer. This type-page copy is compiled; run the standalone program against a tmux endpoint you select.\n\n```no_run\n", include_str!("../examples/run_and_wait.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for waiting until a pane says something.")]
 pub struct WaitForTextArgs {
     /// The `%`-prefixed pane to watch.
     pub pane: String,
@@ -153,8 +187,10 @@ pub struct WaitForTextArgs {
 }
 
 /// Arguments for reading what a pane wrote since last time.
+#[doc = concat!("\n\n# Examples\n\nThis complete program follows pane output on the configured server. It requires tmux 3.7 or newer. This type-page copy is compiled; run the standalone program against a tmux endpoint you select.\n\n```no_run\n", include_str!("../examples/follow.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for reading what a pane wrote since last time.")]
 pub struct CaptureSinceArgs {
     /// The `%`-prefixed pane to read.
     pub pane: String,
@@ -163,11 +199,13 @@ pub struct CaptureSinceArgs {
 }
 
 /// Arguments for moving focus between windows.
+#[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for moving focus between windows.")]
 pub struct SelectWindowArgs {
-    /// The `@`-prefixed window to select, or to move relative to.
-    pub window: String,
+    /// The exact `link` returned by `list_windows` for the intended placement.
+    pub link: crate::WindowLinkRef,
     /// Move relative to that window instead of selecting it.
     ///
     /// `next` and `previous` step through the session in index order, and
@@ -178,8 +216,10 @@ pub struct SelectWindowArgs {
 }
 
 /// Arguments for searching what panes are showing.
+#[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for searching what panes are showing.")]
 pub struct SearchPanesArgs {
     /// The text to look for.
     #[schemars(length(max = 4096))]
@@ -202,8 +242,10 @@ pub struct SearchPanesArgs {
 }
 
 /// Arguments for reading a tmux option.
+#[doc = concat!("\n\n# Examples\n\nDecode scope arguments and encode sample environment, hook and option replies. Withheld and removed values remain distinct.\n\n```rust\n", include_str!("../examples/wire_environment.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for reading a tmux option.")]
 pub struct OptionArgs {
     /// The option name, such as `history-limit` or a user option like `@theme`.
     pub name: String,
@@ -220,8 +262,10 @@ pub struct OptionArgs {
 }
 
 /// Arguments for reading a pane's whole state.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for reading a pane's whole state.")]
 pub struct SnapshotArgs {
     /// The `%`-prefixed pane id.
     pub pane: String,
@@ -236,8 +280,10 @@ pub struct SnapshotArgs {
 }
 
 /// Arguments naming a `wait-for` channel.
+#[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments naming a `wait-for` channel.")]
 pub struct ChannelArgs {
     /// The channel name, which is any string both sides agree on.
     pub channel: String,
@@ -246,8 +292,10 @@ pub struct ChannelArgs {
 }
 
 /// Arguments for resizing a pane.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for resizing a pane.")]
 pub struct ResizePaneArgs {
     /// The `%`-prefixed pane id.
     pub pane: String,
@@ -259,8 +307,10 @@ pub struct ResizePaneArgs {
 }
 
 /// Arguments for reading a pane.
+#[doc = concat!("\n\n# Examples\n\nDecode capture arguments and encode sample capture and snapshot replies in memory. No tmux connection is opened.\n\n```rust\n", include_str!("../examples/wire_capture.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for reading a pane.")]
 pub struct CapturePaneArgs {
     /// The `%`-prefixed pane id.
     pub pane: String,
@@ -285,8 +335,10 @@ pub struct CapturePaneArgs {
 }
 
 /// Arguments for sending input to a pane.
+#[doc = concat!("\n\n# Examples\n\nDecode pane input arguments and encode sample acknowledgements. This example sends no input and changes no tmux state.\n\n```rust\n", include_str!("../examples/wire_input.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for sending input to a pane.")]
 pub struct SendKeysArgs {
     /// The `%`-prefixed pane id.
     pub pane: String,

@@ -11,7 +11,7 @@
 //! frozen pane carries its current command and says nothing about how it got
 //! there.
 
-use libtmux::{Error, Session};
+use libtmux_tokio::{Error, Session};
 
 use crate::config::{PaneConfig, ShellCommand, WindowConfig, Workspace};
 
@@ -34,30 +34,25 @@ use crate::config::{PaneConfig, ShellCommand, WindowConfig, Workspace};
 /// # Examples
 ///
 /// ```
-/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-/// # runtime.block_on(async {
-/// use libtmux::{SplitDirection, SplitOptions};
-/// use tmux_workspace::freeze;
+/// use libtmux_tokio::{NewSession, Server, SplitDirection, SplitOptions};
+/// use tmux_workspace::{Workspace, freeze};
 ///
-/// let guard = libtmux::test::TestServer::new().await?;
-/// let session = guard.server().new_session("built-by-hand").await?;
-/// let mut window = session.active_window().await?.expect("a window");
-/// window.split(SplitOptions::new(SplitDirection::Below)).await?;
-///
-/// let workspace = freeze(&session).await?;
-///
-/// assert_eq!(workspace.session_name, "built-by-hand");
-/// assert_eq!(workspace.windows.len(), 1);
-/// assert_eq!(workspace.windows[0].panes.len(), 2);
-///
-/// // And it round-trips through the file format.
-/// let yaml = workspace.to_yaml();
-/// assert_eq!(tmux_workspace::Workspace::from_yaml(&yaml)?, workspace);
-///
-/// guard.shutdown().await?;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// # })?;
+/// # #[tokio::main]
+/// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("freeze-example-{}", std::process::id())).size(120, 40),
+///     async |session| {
+///         let window = session.active_window().await?.ok_or("session has no window")?;
+///         window.split(SplitOptions::new(SplitDirection::Below)).await?;
+///         let workspace = freeze(session).await?;
+///         assert_eq!(workspace.windows.len(), 1);
+///         assert_eq!(workspace.windows[0].panes.len(), 2);
+///         assert_eq!(Workspace::from_yaml(&workspace.to_yaml())?, workspace);
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// ).await?;
+/// server.shutdown().await?;
 /// # Ok(())
 /// # }
 /// ```

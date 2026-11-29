@@ -44,3 +44,16 @@ def test_a_fully_hidden_block_is_invisible(tmp_path: Path, capsys: pytest.Captur
 @pytest.mark.parametrize("fence", ["no_run", "ignore", "compile_fail", "text"])
 def test_a_declared_block_is_exempt(tmp_path: Path, fence: str) -> None:
     assert scan(tmp_path, "# fn never() {}\n# let x = 1;", fence) == 0
+
+
+def test_a_readme_with_rust_needs_a_rustdoc_include(tmp_path: Path) -> None:
+    crate = tmp_path / "crates" / "example"
+    source = crate / "src" / "lib.rs"
+    source.parent.mkdir(parents=True)
+    page = crate / "README.md"
+    page.write_text("```rust\nassert!(true);\n```\n")
+    (tmp_path / "README.md").write_text("```sh\nexample --help\n```\n")
+    source.write_text('const TEXT: &str = include_str!("../README.md");\n')
+    assert check_doctests_run.unwired_readmes(tmp_path) == [page]
+    source.write_text('#![cfg_attr(feature = "blocking", doc = include_str!("../README.md"))]\n')
+    assert check_doctests_run.unwired_readmes(tmp_path) == []

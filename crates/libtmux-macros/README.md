@@ -1,8 +1,8 @@
 <!-- libtmux-logo -->
 <div align="center">
   <picture>
-    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/HEAD/crates/libtmux-macros/assets/logo.svg" type="image/svg+xml">
-    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/HEAD/crates/libtmux-macros/assets/logo.png" width="128" height="128" alt="libtmux for Rust">
+    <source srcset="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/libtmux-macros/assets/logo.svg" type="image/svg+xml">
+    <img src="https://raw.githubusercontent.com/libtmux/libtmux-rs/master/crates/libtmux-macros/assets/logo.png" width="128" height="128" alt="libtmux for Rust">
   </picture>
 </div>
 <!-- /libtmux-logo -->
@@ -34,11 +34,11 @@ a field does not compile.
 
 ## Quick start
 
-You do not depend on this crate. `libtmux` re-exports the macro behind its
-`derive` feature:
+`libtmux` re-exports the macro behind `derive`. From a binary project beside
+this checkout, enable it without either runtime client:
 
 ```console
-$ cargo add libtmux --features derive
+$ cargo add libtmux --path ../libtmux-rs/crates/libtmux --no-default-features --features derive
 ```
 
 <details>
@@ -46,7 +46,7 @@ $ cargo add libtmux --features derive
 
 ```toml
 [dependencies]
-libtmux = { version = "0.1.2", features = ["derive"] }
+libtmux = { path = "../libtmux-rs/crates/libtmux", default-features = false, features = ["derive"] }
 ```
 
 </details>
@@ -147,9 +147,9 @@ dependency on `libtmux`.
 
 ### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux): the grammar
 
-Defines the [`Filterable`][query-reference] trait the derive implements, and
-re-exports the derive behind its `derive` feature. [Its guide][libtmux-guide]
-filters tmux objects with the same expressions.
+Exposes [`Filterable`][query-reference] from `libtmux-core` and re-exports the
+derive behind `derive`. The [Tokio guide][libtmux-guide] filters tmux objects
+with the same expressions.
 
 ## What it leaves out
 
@@ -165,8 +165,8 @@ filters tmux objects with the same expressions.
 
 - **Versions.** Releases are numbered `0.1.N`, and any release may change the
   API. Pin an exact version.
-- **One version with `libtmux`.** The derive expands to paths into a hidden
-  core surface, so `libtmux` pins this crate to its own exact version.
+- **One version with `libtmux-core`.** The derive expands to paths into a hidden
+  core surface, so `libtmux-core` pins this crate to its own exact version.
 - **No tmux needed.** The derive is compile-time code, and the examples above
   filter plain values.
 
@@ -177,15 +177,15 @@ filters tmux objects with the same expressions.
   expression grammar, relations, and the versioned wire format
 - [`Filterable` in the libtmux.org reference][query-reference] — the trait the
   derive implements
-- [The `libtmux` guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md#filtering)
+- [The `libtmux-tokio` guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/README.md#filtering)
   — filtering tmux objects, which uses the same grammar
 - [`CHANGELOG.md`](CHANGELOG.md) — what each release of this crate changed; the
   [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates
 
 [derive-docs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
 [query-docs]: https://docs.rs/libtmux/latest/libtmux/query/
-[query-reference]: https://libtmux.org/en/rs/latest/reference/query-filterable/
-[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md#filtering
+[query-reference]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
+[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/README.md#filtering
 
 ## License
 
@@ -193,5 +193,5 @@ Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE)
 or [MIT license](LICENSE-MIT) at your option.
 
 [`#[derive(Filterable)]`]:
-https://libtmux.org/en/rs/latest/reference/query-filterable/
+https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
 [typed query grammar]: https://libtmux.org/en/rs/latest/concepts/queries/

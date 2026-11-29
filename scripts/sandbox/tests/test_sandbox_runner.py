@@ -35,7 +35,7 @@ def test_a_clean_run_passes_the_status_through_and_removes_its_directory(tmp_pat
 def test_the_binary_sees_the_sandbox_and_no_server(tmp_path: Path) -> None:
     code = (
         "import os, pathlib;"
-        "names = ['TMUX', 'TMUX_PANE', 'LIBTMUX_SOCKET', 'LIBTMUX_SOCKET_PATH',"
+        "names = ['TMUX', 'TMUX_PANE', 'LIBTMUX_SOCKET', 'LIBTMUX_SOCKET_PATH', 'LIBTMUX_SOCKET_NAME',"
         " 'LIBTMUX_SANDBOX_TMUX', 'LIBTMUX_SANDBOX_FALLBACK_ROOT'];"
         "assert not [name for name in names if name in os.environ], os.environ;"
         "directory = pathlib.Path(os.environ['TMUX_TMPDIR']);"
@@ -48,8 +48,44 @@ def test_the_binary_sees_the_sandbox_and_no_server(tmp_path: Path) -> None:
         "TMUX_PANE": "%1",
         "LIBTMUX_SOCKET": "decoy",
         "LIBTMUX_SOCKET_PATH": "decoy",
+        "LIBTMUX_SOCKET_NAME": "legacy-decoy",
     }
     assert run(tmp_path, code, **ambient) == 0
+
+
+@pytest.mark.parametrize("blank", ["", " \t\n"])
+def test_a_blank_executable_override_is_unset_for_the_reader(tmp_path: Path, blank: str) -> None:
+    assert (
+        run(
+            tmp_path,
+            "import os; assert 'LIBTMUX_TEST_TMUX' not in os.environ",
+            LIBTMUX_TEST_TMUX=blank,
+        )
+        == 0
+    )
+
+
+def test_plain_and_fixture_clients_use_the_selected_executable(tmp_path: Path) -> None:
+    ambient = tmp_path / "tmux"
+    ambient.write_text("#!/bin/sh\nprintf 'PATH version\\n'\n")
+    ambient.chmod(0o700)
+    pin = tmp_path / "chosen tmux"
+    pin.write_text('#!/bin/sh\nprintf "pinned "\nexec tmux "$@"\n')
+    pin.chmod(0o700)
+    code = (
+        "import os, subprocess;"
+        "commands = ['tmux', os.environ['LIBTMUX_TEST_TMUX']];"
+        "assert [subprocess.check_output([cmd, '-V']) for cmd in commands] == [b'pinned PATH version\\n'] * 2"
+    )
+    assert run(tmp_path, code, PATH=str(tmp_path), LIBTMUX_TEST_TMUX=str(pin)) == 0
+
+
+def test_an_unavailable_pin_does_not_select_tmux_from_path(tmp_path: Path) -> None:
+    ambient = tmp_path / "tmux"
+    ambient.write_text("#!/bin/sh\nexit 0\n")
+    ambient.chmod(0o700)
+    code = "import subprocess; assert subprocess.run(['tmux', '-V']).returncode != 0"
+    assert run(tmp_path, code, PATH=str(tmp_path), LIBTMUX_TEST_TMUX=str(tmp_path / "missing")) == 0
 
 
 def test_a_named_tmux_is_handed_on_and_announced(
@@ -204,3 +240,16 @@ def test_stopping_a_wedged_server_gives_up_instead_of_hanging(
     tmp_path: Path, wedged_tmux: str
 ) -> None:
     assert not sandbox_runner.stop(wedged_tmux, tmp_path / "s", {})
+
+
+def test_routed_servers_require_both_markers_and_a_private_directory(tmp_path: Path) -> None:
+    directory = sandbox_runner.make_sandbox(tmp_path)
+    environment = {"TMUX_TMPDIR": str(directory), "LIBTMUX_TEST_SANDBOX": str(directory)}
+    sandbox_runner.verify_sandbox(environment, directory)
+    for name in environment:
+        for wrong in ("", str(tmp_path)):
+            with pytest.raises(sandbox_runner.Refused, match="must name the private directory"):
+                sandbox_runner.verify_sandbox({**environment, name: wrong}, directory)
+    directory.chmod(0o750)
+    with pytest.raises(sandbox_runner.Refused, match="mode 0700"):
+        sandbox_runner.verify_sandbox(environment, directory)

@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
-use libtmux::{CaptureOptions, ControlLimits, ControlModeErrorKind, Error, Pane};
+use libtmux_tokio::{CaptureOptions, ControlLimits, ControlModeErrorKind, Error, Pane};
 use regex::bytes::Regex;
 use serde::Serialize;
 
@@ -53,8 +53,26 @@ pub(crate) use run::{
 /// Split from the wait outcomes rather than shared with them: a run cannot
 /// match a pattern and a wait cannot report a missing shell, and a vocabulary
 /// carrying both would have an agent checking for answers that never come.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::{RunOutcome, RunView};
+///
+/// fn succeeded(run: &RunView) -> bool {
+///     run.outcome == RunOutcome::Completed && run.exit_status == Some(0)
+/// }
+/// let recorded = RunView {
+///     pane: "%7".to_owned(), outcome: RunOutcome::Completed, exit_status: Some(1),
+///     output: String::new(), bytes: 0, truncated: false,
+/// };
+/// assert!(!succeeded(&recorded), "a completed command can still fail");
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(
+    description = "How a run finished.\n\nSplit from the wait outcomes rather than shared with them: a run cannot\nmatch a pattern and a wait cannot report a missing shell, and a vocabulary\ncarrying both would have an agent checking for answers that never come."
+)]
 pub enum RunOutcome {
     /// The command ran to completion and reported its status.
     Completed,
@@ -66,6 +84,8 @@ pub enum RunOutcome {
     Deadline,
     /// The pane stopped writing for good.
     PaneClosed,
+    /// The output stream lost continuity while the command may still run.
+    StreamLost,
     /// The client withdrew the request while the run was still going.
     Cancelled,
     /// The pane never acknowledged the command.
@@ -83,8 +103,22 @@ pub enum RunOutcome {
 }
 
 /// How a wait for text finished.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::WaitOutcome;
+///
+/// fn arrived_after_start(outcome: WaitOutcome) -> bool {
+///     matches!(outcome, WaitOutcome::Matched)
+/// }
+/// assert!(arrived_after_start(WaitOutcome::Matched));
+/// assert!(!arrived_after_start(WaitOutcome::PresentAtEntry));
+/// assert!(!arrived_after_start(WaitOutcome::Pending));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(description = "How a wait for text finished.")]
 pub enum WaitOutcome {
     /// A wanted pattern was already in the pane's output before this began
     /// watching, on a row above the one still being typed into, and is not
@@ -130,7 +164,24 @@ pub enum WaitOutcome {
 }
 
 /// What a command did.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::{RunOutcome, RunView};
+///
+/// let recorded = RunView {
+///     pane: "%7".to_owned(), outcome: RunOutcome::Completed, exit_status: Some(0),
+///     output: "tail\n".to_owned(), bytes: 100, truncated: true,
+/// };
+/// assert!(recorded.truncated, "success does not imply complete output");
+/// let response = serde_json::to_value(&recorded)?;
+/// assert_eq!(response["exit_status"], 0);
+/// assert_eq!(response["outcome"], "completed");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "What a command did.")]
 pub struct RunView {
     /// The pane the command ran in.
     pub pane: String,
@@ -155,7 +206,23 @@ pub struct RunView {
 }
 
 /// What a pane said while it was watched for a pattern.
+///
+/// # Examples
+///
+/// ```no_run
+/// use tmux_mcp::{WaitOutcome, WaitView};
+///
+/// fn describe(waited: &WaitView) -> &'static str {
+///     match waited.outcome {
+///         WaitOutcome::Matched => "new matching output arrived",
+///         WaitOutcome::PresentAtEntry => "matching text was already present",
+///         WaitOutcome::Pending => "submit the text before waiting for its result",
+///         _ => "the wait ended without a match",
+///     }
+/// }
+/// ```
 #[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "What a pane said while it was watched for a pattern.")]
 pub struct WaitView {
     /// The pane that was watched.
     pub pane: String,
@@ -258,7 +325,7 @@ impl Patterns {
 ///
 /// Returns an error when the pane cannot be watched or read.
 pub(crate) async fn wait_for_text(
-    server: &libtmux::Server,
+    server: &libtmux_tokio::Server,
     pane: &Pane,
     patterns: &Patterns,
     stops: &Patterns,
@@ -272,7 +339,7 @@ pub(crate) async fn wait_for_text(
     let streams = server
         .daemon_version()
         .await?
-        .has_behavior(&libtmux::since::CONTROL_ACQUISITION);
+        .has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
     if !streams {
         return wait_for_text_polling(pane, patterns, stops, timeout, cancelled, echo).await;
     }
@@ -400,14 +467,24 @@ pub(crate) async fn wait_for_text_with_limits(
     wait_on_output(pane, output, patterns, stops, timeout, cancelled, echo).await
 }
 
-/// Whether `pane` still exists and is running, as the daemon reports now.
-///
-/// A daemon that cannot answer -- it exited, or the pane is gone -- is not
-/// live.
-async fn pane_is_live(pane: &Pane) -> bool {
-    pane.format("#{pane_dead}")
-        .await
-        .is_ok_and(|dead| dead.to_string_lossy().trim() == "0")
+/// Check the bound pane to distinguish a lost stream from a closed pane.
+async fn outcome_after_stream_loss(pane: &Pane) -> Result<WaitOutcome, Error> {
+    match pane.refreshed().await {
+        Ok(current) if !current.is_dead() => Ok(WaitOutcome::StreamLost),
+        Ok(_) => Ok(WaitOutcome::PaneClosed),
+        Err(
+            error @ (Error::OperationAndCleanup { .. } | Error::OperationCleanupPending { .. }),
+        ) => Err(error),
+        Err(error)
+            if matches!(
+                error.kind(),
+                libtmux_tokio::ErrorKind::ObjectGone | libtmux_tokio::ErrorKind::ServerGone
+            ) =>
+        {
+            Ok(WaitOutcome::PaneClosed)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// One pane's screen, split at the row still being typed into.
@@ -583,7 +660,7 @@ async fn confirmed_above(
 /// The read loop [`wait_for_text_with_limits`] runs once attached.
 async fn wait_on_output(
     pane: &Pane,
-    mut output: libtmux::control::PaneOutput,
+    mut output: libtmux_tokio::control::PaneOutput,
     patterns: &Patterns,
     stops: &Patterns,
     timeout: Duration,
@@ -593,25 +670,15 @@ async fn wait_on_output(
     let mut filter = TextFilter::new();
     let mut text: Vec<u8> = Vec::new();
     let mut bytes = 0usize;
-    let mut outcome = WaitOutcome::Deadline;
+    let outcome;
     let mut matched_index = None;
     let mut matched_pattern = None;
     let mut sticky_echoes: Vec<Vec<u8>> = Vec::new();
     let deadline = tokio::time::Instant::now() + timeout;
 
     loop {
-        let chunk = tokio::select! {
-            biased;
-            // Checked first so a request cancelled while output is already
-            // waiting still stops, rather than reading one more chunk.
-            () = cancelled.cancelled() => {
-                outcome = WaitOutcome::Cancelled;
-                break;
-            }
-            chunk = tokio::time::timeout_at(deadline, output.next_chunk()) => chunk,
-        };
-        match chunk {
-            Ok(Some(chunk)) => {
+        match before_wait_ends(cancelled, deadline, output.next_chunk()).await {
+            Ok(Some(Ok(chunk))) => {
                 bytes = bytes.saturating_add(chunk.len());
                 filter.push(&chunk, &mut text);
 
@@ -637,7 +704,15 @@ async fn wait_on_output(
                     // Confirmed only once the *current* screen shows the
                     // pattern above that row, discounting a line this server
                     // has itself recently submitted there.
-                    let confirmed = confirmed_above(pane, patterns, echo, &mut sticky_echoes).await;
+                    let confirmation = confirmed_above(pane, patterns, echo, &mut sticky_echoes);
+                    let confirmed = match before_wait_ends(cancelled, deadline, confirmation).await
+                    {
+                        Ok(confirmed) => confirmed,
+                        Err(ended) => {
+                            outcome = ended;
+                            break;
+                        }
+                    };
                     if confirmed {
                         outcome = WaitOutcome::Matched;
                         matched_index = Some(index);
@@ -651,55 +726,39 @@ async fn wait_on_output(
                     text.drain(..excess);
                 }
             }
-            Ok(None) => {
-                // The stream ending says the wait can no longer see the pane,
-                // not that the pane stopped: a detached control client ends
-                // it too. Only a pane that cannot be read, or one tmux holds
-                // dead, has closed.
-                outcome = if pane_is_live(pane).await {
-                    WaitOutcome::StreamLost
-                } else {
-                    WaitOutcome::PaneClosed
+            Ok(Some(Err(Error::ControlGap { .. }))) => {
+                outcome = WaitOutcome::StreamLost;
+                break;
+            }
+            Ok(Some(Err(Error::PaneOutputEnded {
+                cause: libtmux_tokio::control::PaneOutputEnd::PaneGone,
+            }))) => {
+                outcome = WaitOutcome::PaneClosed;
+                break;
+            }
+            Ok(Some(Err(Error::PaneOutputEnded { .. })) | None) => {
+                outcome = match resolve_stream_end(pane, None, deadline, cancelled).await {
+                    Ok(observed) => observed,
+                    Err(error) => return Error::after_cleanup(Err(error), output.shutdown().await),
                 };
                 break;
             }
-            Err(_) => break,
+            Ok(Some(Err(primary))) => {
+                outcome = match resolve_stream_end(pane, Some(primary), deadline, cancelled).await {
+                    Ok(observed) => observed,
+                    Err(error) => return Error::after_cleanup(Err(error), output.shutdown().await),
+                };
+                break;
+            }
+            Err(ended) => {
+                outcome = ended;
+                break;
+            }
         }
     }
 
     let pane_id = output.pane().to_string();
-    // Ordinary EOF (`Closed`) is tolerated: the pane stopped being read, so
-    // that alone is not a failure. Any other shutdown error -- frame budget,
-    // timeout, executor shutdown -- is real and discards the view above.
-    if let Err(error) = output.shutdown().await
-        && !matches!(
-            error,
-            Error::ControlMode {
-                kind: ControlModeErrorKind::Closed,
-                ..
-            }
-        )
-    {
-        return Err(error);
-    }
-
-    // A chunk can arrive in the same instant the deadline elapses; without
-    // this, that race would report `Deadline` while `text` already holds a
-    // match, the same shape the .NET port hit.
-    let (mut outcome, mut matched_index, mut matched_pattern) =
-        reconcile_deadline(outcome, matched_index, matched_pattern, patterns, &text);
-    // `reconcile_deadline` reads the same accumulated buffer the main loop
-    // does, and is subject to the same trap: the promotion it just made can
-    // still be the pane's own not-yet-submitted line racing the deadline,
-    // not a genuine match. Confirmed the same way, against the row still
-    // being typed into, or the promotion is undone.
-    if matches!(outcome, WaitOutcome::Matched)
-        && !confirmed_above(pane, patterns, echo, &mut sticky_echoes).await
-    {
-        outcome = WaitOutcome::Deadline;
-        matched_index = None;
-        matched_pattern = None;
-    }
+    finish_wait_stream(output, outcome).await?;
 
     Ok(WaitView {
         pane: pane_id,
@@ -711,24 +770,99 @@ async fn wait_on_output(
     })
 }
 
-/// Reclassify a timed-out wait as matched when the buffer it is about to
-/// report already contains a pattern.
-///
-/// Only `Deadline` is reconsidered: `Stopped`, `PaneClosed`, and `Cancelled`
-/// already carry their own reason and are returned unchanged.
-fn reconcile_deadline(
-    outcome: WaitOutcome,
-    matched_index: Option<usize>,
-    matched_pattern: Option<String>,
-    patterns: &Patterns,
-    text: &[u8],
-) -> (WaitOutcome, Option<usize>, Option<String>) {
-    if !matches!(outcome, WaitOutcome::Deadline) {
-        return (outcome, matched_index, matched_pattern);
+/// A peer socket or pipe closing says only that the observer lost its connection.
+fn pipe_disconnected(error: &Error) -> bool {
+    use std::io::ErrorKind::{BrokenPipe, ConnectionAborted, ConnectionReset, UnexpectedEof};
+
+    matches!(error, Error::ControlMode {
+        kind: ControlModeErrorKind::Transport,
+        source: Some(source),
+        ..
+    } if matches!(source.kind(), BrokenPipe | ConnectionAborted | ConnectionReset | UnexpectedEof))
+}
+
+/// Stop polling both the stream and its follow-up reads when the wait ends.
+async fn before_wait_ends<T>(
+    cancelled: &CancellationToken,
+    deadline: tokio::time::Instant,
+    read: impl Future<Output = T>,
+) -> Result<T, WaitOutcome> {
+    if cancelled.is_cancelled() {
+        return Err(WaitOutcome::Cancelled);
     }
-    match patterns.first_match(text) {
-        Some((index, source)) => (WaitOutcome::Matched, Some(index), Some(source.to_owned())),
-        None => (outcome, matched_index, matched_pattern),
+    if tokio::time::Instant::now() >= deadline {
+        return Err(WaitOutcome::Deadline);
+    }
+    tokio::select! {
+        biased;
+        () = cancelled.cancelled() => Err(WaitOutcome::Cancelled),
+        () = tokio::time::sleep_until(deadline) => Err(WaitOutcome::Deadline),
+        result = read => Ok(result),
+    }
+}
+
+async fn resolve_stream_end(
+    pane: &Pane,
+    primary: Option<Error>,
+    deadline: tokio::time::Instant,
+    cancelled: &CancellationToken,
+) -> Result<WaitOutcome, Error> {
+    let primary = match primary {
+        Some(error) if !pipe_disconnected(&error) => return Err(error),
+        other => other,
+    };
+    match before_wait_ends(cancelled, deadline, outcome_after_stream_loss(pane)).await {
+        Ok(Ok(observed)) => Ok(observed),
+        Ok(Err(lookup)) => Err(match primary {
+            Some(error) => with_lookup_cleanup(error, lookup),
+            None => lookup,
+        }),
+        Err(ended) => match primary {
+            Some(error) => Err(error),
+            None => Ok(ended),
+        },
+    }
+}
+
+// A failed look cannot establish pane loss. Preserve any cleanup the supervisor
+// already reported when it returned that look.
+fn with_lookup_cleanup(primary: Error, lookup: Error) -> Error {
+    match lookup {
+        Error::OperationAndCleanup { cleanup, .. } => Error::OperationAndCleanup {
+            primary: Box::new(primary),
+            cleanup,
+        },
+        Error::OperationCleanupPending { .. } | Error::ShutdownPending => {
+            Error::OperationCleanupPending {
+                source: Box::new(primary),
+            }
+        }
+        cleanup @ Error::WaitChild { .. } => Error::OperationAndCleanup {
+            primary: Box::new(primary),
+            cleanup: Box::new(cleanup),
+        },
+        _ => primary,
+    }
+}
+
+/// Preserve the observed end if the connection's last write also lost its peer.
+async fn finish_wait_stream(
+    output: libtmux_tokio::control::PaneOutput,
+    outcome: WaitOutcome,
+) -> Result<(), Error> {
+    match output.shutdown().await {
+        Ok(())
+        | Err(Error::ControlMode {
+            kind: ControlModeErrorKind::Closed,
+            ..
+        }) => Ok(()),
+        Err(error)
+            if matches!(outcome, WaitOutcome::PaneClosed | WaitOutcome::StreamLost)
+                && pipe_disconnected(&error) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error),
     }
 }
 

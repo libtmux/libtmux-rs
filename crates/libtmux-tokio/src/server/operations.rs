@@ -1,0 +1,746 @@
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt as _;
+use std::path::{Path, PathBuf};
+
+use super::Server;
+use crate::formats::{TmuxText, TransportDialect, split_quoted_rows};
+use crate::internal::{listing, scoped};
+use crate::{Command, Error, ListingDecodeError, NewSession, Pane, ReleaseVersion, Session};
+use libtmux_core::driver::capabilities::RUN_SHELL_OUTPUT_IN_COPY_MODE;
+
+pub(super) use libtmux_core::server_types::parse_access_rule;
+pub use libtmux_core::server_types::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
+
+impl Server {
+    /// Lock every client on the server.
+    ///
+    /// Runs each client's `lock-command`, which is `lock -np` unless the
+    /// server was told otherwise. Succeeds when nobody is attached, having
+    /// locked nobody. [`crate::Session::lock`] narrows this to one session and
+    /// [`crate::Client::lock`] to one client.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the command.
+    pub async fn lock_all(&self) -> Result<(), Error> {
+        listing::mutate(&self.core, "lock-server", Command::new("lock-server")).await
+    }
+
+    /// Stop the tmux daemon at this endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if tmux cannot be run or refuses the command. A
+    /// daemon already absent at the initial endpoint check counts as stopped.
+    pub async fn kill(&self) -> Result<(), Error> {
+        let result = self.core.kill_server().await?;
+        if result.success() {
+            Ok(())
+        } else {
+            Err(Error::from_refused_result("kill-server", &result, None))
+        }
+    }
+
+    /// Store data in a tmux paste buffer.
+    ///
+    /// Passing `None` for the name lets tmux choose one, matching
+    /// `set-buffer` without `-b`. The data is marked sensitive.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux rejects the buffer name or data.
+    pub async fn set_buffer(
+        &self,
+        name: Option<&str>,
+        data: impl Into<OsString>,
+    ) -> Result<(), Error> {
+        let mut command = Command::new("set-buffer");
+        if let Some(name) = name {
+            command = command.arg("-b").arg(OsString::from(name));
+        }
+        command = command.arg("--");
+
+        listing::mutate(&self.core, "set-buffer", command.sensitive_arg(data.into())).await
+    }
+
+    /// Fill a paste buffer from a file, letting tmux read it.
+    ///
+    /// [`Self::set_buffer`] carries the data as a command argument, which the
+    /// kernel caps: on Linux a single argument stops at `MAX_ARG_STRLEN`,
+    /// 128 KiB, and a larger one fails with "argument list too long" before
+    /// tmux sees it. tmux opens the file itself here, so size is the file
+    /// system's problem rather than the command line's.
+    ///
+    /// `path` is tmux's to resolve, and tmux reads it as the user running the
+    /// server, which is not necessarily this process.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux cannot read the path.
+    pub async fn load_buffer(
+        &self,
+        name: Option<&str>,
+        path: impl AsRef<Path>,
+    ) -> Result<(), Error> {
+        let mut command = Command::new("load-buffer");
+        if let Some(name) = name {
+            command = command.arg("-b").arg(OsString::from(name));
+        }
+
+        listing::mutate(
+            &self.core,
+            "load-buffer",
+            command
+                .arg("--")
+                .arg(path.as_ref().as_os_str().to_os_string()),
+        )
+        .await
+    }
+
+    /// Write a paste buffer to a file, letting tmux do the writing.
+    ///
+    /// The counterpart to [`Self::load_buffer`], and the same reasoning: the
+    /// bytes never cross a command line, so a buffer larger than an argument
+    /// can hold still round-trips. tmux writes as the user running the
+    /// server.
+    ///
+    /// A buffer can hold a pane's text, a command line or a secret, and tmux
+    /// creates a missing file with the mode its own umask leaves, `0644` under
+    /// the usual `022`. So a missing file is created first, by this process,
+    /// with mode `0600`, and tmux then writes into a file only this user can
+    /// read. A file that already exists keeps its mode, and tmux truncates it
+    /// as before. When tmux refuses the write, a file this call created is
+    /// removed. After a timeout or a lost connection it is left, because tmux
+    /// may still write it.
+    ///
+    /// This process makes the file, so a path it cannot create, such as one in
+    /// a directory only the server's user can write, is left for tmux to
+    /// create with tmux's mode, or to refuse. The same holds for a server on
+    /// another host. `-` is tmux's name for standard output, and makes no
+    /// file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the buffer is missing or tmux cannot write the
+    /// path.
+    pub async fn save_buffer(
+        &self,
+        name: Option<&str>,
+        path: impl AsRef<Path>,
+    ) -> Result<(), Error> {
+        let path = path.as_ref();
+        let created = create_private_file(path);
+        let mut command = Command::new("save-buffer");
+        if let Some(name) = name {
+            command = command.arg("-b").arg(OsString::from(name));
+        }
+
+        let outcome = listing::mutate(
+            &self.core,
+            "save-buffer",
+            command.arg("--").arg(path.as_os_str().to_os_string()),
+        )
+        .await;
+        if created {
+            if let Err(error) = &outcome {
+                if tmux_refused_before_writing(error) {
+                    // Best effort: the file is empty and ours, and the error
+                    // that matters is tmux's.
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+        }
+        outcome
+    }
+
+    /// Read a paste buffer's exact bytes.
+    ///
+    /// Returns `None` when no buffer has that name. Buffer contents are
+    /// arbitrary bytes, so this is not a string. The name is bytes too, so
+    /// one [`Self::buffer_names`] lists passes back as it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux cannot be reached.
+    pub async fn buffer(&self, name: impl AsRef<[u8]>) -> Result<Option<Vec<u8>>, Error> {
+        let result = self
+            .cmd(
+                Command::new("show-buffer")
+                    .arg("-b")
+                    .arg(OsString::from_vec(name.as_ref().to_vec())),
+            )
+            .await?;
+
+        // tmux exits nonzero for a name it does not have, which is absence
+        // rather than failure.
+        if result.success() {
+            Ok(Some(result.stdout().to_vec()))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// List the paste buffer names.
+    ///
+    /// A name is [`TmuxText`] because whoever made the buffer chose it: tmux
+    /// before 3.7 stores any bytes, a newline included. Each name is read
+    /// framed, so one holding a newline or `=` is one name, and
+    /// [`Self::buffer`] and [`Self::delete_buffer`] take it back unchanged.
+    /// A configured `after-list-buffers` hook shares the listing's stdout.
+    /// Its output can be decoded as an additional name if it has the same row format.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the listing, and
+    /// [`Error::DecodeListing`] when its output does not decode.
+    pub async fn buffer_names(&self) -> Result<Vec<TmuxText>, Error> {
+        let dialect = TransportDialect::for_version(&self.core.format_version().await?);
+        let result = self
+            .cmd(
+                Command::new("list-buffers")
+                    .arg("-F")
+                    .arg("#{q:buffer_name}="),
+            )
+            .await?;
+        if !result.success() {
+            return Err(Error::from_command_failed(
+                "list-buffers",
+                result.exit_code(),
+                result.stderr_lossy().into_owned(),
+            ));
+        }
+
+        let rows =
+            split_quoted_rows(result.stdout(), ["buffer_name"], dialect).map_err(|detail| {
+                Error::from_decode_listing("list-buffers", ListingDecodeError::new(detail))
+            })?;
+        Ok(rows
+            .into_iter()
+            .map(|[name]| TmuxText::from(name))
+            .collect())
+    }
+
+    /// Delete one paste buffer.
+    ///
+    /// The name is bytes, as [`Self::buffer_names`] lists it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when no buffer has that name.
+    pub async fn delete_buffer(&self, name: impl AsRef<[u8]>) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "delete-buffer",
+            Command::new("delete-buffer")
+                .arg("-b")
+                .arg(OsString::from_vec(name.as_ref().to_vec())),
+        )
+        .await
+    }
+
+    /// Bind a key in one key table.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux rejects the key or the command.
+    pub async fn bind_key(
+        &self,
+        table: &str,
+        key: &str,
+        command: impl Into<OsString>,
+    ) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "bind-key",
+            Command::new("bind-key")
+                .arg("-T")
+                .arg(OsString::from(table))
+                .arg("--")
+                .arg(OsString::from(key))
+                .arg(command.into()),
+        )
+        .await
+    }
+
+    /// Remove a key binding from one key table.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux rejects the key.
+    pub async fn unbind_key(&self, table: &str, key: &str) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "unbind-key",
+            Command::new("unbind-key")
+                .arg("-T")
+                .arg(OsString::from(table))
+                .arg("--")
+                .arg(OsString::from(key)),
+        )
+        .await
+    }
+
+    /// List key bindings as tmux prints them.
+    ///
+    /// Each line is a complete `bind-key` command in tmux's own quoting, which
+    /// this crate deliberately does not re-parse: the same value is rendered
+    /// bare, double quoted, or single quoted depending on content, and a table
+    /// name is printed bare, spaces and all. [`Self::typed_key_bindings`]
+    /// reads the same bindings as fields on tmux 3.7 and later.
+    ///
+    /// On tmux 3.7 through 3.7c, a `table` holding exactly one binding lists
+    /// empty: those releases send a one-line listing to the message log.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the listing.
+    pub async fn key_bindings(&self, table: Option<&str>) -> Result<Vec<String>, Error> {
+        let mut command = Command::new("list-keys");
+        if let Some(table) = table {
+            command = command.arg("-T").arg(OsString::from(table));
+        }
+
+        let result = self.cmd(command).await?;
+        if !result.success() {
+            return Err(Error::from_command_failed(
+                "list-keys",
+                result.exit_code(),
+                result.stderr_lossy().into_owned(),
+            ));
+        }
+
+        Ok(result
+            .stdout_lossy()
+            .lines()
+            .map(ToOwned::to_owned)
+            .collect())
+    }
+
+    /// Expand a tmux format string and return the result.
+    ///
+    /// This is `display-message -p`, whose target is a pane: the format is
+    /// evaluated against it, so `#{pane_current_command}` and the session and
+    /// window fields around it all resolve from there.
+    ///
+    /// The result is [`TmuxText`] because a format can interpolate names that
+    /// are not valid UTF-8.
+    ///
+    /// A literal `#(command)` starts `command` in a shell. Recursive expansion,
+    /// such as `#{E:status-left}`, can also expose a command stored in the
+    /// expanded value. The job is asynchronous, so this call may return before
+    /// it produces output. Escaping the outer template with `##` does not
+    /// escape text introduced by a recursive expansion. Use only validated,
+    /// simple `#{field}` lookups with untrusted input.
+    ///
+    /// A `%` in the template is a time conversion, not literal text. tmux
+    /// expands this command through `strftime` before it expands `#{}` -- it
+    /// calls `format_expand_time` here and plain `format_expand` for every
+    /// listing -- so `%Y` becomes the year. Write `%%` for a literal `%`.
+    ///
+    /// A `%` followed by something `strftime` does not define is worse than
+    /// surprising: it is not portable. glibc keeps both characters, so the
+    /// template survives; Apple's libc emits the conversion character alone
+    /// and deletes the `%`. So a template separating fields with `%` reads
+    /// back correctly on Linux and comes back unframed on macOS. Separate
+    /// fields with a byte that is not `%`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ServerMismatch`] when the pane belongs to another
+    /// server, or an error when tmux rejects the format or the pane is gone.
+    pub async fn format(&self, pane: Option<&Pane>, format: &str) -> Result<TmuxText, Error> {
+        let server = self.for_peer(pane.map(|pane| pane.core.as_ref()), "display-message")?;
+        let mut command = Command::new("display-message").arg("-p");
+        if let Some(pane) = pane {
+            command = command.arg("-t").arg(pane.id().to_string());
+        }
+
+        let result = server
+            .cmd(command.arg("--").arg(OsString::from(format)))
+            .await?;
+        if !result.success() {
+            return Err(Error::from_refused_result("display-message", &result, None));
+        }
+
+        // `-p` terminates its output with a newline that is framing rather
+        // than part of the expansion.
+        let stdout = result.stdout();
+        let value = stdout.strip_suffix(b"\n").unwrap_or(stdout);
+
+        Ok(TmuxText::from(value.to_vec()))
+    }
+
+    /// Read this server's release and refuse a capability it is too old for.
+    pub(crate) async fn require(
+        &self,
+        capability: &'static str,
+        needs: ReleaseVersion,
+    ) -> Result<(), Error> {
+        self.core
+            .format_version()
+            .await?
+            .require(capability, needs)
+            .map_err(Into::into)
+    }
+
+    /// The entries tmux remembers for one kind of prompt.
+    ///
+    /// tmux keeps a separate history per prompt kind, so the kind is required
+    /// rather than defaulted: asking without one returns every kind at once,
+    /// which is a different question.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the daemon is unsupported, cannot be reached, or
+    /// refuses the listing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// use libtmux_tokio::PromptKind;
+    ///
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-prompt-history-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-prompt-history-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
+    ///
+    /// // A fresh server has answered no prompts.
+    /// assert!(server.prompt_history(PromptKind::Command).await?.is_empty());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn prompt_history(&self, kind: PromptKind) -> Result<Vec<TmuxText>, Error> {
+        let result = self
+            .cmd(
+                Command::new("show-prompt-history")
+                    .arg("-T")
+                    .arg(kind.name()),
+            )
+            .await?;
+        if !result.success() {
+            return Err(Error::from_refused_result(
+                "show-prompt-history",
+                &result,
+                None,
+            ));
+        }
+
+        // tmux heads each kind with `History for <kind>:` and lists the
+        // entries under it, so the header is framing rather than an entry.
+        Ok(result
+            .stdout_lossy()
+            .lines()
+            .skip_while(|line| line.starts_with("History for "))
+            .filter(|line| !line.is_empty())
+            .map(|line| TmuxText::from(line.as_bytes().to_vec()))
+            .collect())
+    }
+
+    /// Forget the entries tmux remembers for prompts.
+    ///
+    /// Clears every kind, which is what tmux's own command does.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the daemon is unsupported, cannot be reached, or
+    /// refuses the command.
+    pub async fn clear_prompt_history(&self) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "clear-prompt-history",
+            Command::new("clear-prompt-history"),
+        )
+        .await
+    }
+
+    /// The users and groups that tmux lists for this server.
+    ///
+    /// The owner always has write access. tmux omits the root user (UID 0)
+    /// from the listing and refuses to change access for root or the owner.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the daemon is unsupported, cannot be reached, or
+    /// refuses the listing.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-access-rules-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-access-rules-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
+    ///
+    /// // A new daemon grants write access to its owner. When root owns it,
+    /// // tmux returns an empty list.
+    /// let rules = server.access_rules().await?;
+    /// for entry in rules {
+    ///     assert_eq!(entry.mode(), libtmux_tokio::AccessMode::Write);
+    ///     println!("{} may write", entry.name());
+    /// }
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn access_rules(&self) -> Result<Vec<AccessRule>, Error> {
+        let result = self.cmd(Command::new("server-access").arg("-l")).await?;
+        if !result.success() {
+            return Err(Error::from_refused_result("server-access", &result, None));
+        }
+
+        result
+            .stdout_lossy()
+            .lines()
+            .map(parse_access_rule)
+            .collect()
+    }
+
+    /// Let a user attach to this server.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the daemon is unsupported or refuses the change,
+    /// which it does for the user who owns the server.
+    pub async fn grant_access(&self, user: &str, mode: AccessMode) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "server-access",
+            Command::new("server-access")
+                .arg("-a")
+                .arg(match mode {
+                    AccessMode::ReadOnly => "-r",
+                    AccessMode::Write => "-w",
+                })
+                .arg("--")
+                .arg(OsString::from(user)),
+        )
+        .await
+    }
+
+    /// Stop a user attaching to this server.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the daemon is unsupported or refuses the change,
+    /// which it does for the user who owns the server.
+    pub async fn revoke_access(&self, user: &str) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "server-access",
+            Command::new("server-access")
+                .arg("-d")
+                .arg("--")
+                .arg(OsString::from(user)),
+        )
+        .await
+    }
+
+    /// Load a tmux configuration file into this server.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux cannot read the file or a command in it
+    /// fails.
+    pub async fn source_file(&self, path: impl Into<PathBuf>) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "source-file",
+            Command::new("source-file")
+                .arg("--")
+                .arg(path.into().into_os_string()),
+        )
+        .await
+    }
+
+    /// Create a session, run an operation with it, then kill it.
+    ///
+    /// [`crate::ScopeError`] retains creation, operation and cleanup failures
+    /// separately. If operation and cleanup both fail, both original errors
+    /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
+    /// creation succeeded.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::ScopeError`] when creation, the operation, or cleanup
+    /// fails. The operation's error needs no conversion into [`Error`].
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts cleanup for an
+    /// acknowledged session even when the caller drops the future or panics.
+    /// An interrupted creation without a receipt may leave an unidentified
+    /// session. The `tracing` feature records unobserved cleanup failures.
+    pub async fn with_session<T, E>(
+        &self,
+        options: impl Into<NewSession>,
+        operation: impl AsyncFnOnce(&Session) -> Result<T, E>,
+    ) -> Result<T, crate::ScopeError<T, E>> {
+        let server = self.clone();
+        let options = options.into();
+        scoped::run(
+            "with-session",
+            async move {
+                let inspected = match server.create_session_receipt(options).await {
+                    Ok(receipt) => server
+                        .inspect_session(&receipt)
+                        .await
+                        .map_err(|source| source.after_creation(receipt)),
+                    Err(error) => Err(error),
+                };
+                let Err(primary) = inspected else {
+                    return inspected;
+                };
+                let Some(receipt) = primary.creation_receipt() else {
+                    return Err(primary);
+                };
+                match server.cleanup_session_receipt(receipt).await {
+                    Ok(()) => Err(primary),
+                    Err(cleanup) => Err(Error::OperationAndCleanup {
+                        primary: Box::new(primary),
+                        cleanup: Box::new(cleanup),
+                    }),
+                }
+            },
+            Session::kill,
+            operation,
+        )
+        .await
+    }
+
+    /// Run a shell command through tmux and collect its output.
+    ///
+    /// The command runs in tmux's own environment, not the caller's. Output
+    /// lines are [`TmuxText`] because a shell can emit any bytes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the command.
+    ///
+    /// Also refuses outright on tmux 3.3, 3.3a, and 3.4, with
+    /// [`Error::CapabilityDefective`]. Those releases send `run-shell` output
+    /// into a pane's copy-mode buffer instead of to the client, and still exit
+    /// zero, so the command appears to have produced nothing. Reporting an
+    /// empty listing there would be a wrong answer the caller could not
+    /// detect. 3.2a and 3.5 onwards are unaffected.
+    ///
+    /// # Cancel safety
+    ///
+    /// The effect may have happened, and may still be happening. The shell
+    /// command runs under the tmux server, not this dispatch, so a dropped
+    /// call stops waiting for it without stopping it, and its output is lost.
+    pub async fn run_shell(&self, command: impl Into<OsString>) -> Result<Vec<TmuxText>, Error> {
+        let result = self
+            .cmd(
+                Command::new("run-shell")
+                    .refusing_interval(
+                        "run-shell output",
+                        RUN_SHELL_OUTPUT_IN_COPY_MODE.broken_in,
+                        RUN_SHELL_OUTPUT_IN_COPY_MODE.fixed_in,
+                    )
+                    .arg("--")
+                    .sensitive_arg(command.into()),
+            )
+            .await?;
+        if !result.success() {
+            return Err(Error::from_refused_result("run-shell", &result, None));
+        }
+
+        let stdout = result.stdout();
+        let stdout = stdout.strip_suffix(b"\n").unwrap_or(stdout);
+        if stdout.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        Ok(stdout
+            .split(|byte| *byte == b'\n')
+            .map(|line| TmuxText::from(line.to_vec()))
+            .collect())
+    }
+
+    /// Run a shell command in the background and return immediately.
+    ///
+    /// Success means tmux accepted the command, not that it finished or
+    /// succeeded. Nothing is captured.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses to enqueue the command.
+    pub async fn spawn_shell(&self, command: impl Into<OsString>) -> Result<(), Error> {
+        listing::mutate(
+            &self.core,
+            "run-shell",
+            Command::new("run-shell")
+                .arg("-b")
+                .arg("--")
+                .sensitive_arg(command.into()),
+        )
+        .await
+    }
+
+    /// Start a tmux server without creating a session.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux cannot be run.
+    pub async fn start(&self) -> Result<(), Error> {
+        listing::mutate(&self.core, "start-server", Command::new("start-server")).await
+    }
+}
+
+/// Create `path` with mode `0600` unless something is already there, and say
+/// whether this call made it.
+///
+/// `O_EXCL` means a file, link or directory that exists is never followed or
+/// opened, so a path an attacker prepared is left to tmux as before. Any other
+/// failure, such as a missing directory, is tmux's to report.
+fn create_private_file(path: &Path) -> bool {
+    use std::os::unix::fs::OpenOptionsExt as _;
+
+    // tmux's name for standard output, not a file.
+    if path.as_os_str() == "-" {
+        return false;
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .is_ok()
+}
+
+/// Whether an error says tmux did not write, so a file made for it is safe to
+/// remove. A timeout or a lost connection says nothing about what tmux did.
+fn tmux_refused_before_writing(error: &Error) -> bool {
+    use crate::ErrorKind;
+
+    matches!(
+        error.kind(),
+        ErrorKind::Refused
+            | ErrorKind::ObjectGone
+            | ErrorKind::ServerGone
+            | ErrorKind::Unreachable
+            | ErrorKind::UnsupportedVersion
+            | ErrorKind::InvalidInput
+    )
+}

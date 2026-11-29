@@ -7,6 +7,8 @@ use std::{path::Path, process::Stdio, time::Duration};
 use rustix::process::{Pid, Signal};
 use serde_json::{Value, json};
 
+mod support;
+
 #[tokio::test]
 async fn load_signal_int_retains_known_effects() {
     for append in [false, true] {
@@ -28,7 +30,7 @@ async fn load_signal_term_retains_known_effects() {
 #[tokio::test]
 async fn interrupted_mutation_reports_unknown_unacknowledged_effects() {
     for signal in [Signal::INT, Signal::TERM] {
-        let guard = libtmux::test::TestServer::new().await.unwrap();
+        let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
         let keeper = guard.session("mutation-keeper").await.unwrap();
         let initial = topology(&keeper).await;
         let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
@@ -48,8 +50,11 @@ async fn interrupted_mutation_reports_unknown_unacknowledged_effects() {
             .env("HOME", directory.path())
             .env_remove("TMUX")
             .env_remove("TMUX_PANE")
-            .env("LIBTMUX_TEST_TMUX", &wrapper)
-            .env("REAL_SIGNAL_TMUX", guard.server().tmux_executable())
+            .env_remove("LIBTMUX_SOCKET")
+            .env_remove("LIBTMUX_SOCKET_PATH")
+            .env_remove("LIBTMUX_SOCKET_NAME")
+            .env("PATH", support::tmux_path(directory.path(), &wrapper))
+            .env("REAL_SIGNAL_TMUX", support::wrapper_backend(&guard))
             .env("SIGNAL_DIR", directory.path())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -181,7 +186,7 @@ fn alive(pid: i32) -> bool {
     !state.trim().is_empty() && !state.trim().starts_with('Z')
 }
 
-async fn topology(session: &libtmux::Session) -> Vec<(String, Vec<String>)> {
+async fn topology(session: &libtmux_tokio::Session) -> Vec<(String, Vec<String>)> {
     let mut result = Vec::new();
     for window in session.windows().await.unwrap() {
         result.push((
@@ -249,10 +254,11 @@ fn assert_retained_input(summary: &Value, retained_id: &str, append: bool) {
 }
 
 async fn check_signal(signal: Signal, append: bool, mode: &str) {
-    let guard = libtmux::test::TestServer::new().await.unwrap();
+    let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("signal-keeper").await.unwrap();
     let initial = topology(&keeper).await;
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let tmux_path = support::tmux_path(directory.path(), guard.server().tmux_executable());
     std::fs::write(directory.path().join("ready.sh"),
         "printf '%s\\n' \"$$\" > parent.pid\nsleep 30 &\nprintf '%s %s\\n' \"$$\" \"$!\" > ready.tmp\nmv ready.tmp ready.pid\nwait\n").unwrap();
     for name in ["first", "second"] {
@@ -276,12 +282,12 @@ async fn check_signal(signal: Signal, append: bool, mode: &str) {
         .env("HOME", directory.path())
         .env("TMUXP_CONFIGDIR", directory.path().join(".tmuxp"))
         .env("XDG_CONFIG_HOME", directory.path().join(".config"))
-        .env_remove("TMUX")
-        .env_remove("TMUX_PANE")
+        .env("PATH", tmux_path)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
+    support::clear_server_variables(command.as_std_mut());
     if mode != "human" {
         command.arg(mode);
     }

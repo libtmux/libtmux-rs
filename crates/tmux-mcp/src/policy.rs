@@ -6,7 +6,7 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use libtmux::Server;
+use libtmux_tokio::Server;
 use rmcp::model::ErrorData;
 use serde::{Deserialize, Serialize};
 
@@ -69,6 +69,16 @@ pub fn environment_values_from_env() -> Result<BTreeSet<String>, SurfaceError> {
 }
 
 /// One mechanical group in the advertised MCP tool inventory.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::Toolset;
+///
+/// assert_eq!(Toolset::Inspect.name(), "inspect");
+/// assert_eq!(serde_json::to_value(Toolset::Execute)?, "execute");
+/// # Ok::<(), serde_json::Error>(())
+/// ```
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Toolset {
@@ -108,6 +118,20 @@ impl Toolset {
 }
 
 /// The startup-frozen request for one MCP tool surface.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_mcp::{Selection, TmuxTools, Toolset};
+///
+/// let selection = Selection::parse(Some("inspect"), Some("send_keys"), Some("send_keys"))?;
+/// assert_eq!(selection.toolsets(), &[Toolset::Inspect]);
+/// let tools = TmuxTools::builder(Server::new()?).selection(selection).build();
+/// assert!(tools.offered().iter().any(|tool| tool.name == "capture_pane"));
+/// assert!(!tools.offered().iter().any(|tool| tool.name == "send_keys"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Selection {
     toolsets: Vec<Toolset>,
@@ -250,6 +274,17 @@ fn parse_names(value: &str, variable: &'static str) -> Result<Vec<String>, Surfa
 }
 
 /// A startup configuration or manifest error.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::Selection;
+///
+/// let invalid = Selection::parse(Some("inspect,unknown"), None, None);
+/// let error = invalid.err().ok_or("unknown toolsets should be refused")?;
+/// assert!(error.to_string().contains("unknown toolset"));
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SurfaceError(String);
 
@@ -268,6 +303,16 @@ impl fmt::Display for SurfaceError {
 impl std::error::Error for SurfaceError {}
 
 /// What startup can honestly claim about the selected tmux daemon.
+///
+/// # Examples
+///
+/// ```
+/// use tmux_mcp::SocketProvenance;
+///
+/// assert!(SocketProvenance::DedicatedMinimal.defaults_to_teardown());
+/// assert!(!SocketProvenance::OperatorSelected.defaults_to_teardown());
+/// assert!(!SocketProvenance::Unknown.defaults_to_teardown());
+/// ```
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SocketProvenance {
@@ -345,6 +390,20 @@ fn connection_report(
 }
 
 /// Assembles a [`TmuxTools`] with the parts the environment usually supplies.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_tokio::Server;
+/// use tmux_mcp::{Selection, TmuxTools};
+///
+/// let tools = TmuxTools::builder(Server::new()?)
+///     .selection(Selection::parse(Some("inspect"), None, None)?)
+///     .environment_values(["PATH".to_owned()].into_iter().collect())
+///     .build();
+/// assert!(!tools.offered().is_empty());
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 #[derive(Debug)]
 pub struct Builder {
     server: Server,
@@ -454,6 +513,24 @@ struct Progress {
 /// reports progress by taking one. It is empty unless the client sent a
 /// progress token, and an empty one can be built directly -- which is what
 /// lets these tools be driven without a live client.
+///
+/// # Examples
+///
+/// ```no_run
+/// use rmcp::handler::server::wrapper::Parameters;
+/// use tmux_mcp::{Reporter, RunCommandArgs, RunView, TmuxTools, ToolError};
+/// use tokio_util::sync::CancellationToken;
+///
+/// # async fn example(tools: &TmuxTools, pane: String) -> Result<RunView, ToolError> {
+/// let request = RunCommandArgs {
+///     pane, command: "printf ready".to_owned(), seconds: Some(10), suppress_history: true,
+/// };
+/// let result = tools.run_command(
+///     Parameters(request), CancellationToken::new(), Reporter::none(),
+/// ).await?;
+/// Ok(result.0)
+/// # }
+/// ```
 #[derive(Clone, Debug, Default)]
 pub struct Reporter(Option<Progress>);
 
@@ -670,16 +747,15 @@ mod tests {
         assert!(unfinished.is_empty(), "no closing period: {unfinished:?}");
     }
 
-    /// Clients auto-approve or prompt from these hints, so a tool that
-    /// changes tmux must never claim to be read-only.
+    /// Configured tmux behavior affects whole-call hints without changing
+    /// the direct operation's capability axes.
     #[test]
-    fn annotations_follow_each_tools_capability_row() {
+    fn whole_call_hints_preserve_distinct_direct_capability_axes() {
         let selection = Selection::parse(Some("inspect,manage,execute,teardown"), None, None)
             .expect("selection");
         let resolved = crate::manifest::resolve(crate::tools::router(), &selection)
             .expect("complete manifest");
         let mut distinct = BTreeSet::new();
-        let mut destructive_tools = BTreeSet::new();
 
         for tool in resolved.router.list_all() {
             let row = &resolved
@@ -690,36 +766,54 @@ mod tests {
                 .expect("report row")
                 .capability;
             let hints = tool.annotations.as_ref().expect("annotations");
-            let read_only = hints.read_only_hint.expect("readOnlyHint");
-            let destructive = hints.destructive_hint.expect("destructiveHint");
-            let changes_tmux = row.toolset != Toolset::Inspect
-                || row.process_reach != ProcessReach::None
-                || row
-                    .tmux_effects
-                    .iter()
-                    .any(|effect| *effect != TmuxEffect::Observe);
-            let can_destroy = row.tmux_effects.contains(&TmuxEffect::Delete)
-                || matches!(
-                    row.process_reach,
-                    ProcessReach::PaneInput | ProcessReach::PaneCommand
-                );
-
-            assert_eq!(read_only, !changes_tmux, "{} readOnlyHint", tool.name);
-            assert_eq!(destructive, can_destroy, "{} destructiveHint", tool.name);
-            if destructive {
-                destructive_tools.insert(tool.name.to_string());
-            }
+            assert_eq!(
+                hints.read_only_hint,
+                Some(false),
+                "{} readOnlyHint",
+                tool.name
+            );
+            assert_eq!(
+                hints.destructive_hint,
+                Some(true),
+                "{} destructiveHint",
+                tool.name
+            );
+            assert_eq!(
+                hints.idempotent_hint,
+                Some(false),
+                "{} idempotentHint",
+                tool.name
+            );
+            assert_eq!(
+                hints.open_world_hint,
+                Some(true),
+                "{} openWorldHint",
+                tool.name
+            );
             distinct.insert((
-                read_only,
-                destructive,
-                hints.idempotent_hint.expect("idempotentHint"),
-                hints.open_world_hint.expect("openWorldHint"),
+                row.toolset,
+                row.process_reach,
+                row.tmux_effects.clone(),
+                row.output_classes.clone(),
             ));
+            if tool.name == "list_sessions" {
+                assert_eq!(row.toolset, Toolset::Inspect);
+                assert_eq!(row.process_reach, ProcessReach::None);
+                assert_eq!(
+                    row.tmux_effects,
+                    [TmuxEffect::Observe].into_iter().collect()
+                );
+            }
+            if tool.name == "set_history_limit" {
+                // From tmux 3.7, lowering this limit discards scrollback.
+                assert_eq!(row.toolset, Toolset::Teardown);
+                assert!(row.tmux_effects.contains(&TmuxEffect::Delete));
+            }
         }
-        assert!(distinct.len() > 3, "hints barely vary: {distinct:?}");
-        // tmux 3.7 applies a lowered history limit to existing panes,
-        // discarding their scrollback.
-        assert!(destructive_tools.contains("set_history_limit"));
+        assert!(
+            distinct.len() > 3,
+            "direct capabilities collapsed: {distinct:?}"
+        );
     }
 
     #[test]

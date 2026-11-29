@@ -26,15 +26,14 @@
 [License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
 [license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
-**Drive tmux from Rust: typed, async control over servers, sessions, windows
-and panes, and typed queries over what is running.**
+Drive tmux from Rust using a native blocking client or Tokio. Both clients
+share session, window and pane IDs, creation requests and receipts.
 
 </div>
 
-[Type into a pane][`Pane::send_line`], [query][Typed field handles] what a
-server holds with typed expressions, [load tmuxp workspaces][workspace-cli-load]
-from YAML, and [let an agent drive tmux][mcp-tools] over the Model Context
-Protocol.
+Use the native blocking or Tokio client to create sessions, split windows,
+[send input][`Pane::send_line`], wait for output and run a plan. You can also [query stored fields][Typed field handles], [load tmuxp
+workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 
 > Releases are numbered `0.1.N`, and each release increments `N`. The API is
 > not settled: any release may change or remove exported identifiers, and the
@@ -54,78 +53,149 @@ Protocol.
 
 ## Quick start
 
-In a Cargo binary project, enable the fixture used by the examples:
+The native drivers are unpublished and available from this checkout.
+Published `libtmux` 0.1.2 has the earlier root async API and a Tokio-backed
+blocking bridge; its [released guide][released-guide] covers that API.
+
+With a binary project next to the `libtmux-rs` directory, add the default
+blocking client:
 
 ```console
-$ cargo add libtmux --features test-support
+$ cargo add libtmux --path ../libtmux-rs/crates/libtmux
 ```
 
-Add Tokio to run the async entrypoint:
+Save this as `src/main.rs`. [`blocking::Server::at`][blocking-server-at] selects
+the socket. The program creates a session, reads its panes and kills
+the session:
+
+[blocking-server-at]: https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-at/
+
+<!-- blocking-example -->
+
+```rust,no_run
+use libtmux::{NewSession, blocking::Server};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
+    let server = Server::at(socket)?;
+    server.with_session(
+        NewSession::new("readme").command("exec sleep 30"),
+        |session| {
+            assert_eq!(session.name().as_bytes(), b"readme");
+            assert_eq!(session.panes()?.len(), 1);
+            Ok::<_, libtmux::Error>(())
+        },
+    )?;
+    server.shutdown()?;
+    println!("created and cleaned one session");
+    Ok(())
+}
+```
+
+<!-- /blocking-example -->
+
+Pass an absolute socket path in a private directory you own. These commands
+choose a separate endpoint for this program:
+
+```console
+$ mkdir -p /tmp/libtmux-rs-dev
+```
+
+```console
+$ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
+```
+
+```console
+$ cargo run -- "$directory/socket"
+```
+
+It prints `created and cleaned one session`. The scope kills its session even
+if reading the panes fails. It also cleans up a verified creation receipt
+when creation reports a later failure.
+
+### Use the Tokio client
+
+The [complete Tokio quick start](crates/libtmux-tokio/README.md#quick-start)
+lists session names from an absolute socket path you supply and shuts down
+its client. It borrows the daemon and preserves its sessions.
+
+Follow its checkout dependency setup and save the program as `src/main.rs`.
+Pass the socket of an existing server with `cargo run -- /absolute/path/to/socket`.
+The program needs no fixture feature.
+
+The [mixed-client example](crates/libtmux/examples/api_mixed.rs) creates a
+session outside the runtime, then passes the new pane's key to a Tokio capture.
+
+### Create a session with Tokio
+
+The examples below use the normal Tokio client. Each creates a session with a
+process-specific name and kills that session when its scoped body finishes.
+Enable the capabilities they use:
+
+```console
+$ cargo add libtmux --path ../libtmux-rs/crates/libtmux --features tokio,plan,query,control-mode
+```
 
 ```console
 $ cargo add tokio --features rt-multi-thread,macros
 ```
 
-<details>
-<summary>Cargo.toml</summary>
-
-```toml
-[dependencies]
-libtmux = { version = "0.1.2", features = ["test-support"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
-```
-
-</details>
-
 Create a session and a window, type into the pane, and check what tmux holds:
 
 ```rust
-use libtmux::test::TestServer;
+use libtmux::tokio::{NewSession, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // This example runs. `TestServer` is an isolated tmux on its own socket
-    // under `/tmp/libtmux-rs-test/`, torn down at the end, so it cannot touch
-    // sessions you are using.
-    let guard = TestServer::new().await?;
-    let server = guard.server();
-
-    let session = server.new_session("work").await?;
-    let window = session.new_window("editor").await?;
-    let pane = window.active_pane().await?.expect("the new window has a pane");
-
-    pane.send_line("echo built").await?;
-
-    assert_eq!(server.sessions().await?.len(), 1);
-
-    guard.shutdown().await?;
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-create-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                let window = session.new_window("editor").await?;
+                let pane = window.active_pane().await?.ok_or("window has no pane")?;
+                pane.send_line("echo built").await?;
+                assert_eq!(session.windows().await?.len(), 2);
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
 
-- **Throwaway tmux.** Every example on this page runs on a socket of its own,
-  not yours.
-- **Your own server.** Use `libtmux::Server::new()?` in place of the guard, and
-  omit `guard.shutdown()`. It needs no `test-support` feature.
-- **Which server.** With neither `LIBTMUX_SOCKET_PATH` nor `LIBTMUX_SOCKET`
-  set, `Server::new` names no socket and tmux chooses the server.
+`Server::new` uses `LIBTMUX_SOCKET_PATH`, then `LIBTMUX_SOCKET`, then lets
+tmux choose its endpoint. Set a selector when you want a particular server. The
+examples only kill their own scoped sessions; `Server::shutdown` closes the
+client without killing the daemon. Tests can isolate that ordinary code by
+setting its process environment before it starts.
 
-Everything that reaches tmux is `async`. Reading a snapshot you already hold is
-not, so walking it costs no round trips.
+The Tokio client awaits operations that contact tmux. Both clients can read
+an existing creation receipt without another round trip.
 
 ## Is this for you?
 
+Both clients expose live sessions, windows, window links, panes and attached
+clients. Either can run plans, query snapshots and stream pane output. The
+blocking client returns each result directly and exposes a blocking iterator
+for output. The Tokio client lets you await those operations and poll an
+asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
+
 | You want to | Use |
 | --- | --- |
-| Script tmux from Rust, async | [`libtmux`](crates/libtmux) |
-| Ask "which pane/window/session matches X?" | [`libtmux`](crates/libtmux) query layer, below |
+| Drive tmux from synchronous Rust | [`libtmux-blocking`](crates/libtmux-blocking), or [`libtmux`](crates/libtmux) with its default features |
+| Await operations or consume an asynchronous output stream | [`libtmux-tokio`](crates/libtmux-tokio), or the facade's `tokio` feature |
+| Filter sessions, windows or panes by their observed fields | Enable `query` for either client |
 | Let an AI agent read and drive tmux | [`tmux-mcp`](crates/tmux-mcp) |
-| Filter *your own* structs with the same grammar | [`libtmux-macros`](crates/libtmux-macros) |
+| Filter your own structs with the same grammar | [`libtmux-macros`](crates/libtmux-macros) |
 | Load tmuxp workspaces from the command line, or build them from Rust | [`tmux-workspace`](crates/tmux-workspace) |
 
-Not for you if you need Windows without WSL, because tmux does not run there,
-or a synchronous-first API. A blocking caller drives the async API through
-[`blocking::Runtime`].
+Not for you if you need Windows without WSL, because tmux does not run there.
+
+[released-guide]: https://libtmux.org/en/rs/v0.1.2/
 
 ## Work in panes
 
@@ -136,40 +206,47 @@ or a synchronous-first API. A blocking caller drives the async API through
 you name, and [`Pane::resize`] and [`Window::resize`] set a size in cells:
 
 ```rust
+use libtmux::tokio::{NewSession, PaneWait, Server, SplitDirection, SplitOptions};
 use std::time::Duration;
-
-use libtmux::test::TestServer;
-use libtmux::{PaneWait, SplitDirection, SplitOptions};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-    let session = guard.server().new_session("work").await?;
-    let mut window = session
-        .active_window()
-        .await?
-        .expect("a session has a window");
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-panes-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                let mut window = session
+                    .active_window()
+                    .await?
+                    .ok_or("session has no window")?;
+                window.resize(100, 40).await?;
+                let mut pane = window
+                    .split(SplitOptions::new(SplitDirection::Below).command("exec /bin/sh"))
+                    .await?;
+                pane.resize(100, 10).await?;
+                assert_eq!((pane.width(), pane.height()), (100, 10));
 
-    // No client sizes this window, so say how big it is.
-    window.resize(100, 40).await?;
-
-    // The new pane runs `sh`, so what it prints does not depend on your shell.
-    let mut pane = window
-        .split(SplitOptions::new(SplitDirection::Below).command("sh"))
+                pane.send_line("echo $((6 * 7))").await?;
+                assert_eq!(
+                    pane.wait_for_text("42", Duration::from_secs(5)).await?,
+                    PaneWait::Arrived
+                );
+                assert!(
+                    pane.capture()
+                        .await?
+                        .iter()
+                        .any(|line| line.as_bytes() == b"42")
+                );
+                pane.kill().await?;
+                assert_eq!(window.panes().await?.len(), 1);
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
         .await?;
-    pane.resize(100, 10).await?;
-    assert_eq!((pane.width(), pane.height()), (100, 10));
-
-    pane.send_line("echo $((6 * 7))").await?;
-    let seen = pane.wait_for_text("42", Duration::from_secs(5)).await?;
-    assert_eq!(seen, PaneWait::Arrived);
-    let screen = pane.capture().await?;
-    assert!(screen.iter().any(|line| line.to_string_lossy() == "42"));
-
-    pane.kill().await?;
-    assert_eq!(window.panes().await?.len(), 1);
-
-    guard.shutdown().await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
@@ -187,38 +264,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 for a field is a compile error rather than an empty result:
 
 ```rust
-use std::time::Duration;
-
-use libtmux::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux::test::{TestServer, retry_until};
+use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
+use libtmux::tokio::{NewSession, Pane, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-    let server = guard.server();
-    server.new_session("work").await?;
-
-    let fields = libtmux::Pane::filter_fields();
-
-    // `pane_active` is a flag, so `.eq(true)` compiles; `.gt(..)` would not.
-    let active = fields
-        .pane_current_command
-        .starts_with("sh")
-        .and(fields.pane_active.eq(true));
-
-    // tmux hands back a pane the moment it forks, before the shell in it has
-    // started, so what a pane is running is worth waiting for rather than
-    // assuming. A wait must assert the outcome it got: this one fails if the
-    // deadline passes without the expression ever matching.
-    retry_until(Duration::from_secs(5), async || {
-        server
-            .panes()
-            .await
-            .is_ok_and(|panes| panes.iter().matching(&active).count() == 1)
-    })
-    .await?;
-
-    guard.shutdown().await?;
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-query-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                let fields = Pane::filter_fields();
+                let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
+                let panes = session.panes().await?;
+                assert_eq!(panes.iter().matching(&active).count(), 1);
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
@@ -228,38 +294,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 Ask what a session *contains*, and the relation is part of the expression:
 
 ```rust
-use libtmux::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux::test::TestServer;
-use libtmux::{SessionTree, WindowTree};
+use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
+use libtmux::tokio::{NewSession, Server, SessionTree, WindowTree};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-    let server = guard.server();
-
-    let building = server.new_session("ci").await?;
-    building.new_window("build").await?;
-    server.new_session("idle").await?;
-
-    let sessions = SessionTree::filter_fields();
-    let windows = WindowTree::filter_fields();
-    let has_build = sessions
-        .windows
-        .any(windows.window.window_name.eq("build"));
-
-    // `hierarchy` gathers the whole tree in three tmux commands, not one
-    // per object.
-    let matched: Vec<_> = server
-        .hierarchy()
-        .await?
-        .iter()
-        .matching(&has_build)
-        .map(|branch| branch.session.name().to_string_lossy().into_owned())
-        .collect();
-
-    assert_eq!(matched, ["ci"], "only the session holding a `build` window");
-
-    guard.shutdown().await?;
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-relations-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                session.new_window("build").await?;
+                server
+                    .with_session(
+                        NewSession::new(format!("libtmux-idle-{}", std::process::id())),
+                        async |idle| {
+                            let sessions = SessionTree::filter_fields();
+                            let windows = WindowTree::filter_fields();
+                            let has_build =
+                                sessions.windows.any(windows.window.window_name.eq("build"));
+                            let tree = server.hierarchy().await?;
+                            let matched: Vec<_> = tree
+                                .iter()
+                                .matching(&has_build)
+                                .map(|branch| branch.session.id().clone())
+                                .collect();
+                            assert!(matched.contains(session.id()));
+                            assert!(!matched.contains(idle.id()));
+                            Ok::<_, libtmux::tokio::Error>(())
+                        },
+                    )
+                    .await?;
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
@@ -282,31 +354,33 @@ reach it.
   called on.
 
 ```rust
-use libtmux::test::TestServer;
+use libtmux::tokio::{NewSession, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-    let server = guard.server();
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-refresh-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                let mut editor = session.new_window("editor").await?;
+                let mut other = editor.clone();
+                other.rename("build").await?;
+                assert_eq!(editor.name().as_bytes(), b"editor");
 
-    let session = server.new_session("work").await?;
-    let mut editor = session.new_window("editor").await?;
+                let later = editor.refreshed().await?;
+                assert_eq!(later.name().as_bytes(), b"build");
+                assert_eq!(editor.name().as_bytes(), b"editor");
 
-    // A second handle to the same window renames it.
-    let mut other = editor.clone();
-    other.rename("build").await?;
-
-    // `editor` still holds what tmux said before the rename.
-    assert_eq!(editor.name().to_string_lossy(), "editor");
-
-    let later = editor.refreshed().await?;
-    assert_eq!(later.name().to_string_lossy(), "build");
-    assert_eq!(editor.name().to_string_lossy(), "editor");
-
-    editor.refresh().await?;
-    assert_eq!(editor.name().to_string_lossy(), "build");
-
-    guard.shutdown().await?;
+                editor.refresh().await?;
+                assert_eq!(editor.name().as_bytes(), b"build");
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
@@ -316,46 +390,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Pick how commands reach tmux
 
-### [`Plan::run`]: the same work at different costs
-
-[Three switches] set what a run costs. This is the baseline workload under
-each, printed by `cargo run --example matrix --all-features -- --baseline`.
-
-- `wall` is one run on one developer machine; the other columns are exact.
-- `processes` is counted: the example runs tmux through a wrapper that logs
-  each start.
-- `routed` is [`Plan::run`] on a [`Server::over_control_mode`] handle.
-
-<!-- example-output: matrix --all-features -- --baseline -->
-
-```text
-mode                     feature            dispatches processes      wall  attribution  query output
-----------------------------------------------------------------------------------------------------------------------
-blocking/sequential      plan                        6         7     16ms  per-command  2 panes, 2 windows, 2 active
-async/sequential         plan                        6         7     16ms  per-command  2 panes, 2 windows, 2 active
-async/folded             plan                        3         4     10ms  merged       2 panes, 2 windows, 2 active
-async/marked-fold        plan                        3         4     10ms  merged       2 panes, 2 windows, 2 active
-
-every mode built the same thing: true
-dispatches ranged 3..6, processes ranged 4..7
-
-the same failure, dispatched two ways:
-  Sequential   1 dispatch(es) -> [Failed, Skipped]
-  Folding      1 dispatch(es) -> [Unknown, Unknown]
-  Sequential names the failing operation; Folding cannot, because tmux
-  reports one status for the group whichever member failed.
-```
-
-The result is the same. The cost differs, and so does what a failure tells you:
-
-- **[Folding]** a chain into one tmux invocation halves the dispatches. tmux
-  reports one status for the group, so a failure is not blamed on a member:
-  attribution becomes `unknown`.
-- **[Control mode]** keeps per-command attribution over one connection. Run the
-  example without `-- --baseline` to add its rows, on tmux 3.7 or newer.
-
-[The `libtmux` guide](crates/libtmux/README.md#choosing-how-commands-reach-tmux)
-has the behavior table, the how-to-turn-it-on table, and the named presets.
+A plan contains typed operations and references to objects that earlier steps
+will create. The Tokio client submits the plan. Each acknowledged session
+returns the same receipt as an immediate call.
 
 ### [`Planner::explain`]: chain commands, and see what each step costs
 
@@ -368,56 +405,54 @@ planner how it would group them before anything runs:
 - [`Planner::Marked`] also folds in the first commands sent to a new pane.
 
 ```rust
-# // `plan` is behind a Cargo feature, so the example is compiled only when it
-# // is on.
-# #[cfg(not(feature = "plan"))]
-# fn main() {}
-# #[cfg(feature = "plan")]
-use libtmux::plan::{
-    NewSession, Plan, Planner, SendKeys, SplitWindow, StepReason,
-};
-# #[cfg(feature = "plan")]
-use libtmux::test::TestServer;
+use libtmux::tokio::plan::{NewWindow, Plan, Planner, SendKeys, SplitWindow, StepReason};
+use libtmux::tokio::{NewSession, Server};
 
-# #[cfg(feature = "plan")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-    let server = guard.server();
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-plan-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                let mut plan = Plan::new();
+                let window = plan.add(NewWindow::new(session.id().clone()).name("build"));
+                let pane = plan.add(SplitWindow::new(window).focus());
+                plan.add(SendKeys::new(pane).text("echo one").enter());
+                plan.add(SendKeys::new(pane).text("echo two").enter());
 
-    // Recording sends nothing: a step can name a pane an earlier step makes.
-    let mut plan = Plan::new();
-    let session = plan.add(NewSession::new("build"));
-    let pane = plan.add(SplitWindow::new(session.window()).focus());
-    plan.add(SendKeys::new(pane).text("echo one").enter());
-    plan.add(SendKeys::new(pane).text("echo two").enter());
+                assert_eq!(Planner::Sequential.steps(&plan).len(), 4);
+                assert_eq!(Planner::Marked.steps(&plan).len(), 2);
+                let reasons: Vec<StepReason> = Planner::Folding
+                    .explain(&plan)
+                    .into_iter()
+                    .map(|(_, reason)| reason)
+                    .collect();
+                assert_eq!(
+                    reasons,
+                    [
+                        StepReason::CreatesId,
+                        StepReason::CreatesId,
+                        StepReason::Folded
+                    ]
+                );
 
-    assert_eq!(Planner::Sequential.steps(&plan).len(), 4);
-    assert_eq!(Planner::Marked.steps(&plan).len(), 2);
-
-    // `explain` names what keeps a step in a process of its own.
-    let reasons: Vec<StepReason> = Planner::Folding
-        .explain(&plan)
-        .into_iter()
-        .map(|(_, reason)| reason)
-        .collect();
-    assert_eq!(
-        reasons,
-        [StepReason::CreatesId, StepReason::CreatesId, StepReason::Folded],
-    );
-
-    let result = plan.run(server, Planner::Marked).await?;
-    assert!(result.is_complete());
-    assert_eq!(result.dispatches(), 2);
-
-    guard.shutdown().await?;
+                let result = server.run_plan(&plan, Planner::Marked).await?;
+                assert!(result.is_complete());
+                assert_eq!(result.dispatches(), 2);
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
+        .await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
 
-[`Plan::run_over_control_mode`] sends the same plan down one control connection
-instead. More:
-[the `libtmux` guide](crates/libtmux/README.md#choosing-how-commands-reach-tmux).
+A qualified control sender can execute the same plan with `sender.run_plan(&plan)`. More:
+[the `libtmux` guide](crates/libtmux-tokio/README.md#choosing-how-commands-reach-tmux).
 
 ## Watch tmux change
 
@@ -425,61 +460,58 @@ instead. More:
 
 Control mode keeps one tmux client attached. It needs the `control-mode`
 feature and tmux 3.7 or newer. [`ControlSender::subscribe`] has tmux watch a
-format and report each change, so nothing polls, and
-[`Server::over_control_mode`] sends every typed call down the same connection:
+numeric or ID projection. [`Server::over_control_mode`] lets a typed handle
+share the connection. The example waits for tmux to report the window count.
 
 ```rust
-# // `control` is behind `control-mode`, so the example is compiled only when
-# // that feature is on.
-# #[cfg(not(feature = "control-mode"))]
-# fn main() {}
-# #[cfg(feature = "control-mode")]
-use libtmux::control::{ControlMode, Event, Subscription};
-# #[cfg(feature = "control-mode")]
-use libtmux::test::TestServer;
+use libtmux::tokio::control::{ControlMode, Event, Subscription};
+use libtmux::tokio::{NewSession, Server};
 
-# #[cfg(feature = "control-mode")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = TestServer::new().await?;
-# let version = guard.server().capabilities().await?.tmux_version().clone();
-# if !version.has_behavior(&libtmux::since::CONTROL_ACQUISITION) {
-#     guard.shutdown().await?;
-#     return Ok(());
-# }
-    let session = guard.server().new_session("watching").await?;
-    let (commands, mut events) =
-        ControlMode::attach(guard.server(), session.id())
-            .await?
-            .split();
+    let server = Server::new()?;
+    server
+        .with_session(
+            NewSession::new(format!("libtmux-watch-{}", std::process::id()))
+                .size(120, 40)
+                .command("exec /bin/sh"),
+            async |session| {
+                let version = server.daemon_version().await?;
+                if !version.has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION) {
+                    return Ok(());
+                }
+                let (commands, mut events) =
+                    ControlMode::attach(&server, session.id()).await?.split();
+                commands
+                    .subscribe("windows", &Subscription::Session, "#{session_windows}")
+                    .await?;
 
-    commands
-        .subscribe("windows", &Subscription::Session, "#{session_windows}")
+                let mut observed = false;
+                while let Some(event) = events.next_event().await {
+                    if let Event::SubscriptionChanged { name, value, .. } = event? {
+                        assert_eq!(name.as_bytes(), b"windows");
+                        assert_eq!(value.as_bytes(), b"1");
+                        println!("{} = {}", name.to_string_lossy(), value.to_string_lossy());
+                        observed = true;
+                        break;
+                    }
+                }
+
+                assert!(observed, "the subscription ended before its first report");
+                commands.unsubscribe("windows").await?;
+                events.shutdown().await?;
+                Ok::<_, Box<dyn std::error::Error>>(())
+            },
+        )
         .await?;
-
-    // The first report arrives with nothing changed: a subscription reads the
-    // value as well as watching it.
-    while let Some(event) = events.next_event().await {
-        if let Event::SubscriptionChanged { name, value, .. } = event? {
-            println!(
-                "{} = {}",
-                name.to_string_lossy(),
-                value.to_string_lossy()
-            );
-            break;
-        }
-    }
-
-    commands.unsubscribe("windows").await?;
-    events.shutdown().await?;
-    guard.shutdown().await?;
+    server.shutdown().await?;
     Ok(())
 }
 ```
 
 It prints `windows = 1`. tmux reports a value at most once a second, and says
 what it became, not the steps between. More:
-[the `libtmux` guide](crates/libtmux/README.md#watch-tmux-change).
+[the `libtmux` guide](crates/libtmux-tokio/README.md#watch-tmux-change).
 
 ## Load workspaces from YAML
 
@@ -519,7 +551,10 @@ it into an MCP client.
 
 | Crate | Version | What it is |
 | --- | --- | --- |
-| [`libtmux`](crates/libtmux) | [![libtmux]][libtmux-crate] | The async tmux client and object model |
+| [`libtmux`](crates/libtmux) | [![libtmux]][libtmux-crate] | Shared types and native client namespaces |
+| [`libtmux-core`](crates/libtmux-core) | Source checkout | Offline types, commands and receipts |
+| [`libtmux-blocking`](crates/libtmux-blocking) | Source checkout | Native blocking client |
+| [`libtmux-tokio`](crates/libtmux-tokio) | Source checkout | Tokio client and control driver |
 | [`libtmux-macros`](crates/libtmux-macros) | [![libtmux-macros]][macros-crate] | `#[derive(Filterable)]`, for your own structs |
 | [`tmux-mcp`](crates/tmux-mcp) | [![tmux-mcp]][mcp-crate] | A Model Context Protocol server over tmux |
 | [`tmux-workspace`](crates/tmux-workspace) | [![tmux-workspace]][workspace-crate] | A tmuxp-style YAML builder |
@@ -531,8 +566,7 @@ it into an MCP client.
 
 ### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux)
 
-The async tmux client and object model: typed handles for servers, sessions,
-windows and panes, and the query layer over them.
+The facade exports the shared types and concrete blocking and Tokio clients.
 
 [![libtmux]][libtmux-crate] [API reference][libtmux-api] ·
 [docs.rs][libtmux-docsrs] · [Guide][libtmux-guide] ·
@@ -606,11 +640,9 @@ $ claude mcp add tmux \
 
 ## What it leaves out
 
-- **A synchronous API.** Blocking callers drive the async API through
-  [`blocking::Runtime`].
 - **Native Windows.** tmux does not run there, so use WSL.
 - **A mock tmux.** Tests run against a real tmux, because what tmux answers is
-  the thing under test. [`libtmux::test::TestServer`] gives each test an
+  the thing under test. [`libtmux::tokio::test::TestServer`] gives each test an
   isolated socket.
 - **Proc macros in `libtmux` itself.** Its own [`Filterable`] implementations
   are hand-written, and the derive exists for structs outside this workspace.
@@ -659,42 +691,39 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [tmux-support]: https://libtmux.org/en/tmux/guides/tmux-support/
 [tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
 
-[Typed field handles]: https://libtmux.org/en/rs/latest/reference/query-filterable-filter_fields/
-[versioned JSON envelope]: https://libtmux.org/en/rs/latest/reference/query-filterexpr/
+[Typed field handles]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
+[versioned JSON envelope]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
 [Three switches]: https://libtmux.org/en/rs/latest/concepts/transports/
-[Folding]: https://libtmux.org/en/rs/latest/reference/plan-planner-planner-folding/
-[`Window::refresh`]: https://libtmux.org/en/rs/latest/reference/window-window-refresh/
-[`Window::refreshed`]: https://libtmux.org/en/rs/latest/reference/window-window-refreshed/
-[`Session`]: https://libtmux.org/en/rs/latest/reference/session-session/
-[`Pane`]: https://libtmux.org/en/rs/latest/reference/pane-pane/
-[`Plan::run`]: https://libtmux.org/en/rs/latest/reference/plan-plan-run/
-[`Plan::run_over_control_mode`]: https://libtmux.org/en/rs/latest/reference/plan-plan-run_over_control_mode/
-[`Planner::explain`]: https://libtmux.org/en/rs/latest/reference/plan-planner-planner-explain/
-[`Planner::Sequential`]: https://libtmux.org/en/rs/latest/reference/plan-planner-planner-sequential/
-[`Planner::Folding`]: https://libtmux.org/en/rs/latest/reference/plan-planner-planner-folding/
-[`Planner::Marked`]: https://libtmux.org/en/rs/latest/reference/plan-planner-planner-marked/
-[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/control-controlmode-attach/
-[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/control-controlsender-subscribe/
-[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/server-server-over_control_mode/
-[Control mode]: https://libtmux.org/en/rs/latest/reference/control-controlmode/
-[`run_shell`]: https://libtmux.org/en/rs/latest/reference/server-server-run_shell/
-[`Filterable`]: https://libtmux.org/en/rs/latest/reference/query-filterable/
-[`libtmux::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/test-testserver/
-[`Filterable::filter_fields`]: https://libtmux.org/en/rs/latest/reference/query-filterable-filter_fields/
-[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/pane-pane-send_line/
-[`Window::split`]: https://libtmux.org/en/rs/latest/reference/window-window-split/
-[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/pane-pane-split/
-[`Pane::kill`]: https://libtmux.org/en/rs/latest/reference/pane-pane-kill/
-[`Pane::resize`]: https://libtmux.org/en/rs/latest/reference/pane-pane-resize/
-[`Window::resize`]: https://libtmux.org/en/rs/latest/reference/window-window-resize/
-[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/pane-pane-capture/
-[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/pane-pane-capture_with/
-[`Window::kill`]: https://libtmux.org/en/rs/latest/reference/window-window-kill/
-[`Session::kill`]: https://libtmux.org/en/rs/latest/reference/session-session-kill/
-[`Server::kill`]: https://libtmux.org/en/rs/latest/reference/server-server-kill/
-[`Session::set_option`]: https://libtmux.org/en/rs/latest/reference/session-session-set_option/
-[`Session::typed_option`]: https://libtmux.org/en/rs/latest/reference/session-session-typed_option/
-[`Session::set_hook`]: https://libtmux.org/en/rs/latest/reference/session-session-set_hook/
-[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/server-discovery-sessiontree/
-[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/server-discovery-windowtree/
-[`blocking::Runtime`]: https://libtmux.org/en/rs/latest/reference/blocking-runtime/
+[Folding]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-folding/
+[`Window::refresh`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window-refresh/
+[`Window::refreshed`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window-refreshed/
+[`Session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session/
+[`Pane`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane/
+[`Planner::explain`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-explain/
+[`Planner::Sequential`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-sequential/
+[`Planner::Folding`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-folding/
+[`Planner::Marked`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-marked/
+[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlmode-attach/
+[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlsender-subscribe/
+[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-over_control_mode/
+[Control mode]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlmode/
+[`run_shell`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-run_shell/
+[`Filterable`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
+[`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-testserver/
+[`Filterable::filter_fields`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
+[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_line/
+[`Window::split`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window-split/
+[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-split/
+[`Pane::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-kill/
+[`Pane::resize`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-resize/
+[`Window::resize`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window-resize/
+[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-capture/
+[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-capture_with/
+[`Window::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window-kill/
+[`Session::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-kill/
+[`Server::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-kill/
+[`Session::set_option`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-set_option/
+[`Session::typed_option`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-typed_option/
+[`Session::set_hook`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-set_hook/
+[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-sessiontree/
+[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-windowtree/

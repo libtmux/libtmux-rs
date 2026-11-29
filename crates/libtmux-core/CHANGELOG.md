@@ -1,0 +1,16 @@
+# Changelog
+
+Notable changes to `libtmux-core`.
+
+## Unreleased
+
+### Added
+
+- `libtmux-core` describes tmux requests, filters saved snapshots and records
+  plans without performing I/O or choosing a runtime. Both native clients
+  accept its byte-preserving values, IDs and pane keys.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- `CreationReceipt` identifies the objects tmux acknowledged creating.
+  Errors retain that receipt after a later failure, so callers can inspect
+  or clean up those objects before deciding whether to retry.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))

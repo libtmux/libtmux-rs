@@ -3,114 +3,217 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Report which crate-root types have a runnable example, and which do not.
-
-The bar this repository sets is that a caller can land on any type's page and
-see it used. Measuring it matters because the gap is otherwise invisible: a
-type with well-documented *methods* and no example of its own still leaves
-someone who arrived from a search with nothing to copy.
-
-Scoped to what `use libtmux::X` reaches. A private helper's page is not where
-anyone lands, and a trivial accessor inherits the example on its type.
-
-    example_coverage.py [--require-all] target/doc/libtmux.json
-
-The JSON comes from `cargo +nightly rustdoc -p libtmux --all-features -- \
--Zunstable-options --output-format json`. `--require-all` fails when a type
-has no example.
-"""
+"""Count checked Rust examples on public type pages, resolving sibling-crate reexports."""
 
 from __future__ import annotations
 
+import argparse
 import json
+import re
 import sys
+from collections import Counter
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
-TYPES = {"struct", "enum", "trait", "type_alias"}
+PACKAGES = (
+    "libtmux",
+    "libtmux_core",
+    "libtmux_blocking",
+    "libtmux_tokio",
+    "libtmux_macros",
+    "tmux_workspace",
+    "tmux_mcp",
+)
+TYPES = {"struct", "enum", "trait", "type_alias", "proc_macro"}
 
 
-def exported_ids(doc: dict) -> set[str]:
-    """Ids reachable as `libtmux::X`, following the root's re-exports."""
-    index = doc["index"]
-    root = doc["root"]
-    item = index.get(str(root)) or index.get(root)
-    if not item:
-        return set()
+def is_hidden(item: dict) -> bool:
+    """Only an item's own bare `doc(hidden)` excludes its root alias."""
+    for attr in item.get("attrs") or []:
+        text = attr if isinstance(attr, str) else attr.get("other", "")
+        tokens = re.findall(r'"(?:\\.|[^"\\])*"|[A-Za-z_]\w*|[^\s]', text)
+        if tokens[:4] == ["#", "[", "doc", "("] and any(
+            token == "hidden" and tokens[at - 1] in {"(", ","} and tokens[at + 1] in {",", ")"}
+            for at, token in enumerate(tokens[1:-1], 1)
+        ):
+            return True
+    return False
 
-    found: set[str] = set()
-    for child in (item.get("inner") or {}).get("module", {}).get("items") or []:
-        entry = index.get(str(child)) or index.get(child)
-        if not entry:
+
+# Only count a block that rustdoc can compile. Its execution is measured by cargo test.
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})([^\n]*)\n(.+?)^ {0,3}\1[ \t]*$", re.MULTILINE | re.DOTALL)
+
+
+def evidence(docs: str) -> str:
+    kinds = set()
+    for _, attributes, body in FENCE.findall(docs):
+        tags = attributes.strip().split(",") if attributes.strip() else []
+        tags = [tag.strip() for tag in tags]
+        if not body.strip() or any(t == "ignore" or t.startswith("ignore-") for t in tags):
             continue
-        inner = entry.get("inner") or {}
-        if "use" in inner:
-            target = inner["use"].get("id")
-            if target is not None:
-                found.add(str(target))
-        else:
-            found.add(str(child))
-    return found
+        if not all(
+            re.fullmatch(
+                r"rust|no_run|compile_fail|should_panic|standalone_crate|edition\d{4}|E\d{4}", t
+            )
+            for t in tags
+        ):
+            continue
+        kinds.add(
+            "compile-fail"
+            if "compile_fail" in tags
+            else "compile-only"
+            if "no_run" in tags
+            else "runnable"
+        )
+    return next(
+        (kind for kind in ("runnable", "compile-only", "compile-fail") if kind in kinds), "missing"
+    )
+
+
+class CrateDocs:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        doc = json.loads(path.read_bytes())
+        self.index = doc["index"]
+        self.root = self.index[str(doc["root"])]
+        self.paths = doc.get("paths", {})
+        self.local = {
+            (tuple(info["path"]), info["kind"]): ident
+            for ident, info in self.paths.items()
+            if ident in self.index and info["crate_id"] == self.root.get("crate_id", 0)
+        }
+        # Rustdoc gives a derive's macro namespace a different ID from its source item.
+        for ident in self.root["inner"]["module"]["items"]:
+            item = self.index[str(ident)]
+            if macro := item["inner"].get("proc_macro"):
+                self.local[(self.root["name"], item["name"]), f"proc_{macro['kind']}"] = str(ident)
+
+
+@dataclass(frozen=True)
+class TypePage:
+    public_path: str
+    kind: str
+    defining_crate: str
+    source: str
+    example: str
+
+
+def pages(path: Path, nested: bool) -> dict[str, TypePage]:
+    entry = CrateDocs(path)
+    crates = {entry.root.get("name", path.stem): entry}
+    result = {}
+
+    def visit(crate: CrateDocs, mod: dict, prefix: str, parents: set[tuple[Path, str]]) -> None:
+        for identifier in mod["inner"]["module"]["items"]:
+            item = crate.index[str(identifier)]
+            if is_hidden(item) or item.get("visibility", "public") != "public":
+                continue
+            owner = crate
+            inner = item["inner"]
+            alias = item.get("name")
+            if "use" in inner:
+                use = inner["use"]
+                alias = use.get("name")
+                target = str(use["id"])
+                if target in crate.index:
+                    item = crate.index[target]
+                else:
+                    info = crate.paths.get(target, {})
+                    if info.get("kind") not in TYPES | {"proc_derive", "proc_attribute", "module"}:
+                        continue
+                    if info["kind"] == "module" and not (nested or use.get("is_glob")):
+                        continue
+                    locator = info["path"]
+                    sibling = locator[0]
+                    if sibling not in crates:
+                        crates[sibling] = CrateDocs(path.with_name(f"{sibling}.json"))
+                    owner = crates[sibling]
+                    local = owner.local.get((tuple(locator), info["kind"]))
+                    if local is None:
+                        raise ValueError(
+                            f"{sibling}.json lacks {'::'.join(locator)} ({info['kind']})"
+                        )
+                    item = owner.index[local]
+                if is_hidden(item):
+                    continue
+            kind = next(iter(item["inner"]))
+            name = alias or item.get("name") or "?"
+            label = f"{prefix}{name}"
+            if kind in TYPES:
+                span = item.get("span") or {}
+                source = f"{span['filename']}:{span['begin'][0]}" if span else ""
+                root = entry.root.get("name", path.stem)
+                result[f"{kind} {label}"] = TypePage(
+                    f"{root}::{label}",
+                    kind,
+                    owner.root.get("name", owner.path.stem),
+                    source,
+                    evidence(item.get("docs") or ""),
+                )
+            elif kind == "module" and (nested or inner.get("use", {}).get("is_glob")):
+                key = (owner.path, str(item.get("id", identifier)))
+                if key not in parents:
+                    scope = prefix if inner.get("use", {}).get("is_glob") else f"{label}::"
+                    visit(owner, item, scope, parents | {key})
+
+    visit(entry, entry.root, "", set())
+    return result
+
+
+def report(path: str, strict: bool, nested: bool = False, output: Path | None = None) -> int:
+    try:
+        found = pages(Path(path), nested)
+    except (OSError, ValueError) as error:
+        print(f"cannot verify {Path(path).stem}: {error}", file=sys.stderr)
+        return 1
+    if output is not None:
+        output.mkdir(parents=True, exist_ok=True)
+        rows = [asdict(found[key]) for key in sorted(found)]
+        (output / f"{Path(path).stem}.json").write_text(json.dumps(rows, indent=2) + "\n")
+    counts = Counter(page.example for page in found.values())
+    reached = len(found) - counts["missing"]
+    scope = "public module" if nested else "crate-root"
+    print(
+        f"{Path(path).stem} {scope} type pages with a checked Rust example: {reached}/{len(found)}"
+    )
+    print(
+        ", ".join(f"{counts[kind]} {kind}" for kind in ("runnable", "compile-only", "compile-fail"))
+    )
+    for label, page in sorted(found.items()):
+        if page.example == "missing":
+            print(f"  {label}")
+    return int(strict and (not found or reached != len(found)))
 
 
 def main(path: str) -> int:
-    with open(path, encoding="utf-8") as handle:
-        doc = json.load(handle)
-
-    index = doc["index"]
-    have: list[str] = []
-    missing: list[str] = []
-
-    for identifier in exported_ids(doc):
-        item = index.get(identifier)
-        if not item:
-            continue
-        kind = next(iter(item.get("inner") or {}), None)
-        if kind not in TYPES:
-            continue
-        label = f"{kind} {item.get('name') or '?'}"
-        (have if "```" in (item.get("docs") or "") else missing).append(label)
-
-    total = len(have) + len(missing)
-    percent = (100 * len(have) / total) if total else 0.0
-    print(f"crate-root types with a runnable example: {len(have)}/{total} ({percent:.0f}%)")
-    if missing:
-        print()
-        for label in sorted(missing):
-            print(f"  {label}")
-    return 0
+    return report(path, False)
 
 
 def main_strict(path: str) -> int:
-    """As `main`, but a missing example is a failure rather than a number."""
-    outcome = main(path)
-    if outcome != 0:
-        return outcome
-    with open(path, encoding="utf-8") as handle:
-        doc = json.load(handle)
-    index = doc["index"]
-    for identifier in exported_ids(doc):
-        item = index.get(identifier)
-        if not item:
-            continue
-        if next(iter(item.get("inner") or {}), None) not in TYPES:
-            continue
-        if "```" not in (item.get("docs") or ""):
-            print(
-                "\nevery crate-root type needs a runnable example. Add one, or "
-                "make the type private if it is not part of the surface.",
-                file=sys.stderr,
-            )
-            return 1
-    return 0
+    return report(path, True)
 
 
 if __name__ == "__main__":
-    arguments = sys.argv[1:]
-    strict = "--require-all" in arguments
-    paths = [value for value in arguments if value != "--require-all"]
-    if len(paths) != 1:
-        print(
-            "usage: example_coverage.py [--require-all] <rustdoc.json>",
-            file=sys.stderr,
-        )
-        raise SystemExit(2)
-    raise SystemExit(main_strict(paths[0]) if strict else main(paths[0]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--require-all", action="store_true", help="fail on missing example pages")
+    parser.add_argument("--nested", action="store_true", help="also follow public child modules")
+    parser.add_argument(
+        "--directory", type=Path, help="directory containing all seven published crates"
+    )
+    parser.add_argument(
+        "paths", nargs="*", help="rustdoc JSON files with sibling crate JSON alongside"
+    )
+    parser.add_argument(
+        "--inventory",
+        type=Path,
+        help="write the public paths, source locations and example kinds per crate",
+    )
+    args = parser.parse_args()
+    paths = args.paths
+    if args.directory:
+        paths.extend(str(args.directory / f"{name}.json") for name in PACKAGES)
+    if not paths:
+        parser.error("supply rustdoc JSON paths or --directory")
+    raise SystemExit(
+        max(report(path, args.require_all, args.nested, args.inventory) for path in paths)
+    )

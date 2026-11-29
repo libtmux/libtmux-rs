@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Run the doctest canary through the runner, through `[env]` alone, and with the
+"""Run the doctest canary through Cargo, inside a private directory, and with the
 sandbox broken one way at a time.
 
     check_doctest_sandbox.py
@@ -15,6 +15,7 @@ the repository root.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -24,16 +25,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import sandbox_outside
-from sandbox_runner import restore_environment
+from sandbox_runner import clean_environment, pick_tmux, restore_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRE_TESTS = ROOT / "scripts" / "require-tests" / "require_tests.py"
-CANARY = ["cargo", "test", "--locked", "--package", "libtmux", "--doc", "SandboxCanary"]
+CANARY = ["cargo", "test", "--locked", "--package", "libtmux-tokio", "--doc", "SandboxCanary"]
 DECOY = "/nonexistent/decoy.sock,1,0"
 AMBIENT = {
     "TMUX": DECOY,
     "TMUX_PANE": "%9",
     "LIBTMUX_SOCKET": "decoy-name",
+    "LIBTMUX_SOCKET_NAME": "decoy-legacy",
     "LIBTMUX_SOCKET_PATH": "/nonexistent/decoy-path.sock",
 }
 FAILED = "test result: FAILED. 0 passed; 1 failed"
@@ -78,14 +80,14 @@ def host_triple() -> str:
     raise CheckFailed("rustc did not report a host triple")
 
 
-def write_tmux_elsewhere(elsewhere: Path) -> Path:
+def write_tmux_elsewhere(elsewhere: Path, executable: str) -> Path:
     """A tmux whose servers listen on a socket of its own, so a bare client does
     not land on the default socket."""
     wrapper = elsewhere / "tmux"
     socket = elsewhere / "server.sock"
     wrapper.write_text(
         f"#!{sys.executable}\nimport os\nimport sys\n"
-        f'os.execvp("tmux", ["tmux", "-S", {str(socket)!r}, *sys.argv[1:]])\n',
+        f'os.execv({executable!r}, [{executable!r}, "-S", {str(socket)!r}, *sys.argv[1:]])\n',
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
@@ -93,13 +95,16 @@ def write_tmux_elsewhere(elsewhere: Path) -> Path:
 
 
 def stop_servers(elsewhere: Path, environ: Mapping[str, str]) -> None:
+    executable = pick_tmux(environ)
+    if executable is None:
+        return
     for socket in (
         elsewhere / "server.sock",
         elsewhere / "tmpdir" / f"tmux-{os.getuid()}" / "default",
     ):
         subprocess.run(
-            ["tmux", "-S", str(socket), "kill-server"],
-            env=dict(environ),
+            [executable, "-S", str(socket), "kill-server"],
+            env=clean_environment(environ),
             capture_output=True,
             check=False,
         )
@@ -107,63 +112,46 @@ def stop_servers(elsewhere: Path, environ: Mapping[str, str]) -> None:
 
 def check(elsewhere: Path, environ: dict[str, str]) -> None:
     triple = host_triple()
-    # Overriding the `cfg(unix)` entry itself does not always replace it.
-    swap = ["--config", f"target.\"{triple}\".runner=['env']"]
-
-    # A TMUX_TMPDIR that exists but is not the sandbox. One that does not exist
-    # would send a bare client to /tmp/tmux-<uid>, the developer's own sockets.
-    (elsewhere / "tmpdir").mkdir()
+    root = elsewhere / "tmpdir"
+    root.mkdir(mode=0o700)
     if not sandbox_outside.make_reference(elsewhere / "reference"):
         raise CheckFailed("cannot write the reference file for the outside check")
-    tmux = write_tmux_elsewhere(elsewhere)
-
+    executable = pick_tmux(environ)
+    if executable is None:
+        raise CheckFailed("the doctest gate needs the selected tmux executable")
+    redirected = write_tmux_elsewhere(elsewhere, executable)
     ambient = {**environ, **AMBIENT}
-    for expects, extra in (("runner", []), ("env", swap)):
-        run = subprocess.run(
-            [sys.executable, str(REQUIRE_TESTS), *CANARY, *extra],
-            env={**ambient, "LIBTMUX_DOCTEST_EXPECTS": expects},
-            check=False,
-        )
-        if run.returncode != 0:
-            raise CheckFailed(f"the doctest canary failed expecting {expects}")
 
-    for variable in AMBIENT:
+    def direct(*changes: str) -> list[str]:
+        runner = ["env"]
+        for name in AMBIENT:
+            runner.extend(["-u", name])
+        runner.extend([f"TMUX_TMPDIR={root}", f"LIBTMUX_TEST_SANDBOX={root}", *changes])
+        return [*CANARY, "--config", f'target."{triple}".runner={json.dumps(runner)}']
+
+    # The normal Cargo runner must clear everything supplied by the caller.
+    for command in (CANARY, direct()):
+        subprocess.run([sys.executable, str(REQUIRE_TESTS), *command], env=ambient, check=True)
+
+    for name, value in AMBIENT.items():
+        expect_failure(direct(f"{name}={value}"), environ, f"{name} is set", name)
+    for value in ("", str(elsewhere)):
         expect_failure(
-            [*CANARY, *swap, "--config", f'env.{variable}.value="{DECOY}"'],
+            direct(f"LIBTMUX_TEST_SANDBOX={value}"),
             environ,
-            f"{variable} is set",
-            f"{variable} naming a server",
+            "TMUX_TMPDIR is not LIBTMUX_TEST_SANDBOX",
+            "an absent or mismatched sandbox marker",
         )
+    root.chmod(0o750)
+    try:
+        expect_failure(direct(), environ, "needs mode 0700", "a group-readable socket directory")
+    finally:
+        root.chmod(0o700)
     expect_failure(
-        [
-            *CANARY,
-            *swap,
-            "--config",
-            f'env.TMUX_TMPDIR.value="{elsewhere / "tmpdir"}"',
-            "--config",
-            "env.TMUX_TMPDIR.relative=false",
-        ],
+        direct(f"LIBTMUX_TEST_TMUX={redirected}"),
         environ,
-        "TMUX_TMPDIR is not LIBTMUX_TEST_SANDBOX",
-        "a TMUX_TMPDIR that is not the sandbox",
-    )
-    expect_failure(
-        [*CANARY, *swap],
-        {**environ, "LIBTMUX_TEST_TMUX": str(tmux)},
         "missed the sandbox's default socket",
         "a tmux that lands elsewhere",
-    )
-    expect_failure(
-        [*CANARY, *swap],
-        {**environ, "LIBTMUX_DOCTEST_EXPECTS": "runner"},
-        "the runner did not reach this doctest",
-        "a doctest the runner did not reach",
-    )
-    expect_failure(
-        CANARY,
-        {**environ, "LIBTMUX_DOCTEST_EXPECTS": "env"},
-        "and not the runner should have reached this doctest",
-        "a doctest the runner did reach, where [env] was expected",
     )
 
 
@@ -171,7 +159,10 @@ def main() -> int:
     os.chdir(ROOT)
     environ = dict(os.environ)
     restore_environment(environ)
-    elsewhere = Path(tempfile.mkdtemp())
+    fixture_root = Path("/tmp/libtmux-rs-test")
+    fixture_root.mkdir(mode=0o700, exist_ok=True)
+    elsewhere = Path(tempfile.mkdtemp(dir=fixture_root))
+    (elsewhere / "owner").write_text(f"{os.getpid()}\n")
     status = 0
     try:
         check(elsewhere, environ)
