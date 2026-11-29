@@ -283,8 +283,9 @@ the fallback with a private directory. Older Cargo versions (1.85 and 1.88)
 start doctests directly through rustdoc. `scripts/sandbox/sandbox_rustdoc.py`
 runs those rustdoc invocations inside the same sandbox. On the pinned
 toolchain Cargo supplies the runner to rustdoc itself. Rustdoc can merge live
-examples into one program. They run in sequence within that socket directory
-so two examples never share an active session.
+examples into one program. They run in sequence and share its default socket.
+A live example that needs a session must create one. Release server-side waits
+and jobs before returning, including when an example cancels the client.
 
 - `cargo test` and `cargo run` get the runner and `[env]` when their working
   directory is inside the checkout: Cargo reads `.cargo/config.toml` from the
