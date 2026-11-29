@@ -49,25 +49,23 @@ impl Pane {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("opts")?;
-let window = session.active_window()?.expect("a session has a window");
-let pane = window.active_pane()?.expect("a window has a pane");
-
-pane.set_option("@marker", "set")?;
-assert!(pane.options()?.contains_key("@marker"));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let window = session.active_window()?.expect("a session has a window");
+    /// let pane = window.active_pane()?.expect("a window has a pane");
+    ///
+    /// pane.set_option("@marker", "set")?;
+    /// assert!(pane.options()?.contains_key("@marker"));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
         options::typed_all(&self.core, options::Scope::Pane(&target))
@@ -203,26 +201,24 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("hooked")?;
-let window = session.active_window()?.expect("a session has a window");
-let pane = window.active_pane()?.expect("a window has a pane");
-
-assert!(pane.hook("pane-died")?.is_none());
-pane.set_hook("pane-died", "display-message rang")?;
-assert!(pane.hook("pane-died")?.is_some());
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let window = session.active_window()?.expect("a session has a window");
+    /// let pane = window.active_pane()?.expect("a window has a pane");
+    ///
+    /// assert!(pane.hook("pane-died")?.is_none());
+    /// pane.set_hook("pane-died", "display-message rang")?;
+    /// assert!(pane.hook("pane-died")?.is_some());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();
         options::hook(&self.core, options::Scope::Pane(&target), name)

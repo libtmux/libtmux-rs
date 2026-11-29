@@ -73,24 +73,25 @@ impl Server {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-server.set_option("buffer-limit", "42")?;
-let options = server.options()?;
-assert!(options.contains_key("buffer-limit"));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-options-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-options-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// server.set_option("buffer-limit", "42")?;
+    /// let options = server.options()?;
+    /// assert!(options.contains_key("buffer-limit"));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         options::typed_all(&self.core, options::Scope::Server)
     }
@@ -182,45 +183,46 @@ guard.shutdown()?;
     /// # Ok(())
     /// # }
     /// ```
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-With `test-support`, a private fixture checks typed reads and refused writes:
-
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::{Error, NewSession, OptionValue, OptionValueRefusal};
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-server.new_session(NewSession::new("typed"))?;
-
-// `mouse` is a flag, so it is written and read back as one.
-server.set_typed_global_option("mouse", true)?;
-assert_eq!(server.typed_global_option("mouse")?, Some(OptionValue::Flag(true)));
-
-// `status` also reads `on`, and is *not* a flag: tmux accepts `on`, `off`,
-// and `2` through `5`. Inferring the type from the value would call this a
-// boolean and then fail on a value that is not one, which is why the
-// schema is generated from tmux's own option table instead.
-let status = server.typed_global_option("status")?.expect("status is set");
-assert!(matches!(status, OptionValue::Text(_)));
-
-// A word tmux's table does not list for a choice is refused unsent.
-let refused = server
-    .set_typed_global_option("status-position", "sideways")
-    .expect_err("not a position tmux has");
-assert!(matches!(
-    refused,
-    Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice { .. }, .. },
-));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    ///
+    /// Read a typed flag and inspect the refusal of an unknown choice:
+    ///
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::{Error, OptionValue, OptionValueRefusal};
+    ///
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-set-typed-global-option-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-typed-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// // `mouse` is a flag, so it is written and read back as one.
+    /// server.set_typed_global_option("mouse", true)?;
+    /// assert_eq!(server.typed_global_option("mouse")?, Some(OptionValue::Flag(true)));
+    ///
+    /// // `status` also reads `on`, and is *not* a flag: tmux accepts `on`, `off`,
+    /// // and `2` through `5`. Inferring the type from the value would call this a
+    /// // boolean and then fail on a value that is not one, which is why the
+    /// // schema is generated from tmux's own option table instead.
+    /// let status = server.typed_global_option("status")?.expect("status is set");
+    /// assert!(matches!(status, OptionValue::Text(_)));
+    ///
+    /// // A word tmux's table does not list for a choice is refused unsent.
+    /// let refused = server
+    ///     .set_typed_global_option("status-position", "sideways")
+    ///     .expect_err("not a position tmux has");
+    /// assert!(matches!(
+    ///     refused,
+    ///     Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice { .. }, .. },
+    /// ));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_typed_global_option(
         &self,
         name: &str,
@@ -257,35 +259,34 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::EnvironmentEntry;
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-server.set_environment("EDITOR", "hx")?;
-assert!(matches!(
-    server.environment("EDITOR")?,
-    Some(EnvironmentEntry::Set(value)) if value.as_bytes() == b"hx",
-));
-
-// Separate stores: the session has no entry of its own, and reading it
-// does not fall back to the server. The value still reaches a process
-// the session starts.
-let receipt = server.new_session("separate")?;
-let session = server.inspect_session(&receipt)?;
-assert_eq!(session.environment("EDITOR")?, None);
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::EnvironmentEntry;
+    ///
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-set-environment-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-separate-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// server.set_environment("EDITOR", "hx")?;
+    /// assert!(matches!(
+    ///     server.environment("EDITOR")?,
+    ///     Some(EnvironmentEntry::Set(value)) if value.as_bytes() == b"hx",
+    /// ));
+    ///
+    /// // Separate stores: the session has no entry of its own, and reading it
+    /// // does not fall back to the server. The value still reaches a process
+    /// // the session starts.
+    /// assert_eq!(session.environment("EDITOR")?, None);
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_environment(&self, name: &str, value: impl Into<OsString>) -> Result<(), Error> {
         environment::set(&self.core, environment::Scope::Global, name, value.into())
     }
@@ -361,34 +362,35 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-// Written far apart on purpose: nothing renumbers, so the gap stays.
-server.set_array_option("command-alias", 30, "thirty=display -p 30")?;
-server.set_array_option("command-alias", 35, "five=display -p 35")?;
-
-let aliases = server.array_option("command-alias")?;
-assert_eq!(aliases.get(31), None, "the gap is tmux's, and it is kept");
-assert_eq!(
-    aliases.get(35).map(|value| value.to_string_lossy().into_owned()),
-    Some("five=display -p 35".to_owned()),
-);
-
-server.unset_array_option("command-alias", 35)?;
-assert_eq!(server.array_option("command-alias")?.get(35), None);
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-array-option-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-array-option-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// // Written far apart on purpose: nothing renumbers, so the gap stays.
+    /// server.set_array_option("command-alias", 30, "thirty=display -p 30")?;
+    /// server.set_array_option("command-alias", 35, "five=display -p 35")?;
+    ///
+    /// let aliases = server.array_option("command-alias")?;
+    /// assert_eq!(aliases.get(31), None, "the gap is tmux's, and it is kept");
+    /// assert_eq!(
+    ///     aliases.get(35).map(|value| value.to_string_lossy().into_owned()),
+    ///     Some("five=display -p 35".to_owned()),
+    /// );
+    ///
+    /// server.unset_array_option("command-alias", 35)?;
+    /// assert_eq!(server.array_option("command-alias")?.get(35), None);
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn array_option(&self, name: &str) -> Result<SparseValues<TmuxText>, Error> {
         Ok(SparseValues::from(options::indexed(
             &self.core,
@@ -532,35 +534,36 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use std::collections::BTreeMap;
-use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-let mut entries = BTreeMap::new();
-entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
-entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
-
-server
-    .set_hooks("alert-bell", &IndexedHooks::from(entries), ReplaceMode::Replace)
-    ?;
-
-let written = server.hook("alert-bell")?.expect("the hook is set");
-assert_eq!(written.len(), 2);
-assert!(written.get(1).is_none(), "the gap is kept");
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use std::collections::BTreeMap;
+    /// use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
+    ///
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-set-hooks-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-set-hooks-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// let mut entries = BTreeMap::new();
+    /// entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
+    /// entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
+    ///
+    /// server
+    ///     .set_hooks("alert-bell", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ///     ?;
+    ///
+    /// let written = server.hook("alert-bell")?.expect("the hook is set");
+    /// assert_eq!(written.len(), 2);
+    /// assert!(written.get(1).is_none(), "the gap is kept");
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_hooks(
         &self,
         name: &str,
@@ -588,24 +591,25 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-server.set_hook("alert-bell", "display-message rang")?;
-let hooks = server.hooks()?;
-assert!(hooks.contains_key("alert-bell"));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-hooks-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-hooks-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// server.set_hook("alert-bell", "display-message rang")?;
+    /// let hooks = server.hooks()?;
+    /// assert!(hooks.contains_key("alert-bell"));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn hooks(&self) -> Result<BTreeMap<String, IndexedHooks>, Error> {
         options::hooks(&self.core, options::Scope::GlobalSession)
     }
@@ -618,24 +622,25 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-assert!(server.hook("alert-bell")?.is_none());
-server.set_hook("alert-bell", "display-message rang")?;
-assert!(server.hook("alert-bell")?.is_some());
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-hook-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-hook-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// assert!(server.hook("alert-bell")?.is_none());
+    /// server.set_hook("alert-bell", "display-message rang")?;
+    /// assert!(server.hook("alert-bell")?.is_some());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         options::hook(&self.core, options::Scope::GlobalSession, name)
     }

@@ -179,25 +179,26 @@ use crate::{Command, CommandResult, ObjectError as Error, ObjectKind, TmuxArg};
 ///
 /// # Examples
 ///
-#[cfg_attr(
-    feature = "test-support",
-    doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("work")?;
-
-// The name is read from the snapshot this handle owns, so it costs
-// nothing; listing the windows reads the current state from tmux.
-assert_eq!(session.name().to_string_lossy(), "work");
-assert_eq!(session.windows()?.len(), 1);
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-)]
+/// ```
+/// use libtmux_blocking::{NewSession, Server};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("rustdoc-session-{}", std::process::id()))
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
+///     |session| {
+///         // The name reads the stored snapshot; listing windows contacts tmux.
+///         assert!(session.name().as_bytes().starts_with(b"rustdoc-session-"));
+///         assert_eq!(session.windows()?.len(), 1);
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// )?;
+/// server.shutdown()?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct Session {
     pub(crate) core: Arc<Core>,
@@ -239,29 +240,25 @@ impl Session {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let guard = libtmux_blocking::test::TestServer::new()?;
-# let server = guard.server();
-use libtmux_blocking::{Pane, Session};
-
-let receipt = server.new_session("locating-session")?;
-let session = server.inspect_session(&receipt)?;
-let pane = session.panes()?.remove(0);
-
-// Standing in for the environment tmux gives a process it starts.
-let found = Session::from_env_value(server, Some(pane.id().as_ref()))?;
-
-assert_eq!(found.expect("the session exists").id(), session.id());
-# guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-locating-session-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// use libtmux_blocking::{Pane, Session};
+    ///
+    /// let pane = session.panes()?.remove(0);
+    ///
+    /// // Standing in for the environment tmux gives a process it starts.
+    /// let found = Session::from_env_value(server, Some(pane.id().as_ref()))?;
+    ///
+    /// assert_eq!(found.expect("the session exists").id(), session.id());
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn from_env(server: &crate::Server) -> Result<Option<Self>, Error> {
         Self::from_env_value(server, std::env::var_os("TMUX_PANE"))
     }
@@ -292,22 +289,20 @@ assert_eq!(found.expect("the session exists").id(), session.id());
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("work")?;
-
-assert!(session.id().to_string().starts_with('$'));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// assert!(session.id().to_string().starts_with('$'));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub const fn id(&self) -> &SessionId {
         self.info.session_id()
@@ -402,27 +397,25 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::query::Filterable as _;
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("searched")?;
-session.new_window("build")?;
-
-let fields = libtmux_blocking::Window::filter_fields();
-let found = session.search_windows(&fields.window_name.eq("build"))?;
-assert_eq!(found.len(), 1);
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::query::Filterable as _;
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-searched-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// session.new_window("build")?;
+    ///
+    /// let fields = libtmux_blocking::Window::filter_fields();
+    /// let found = session.search_windows(&fields.window_name.eq("build"))?;
+    /// assert_eq!(found.len(), 1);
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[cfg(feature = "query")]
     pub fn search_windows<M: crate::query::Matcher<Window>>(
         &self,
@@ -447,26 +440,24 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("moving")?;
-
-// One window, so there is nowhere to go and nothing broke.
-assert!(session.next_window()?.is_none());
-
-session.new_window("second")?;
-assert!(session.next_window()?.is_some());
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-moving-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// // One window, so there is nowhere to go and nothing broke.
+    /// assert!(session.next_window()?.is_none());
+    ///
+    /// session.new_window("second")?;
+    /// assert!(session.next_window()?.is_some());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn next_window(&self) -> Result<Option<Window>, Error> {
         self.step("next-window")
     }
@@ -658,25 +649,23 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r##"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("raw")?;
-
-let result = session
-    .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{session_name}"))
-    ?;
-assert_eq!(result.stdout_lossy().trim(), "raw");
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"##
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-raw-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// let result = session
+    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{session_name}"))
+    ///     ?;
+    /// assert_eq!(result.stdout_lossy().trim(), session.name().to_string_lossy());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn cmd(&self, command: Command) -> Result<CommandResult, Error> {
         self.core.execute(command.targeting(self.id().to_string()))
     }
@@ -693,23 +682,21 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r##"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("shown")?;
-
-let expanded = session.format("#{session_name}")?;
-assert_eq!(expanded.to_string_lossy(), "shown");
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"##
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-shown-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// let expanded = session.format("#{session_name}")?;
+    /// assert_eq!(expanded.to_string_lossy(), session.name().to_string_lossy());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn format(&self, template: &str) -> Result<TmuxText, Error> {
         let result = self.cmd(
             Command::new("display-message")
@@ -772,23 +759,21 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("locked")?;
-
-// Locking a session nobody is attached to is accepted and does nothing.
-session.lock()?;
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-locked-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// // Locking a session nobody is attached to is accepted and does nothing.
+    /// session.lock()?;
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn lock(&self) -> Result<(), Error> {
         listing::mutate(
             &self.core,
@@ -814,23 +799,21 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("busy")?;
-
-// Nothing is attached in a headless fixture, so this is a no-op.
-session.detach_clients()?;
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-busy-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// // The new session is detached, so this succeeds with no clients to detach.
+    /// session.detach_clients()?;
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn detach_clients(&self) -> Result<(), Error> {
         let target = self.id().to_string();
         let result = self
@@ -988,28 +971,26 @@ impl Session {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::query::Filterable as _;
-use libtmux_blocking::{Availability, Session};
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("read")?;
-let fields = Session::filter_fields();
-
-// Nobody is attached, so nobody is attached twice.
-assert_eq!(session.get(fields.session_many_attached), Availability::Available(false));
-assert_eq!(session.get(fields.session_id), Availability::Available(session.id()));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::query::Filterable as _;
+    /// use libtmux_blocking::{Availability, Session};
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-read-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let fields = Session::filter_fields();
+    ///
+    /// // Nobody is attached, so nobody is attached twice.
+    /// assert_eq!(session.get(fields.session_many_attached), Availability::Available(false));
+    /// assert_eq!(session.get(fields.session_id), Availability::Available(session.id()));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[must_use]
     pub fn get<F: ReadField<Self>>(&self, field: F) -> Availability<F::Value<'_>> {
         field.__read(self).unwrap_or(Availability::Absent)

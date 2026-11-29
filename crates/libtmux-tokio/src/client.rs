@@ -26,17 +26,25 @@ use crate::{Command, Error, ObjectKind};
 /// # Examples
 ///
 /// ```
+/// use libtmux_tokio::{NewSession, Server};
+///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// guard.server().new_session("work").await?;
-///
-/// // A session created without attaching has no client, which is the usual
-/// // shape under test and under automation.
-/// assert!(guard.server().clients().await?.is_empty());
-///
-/// guard.shutdown().await?;
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("rustdoc-client-{}", std::process::id()))
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
+///     async |session| {
+///         for client in server.clients().await? {
+///             println!("{} on {}", client.name().to_string_lossy(), client.tty().to_string_lossy());
+///         }
+///         assert_eq!(session.attached_client_count(), 0);
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// ).await?;
+/// server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -296,10 +304,9 @@ impl Client {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
-    /// let receipt = server.new_session("work").await?;
-    /// let session = server.inspect_session(&receipt).await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// // A control-mode connection is a client, so the server has one to find.
     /// # #[cfg(feature = "control-mode")]
@@ -308,7 +315,8 @@ impl Client {
     /// # let eligible = version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
     /// # if eligible {
     /// let control = libtmux_tokio::control::ControlMode::attach(server, session.id()).await?;
-    /// let client = server.clients().await?.into_iter().next().expect("one client");
+    /// let client = server.clients().await?.into_iter()
+    ///     .find(|client| server.owns_control_client(client.pid())).ok_or("client disappeared")?;
     ///
     /// let attached = client.attached_session().await?.expect("it is attached");
     /// assert_eq!(attached.id(), session.id());
@@ -316,7 +324,9 @@ impl Client {
     /// # }
     /// # }
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

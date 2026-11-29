@@ -66,6 +66,27 @@ pub use libtmux_core::control::{BlockResult, ControlNotice, Event};
 /// receiver. The subscriber can await a command in response to an event.
 ///
 /// [`split`]: ControlMode::split
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_tokio::{Command, Error, Server, SessionId};
+/// use libtmux_tokio::control::ControlMode;
+///
+/// # async fn example(server: &Server, session: &SessionId) -> Result<(), Error> {
+/// let (commands, events) = ControlMode::attach(server, session).await?.split();
+/// let observed = async {
+///     let reply = commands.send(Command::new("list-windows")
+///         .arg("-t").arg(session.to_string()).arg("-F").arg("#{window_id}")).await?;
+///     if let Some(error) = reply.refusal_for("list-windows") {
+///         return Err(error);
+///     }
+///     println!("{} windows", reply.output().len());
+///     Ok(())
+/// }.await;
+/// Error::after_cleanup(observed, events.shutdown().await)
+/// # }
+/// ```
 #[derive(Debug)]
 pub struct ControlMode {
     sender: ControlSender,
@@ -285,6 +306,25 @@ fn check_subscription_name(name: &str) -> Result<(), Error> {
 ///
 /// Cheap to clone, and every method that sends takes `&self`, so several tasks
 /// can issue commands while another watches events.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_tokio::{Command, Error, SessionId};
+/// use libtmux_tokio::control::ControlSender;
+///
+/// # async fn example(sender: &ControlSender, session: &SessionId) -> Result<(), Error> {
+/// let reply = sender.send(Command::new("list-windows")
+///     .arg("-t").arg(session.to_string()).arg("-F").arg("#{window_id}")).await?;
+/// if let Some(error) = reply.refusal_for("list-windows") {
+///     return Err(error);
+/// }
+/// for id in reply.output() {
+///     println!("{}", id.to_string_lossy());
+/// }
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug)]
 pub struct ControlSender {
     commands: mpsc::Sender<Request>,
@@ -697,15 +737,18 @@ impl ControlSender {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::control::{ControlMode, Event, Subscription};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let version = guard.server().capabilities().await?.tmux_version().clone();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-subscribe-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-watched-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # let version = server.capabilities().await?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
     /// # if !eligible {
-    /// #     guard.shutdown().await?;
     /// #     return Ok(());
     /// # }
-    /// let session = guard.session("watched").await?;
-    /// let (commands, mut events) = ControlMode::attach(guard.server(), session.id())
+    /// let (commands, mut events) = ControlMode::attach(server, session.id())
     ///     .await?
     ///     .split();
     ///
@@ -725,7 +768,9 @@ impl ControlSender {
     ///
     /// commands.unsubscribe("windows").await?;
     /// events.shutdown().await?;
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1012,6 +1057,27 @@ fn retain_cleanup(mut primary: Error, terminal: Error) -> Error {
 /// [`Self::next_notice`] returns structured gaps and [`Self::next_event`]
 /// reports them as nonterminal [`Error::ControlGap`] values. Drop this handle
 /// to discard notices while command senders continue working.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_tokio::Error;
+/// use libtmux_tokio::control::{ControlEvents, ControlNotice};
+///
+/// # async fn example(mut events: ControlEvents) -> Result<(), Error> {
+/// let read = async {
+///     while let Some(notice) = events.next_notice().await {
+///         match notice? {
+///             ControlNotice::Gap { .. } => println!("refresh the server snapshot"),
+///             ControlNotice::Event(event) => println!("{event:?}"),
+///             _ => {},
+///         }
+///     }
+///     Ok(())
+/// }.await;
+/// Error::after_cleanup(read, events.shutdown().await)
+/// # }
+/// ```
 #[derive(Debug)]
 pub struct ControlEvents {
     events: actor::EventReceiver,
@@ -1146,6 +1212,24 @@ pub use libtmux_core::control::PaneOutputEnd;
 /// count as membership.
 /// A pane can leave and return between checks without being detected; these
 /// checks cannot establish uninterrupted output coverage.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_tokio::{Error, Pane};
+///
+/// # async fn example(pane: &Pane) -> Result<(), Error> {
+/// let mut output = pane.stream_output().await?;
+/// let read = async {
+///     while let Some(chunk) = output.next_chunk().await {
+///         let bytes = chunk?;
+///         println!("{} bytes", bytes.len());
+///     }
+///     Ok(())
+/// }.await;
+/// Error::after_cleanup(read, output.shutdown().await)
+/// # }
+/// ```
 #[derive(Debug)]
 pub struct PaneOutput {
     pane: PaneId,

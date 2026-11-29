@@ -297,20 +297,23 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// # Examples
 ///
 /// ```
+/// use libtmux_tokio::{NewSession, Server};
+///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// use libtmux_tokio::test::TestServer;
-///
-/// // In your own code this is `libtmux_tokio::Server::new()?`; the fixture keeps
-/// // the example off whichever tmux you are actually using.
-/// let guard = TestServer::new().await?;
-/// let server = guard.server();
-///
-/// server.new_session("work").await?;
-/// assert_eq!(server.sessions().await?.len(), 1);
-///
-/// guard.shutdown().await?;
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("rustdoc-server-{}", std::process::id()))
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
+///     async |session| {
+///         let sessions = server.sessions().await?;
+///         assert!(sessions.iter().any(|found| found.id() == session.id()));
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// ).await?;
+/// server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -549,10 +552,14 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let version = guard.server().daemon_version().await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-daemon-version-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// let version = server.daemon_version().await?;
     /// assert!(version.meets(&libtmux_tokio::TmuxVersion::MIN_SUPPORTED));
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -938,15 +945,17 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
-    /// server.new_session("work").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let generation = server.generation().await?;
     /// // Unchanged while the daemon is the same one.
     /// server.require_generation(generation).await?;
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1057,29 +1066,29 @@ impl Server {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
     /// use libtmux_tokio::control::ControlMode;
-    /// use libtmux_tokio::test::TestServer;
     ///
-    /// let guard = TestServer::new().await?;
-    /// # let version = guard.server().capabilities().await?.tmux_version().clone();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-routed-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # let version = server.capabilities().await?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
     /// # if !eligible {
-    /// #     guard.shutdown().await?;
     /// #     return Ok(());
     /// # }
-    /// let session = guard.session("routed").await?;
     ///
-    /// let (sender, events) = ControlMode::attach(guard.server(), session.id())
+    /// let (sender, events) = ControlMode::attach(server, session.id())
     ///     .await?
     ///     .split();
-    /// let routed = guard.server().over_control_mode(&sender).await?;
+    /// let routed = server.over_control_mode(&sender).await?;
     ///
-    /// assert_eq!(routed.sessions().await?.len(), 1);
-    ///
-    /// let pane = routed.panes().await?.remove(0);
+    /// let same = routed.session_by_id(session.id()).await?.ok_or("session disappeared")?;
+    /// let pane = same.panes().await?.into_iter().next().ok_or("session has no pane")?;
     /// pane.send_line("true").await?;
     ///
     /// events.shutdown().await?;
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

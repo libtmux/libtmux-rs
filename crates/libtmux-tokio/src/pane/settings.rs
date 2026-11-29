@@ -51,15 +51,18 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("opts").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a session has a window");
     /// let pane = window.active_pane().await?.expect("a window has a pane");
     ///
     /// pane.set_option("@marker", "set").await?;
     /// assert!(pane.options().await?.contains_key("@marker"));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -210,8 +213,9 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("hooked").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a session has a window");
     /// let pane = window.active_pane().await?.expect("a window has a pane");
     ///
@@ -219,7 +223,9 @@ impl Pane {
     /// pane.set_hook("pane-died", "display-message rang").await?;
     /// assert!(pane.hook("pane-died").await?.is_some());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

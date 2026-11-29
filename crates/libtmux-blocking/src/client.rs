@@ -27,24 +27,27 @@ use crate::{Command, ObjectError as Error, ObjectKind};
 ///
 /// # Examples
 ///
-#[cfg_attr(
-    feature = "test-support",
-    doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-guard.server().new_session("work")?;
-
-// A session created without attaching has no client, which is the usual
-// shape under test and under automation.
-assert!(guard.server().clients()?.is_empty());
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-)]
+/// ```
+/// use libtmux_blocking::{NewSession, Server};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("rustdoc-client-{}", std::process::id()))
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
+///     |session| {
+///         for client in server.clients()? {
+///             println!("{} on {}", client.name().to_string_lossy(), client.tty().to_string_lossy());
+///         }
+///         assert_eq!(session.attached_client_count(), 0);
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// )?;
+/// server.shutdown()?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone)]
 pub struct Client {
     pub(crate) core: Arc<Core>,
@@ -290,37 +293,34 @@ impl Client {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-let receipt = server.new_session("work")?;
-let session = server.inspect_session(&receipt)?;
-
-// A control-mode connection is a client, so the server has one to find.
-# #[cfg(feature = "control-mode")]
-# {
-# let version = server.capabilities()?.tmux_version().clone();
-# let eligible = version.has_behavior(&libtmux_blocking::since::CONTROL_ACQUISITION);
-# if eligible {
-let control = libtmux_blocking::control::ControlMode::attach(server, session.id())?;
-let client = server.clients()?.into_iter().next().expect("one client");
-
-let attached = client.attached_session()?.expect("it is attached");
-assert_eq!(attached.id(), session.id());
-control.shutdown()?;
-# }
-# }
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// // A control-mode connection is a client, so the server has one to find.
+    /// # #[cfg(feature = "control-mode")]
+    /// # {
+    /// # let version = server.capabilities()?.tmux_version().clone();
+    /// # let eligible = version.has_behavior(&libtmux_blocking::since::CONTROL_ACQUISITION);
+    /// # if eligible {
+    /// let control = libtmux_blocking::control::ControlMode::attach(server, session.id())?;
+    /// let client = server.clients()?.into_iter()
+    ///     .find(|client| server.owns_control_client(client.pid())).ok_or("client disappeared")?;
+    ///
+    /// let attached = client.attached_session()?.expect("it is attached");
+    /// assert_eq!(attached.id(), session.id());
+    /// control.shutdown()?;
+    /// # }
+    /// # }
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn attached_session(&self) -> Result<Option<crate::Session>, Error> {
         let name = OsString::from_vec(self.name().as_bytes().to_vec());
 

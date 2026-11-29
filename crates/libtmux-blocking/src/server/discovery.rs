@@ -311,24 +311,21 @@ impl Server {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-guard.session("work")?;
-
-let sessions = guard.server().sessions()?;
-assert_eq!(sessions.len(), 1);
-assert!(sessions[0].id().to_string().starts_with('$'));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    ///
+    /// let sessions = server.sessions()?;
+    /// assert!(sessions.iter().any(|found| found.key() == session.key()));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn sessions(&self) -> Result<Vec<Session>, Error> {
         let server = self.for_discovery()?;
         let infos = listing::sessions(&server.core, None)?;
@@ -344,30 +341,28 @@ guard.shutdown()?;
 ///
 /// # Examples
 ///
-#[cfg_attr(
-    feature = "test-support",
-    doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("work")?;
-session.new_window("editor")?;
-
-// One round of listings for the whole hierarchy, rather than one call per
-// session and another per window.
-let tree = guard.server().hierarchy()?;
-let found = tree
-    .iter()
-    .find(|branch| branch.session.name().to_string_lossy() == "work")
-    .expect("the session just created");
-assert_eq!(found.windows.len(), 2);
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-)]
+/// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let server = &libtmux_blocking::Server::new()?;
+/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+/// session.new_window("editor")?;
+///
+/// // One round of listings for the whole hierarchy, rather than one call per
+/// // session and another per window.
+/// let tree = server.hierarchy()?;
+/// let found = tree
+///     .iter()
+///     .find(|branch| branch.session.key() == session.key())
+///     .expect("the session just created");
+/// assert_eq!(found.windows.len(), 2);
+///
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # })?;
+/// # server.shutdown()?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct SessionTree {
@@ -382,32 +377,31 @@ pub struct SessionTree {
 ///
 /// # Examples
 ///
-#[cfg_attr(
-    feature = "test-support",
-    doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::SplitDirection;
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("work")?;
-let window = session.active_window()?.expect("a session has a window");
-window.split(SplitDirection::Below)?;
-
-let tree = guard.server().hierarchy()?;
-let panes: usize = tree
-    .iter()
-    .flat_map(|branch| branch.windows.iter())
-    .map(|branch| branch.panes.len())
-    .sum();
-assert_eq!(panes, 2);
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-)]
+/// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use libtmux_blocking::SplitDirection;
+///
+/// # let server = &libtmux_blocking::Server::new()?;
+/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+/// let window = session.active_window()?.expect("a session has a window");
+/// window.split(SplitDirection::Below)?;
+///
+/// let tree = server.hierarchy()?;
+/// let panes: usize = tree
+///     .iter()
+///     .filter(|branch| branch.session.key() == session.key())
+///     .flat_map(|branch| branch.windows.iter())
+///     .map(|branch| branch.panes.len())
+///     .sum();
+/// assert_eq!(panes, 2);
+///
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # })?;
+/// # server.shutdown()?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct WindowTree {
@@ -627,23 +621,21 @@ impl Server {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-
-// Nothing has opened a control client yet.
-assert!(!server.owns_control_client(std::process::id()));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-owns-control-client-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+    ///
+    /// // Nothing has opened a control client yet.
+    /// assert!(!server.owns_control_client(std::process::id()));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     #[cfg(feature = "control-mode")]
     #[must_use]
     pub fn owns_control_client(&self, pid: u32) -> bool {

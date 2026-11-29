@@ -52,25 +52,23 @@ impl Window {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("opts")?;
-let window = session.new_window("w")?;
-
-window.set_option("main-pane-width", "99")?;
-let options = window.options()?;
-assert!(options.contains_key("main-pane-width"));
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let window = session.new_window("w")?;
+    ///
+    /// window.set_option("main-pane-width", "99")?;
+    /// let options = window.options()?;
+    /// assert!(options.contains_key("main-pane-width"));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn options(&self) -> Result<BTreeMap<String, OptionValue>, Error> {
         let target = self.id().to_string();
         options::typed_all(&self.core, options::Scope::Window(&target))
@@ -216,36 +214,34 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use std::collections::BTreeMap;
-use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("hooked")?;
-let window = session.active_window()?.expect("a window");
-
-let mut entries = BTreeMap::new();
-entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
-entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
-
-window
-    .set_hooks("pane-died", &IndexedHooks::from(entries), ReplaceMode::Replace)
-    ?;
-
-let written = window.hook("pane-died")?.expect("the hook is set");
-assert_eq!(written.len(), 2);
-assert!(written.get(1).is_none(), "the gap is kept");
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use std::collections::BTreeMap;
+    /// use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let window = session.active_window()?.expect("a window");
+    ///
+    /// let mut entries = BTreeMap::new();
+    /// entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
+    /// entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
+    ///
+    /// window
+    ///     .set_hooks("pane-died", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ///     ?;
+    ///
+    /// let written = window.hook("pane-died")?.expect("the hook is set");
+    /// assert_eq!(written.len(), 2);
+    /// assert!(written.get(1).is_none(), "the gap is kept");
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn set_hooks(
         &self,
         name: &str,
@@ -278,25 +274,23 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let session = guard.session("hooked")?;
-let window = session.new_window("w")?;
-
-assert!(window.hook("pane-died")?.is_none());
-window.set_hook("pane-died", "display-message rang")?;
-assert!(window.hook("pane-died")?.is_some());
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let window = session.new_window("w")?;
+    ///
+    /// assert!(window.hook("pane-died")?.is_none());
+    /// window.set_hook("pane-died", "display-message rang")?;
+    /// assert!(window.hook("pane-died")?.is_some());
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn hook(&self, name: &str) -> Result<Option<IndexedHooks>, Error> {
         let target = self.id().to_string();
         options::hook(&self.core, options::Scope::Window(&target), name)

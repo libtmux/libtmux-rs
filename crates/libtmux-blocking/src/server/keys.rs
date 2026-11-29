@@ -32,33 +32,34 @@ const TEMPLATE: &str =
 ///
 /// # Examples
 ///
-#[cfg_attr(
-    feature = "test-support",
-    doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-server.bind_key("prefix", "Y", "display-message hello")?;
-
-let version = server.capabilities()?.tmux_version().clone();
-if version.has_behavior(&libtmux_blocking::since::LIST_KEYS_FORMAT) {
-    let bindings = server.typed_key_bindings(Some("prefix"))?;
-    let bound = bindings
-        .iter()
-        .find(|binding| binding.key() == "Y")
-        .ok_or("the binding is listed")?;
-    assert_eq!(bound.command(), "display-message hello");
-    assert!(!bound.repeats());
-    assert_eq!(bound.note(), None);
-}
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-)]
+/// ```
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// # let server = &libtmux_blocking::Server::builder()
+/// #     .socket_name(format!("libtmux-doc-typed-key-bindings-{}", std::process::id()))
+/// #     .config_file("/dev/null")
+/// #     .build()?;
+/// # let name = format!("libtmux-typed-key-bindings-{}", std::process::id());
+/// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
+/// server.bind_key("prefix", "Y", "display-message hello")?;
+///
+/// let version = server.capabilities()?.tmux_version().clone();
+/// if version.has_behavior(&libtmux_blocking::since::LIST_KEYS_FORMAT) {
+///     let bindings = server.typed_key_bindings(Some("prefix"))?;
+///     let bound = bindings
+///         .iter()
+///         .find(|binding| binding.key() == "Y")
+///         .ok_or("the binding is listed")?;
+///     assert_eq!(bound.command(), "display-message hello");
+///     assert!(!bound.repeats());
+///     assert_eq!(bound.note(), None);
+/// }
+///
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # })?;
+/// # server.shutdown()?;
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct KeyBinding {
     table: TmuxText,

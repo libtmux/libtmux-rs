@@ -72,8 +72,12 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-with-channel-lock-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-with-channel-lock-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let count = server
     ///     .with_channel_lock("deploy", async |server| {
@@ -85,7 +89,9 @@ impl Server {
     /// server.lock_channel("deploy").await?;
     /// server.unlock_channel("deploy").await?;
     /// # let _ = count;
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -227,8 +233,12 @@ impl Server {
     /// use libtmux_tokio::ChannelWait;
     /// use std::time::Duration;
     ///
-    /// # let guard = libtmux_tokio::test::TestServer::builder().start().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-wait-for-channel-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-wait-for-channel-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     /// // Signalling first is safe: the channel keeps it.
     /// server.signal_channel("ready").await?;
     /// let outcome = server.wait_for_channel("ready", Duration::from_secs(5)).await?;
@@ -237,7 +247,9 @@ impl Server {
     /// // The latch is spent, so a second wait runs out of time instead.
     /// let again = server.wait_for_channel("ready", Duration::from_millis(200)).await?;
     /// assert_eq!(again, ChannelWait::TimedOut);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

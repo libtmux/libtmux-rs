@@ -73,14 +73,20 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-options-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-options-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// server.set_option("buffer-limit", "42").await?;
     /// let options = server.options().await?;
     /// assert!(options.contains_key("buffer-limit"));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -186,50 +192,51 @@ impl Server {
     /// # Ok(())
     /// # }
     /// ```
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-With `test-support`, a private fixture checks typed reads and refused writes:
-
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-# runtime.block_on(async {
-use libtmux_tokio::{Error, NewSession, OptionValue, OptionValueRefusal};
-
-let guard = libtmux_tokio::test::TestServer::new().await?;
-let server = guard.server();
-server.new_session(NewSession::new("typed")).await?;
-
-// `mouse` is a flag, so it is written and read back as one.
-server.set_typed_global_option("mouse", true).await?;
-assert_eq!(server.typed_global_option("mouse").await?, Some(OptionValue::Flag(true)));
-
-// `status` also reads `on`, and is *not* a flag: tmux accepts `on`, `off`,
-// and `2` through `5`. Inferring the type from the value would call this a
-// boolean and then fail on a value that is not one, which is why the
-// schema is generated from tmux's own option table instead.
-let status = server.typed_global_option("status").await?.expect("status is set");
-assert!(matches!(status, OptionValue::Text(_)));
-
-// A word tmux's table does not list for a choice is refused unsent.
-let refused = server
-    .set_typed_global_option("status-position", "sideways")
-    .await
-    .expect_err("not a position tmux has");
-assert!(matches!(
-    refused,
-    Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice { .. }, .. },
-));
-
-guard.shutdown().await?;
-# Ok::<(), Box<dyn std::error::Error>>(())
-# })?;
-# Ok(())
-# }
-```
-"#
-    )]
+    ///
+    /// Read a typed flag and inspect the refusal of an unknown choice:
+    ///
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// use libtmux_tokio::{Error, OptionValue, OptionValueRefusal};
+    ///
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-set-typed-global-option-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-typed-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
+    ///
+    /// // `mouse` is a flag, so it is written and read back as one.
+    /// server.set_typed_global_option("mouse", true).await?;
+    /// assert_eq!(server.typed_global_option("mouse").await?, Some(OptionValue::Flag(true)));
+    ///
+    /// // `status` also reads `on`, and is *not* a flag: tmux accepts `on`, `off`,
+    /// // and `2` through `5`. Inferring the type from the value would call this a
+    /// // boolean and then fail on a value that is not one, which is why the
+    /// // schema is generated from tmux's own option table instead.
+    /// let status = server.typed_global_option("status").await?.expect("status is set");
+    /// assert!(matches!(status, OptionValue::Text(_)));
+    ///
+    /// // A word tmux's table does not list for a choice is refused unsent.
+    /// let refused = server
+    ///     .set_typed_global_option("status-position", "sideways")
+    ///     .await
+    ///     .expect_err("not a position tmux has");
+    /// assert!(matches!(
+    ///     refused,
+    ///     Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice { .. }, .. },
+    /// ));
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn set_typed_global_option(
         &self,
         name: &str,
@@ -273,8 +280,12 @@ guard.shutdown().await?;
     /// # runtime.block_on(async {
     /// use libtmux_tokio::EnvironmentEntry;
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-set-environment-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-separate-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// server.set_environment("EDITOR", "hx").await?;
     /// assert!(matches!(
@@ -285,11 +296,11 @@ guard.shutdown().await?;
     /// // Separate stores: the session has no entry of its own, and reading it
     /// // does not fall back to the server. The value still reaches a process
     /// // the session starts.
-    /// let receipt = server.new_session("separate").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// assert_eq!(session.environment("EDITOR").await?, None);
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -378,8 +389,12 @@ guard.shutdown().await?;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-array-option-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-array-option-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // Written far apart on purpose: nothing renumbers, so the gap stays.
     /// server.set_array_option("command-alias", 30, "thirty=display -p 30").await?;
@@ -395,7 +410,9 @@ guard.shutdown().await?;
     /// server.unset_array_option("command-alias", 35).await?;
     /// assert_eq!(server.array_option("command-alias").await?.get(35), None);
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -560,8 +577,12 @@ guard.shutdown().await?;
     /// use std::collections::BTreeMap;
     /// use libtmux_tokio::{IndexedHooks, ReplaceMode, TmuxText};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-set-hooks-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-set-hooks-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let mut entries = BTreeMap::new();
     /// entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
@@ -575,7 +596,9 @@ guard.shutdown().await?;
     /// assert_eq!(written.len(), 2);
     /// assert!(written.get(1).is_none(), "the gap is kept");
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -613,14 +636,20 @@ guard.shutdown().await?;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-hooks-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-hooks-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// server.set_hook("alert-bell", "display-message rang").await?;
     /// let hooks = server.hooks().await?;
     /// assert!(hooks.contains_key("alert-bell"));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -642,14 +671,20 @@ guard.shutdown().await?;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-hook-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-hook-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// assert!(server.hook("alert-bell").await?.is_none());
     /// server.set_hook("alert-bell", "display-message rang").await?;
     /// assert!(server.hook("alert-bell").await?.is_some());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

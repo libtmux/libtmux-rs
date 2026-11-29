@@ -153,12 +153,11 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-captured-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::CaptureOptions;
     ///
-    /// let receipt = server.new_session("captured").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let pane = session.panes().await?.remove(0);
     ///
     /// let visible = pane.capture_with(CaptureOptions::visible()).await?;
@@ -167,7 +166,9 @@ impl Pane {
     ///
     /// let last_ten = pane.capture_with(CaptureOptions::visible().start(-10)).await?;
     /// assert!(last_ten.len() >= visible.len());
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -303,10 +304,9 @@ impl Pane {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::CaptureOptions;
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
-    /// let receipt = server.new_session("prompts").await?;
-    /// let session = server.inspect_session(&receipt).await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-prompts-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let pane = session.panes().await?.remove(0);
     ///
     /// if server.capabilities().await?.tmux_version().has_behavior(&libtmux_tokio::since::CAPTURE_LINE_FLAGS) {
@@ -316,7 +316,9 @@ impl Pane {
     ///     assert!(prompts <= lines.len());
     /// }
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -387,14 +389,17 @@ impl Pane {
     /// use libtmux_tokio::PaneWait;
     /// use std::time::Duration;
     ///
-    /// # let guard = libtmux_tokio::test::TestServer::builder().start().await?;
-    /// # let session = guard.session("waiting").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-waiting-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// pane.send_line("printf 'ready\\n'").await?;
     ///
     /// let seen = pane.wait_for_text("ready", Duration::from_secs(10)).await?;
     /// assert_eq!(seen, PaneWait::Arrived);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -438,14 +443,17 @@ impl Pane {
     /// use libtmux_tokio::PaneWait;
     /// use std::time::Duration;
     ///
-    /// # let guard = libtmux_tokio::test::TestServer::builder().start().await?;
-    /// # let session = guard.session("settling").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-settling-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// let settled = pane
     ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
     ///     .await?;
     /// assert_eq!(settled, PaneWait::Arrived);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -511,8 +519,9 @@ impl Pane {
     /// use libtmux_tokio::PaneWait;
     /// use std::time::Duration;
     ///
-    /// # let guard = libtmux_tokio::test::TestServer::builder().start().await?;
-    /// # let session = guard.session("counting").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-counting-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// // The leading `echo` starts the output on a row of its own: keys sent
     /// // before the shell's first prompt would otherwise print `$ tick`.
@@ -525,7 +534,9 @@ impl Pane {
     ///     })
     ///     .await?;
     /// assert_eq!(ticked, PaneWait::Arrived);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

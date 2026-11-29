@@ -213,20 +213,26 @@ mod settings;
 /// # Examples
 ///
 /// ```
+/// use libtmux_tokio::{NewSession, Server, SplitDirection};
+///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// use libtmux_tokio::SplitDirection;
-///
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let session = guard.session("work").await?;
-/// let window = session.active_window().await?.expect("a session has a window");
-///
-/// // Splitting is detached by default, so focus stays where it was.
-/// window.split(SplitDirection::Below).await?;
-/// assert_eq!(window.panes().await?.len(), 2);
-///
-/// guard.shutdown().await?;
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("rustdoc-window-{}", std::process::id()))
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
+///     async |session| {
+///         let window = session.active_window().await?.ok_or("session has no window")?;
+///         let original = window.active_pane().await?.ok_or("window has no pane")?;
+///         window.split(SplitDirection::Below).await?;
+///         assert_eq!(window.panes().await?.len(), 2);
+///         assert_eq!(window.active_pane().await?.as_ref().map(|pane| pane.id()), Some(original.id()));
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// ).await?;
+/// server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -311,19 +317,20 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-locating-window-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::Window;
     ///
-    /// let receipt = server.new_session("locating-window").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let pane = session.panes().await?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
     /// let found = Window::from_env_value(server, Some(pane.id().as_ref())).await?;
     ///
     /// assert_eq!(found.expect("the window exists").id(), pane.window_id());
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -450,15 +457,18 @@ impl Window {
     /// # runtime.block_on(async {
     /// use std::time::{Duration, SystemTime};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("busy").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-busy-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// // A window that has just been made has already produced output.
     /// let idle = SystemTime::now().duration_since(window.last_activity())?;
     /// assert!(idle < Duration::from_secs(3600));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -578,13 +588,16 @@ impl Window {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::Layout;
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("arranged").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-arranged-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.active_window().await?.expect("a window");
     ///
     /// window.select_layout(Layout::Tiled).await?;
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -766,8 +779,9 @@ impl Window {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{Rotation, SplitDirection, SplitOptions};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("turning").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-turning-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.active_window().await?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below)).await?;
     ///
@@ -780,7 +794,9 @@ impl Window {
     /// let back: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
     /// assert_eq!(before, back, "and the other way undoes it");
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -837,8 +853,9 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("raw").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-raw-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let result = window
@@ -846,7 +863,9 @@ impl Window {
     ///     .await?;
     /// assert_eq!(result.stdout_lossy().trim(), window.id().to_string());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -874,14 +893,17 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("shown").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-shown-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let expanded = window.format("#{window_id}").await?;
     /// assert_eq!(expanded.to_string_lossy(), window.id().to_string());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1012,18 +1034,19 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-resized-window-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::ResizeDirection;
     ///
-    /// let receipt = server.new_session("resized-window").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let mut window = session.windows().await?.remove(0);
     ///
     /// window.resize(80, 24).await?;
     /// window.resize_by(ResizeDirection::Down, 4).await?;
     /// assert_eq!(window.height(), 28);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1071,19 +1094,25 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
-    /// let receipt = server.new_session("linking-from").await?;
-    /// let source = server.inspect_session(&receipt).await?;
-    /// let receipt = server.new_session("linking-to").await?;
-    /// let target = server.inspect_session(&receipt).await?;
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-link-to-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-linking-from-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |source| {
+    /// # let name = format!("libtmux-linking-to-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |target| {
     /// let window = source.windows().await?.remove(0);
     ///
-    /// window.link_to(&target, None).await?;
+    /// window.link_to(target, None).await?;
     ///
     /// let linked = target.windows().await?;
     /// assert!(linked.iter().any(|other| other.id() == window.id()));
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1125,15 +1154,16 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
-    /// let receipt = server.new_session("sized").await?;
-    /// let session = server.inspect_session(&receipt).await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-sized-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.windows().await?.remove(0);
     ///
     /// window.resize(100, 40).await?;
     /// assert_eq!((window.width(), window.height()), (100, 40));
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1183,19 +1213,28 @@ impl Hash for Window {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let source = guard.session("link-source").await?;
-/// let target = guard.session("link-target").await?;
+/// # let server = &libtmux_tokio::Server::builder()
+/// #     .socket_name(format!("libtmux-doc-get-{}", std::process::id()))
+/// #     .config_file("/dev/null")
+/// #     .build()?;
+/// # let name = format!("libtmux-link-source-{}", std::process::id());
+/// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |source| {
+/// # let name = format!("libtmux-link-target-{}", std::process::id());
+/// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |target| {
 /// let window = source.active_window().await?.ok_or("missing window")?;
-/// window.link_to(&target, Some(9)).await?;
+/// window.link_to(target, Some(9)).await?;
 /// let mut link = target.windows().await?.into_iter()
 ///     .find(|candidate| candidate.id() == window.id())
 ///     .ok_or("missing target link")?.link();
 /// link.select().await?;
 /// assert_eq!(link.snapshot().window(), window.key());
 /// link.unlink().await?;
-/// assert!(guard.server().window_by_id(window.id()).await?.is_some());
-/// guard.shutdown().await?;
+/// assert!(server.window_by_id(window.id()).await?.is_some());
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # }).await?;
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # }).await?;
+/// # server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -1250,8 +1289,9 @@ impl Window {
     /// use libtmux_tokio::query::Filterable as _;
     /// use libtmux_tokio::{Availability, Window};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("read").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-read-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a session has a window");
     /// let fields = Window::filter_fields();
     ///
@@ -1262,7 +1302,9 @@ impl Window {
     /// );
     /// assert_eq!(window.get(fields.window_id), Availability::Available(window.id()));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

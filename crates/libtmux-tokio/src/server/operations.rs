@@ -402,13 +402,19 @@ impl Server {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::PromptKind;
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-prompt-history-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-prompt-history-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // A fresh server has answered no prompts.
     /// assert!(server.prompt_history(PromptKind::Command).await?.is_empty());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -474,17 +480,24 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
+    /// # let server = &libtmux_tokio::Server::builder()
+    /// #     .socket_name(format!("libtmux-doc-access-rules-{}", std::process::id()))
+    /// #     .config_file("/dev/null")
+    /// #     .build()?;
+    /// # let name = format!("libtmux-access-rules-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // A new daemon grants write access to its owner. When root owns it,
     /// // tmux returns an empty list.
-    /// let rules = guard.server().access_rules().await?;
+    /// let rules = server.access_rules().await?;
     /// for entry in rules {
     ///     assert_eq!(entry.mode(), libtmux_tokio::AccessMode::Write);
     ///     println!("{} may write", entry.name());
     /// }
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

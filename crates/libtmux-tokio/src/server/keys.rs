@@ -34,8 +34,12 @@ const TEMPLATE: &str =
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let server = guard.server();
+/// # let server = &libtmux_tokio::Server::builder()
+/// #     .socket_name(format!("libtmux-doc-typed-key-bindings-{}", std::process::id()))
+/// #     .config_file("/dev/null")
+/// #     .build()?;
+/// # let name = format!("libtmux-typed-key-bindings-{}", std::process::id());
+/// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
 /// server.bind_key("prefix", "Y", "display-message hello").await?;
 ///
 /// let version = server.capabilities().await?.tmux_version().clone();
@@ -50,7 +54,9 @@ const TEMPLATE: &str =
 ///     assert_eq!(bound.note(), None);
 /// }
 ///
-/// guard.shutdown().await?;
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # }).await?;
+/// # server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())

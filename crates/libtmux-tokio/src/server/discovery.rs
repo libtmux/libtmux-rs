@@ -316,14 +316,16 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// guard.session("work").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
-    /// let sessions = guard.server().sessions().await?;
-    /// assert_eq!(sessions.len(), 1);
-    /// assert!(sessions[0].id().to_string().starts_with('$'));
+    /// let sessions = server.sessions().await?;
+    /// assert!(sessions.iter().any(|found| found.key() == session.key()));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -348,20 +350,23 @@ impl Server {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let session = guard.session("work").await?;
+/// # let server = &libtmux_tokio::Server::new()?;
+/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
 /// session.new_window("editor").await?;
 ///
 /// // One round of listings for the whole hierarchy, rather than one call per
 /// // session and another per window.
-/// let tree = guard.server().hierarchy().await?;
+/// let tree = server.hierarchy().await?;
 /// let found = tree
 ///     .iter()
-///     .find(|branch| branch.session.name().to_string_lossy() == "work")
+///     .find(|branch| branch.session.key() == session.key())
 ///     .expect("the session just created");
 /// assert_eq!(found.windows.len(), 2);
 ///
-/// guard.shutdown().await?;
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # }).await?;
+/// # server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -387,20 +392,24 @@ pub struct SessionTree {
 /// # runtime.block_on(async {
 /// use libtmux_tokio::SplitDirection;
 ///
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let session = guard.session("work").await?;
+/// # let server = &libtmux_tokio::Server::new()?;
+/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
 /// let window = session.active_window().await?.expect("a session has a window");
 /// window.split(SplitDirection::Below).await?;
 ///
-/// let tree = guard.server().hierarchy().await?;
+/// let tree = server.hierarchy().await?;
 /// let panes: usize = tree
 ///     .iter()
+///     .filter(|branch| branch.session.key() == session.key())
 ///     .flat_map(|branch| branch.windows.iter())
 ///     .map(|branch| branch.panes.len())
 ///     .sum();
 /// assert_eq!(panes, 2);
 ///
-/// guard.shutdown().await?;
+/// #     Ok::<_, Box<dyn std::error::Error>>(())
+/// # }).await?;
+/// # server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -629,13 +638,16 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-owns-control-client-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // Nothing has opened a control client yet.
     /// assert!(!server.owns_control_client(std::process::id()));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())

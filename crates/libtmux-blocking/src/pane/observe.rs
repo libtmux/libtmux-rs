@@ -140,31 +140,27 @@ impl Pane {
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-# let guard = libtmux_blocking::test::TestServer::new()?;
-# let server = guard.server();
-use libtmux_blocking::CaptureOptions;
-
-let receipt = server.new_session("captured")?;
-let session = server.inspect_session(&receipt)?;
-let pane = session.panes()?.remove(0);
-
-let visible = pane.capture_with(CaptureOptions::visible())?;
-let everything = pane.capture_with(CaptureOptions::history())?;
-assert!(everything.len() >= visible.len());
-
-let last_ten = pane.capture_with(CaptureOptions::visible().start(-10))?;
-assert!(last_ten.len() >= visible.len());
-# guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-captured-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// use libtmux_blocking::CaptureOptions;
+    ///
+    /// let pane = session.panes()?.remove(0);
+    ///
+    /// let visible = pane.capture_with(CaptureOptions::visible())?;
+    /// let everything = pane.capture_with(CaptureOptions::history())?;
+    /// assert!(everything.len() >= visible.len());
+    ///
+    /// let last_ten = pane.capture_with(CaptureOptions::visible().start(-10))?;
+    /// assert!(last_ten.len() >= visible.len());
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn capture_with(&self, options: CaptureOptions) -> Result<Vec<TmuxText>, Error> {
         let deadline = self.core.operation_deadline();
         let version = self.capture_version_until(deadline)?;
@@ -278,32 +274,28 @@ assert!(last_ten.len() >= visible.len());
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::CaptureOptions;
-
-let guard = libtmux_blocking::test::TestServer::new()?;
-let server = guard.server();
-let receipt = server.new_session("prompts")?;
-let session = server.inspect_session(&receipt)?;
-let pane = session.panes()?.remove(0);
-
-if server.capabilities()?.tmux_version().has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
-    let lines = pane.capture_lines(CaptureOptions::history())?;
-    // Without shell integration nothing is marked, which is an answer.
-    let prompts = lines.iter().filter(|line| line.starts_prompt).count();
-    assert!(prompts <= lines.len());
-}
-
-guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::CaptureOptions;
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-prompts-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// let pane = session.panes()?.remove(0);
+    ///
+    /// if server.capabilities()?.tmux_version().has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
+    ///     let lines = pane.capture_lines(CaptureOptions::history())?;
+    ///     // Without shell integration nothing is marked, which is an answer.
+    ///     let prompts = lines.iter().filter(|line| line.starts_prompt).count();
+    ///     assert!(prompts <= lines.len());
+    /// }
+    ///
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn capture_lines(&self, options: CaptureOptions) -> Result<Vec<CapturedLine>, Error> {
         Ok(self
             .capture_with(options.line_flags())?
@@ -356,27 +348,25 @@ guard.shutdown()?;
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::PaneWait;
-use std::time::Duration;
-
-# let guard = libtmux_blocking::test::TestServer::builder().start()?;
-# let session = guard.session("waiting")?;
-# let pane = session.panes()?.remove(0);
-pane.send_line("printf 'ready\\n'")?;
-
-let seen = pane.wait_for_text("ready", Duration::from_secs(10))?;
-assert_eq!(seen, PaneWait::Arrived);
-# guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::PaneWait;
+    /// use std::time::Duration;
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-waiting-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # let pane = session.panes()?.remove(0);
+    /// pane.send_line("printf 'ready\\n'")?;
+    ///
+    /// let seen = pane.wait_for_text("ready", Duration::from_secs(10))?;
+    /// assert_eq!(seen, PaneWait::Arrived);
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn wait_for_text(
         &self,
         needle: impl AsRef<[u8]>,
@@ -402,27 +392,25 @@ assert_eq!(seen, PaneWait::Arrived);
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::PaneWait;
-use std::time::Duration;
-
-# let guard = libtmux_blocking::test::TestServer::builder().start()?;
-# let session = guard.session("settling")?;
-# let pane = session.panes()?.remove(0);
-let settled = pane
-    .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
-    ?;
-assert_eq!(settled, PaneWait::Arrived);
-# guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::PaneWait;
+    /// use std::time::Duration;
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-settling-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # let pane = session.panes()?.remove(0);
+    /// let settled = pane
+    ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
+    ///     ?;
+    /// assert_eq!(settled, PaneWait::Arrived);
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn wait_for_quiet(&self, quiet_for: Duration, within: Duration) -> Result<PaneWait, Error> {
         let mut last_change = Instant::now();
         let mut previous: Option<Vec<u8>> = None;
@@ -465,34 +453,32 @@ assert_eq!(settled, PaneWait::Arrived);
     ///
     /// # Examples
     ///
-    #[cfg_attr(
-        feature = "test-support",
-        doc = r#"
-```
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use libtmux_blocking::PaneWait;
-use std::time::Duration;
-
-# let guard = libtmux_blocking::test::TestServer::builder().start()?;
-# let session = guard.session("counting")?;
-# let pane = session.panes()?.remove(0);
-// The leading `echo` starts the output on a row of its own: keys sent
-// before the shell's first prompt would otherwise print `$ tick`.
-pane.send_line("echo; for n in 1 2 3; do echo tick; done")?;
-
-// The echoed command contains `tick`; only the output is a line equal to it.
-let ticked = pane
-    .wait_until(Duration::from_secs(10), |lines| {
-        lines.iter().filter(|line| **line == "tick").count() == 3
-    })
-    ?;
-assert_eq!(ticked, PaneWait::Arrived);
-# guard.shutdown()?;
-# Ok(())
-# }
-```
-"#
-    )]
+    /// ```
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// use libtmux_blocking::PaneWait;
+    /// use std::time::Duration;
+    ///
+    /// # let server = &libtmux_blocking::Server::new()?;
+    /// # let name = format!("libtmux-counting-{}", std::process::id());
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # let pane = session.panes()?.remove(0);
+    /// // The leading `echo` starts the output on a row of its own: keys sent
+    /// // before the shell's first prompt would otherwise print `$ tick`.
+    /// pane.send_line("echo; for n in 1 2 3; do echo tick; done")?;
+    ///
+    /// // The echoed command contains `tick`; only the output is a line equal to it.
+    /// let ticked = pane
+    ///     .wait_until(Duration::from_secs(10), |lines| {
+    ///         lines.iter().filter(|line| **line == "tick").count() == 3
+    ///     })
+    ///     ?;
+    /// assert_eq!(ticked, PaneWait::Arrived);
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # server.shutdown()?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn wait_until(
         &self,
         within: Duration,

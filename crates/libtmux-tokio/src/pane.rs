@@ -246,21 +246,27 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// # Examples
 ///
 /// ```
+/// use libtmux_tokio::{NewSession, PaneWait, Server};
+/// use std::time::Duration;
+///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// let guard = libtmux_tokio::test::TestServer::new().await?;
-/// let session = guard.session("work").await?;
-/// let window = session.active_window().await?.expect("a session has a window");
-/// let pane = window.active_pane().await?.expect("a window has a pane");
-///
-/// pane.send_line("echo hello").await?;
-///
-/// // Capture returns `TmuxText`, because a pane can print any bytes.
-/// let lines = pane.capture().await?;
-/// assert!(!lines.is_empty());
-///
-/// guard.shutdown().await?;
+/// let server = Server::new()?;
+/// server.with_session(
+///     NewSession::new(format!("rustdoc-pane-{}", std::process::id()))
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
+///     async |session| {
+///         let pane = session.panes().await?.into_iter().next().ok_or("session has no pane")?;
+///         // Input echo cannot satisfy the wait for the joined word.
+///         pane.send_line("printf '%s\\n' rea''dy").await?;
+///         assert_eq!(pane.wait_for_text("ready", Duration::from_secs(5)).await?, PaneWait::Arrived);
+///         assert!(pane.capture().await?.iter().any(|line| line.as_bytes() == b"ready"));
+///         Ok::<_, Box<dyn std::error::Error>>(())
+///     },
+/// ).await?;
+/// server.shutdown().await?;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// # })?;
 /// # Ok(())
@@ -340,19 +346,20 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-locating-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::Pane;
     ///
-    /// let receipt = server.new_session("locating").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let expected = session.panes().await?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
     /// let found = Pane::from_env_value(server, Some(expected.id().as_ref())).await?;
     ///
     /// assert_eq!(found.expect("the pane exists").id(), expected.id());
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -496,8 +503,9 @@ impl Pane {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{SplitDirection, SplitOptions};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("edges").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-edges-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.active_window().await?.expect("a window");
     ///
     /// // One pane fills the window, so it touches every edge.
@@ -517,7 +525,9 @@ impl Pane {
     /// assert!(upper.is_at_top() && !upper.is_at_bottom());
     /// assert!(lower.is_at_bottom() && !lower.is_at_top());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -587,8 +597,9 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("piped").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-piped-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut pane = session.panes().await?.remove(0);
     ///
     /// assert!(!pane.is_piped());
@@ -600,7 +611,9 @@ impl Pane {
     /// pane.pipe(None::<String>).await?;
     /// pane.refresh().await?;
     /// assert!(!pane.is_piped());
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -721,12 +734,11 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-split-from-pane-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::{PaneSize, SplitDirection, SplitOptions};
     ///
-    /// let receipt = server.new_session("split-from-pane").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let pane = session.panes().await?.remove(0);
     ///
     /// let above = pane
@@ -739,7 +751,9 @@ impl Pane {
     ///
     /// assert_ne!(above.id(), pane.id());
     /// assert_eq!(above.window_id(), pane.window_id());
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -768,12 +782,11 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-resized-pane-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::{ResizeDirection, SplitDirection, SplitOptions};
     ///
-    /// let receipt = server.new_session("resized-pane").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let pane = session.panes().await?.remove(0);
     /// pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300")).await?;
     ///
@@ -782,7 +795,9 @@ impl Pane {
     /// pane.resize_by(ResizeDirection::Down, 2).await?;
     ///
     /// assert_eq!(pane.height(), before + 2);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -825,12 +840,11 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// # let server = guard.server();
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-zoomed-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux_tokio::{SplitDirection, SplitOptions};
     ///
-    /// let receipt = server.new_session("zoomed").await?;
-    /// let session = server.inspect_session(&receipt).await?;
     /// let pane = session.panes().await?.remove(0);
     /// pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300")).await?;
     ///
@@ -840,7 +854,9 @@ impl Pane {
     ///
     /// pane.toggle_zoom().await?;
     /// assert!(!pane.window().await?.expect("the window").is_zoomed());
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1017,8 +1033,9 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("raw").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-raw-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     /// let pane = window.active_pane().await?.expect("a pane");
     ///
@@ -1027,7 +1044,9 @@ impl Pane {
     ///     .await?;
     /// assert_eq!(result.stdout_lossy().trim(), pane.id().to_string());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1056,15 +1075,18 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("shown").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-shown-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     /// let pane = window.active_pane().await?.expect("a pane");
     ///
     /// let expanded = pane.format("#{pane_id}").await?;
     /// assert_eq!(expanded.to_string_lossy(), pane.id().to_string());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1293,8 +1315,9 @@ impl Pane {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{SplitDirection, SplitOptions};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("broken-out").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-broken-out-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let pane = session.panes().await?.remove(0);
     /// let stays = pane.window_id().clone();
     ///
@@ -1303,7 +1326,9 @@ impl Pane {
     ///
     /// // The window it landed in, without listing the server to find it.
     /// assert_ne!(moved.window_id(), &stays);
-    /// # guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1346,8 +1371,9 @@ impl Pane {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{JoinOptions, SplitDirection};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("moving").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-moving-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     /// let elsewhere = session.new_window("elsewhere").await?;
     ///
@@ -1359,7 +1385,9 @@ impl Pane {
     ///
     /// assert_eq!(moved.window_id(), window.id());
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
@@ -1516,8 +1544,9 @@ impl Pane {
     /// use libtmux_tokio::query::Filterable as _;
     /// use libtmux_tokio::{Availability, Pane, TmuxText};
     ///
-    /// let guard = libtmux_tokio::test::TestServer::new().await?;
-    /// let session = guard.session("read").await?;
+    /// # let server = &libtmux_tokio::Server::new()?;
+    /// # let name = format!("libtmux-read-{}", std::process::id());
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut pane = session.panes().await?.remove(0);
     /// let fields = Pane::filter_fields();
     ///
@@ -1533,7 +1562,9 @@ impl Pane {
     /// );
     /// assert_eq!(pane.get(fields.pane_id), Availability::Available(pane.id()));
     ///
-    /// guard.shutdown().await?;
+    /// #     Ok::<_, Box<dyn std::error::Error>>(())
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })?;
     /// # Ok(())
