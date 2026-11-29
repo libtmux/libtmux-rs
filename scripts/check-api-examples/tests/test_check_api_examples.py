@@ -202,13 +202,13 @@ def test_checked_in_mixed_recipe_rejects_a_changed_run(damage):
     if damage == "default":
         command = "cargo run --quiet"
     elif damage == "cleanup":
-        command = command.replace("--example reader_fixture", "--example native_workflow")
+        command = command.replace("trap ", "# skip cleanup: ")
     elif damage == "endpoint":
-        command = command.replace('p["name"] == "libtmux-blocking"', 'p["name"] == "libtmux-tokio"')
+        command = command.replace('socket="$directory/socket"', 'socket="/nonexistent/other"')
     elif damage == "cargo":
         command = command.replace(
-            "cargo build --quiet",
-            "cargo build --quiet -p libtmux",
+            "cargo run --quiet",
+            "cargo run --quiet -p libtmux",
         )
     else:
         command += "\ntrue"

@@ -25,8 +25,9 @@ $ cargo add libtmux-core --path ../libtmux-rs/crates/libtmux-core
 ```
 
 Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
-[`Server::new_session`] returns the session, window and pane identities from
-one creation. Observation checks that the pane still belongs to that daemon.
+[`Server::with_session`] creates the session, runs the body and kills only
+that session. Its error retains both an operation failure and a cleanup
+failure when both occur.
 
 ```rust,no_run
 use libtmux_blocking::Server;
@@ -35,11 +36,15 @@ use libtmux_core::NewSession;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
     let server = Server::at(socket)?;
-    let created = server.new_session(NewSession::new("readme").command("sleep 30"))?;
-    let observed = server.observe_pane(created.pane().id());
-    server.kill_created_session(&created)?;
-    server.close_ordinary()?;
-    assert_eq!(&observed?, created.pane());
+    server.with_session(
+        NewSession::new("readme").command("exec sleep 30"),
+        |session| {
+            assert_eq!(session.name().as_bytes(), b"readme");
+            assert_eq!(session.panes()?.len(), 1);
+            Ok::<_, libtmux_core::driver::Error>(())
+        },
+    )?;
+    server.shutdown()?;
     println!("created and cleaned one session");
     Ok(())
 }
@@ -60,8 +65,9 @@ $ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
 $ cargo run -- "$directory/socket"
 ```
 
-It prints `created and cleaned one session`. The program kills the session it
-created even if observing its pane fails.
+It prints `created and cleaned one session`. The scope kills its session even
+if reading the panes fails. It also cleans up a verified creation receipt
+when creation reports a later failure.
 
 ## Confirm ordinary subprocess cleanup
 

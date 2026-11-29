@@ -52,8 +52,7 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 # The last column is a list of words: `control` for an example that needs
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
 # pane does and is handed this script's server by name, and `socket` for one
-# that takes the fixture socket as a command-line argument. `native-fixture`
-# runs a copied example through the shipped Rust-owned `reader_fixture`.
+# that takes the fixture socket as a command-line argument. `copied` runs the example binary retained at build time.
 #
 # The column before it is what the example must print, and it answers two
 # questions a leak check cannot.
@@ -85,10 +84,9 @@ libtmux-tokio | watch    | control-mode |    |               | on the same socke
 libtmux-tokio | matrix   | plan,control-mode,query |    |               | every mode built the same thing: true
 libtmux-tokio | orchestrate |  |    |               | 3 of 3 jobs finished
 libtmux-tokio | recover  |  |    |               | is_object_gone: false
-libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket
-libtmux-blocking | native_workflow | plan | | | native workflow | native-fixture
-libtmux-blocking | reader_fixture | test-support | | | mixed runtime | native-fixture
-libtmux | native_workflow | blocking,plan | | | native workflow | native-fixture
+libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
+libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
+libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
@@ -222,14 +220,9 @@ def cargo_options(row: Row) -> list[str]:
     return options
 
 
-def native_reader_key(row: Row) -> str:
-    """The reader whose execution exercises this native-fixture row."""
-    return "libtmux|api_mixed" if row.example == "reader_fixture" else row.key
-
-
 def native_reader_keys(rows: Iterable[Row]) -> set[str]:
-    """Only readers that need a stable executable for the native fixture."""
-    return {native_reader_key(row) for row in rows if row.needs_word("native-fixture")}
+    """Readers exercised as external programs against the owned private socket."""
+    return {row.key for row in rows if row.needs_word("copied")}
 
 
 def cargo_build(row: Row, readers: set[str]) -> list[str]:
@@ -308,13 +301,16 @@ class Fixture:
 
 def cargo_run(row: Row, fixture: Fixture) -> list[str]:
     """The `cargo run` command for a row; its environment is `run_environment`."""
-    if row.needs_word("native-fixture"):
-        reader = native_reader_key(row)
-        owner = Row("libtmux-blocking", "reader_fixture", "test-support", "", "", "", "")
-        return ["cargo", "run", *cargo_options(owner), "--", str(fixture.examples[reader])]
     arguments = row.arguments.split()
     if row.needs_word("socket"):
         arguments.append(str(fixture.socket))
+    if row.needs_word("copied"):
+        return [
+            sys.executable,
+            str(ROOT / "scripts/sandbox/sandbox_runner.py"),
+            str(fixture.examples[row.key]),
+            *arguments,
+        ]
     return ["cargo", "run", *cargo_options(row), "--", *arguments]
 
 
@@ -328,6 +324,8 @@ def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
 
 
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
+    listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
+    original = fixture.tmux(*listing) if row.needs_word("copied") else None
     with (
         out.open("wb") as log,
         subprocess.Popen(
@@ -348,6 +346,9 @@ def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
             sys.stdout.buffer.write(chunk)
             sys.stdout.buffer.flush()
             log.write(chunk)
+    if original is not None and fixture.tmux(*listing) != original:
+        print(f"{row.key} changed the existing sessions or daemon", file=sys.stderr)
+        return False
     return child.returncode == 0
 
 

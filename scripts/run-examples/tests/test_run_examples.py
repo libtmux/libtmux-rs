@@ -82,28 +82,24 @@ def test_mixed_reader_receives_the_socket_as_a_single_argument(tmp_path: Path) -
     mixed = next(row for row in rows if row.key == "libtmux|api_mixed")
     fixture = run_examples.Fixture(tmp_path / "private directory")
     assert mixed.features.split(",") == ["blocking", "tokio"]
-    assert run_examples.cargo_run(mixed, fixture)[-2:] == ["--", str(fixture.socket)]
+    fixture.examples[mixed.key] = tmp_path / "mixed"
+    assert run_examples.cargo_run(mixed, fixture)[-2:] == [
+        str(tmp_path / "mixed"),
+        str(fixture.socket),
+    ]
 
 
 @pytest.mark.parametrize(
-    ("key", "reader"),
-    [
-        ("libtmux-blocking|native_workflow", "libtmux-blocking|native_workflow"),
-        ("libtmux|native_workflow", "libtmux|native_workflow"),
-        ("libtmux-blocking|reader_fixture", "libtmux|api_mixed"),
-    ],
+    "key", ["libtmux-blocking|native_workflow", "libtmux|native_workflow", "libtmux|api_mixed"]
 )
-def test_native_examples_run_through_the_shipped_rust_fixture(
-    tmp_path: Path, key: str, reader: str
-) -> None:
+def test_copied_workflows_run_as_ordinary_readers(tmp_path: Path, key: str) -> None:
     rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
     fixture = run_examples.Fixture(tmp_path)
-    fixture.examples = {reader: tmp_path / "copied reader"}
+    fixture.examples = {key: tmp_path / "copied reader"}
     command = run_examples.cargo_run(rows[key], fixture)
-    assert command[command.index("--manifest-path") + 1] == "crates/libtmux-blocking/Cargo.toml"
-    assert command[command.index("--example") + 1] == "reader_fixture"
-    assert command[command.index("--features") + 1] == "test-support"
-    assert command[-2:] == ["--", str(tmp_path / "copied reader")]
+    assert command[1].endswith("/scripts/sandbox/sandbox_runner.py")
+    assert command[-2:] == [str(tmp_path / "copied reader"), str(fixture.socket)]
+    assert "test-support" not in rows[key].features.split(",")
 
 
 def test_build_output_selects_the_example_executable_not_a_dependency(tmp_path: Path) -> None:

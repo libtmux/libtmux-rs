@@ -41,7 +41,7 @@ $ cargo add libtmux --path ../libtmux-rs/crates/libtmux
 ```
 
 [`blocking::Server::at`][server-at] binds the client to your socket. Save this
-as `src/main.rs`; it creates a detached session, observes its pane key and
+as `src/main.rs`; it creates a detached session, reads its panes and
 kills the session. The reader code and its normal dependencies need no Tokio.
 
 [server-at]: https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-at/
@@ -54,11 +54,15 @@ use libtmux::{NewSession, blocking::Server};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
     let server = Server::at(socket)?;
-    let created = server.new_session(NewSession::new("readme").command("sleep 30"))?;
-    let observed = server.observe_pane(created.pane().id());
-    server.kill_created_session(&created)?;
-    server.close_ordinary()?;
-    assert_eq!(&observed?, created.pane());
+    server.with_session(
+        NewSession::new("readme").command("exec sleep 30"),
+        |session| {
+            assert_eq!(session.name().as_bytes(), b"readme");
+            assert_eq!(session.panes()?.len(), 1);
+            Ok::<_, libtmux::Error>(())
+        },
+    )?;
+    server.shutdown()?;
     println!("created and cleaned one session");
     Ok(())
 }
@@ -81,8 +85,9 @@ $ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
 $ cargo run -- "$directory/socket"
 ```
 
-It prints `created and cleaned one session`. The program kills the session it
-created even if observing its pane fails.
+It prints `created and cleaned one session`. The scope kills its session even
+if reading the panes fails. It also cleans up a verified creation receipt
+when creation reports a later failure.
 
 ### Capture with both clients
 
@@ -92,16 +97,31 @@ accepts an absolute socket path and removes only its own verified session.
 It also recovers a verified receipt from a creation error before cleanup.
 It preserves an operation failure together with any cleanup failure.
 
-Run the reader against a private socket from this checkout. The fixture
-creates the server, passes its socket to the reader and checks that the
-reader preserved the original sessions before shutting it down.
+Run the reader on a private socket. The shell records the daemon and session IDs,
+checks that the reader preserved them, then stops that daemon.
 
 ```sh
 (
   set -eu
-  reader=$(cargo build --quiet --message-format=json -p libtmux --example api_mixed --features tokio | python3 -c 'import json, sys; print(next(a["executable"] for a in map(json.loads, sys.stdin) if a.get("executable")))')
-  fixture=crates/libtmux-blocking/Cargo.toml
-  cargo run --quiet --manifest-path "$fixture" --features test-support --example reader_fixture -- "$reader"
+  mkdir -p /tmp/libtmux-rs-dev
+  directory=$(mktemp -d /tmp/libtmux-rs-dev/mixed.XXXXXX)
+  socket="$directory/socket"
+  cleanup() {
+    tmux -S "$socket" kill-server >/dev/null 2>&1 || return
+    attempts=0
+    while tmux -N -S "$socket" list-sessions >/dev/null 2>&1; do
+      attempts=$((attempts + 1))
+      [ "$attempts" -lt 100 ] || return 1
+      sleep 0.01
+    done
+    rm -f "$socket"
+    rmdir "$directory"
+  }
+  trap 'status=$?; cleanup || { echo "cleanup failed: $directory" >&2; exit 1; }; exit "$status"' EXIT
+  tmux -S "$socket" -f /dev/null new-session -d -s fixture
+  before=$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')
+  cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"
+  [ "$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')" = "$before" ]
 )
 ```
 

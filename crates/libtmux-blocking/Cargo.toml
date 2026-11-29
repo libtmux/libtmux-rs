@@ -42,10 +42,6 @@ tempfile.workspace = true
 name = "native_workflow"
 required-features = ["plan"]
 
-[[example]]
-name = "reader_fixture"
-required-features = ["test-support"]
-
 [package.metadata.docs.rs]
 all-features = true
 
