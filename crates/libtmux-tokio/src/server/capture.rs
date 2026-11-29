@@ -54,7 +54,7 @@ impl Server {
         }
         let (result, late) = self
             .core
-            .execute_operation(
+            .execute_guarded_observation(
                 arguments,
                 Command::new("capture-pane").summary(),
                 crate::internal::operation::OperationContext::observation(deadline),

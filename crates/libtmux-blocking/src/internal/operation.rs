@@ -46,7 +46,7 @@ impl Core {
         let options = self.request(operation.deadline)?;
         let (version, _) = self
             .qualified_version(&options, false)
-            .map_err(crate::before_submission)?;
+            .map_err(|error| error.during_read(observation_kind(&summary)))?;
         self.collect_observation(
             version.fence_ordinary_argv(self.fence_generation(arguments)),
             summary,
@@ -88,11 +88,7 @@ impl Core {
         options: ActiveRequest,
     ) -> Result<(CommandResult, bool), ObjectError> {
         let request = self.next_request_id();
-        let kind = if summary.subcommand() == "capture-pane" {
-            CommandKind::CapturePane
-        } else {
-            CommandKind::ListPanes
-        };
+        let kind = observation_kind(&summary);
         let (out, late) = self
             .output(arguments, options, None)
             .map_err(|error| error.during_read(kind))?;
@@ -142,5 +138,13 @@ impl Core {
             out.stdout,
             out.stderr,
         ))
+    }
+}
+
+fn observation_kind(summary: &CommandSummary) -> CommandKind {
+    if summary.subcommand() == "capture-pane" {
+        CommandKind::CapturePane
+    } else {
+        CommandKind::ListPanes
     }
 }

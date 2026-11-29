@@ -153,7 +153,10 @@ fn an_absent_endpoint_is_classified_for_every_shared_read() {
             .unwrap_err(),
         server.observe_pane("%0".parse().unwrap()).unwrap_err(),
     ] {
-        assert!(matches!(error.operation_error(), Some(Error::ServerGone)));
+        assert!(
+            matches!(error.operation_error(), Some(Error::ServerGone)),
+            "{error:?}"
+        );
         assert_eq!(
             error.operation_effect(),
             Some(libtmux_core::Effect::Observation)
@@ -168,7 +171,10 @@ fn an_absent_endpoint_is_classified_for_every_shared_read() {
             .unwrap_err(),
         server.capture(&key).unwrap_err(),
     ] {
-        assert!(matches!(error.operation_error(), Some(Error::ServerGone)));
+        assert!(
+            matches!(error.operation_error(), Some(Error::ServerGone)),
+            "{error:?}"
+        );
         assert_eq!(
             error.operation_effect(),
             Some(libtmux_core::Effect::Observation)

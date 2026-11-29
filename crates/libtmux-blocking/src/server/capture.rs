@@ -52,7 +52,7 @@ impl Server {
         if pending {
             arguments.push(OsString::from("-C"));
         }
-        let (result, late) = self.core.execute_operation(
+        let (result, late) = self.core.execute_guarded_observation(
             arguments,
             Command::new("capture-pane").summary(),
             crate::internal::operation::OperationContext::observation(deadline),
