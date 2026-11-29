@@ -8,6 +8,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/), and the crates follow
 crate is in that crate's changelog:
 
 - [`libtmux`](crates/libtmux/CHANGELOG.md)
+- [`libtmux-core`](crates/libtmux-core/CHANGELOG.md)
+- [`libtmux-blocking`](crates/libtmux-blocking/CHANGELOG.md)
+- [`libtmux-tokio`](crates/libtmux-tokio/CHANGELOG.md)
 - [`libtmux-macros`](crates/libtmux-macros/CHANGELOG.md)
 - [`tmux-workspace`](crates/tmux-workspace/CHANGELOG.md)
 - [`tmux-mcp`](crates/tmux-mcp/CHANGELOG.md)
@@ -21,8 +24,19 @@ changelog marks each break. Pin an exact version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `libtmux-core`, `libtmux-blocking` and `libtmux-tokio` provide shared tmux
+  values and separate native clients. Applications can use the blocking
+  client without Tokio, or pass the same pane keys to both clients.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
 ### Changed
 
+- **Breaking.** `libtmux` defaults to the blocking client. Async applications
+  enable `tokio` and use `libtmux::tokio`, or depend on `libtmux-tokio`
+  directly. The [migration guide](crates/libtmux/docs/migration.md) explains the changed imports and creation
+  results. ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
 - `cargo deny check` now accepts RUSTSEC-2026-0543, which marks `chrono`
   unmaintained, so `just check` passes again. Only `tmux-mcp` reaches `chrono`,
   through `rmcp`, and no `rmcp` release drops it yet. `deny.toml` names that one

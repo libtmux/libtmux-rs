@@ -16,8 +16,31 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `libtmux` keeps shared requests and snapshots available with both client
+  features disabled. Enable `query` or `plan` for offline filtering and
+  planning, and `blocking` or `tokio` when execution is needed.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
 ### Changed
 
+- **Breaking.** `libtmux` defaults to `blocking::Server`. For async code,
+  enable the `tokio` feature and import `libtmux::tokio::Server`. Existing
+  blocking callers can replace `blocking::Runtime` with direct method calls.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- **Breaking.** `NewSession` replaces `NewSessionOptions`, and session
+  creation returns `CreatedSession`. Call `Server::inspect_session` for a
+  live handle and keep the receipt for capture or cleanup.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- **Breaking.** Window placement actions use `window.link()` and
+  `WindowLink::{select, move_to, swap_with}`. Read the current placement again
+  when its link has gone. `Window::kill` still kills the window itself.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- **Breaking.** `Error::ServerReplaced` is removed. An unconfirmed mutation
+  remains uncertain, so inspect tmux before retrying. `libtmux::Error` is the
+  shared client error. Use `OperationError` for low-level operation failures.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
 - **Behaviour change.** `Server::save_buffer` creates a missing file with mode
   `0600`, where tmux created it with the mode its own umask left, `0644` under
   the usual `022`, so a buffer holding a pane's text or a secret was readable by

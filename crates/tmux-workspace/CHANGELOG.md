@@ -16,6 +16,27 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `WorkspaceBuilder::build_or_cleanup` kills its verified session after a
+  failed build and preserves both errors if cleanup fails. Use `build` to
+  keep a partial workspace available for inspection.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
+### Changed
+
+- **Breaking.** `BuildError::CreationUnconfirmed` replaces
+  `BuildError::SessionExists`. A build without a verified creation receipt
+  leaves existing sessions alone. Inspect tmux before retrying.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- **Breaking.** `tmux-workspace` selects tmux from `PATH` for loading,
+  diagnostics and attaching. To select the executable for the CLI, move its
+  directory to the front of `PATH`. Reserve `LIBTMUX_TEST_TMUX` for tests.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- `tmux-workspace load` resumes a stopped foreground bootstrap job without
+  suspending it again, so the shell can resume or interrupt the job.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
 ## 0.1.2 - 2026-11-01
 
 No entries for `tmux-workspace`.

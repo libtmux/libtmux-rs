@@ -20,8 +20,27 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `TmuxTools::capability_report` lets embedding applications inspect the
+  effective startup tool policy before opening an MCP connection. It returns
+  the same report as `tmux://capabilities`.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+
 ### Changed
 
+- **Breaking.** `select_window` and `move_window` require the complete `link`
+  returned by `list_windows`. A removed or reindexed placement returns
+  `link_gone`. List the windows again to obtain the current link.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- `wait_for_text` keeps received output and honours its deadline when the
+  stream ends. It distinguishes a closed pane from a lost stream on a live
+  pane, so clients can decide what to inspect next.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
+- MCP tool annotations account for effects added by configured aliases and
+  hooks, including on inspect calls. Capability records continue to describe
+  each tool's direct operations.
+  ([#187](https://github.com/libtmux/libtmux-rs/pull/187))
 - Requires `rmcp` 3.9 or later. Releases before 3.9.0 read Streamable HTTP
   response bodies with no size limit
   ([fix](https://github.com/modelcontextprotocol/rust-sdk/commit/3e0156c1eaf1573a1b878e2a8998d2fa2d0b1439)).
