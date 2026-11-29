@@ -45,8 +45,8 @@ mod limits;
 mod pane;
 #[cfg(feature = "plan")]
 pub mod plan;
-#[cfg(feature = "query")]
 /// Typed predicates over tmux listings and snapshots.
+#[cfg(feature = "query")]
 pub mod query;
 mod session;
 #[path = "server/settings.rs"]

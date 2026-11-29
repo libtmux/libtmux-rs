@@ -39,9 +39,45 @@ import sys
 # Lowercase because that is how each spells its own name.
 PROPER_NOUNS = ("tmux", "libtmux", "rustc", "cargo", "macOS", "iTerm")
 
+RUST_NON_CODE = re.compile(
+    r'\b(?:b|c)?r(?P<hashes>\#*)"[\s\S]*?"(?P=hashes)'
+    r'|"(?:\\[\s\S]|[^"\\])*"'
+    r"|'(?:\\.|[^'\\])'"
+    r"|//[^\n]*|/\*[\s\S]*?\*/"
+)
 
-def summary_lines(lines: list[str]) -> list[tuple[int, str]]:
+
+def attribute_ends(lines: list[str]) -> dict[int, bool]:
+    """Map each attribute's final line to whether it contributes documentation."""
+    found = {}
+    index = 0
+    while index < len(lines):
+        if not lines[index].strip().startswith(("#[", "#![")):
+            index += 1
+            continue
+        text = ""
+        while index < len(lines):
+            text += lines[index] + "\n"
+            code = RUST_NON_CODE.sub(" ", text)
+            if code.count("[") == code.count("]"):
+                found[index] = re.search(r"\bdoc\s*=", code) is not None
+                break
+            index += 1
+        index += 1
+    return found
+
+
+def starts_doc_block(lines: list[str], index: int, attributes: dict[int, bool]) -> bool:
+    """A comment after documentation attributes continues their existing block."""
+    previous = lines[index - 1].strip() if index else ""
+    return not previous.startswith(("///", "//!")) and not attributes.get(index - 1, False)
+
+
+def summary_lines(
+    lines: list[str], attributes: dict[int, bool] | None = None
+) -> list[tuple[int, str]]:
     """Yield `(line number, text)` for the first line of each doc block."""
+    attributes = attribute_ends(lines) if attributes is None else attributes
     found = []
     for index, line in enumerate(lines):
         stripped = line.strip()
@@ -49,8 +85,7 @@ def summary_lines(lines: list[str]) -> list[tuple[int, str]]:
             continue
 
         # Only the first line of a block.
-        previous = lines[index - 1].strip() if index else ""
-        if previous.startswith(("///", "//!")):
+        if not starts_doc_block(lines, index, attributes):
             continue
 
         body = stripped[3:].strip()
@@ -59,7 +94,9 @@ def summary_lines(lines: list[str]) -> list[tuple[int, str]]:
     return found
 
 
-def blocks_below_an_attribute(lines: list[str]) -> list[tuple[int, str]]:
+def blocks_below_an_attribute(
+    lines: list[str], attributes: dict[int, bool] | None = None
+) -> list[tuple[int, str]]:
     """Yield `(line number, text)` for each doc block sitting under an attribute.
 
     A doc comment belongs above its item's attributes, not between them.
@@ -67,18 +104,16 @@ def blocks_below_an_attribute(lines: list[str]) -> list[tuple[int, str]]:
     An attribute carrying documentation is exempt: `cfg_attr(..., doc = "...")`
     is how a gated example is written, and prose either side of it is meant.
     """
+    attributes = attribute_ends(lines) if attributes is None else attributes
     found = []
     for index, line in enumerate(lines):
         stripped = line.strip()
         if not stripped.startswith("///"):
             continue
         # Only the first line of a block; the rest inherit its position.
-        previous = lines[index - 1].strip() if index else ""
-        if previous.startswith("///"):
+        if not starts_doc_block(lines, index, attributes):
             continue
-        if not previous.startswith("#["):
-            continue
-        if "doc" in previous:
+        if index - 1 not in attributes:
             continue
         found.append((index + 1, stripped[3:].strip() or "<blank>"))
     return found
@@ -91,7 +126,9 @@ NOT_A_SENTENCE_END = re.compile(
 )
 
 
-def run_on_summaries(lines: list[str]) -> list[tuple[int, str, str]]:
+def run_on_summaries(
+    lines: list[str], attributes: dict[int, bool] | None = None
+) -> list[tuple[int, str, str]]:
     """Yield `(line number, summary, intruder)` for a two-sentence summary.
 
     rustdoc's summary is the first paragraph, so a sentence on the line
@@ -99,13 +136,13 @@ def run_on_summaries(lines: list[str]) -> list[tuple[int, str, str]]:
     only a capitalised word starts one, and a blank `///` ends the paragraph
     before it can.
     """
+    attributes = attribute_ends(lines) if attributes is None else attributes
     found = []
     for index, line in enumerate(lines):
         stripped = line.strip()
         if not stripped.startswith("///"):
             continue
-        previous = lines[index - 1].strip() if index else ""
-        if previous.startswith("///"):
+        if not starts_doc_block(lines, index, attributes):
             continue
 
         body = stripped[3:].strip()
@@ -127,8 +164,9 @@ def run_on_summaries(lines: list[str]) -> list[tuple[int, str, str]]:
 def offenders(path: pathlib.Path) -> list[str]:
     reported = []
     lines = path.read_text().splitlines()
+    attributes = attribute_ends(lines)
 
-    for number, body in summary_lines(lines):
+    for number, body in summary_lines(lines, attributes):
         if body.startswith(PROPER_NOUNS):
             continue
         # A sentence, a code span, or a quantity all read as a summary.
@@ -136,10 +174,10 @@ def offenders(path: pathlib.Path) -> list[str]:
             continue
         reported.append(f"{path}:{number}: doc opens mid-sentence: {body[:72]}")
 
-    for number, body in blocks_below_an_attribute(lines):
+    for number, body in blocks_below_an_attribute(lines, attributes):
         reported.append(f"{path}:{number}: doc sits below an attribute: {body[:72]}")
 
-    for number, body, intruder in run_on_summaries(lines):
+    for number, body, intruder in run_on_summaries(lines, attributes):
         reported.append(
             f"{path}:{number}: two sentences in one summary: {body[:48]!r} then {intruder[:48]!r}"
         )

@@ -61,7 +61,8 @@ pub use libtmux_blocking as blocking;
 #[doc(inline)]
 pub use libtmux_tokio as tokio;
 
-#[cfg(doctest)]
+/// Retired imports rejected by the facade.
+///
 /// ```compile_fail,E0432
 /// use libtmux::Server;
 /// ```
@@ -81,6 +82,7 @@ pub use libtmux_tokio as tokio;
 /// ```compile_fail,E0432
 /// use libtmux::Reply;
 /// ```
+#[cfg(doctest)]
 mod retired_imports {}
 
 #[cfg(all(doctest, feature = "derive"))]

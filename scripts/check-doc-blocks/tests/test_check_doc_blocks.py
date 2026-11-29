@@ -51,3 +51,51 @@ def test_main_fails_on_a_split_and_passes_without_one(tmp_path: Path) -> None:
     split = tmp_path / "split.rs"
     split.write_text("/// and a fragment.\npub fn a() {}\n", encoding="utf-8")
     assert check_doc_blocks.main([str(split)]) == 1
+
+
+@pytest.mark.parametrize(
+    "attribute",
+    [
+        '#[cfg_attr(feature = "query", doc = "- Any field: [`Pane::get`]")]\n',
+        '#[cfg_attr(\n    feature = "query",\n    doc = "A ] inside a string."\n)]\n',
+        '#[cfg_attr(\n    feature = "query",\n    doc = include_str!("details].md")\n)]\n',
+        '#[cfg_attr(feature = "query", doc = r##"A ] and a "quote"."##)]\n',
+    ],
+)
+def test_documentation_attributes_continue_the_same_block(tmp_path: Path, attribute: str) -> None:
+    source = (
+        "/// A pane handle.\n///\n" + attribute + "/// - Refresh the snapshot.\npub struct Pane;\n"
+    )
+    assert report(tmp_path, source) == []
+
+
+@pytest.mark.parametrize(
+    "attribute",
+    [
+        "#[cfg(doctest)]\n",
+        '#[cfg(feature = "documentation")]\n',
+        '#[cfg_attr(feature = "documentation", allow(dead_code))]\n',
+        '#[cfg_attr(\n    feature = "query",\n    allow(dead_code)\n)]\n',
+    ],
+)
+def test_non_documentation_attributes_still_expose_misplaced_blocks(
+    tmp_path: Path, attribute: str
+) -> None:
+    problems = report(tmp_path, attribute + "/// A pane handle.\npub struct Pane;\n")
+    assert any("sits below an attribute" in problem for problem in problems)
+
+
+def test_a_doc_string_cannot_hide_a_misplaced_block(tmp_path: Path) -> None:
+    source = (
+        '#[cfg_attr(feature = "doc = text", allow(dead_code))]\n/// A handle.\npub struct Pane;\n'
+    )
+    assert any("sits below an attribute" in problem for problem in report(tmp_path, source))
+
+
+def test_a_fragment_after_a_documented_item_is_still_a_new_summary(tmp_path: Path) -> None:
+    source = (
+        '/// A handle.\n#[cfg_attr(feature = "query", doc = "More details.")]\npub struct Pane;\n'
+        "/// and the tail of another item.\npub struct Window;\n"
+    )
+    (problem,) = report(tmp_path, source)
+    assert "opens mid-sentence" in problem

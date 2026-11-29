@@ -1,3 +1,5 @@
+//! Examples of command failures and verified creation receipts.
+//!
 //! # Command results and errors
 //!
 //!
