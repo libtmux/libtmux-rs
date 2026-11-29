@@ -1,5 +1,6 @@
 //! Structural generation of the native blocking object model.
 
+use std::fmt::Write as _;
 use std::ops::Range;
 
 use proc_macro2::Span;
@@ -269,9 +270,12 @@ pub fn native_documentation(source: &str) -> String {
                     while rendered.contains(&format!("\"{hashes}")) {
                         hashes.push('#');
                     }
-                    output.push_str(&format!("{indent}#[cfg_attr(feature = \"test-support\", doc = r{hashes}\"\n{rendered}\n\"{hashes})]\n"));
+                    let _ = writeln!(
+                        output,
+                        "{indent}#[cfg_attr(feature = \"test-support\", doc = r{hashes}\"\n{rendered}\n\"{hashes})]"
+                    );
                 } else {
-                    for item in fence.iter() {
+                    for item in &fence {
                         if !raw_doc {
                             output.push_str(indent);
                             output.push_str("///");
