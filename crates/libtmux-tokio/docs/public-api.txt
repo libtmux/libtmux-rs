@@ -1,5 +1,3 @@
-assoc_const libtmux_tokio::ControlLimits::DEFAULT_BLOCK_BYTES: usize
-assoc_const libtmux_tokio::ControlLimits::DEFAULT_LINE_BYTES: usize
 enum libtmux_tokio::AccessMode = libtmux_core::server_types::AccessMode
 enum libtmux_tokio::Availability = libtmux_core::snapshot::Availability
 enum libtmux_tokio::ChannelWait = libtmux_core::server_types::ChannelWait
@@ -66,15 +64,6 @@ function libtmux_tokio::Client::switch_to: async fn(&self, session: &libtmux_tok
 function libtmux_tokio::Client::term_name: fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::Client::tty: fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::Client::width: fn(&self) -> u32
-function libtmux_tokio::ControlLimits::block_bytes: const fn(self) -> usize
-function libtmux_tokio::ControlLimits::drain_timeout: const fn(self, timeout: Duration) -> Self
-function libtmux_tokio::ControlLimits::line_bytes: const fn(self) -> usize
-function libtmux_tokio::ControlLimits::max_block_bytes: const fn(self, bytes: usize) -> Self
-function libtmux_tokio::ControlLimits::max_event_bytes: const fn(self, bytes: usize) -> Self
-function libtmux_tokio::ControlLimits::max_events: const fn(self, events: usize) -> Self
-function libtmux_tokio::ControlLimits::max_line_bytes: const fn(self, bytes: usize) -> Self
-function libtmux_tokio::ControlLimits::max_pending_requests: const fn(self, requests: usize) -> Self
-function libtmux_tokio::ControlLimits::max_reply_blocks: const fn(self, blocks: usize) -> Self
 function libtmux_tokio::KeyBinding::command: const fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::KeyBinding::key: const fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::KeyBinding::note: const fn(&self) -> Option<&libtmux_tokio::TmuxText>
@@ -395,12 +384,6 @@ function libtmux_tokio::WindowLink::snapshot: const fn(&self) -> &libtmux_tokio:
 function libtmux_tokio::WindowLink::swap_with: async fn(&mut self, other: &Self) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::WindowLink::unlink: async fn(self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::WindowLink::window: const fn(&self) -> &libtmux_tokio::Window
-function libtmux_tokio::control::BlockResult::blocks: fn(&self) -> &[libtmux_core::control::ControlBlock]
-function libtmux_tokio::control::BlockResult::hook_failures: const fn(&self) -> usize
-function libtmux_tokio::control::BlockResult::number: const fn(&self) -> u64
-function libtmux_tokio::control::BlockResult::output: fn(&self) -> &[libtmux_tokio::TmuxText]
-function libtmux_tokio::control::BlockResult::refusal_for: fn(&self, operation: &'static str) -> Option<libtmux_tokio::Error>
-function libtmux_tokio::control::BlockResult::succeeded: const fn(&self) -> bool
 function libtmux_tokio::control::ControlEvents::next_event: async fn(&mut self) -> Option<Result<libtmux_tokio::control::Event, libtmux_tokio::Error>>
 function libtmux_tokio::control::ControlEvents::next_notice: async fn(&mut self) -> Option<Result<libtmux_tokio::control::ControlNotice, libtmux_tokio::Error>>
 function libtmux_tokio::control::ControlEvents::shutdown: async fn(self) -> Result<(), libtmux_tokio::Error>
@@ -465,7 +448,6 @@ function libtmux_tokio::test::retry_until: async fn(within: std::time::Duration,
 function libtmux_tokio::test::scaled: fn(base: std::time::Duration) -> std::time::Duration
 function libtmux_tokio::test::unique_name: fn(prefix: &str) -> String
 impl Clone for libtmux_tokio::Client
-impl Clone for libtmux_tokio::ControlLimits
 impl Clone for libtmux_tokio::KeyBinding
 impl Clone for libtmux_tokio::MenuItem
 impl Clone for libtmux_tokio::Pane
@@ -475,19 +457,16 @@ impl Clone for libtmux_tokio::SessionTree
 impl Clone for libtmux_tokio::Window
 impl Clone for libtmux_tokio::WindowLink
 impl Clone for libtmux_tokio::WindowTree
-impl Clone for libtmux_tokio::control::BlockResult
 impl Clone for libtmux_tokio::control::ControlSender
 impl Clone for libtmux_tokio::plan::PlanResult
 impl Clone for libtmux_tokio::plan::StepOutcome
 impl Clone for libtmux_tokio::test::DaemonState
 impl Clone for libtmux_tokio::test::RetryTimeout
 impl Clone for libtmux_tokio::test::TestServerErrorKind
-impl Copy for libtmux_tokio::ControlLimits
 impl Copy for libtmux_tokio::test::DaemonState
 impl Copy for libtmux_tokio::test::RetryTimeout
 impl Copy for libtmux_tokio::test::TestServerErrorKind
 impl Debug for libtmux_tokio::Client
-impl Debug for libtmux_tokio::ControlLimits
 impl Debug for libtmux_tokio::KeyBinding
 impl Debug for libtmux_tokio::MenuItem
 impl Debug for libtmux_tokio::Pane
@@ -500,7 +479,6 @@ impl Debug for libtmux_tokio::Window
 impl Debug for libtmux_tokio::WindowLink
 impl Debug for libtmux_tokio::WindowTree
 impl Debug for libtmux_tokio::WindowTreeFields
-impl Debug for libtmux_tokio::control::BlockResult
 impl Debug for libtmux_tokio::control::ControlEvents
 impl Debug for libtmux_tokio::control::ControlMode
 impl Debug for libtmux_tokio::control::ControlSender
@@ -513,7 +491,6 @@ impl Debug for libtmux_tokio::test::TestServer
 impl Debug for libtmux_tokio::test::TestServerBuilder
 impl Debug for libtmux_tokio::test::TestServerError
 impl Debug for libtmux_tokio::test::TestServerErrorKind
-impl Default for libtmux_tokio::ControlLimits
 impl Display for libtmux_tokio::Client
 impl Display for libtmux_tokio::Pane
 impl Display for libtmux_tokio::Session
@@ -523,14 +500,12 @@ impl Display for libtmux_tokio::test::RetryTimeout
 impl Display for libtmux_tokio::test::TestServerError
 impl Drop for libtmux_tokio::test::TestServer
 impl Eq for libtmux_tokio::Client
-impl Eq for libtmux_tokio::ControlLimits
 impl Eq for libtmux_tokio::KeyBinding
 impl Eq for libtmux_tokio::MenuItem
 impl Eq for libtmux_tokio::Pane
 impl Eq for libtmux_tokio::Server
 impl Eq for libtmux_tokio::Session
 impl Eq for libtmux_tokio::Window
-impl Eq for libtmux_tokio::control::BlockResult
 impl Eq for libtmux_tokio::test::DaemonState
 impl Eq for libtmux_tokio::test::RetryTimeout
 impl Eq for libtmux_tokio::test::TestServerErrorKind
@@ -556,14 +531,12 @@ impl Hash for libtmux_tokio::Server
 impl Hash for libtmux_tokio::Session
 impl Hash for libtmux_tokio::Window
 impl PartialEq for libtmux_tokio::Client
-impl PartialEq for libtmux_tokio::ControlLimits
 impl PartialEq for libtmux_tokio::KeyBinding
 impl PartialEq for libtmux_tokio::MenuItem
 impl PartialEq for libtmux_tokio::Pane
 impl PartialEq for libtmux_tokio::Server
 impl PartialEq for libtmux_tokio::Session
 impl PartialEq for libtmux_tokio::Window
-impl PartialEq for libtmux_tokio::control::BlockResult
 impl PartialEq for libtmux_tokio::test::DaemonState
 impl PartialEq for libtmux_tokio::test::RetryTimeout
 impl PartialEq for libtmux_tokio::test::TestServerErrorKind
@@ -573,7 +546,6 @@ impl SnapshotFields for libtmux_tokio::Session
 impl SnapshotFields for libtmux_tokio::Window
 impl Stream for libtmux_tokio::control::ControlEvents
 impl Stream for libtmux_tokio::control::PaneOutput
-impl TrivialClone for libtmux_tokio::ControlLimits
 impl TrivialClone for libtmux_tokio::test::DaemonState
 impl TrivialClone for libtmux_tokio::test::RetryTimeout
 impl TrivialClone for libtmux_tokio::test::TestServerErrorKind
@@ -584,6 +556,7 @@ module libtmux_tokio::plan
 module libtmux_tokio::query
 module libtmux_tokio::since = libtmux_core::version::since
 module libtmux_tokio::test
+proc_macro libtmux_tokio::Filterable = libtmux_macros::Filterable
 struct libtmux_tokio::AccessRule = libtmux_core::server_types::AccessRule
 struct libtmux_tokio::CaptureOptions = libtmux_core::pane_values::CaptureOptions
 struct libtmux_tokio::CapturedLine = libtmux_core::pane_values::CapturedLine
@@ -595,7 +568,7 @@ struct libtmux_tokio::CommandChain = libtmux_core::command::CommandChain
 struct libtmux_tokio::CommandResult = libtmux_core::driver::result::CommandResult
 struct libtmux_tokio::CommandSummary = libtmux_core::command::CommandSummary
 struct libtmux_tokio::ControlClientLimits = libtmux_core::limits::ControlClientLimits
-struct libtmux_tokio::ControlLimits
+struct libtmux_tokio::ControlLimits = libtmux_core::limits::ControlLimits
 struct libtmux_tokio::CreatedPane = libtmux_core::receipt::CreatedPane
 struct libtmux_tokio::CreatedSession = libtmux_core::receipt::CreatedSession
 struct libtmux_tokio::CreatedWindow = libtmux_core::receipt::CreatedWindow
@@ -642,7 +615,7 @@ struct libtmux_tokio::WindowLinkSnapshot = libtmux_core::window_link::WindowLink
 struct libtmux_tokio::WindowSnapshot = libtmux_core::snapshot::WindowSnapshot
 struct libtmux_tokio::WindowTree
 struct libtmux_tokio::WindowTreeFields
-struct libtmux_tokio::control::BlockResult
+struct libtmux_tokio::control::BlockResult = libtmux_core::control::result::BlockResult
 struct libtmux_tokio::control::ControlEvents
 struct libtmux_tokio::control::ControlMode
 struct libtmux_tokio::control::ControlSender

@@ -24,6 +24,7 @@ module libtmux::protocol::control = libtmux_core::control
 module libtmux::query = libtmux_core::query
 module libtmux::since = libtmux_core::version::since
 module libtmux::tokio = libtmux_tokio
+proc_macro libtmux::Filterable = libtmux_macros::Filterable
 struct libtmux::ClientFields = libtmux_core::snapshot::ClientFields
 struct libtmux::ClientSnapshot = libtmux_core::snapshot::ClientSnapshot
 struct libtmux::Command = libtmux_core::command::Command

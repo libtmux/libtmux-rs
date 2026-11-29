@@ -1,4 +1,6 @@
 assoc_const libtmux_core::ControlClientLimits::DEFAULT_CLIENTS: usize
+assoc_const libtmux_core::ControlLimits::DEFAULT_BLOCK_BYTES: usize
+assoc_const libtmux_core::ControlLimits::DEFAULT_LINE_BYTES: usize
 assoc_const libtmux_core::DispatchLimits::DEFAULT_IN_FLIGHT: usize
 assoc_const libtmux_core::DispatchLimits::DEFAULT_PARKED: usize
 assoc_const libtmux_core::NewSession::RECEIPT_FORMAT: &'static str
@@ -370,6 +372,15 @@ function libtmux_core::ControlClientLimits::acquire_timeout: const fn(self, time
 function libtmux_core::ControlClientLimits::admission_timeout: const fn(self) -> Option<Duration>
 function libtmux_core::ControlClientLimits::clients: const fn(self) -> usize
 function libtmux_core::ControlClientLimits::max_clients: const fn(self, clients: usize) -> Self
+function libtmux_core::ControlLimits::block_bytes: const fn(self) -> usize
+function libtmux_core::ControlLimits::drain_timeout: const fn(self, timeout: Duration) -> Self
+function libtmux_core::ControlLimits::line_bytes: const fn(self) -> usize
+function libtmux_core::ControlLimits::max_block_bytes: const fn(self, bytes: usize) -> Self
+function libtmux_core::ControlLimits::max_event_bytes: const fn(self, bytes: usize) -> Self
+function libtmux_core::ControlLimits::max_events: const fn(self, events: usize) -> Self
+function libtmux_core::ControlLimits::max_line_bytes: const fn(self, bytes: usize) -> Self
+function libtmux_core::ControlLimits::max_pending_requests: const fn(self, requests: usize) -> Self
+function libtmux_core::ControlLimits::max_reply_blocks: const fn(self, blocks: usize) -> Self
 function libtmux_core::CreatedPane::generation: const fn(&self) -> libtmux_core::ServerGeneration
 function libtmux_core::CreatedPane::kill_pane_command: fn(&self) -> libtmux_core::CommandChain
 function libtmux_core::CreatedPane::pane: const fn(&self) -> &libtmux_core::PaneKey
@@ -644,12 +655,19 @@ function libtmux_core::WindowSnapshot::window_visible_layout: const fn(&self) ->
 function libtmux_core::WindowSnapshot::window_width: const fn(&self) -> &u32
 function libtmux_core::WindowSnapshot::window_zoomed_flag: const fn(&self) -> &bool
 function libtmux_core::argv_operand: fn(value: &std::ffi::OsStr) -> std::ffi::OsString
+function libtmux_core::control::BlockResult::blocks: fn(&self) -> &[libtmux_core::control::ControlBlock]
+function libtmux_core::control::BlockResult::hook_failures: const fn(&self) -> usize
+function libtmux_core::control::BlockResult::number: const fn(&self) -> u64
+function libtmux_core::control::BlockResult::output: fn(&self) -> &[libtmux_core::TmuxText]
+function libtmux_core::control::BlockResult::refusal_for: fn(&self, operation: &'static str) -> Option<libtmux_core::driver::Error>
+function libtmux_core::control::BlockResult::succeeded: const fn(&self) -> bool
 function libtmux_core::control::ControlBlock::header: const fn(&self) -> libtmux_core::control::FrameHeader
 function libtmux_core::control::ControlBlock::output: fn(&self) -> &[u8]
 function libtmux_core::control::ControlBlock::succeeded: const fn(&self) -> bool
 function libtmux_core::control::ControlIdentity::generation: const fn(&self) -> libtmux_core::ServerGeneration
 function libtmux_core::control::ControlIdentity::session: const fn(&self) -> &libtmux_core::SessionId
 function libtmux_core::control::ControlIdentity::version: const fn(&self) -> &libtmux_core::TmuxVersion
+function libtmux_core::control::ControlNotice::into_event: fn(self) -> Result<libtmux_core::control::Event, libtmux_core::driver::Error>
 function libtmux_core::control::ControlProbe::arguments: fn(&self) -> Vec<OsString>
 function libtmux_core::control::ControlProbe::command: fn(&self) -> libtmux_core::Command
 function libtmux_core::control::ControlProbe::decode_control_report: fn(&self, bytes: &[u8]) -> Result<libtmux_core::control::ControlIdentity, libtmux_core::Error>
@@ -691,6 +709,7 @@ function libtmux_core::driver::Error::is_transient: fn(&self) -> bool
 function libtmux_core::driver::Error::kind: fn(&self) -> libtmux_core::driver::ErrorKind
 function libtmux_core::driver::Error::minimum_version: fn(&self) -> Option<&libtmux_core::ReleaseVersion>
 function libtmux_core::driver::Error::operation_effect: fn(&self) -> Option<libtmux_core::Effect>
+function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libtmux_core::Error>
 function libtmux_core::driver::ListingDecodeError::field_name: const fn(&self) -> Option<&'static str>
 function libtmux_core::driver::ListingDecodeError::row: const fn(&self) -> Option<usize>
 function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>
@@ -926,6 +945,7 @@ impl Clone for libtmux_core::CommandChain
 impl Clone for libtmux_core::CommandKind
 impl Clone for libtmux_core::CommandSummary
 impl Clone for libtmux_core::ControlClientLimits
+impl Clone for libtmux_core::ControlLimits
 impl Clone for libtmux_core::CreatedPane
 impl Clone for libtmux_core::CreatedSession
 impl Clone for libtmux_core::CreatedWindow
@@ -979,6 +999,7 @@ impl Clone for libtmux_core::WindowLinkSnapshot
 impl Clone for libtmux_core::WindowPlacement
 impl Clone for libtmux_core::WindowSnapshot
 impl Clone for libtmux_core::WindowTarget
+impl Clone for libtmux_core::control::BlockResult
 impl Clone for libtmux_core::control::ControlBlock
 impl Clone for libtmux_core::control::ControlCommandRefusal
 impl Clone for libtmux_core::control::ControlFault
@@ -1059,6 +1080,7 @@ impl Copy for libtmux_core::CaptureOptions
 impl Copy for libtmux_core::ChannelWait
 impl Copy for libtmux_core::CommandKind
 impl Copy for libtmux_core::ControlClientLimits
+impl Copy for libtmux_core::ControlLimits
 impl Copy for libtmux_core::CreationNonce
 impl Copy for libtmux_core::DispatchLimits
 impl Copy for libtmux_core::Effect
@@ -1138,6 +1160,7 @@ impl Debug for libtmux_core::CommandChain
 impl Debug for libtmux_core::CommandKind
 impl Debug for libtmux_core::CommandSummary
 impl Debug for libtmux_core::ControlClientLimits
+impl Debug for libtmux_core::ControlLimits
 impl Debug for libtmux_core::CreatedPane
 impl Debug for libtmux_core::CreatedSession
 impl Debug for libtmux_core::CreatedWindow
@@ -1195,6 +1218,7 @@ impl Debug for libtmux_core::WindowLinkSnapshot
 impl Debug for libtmux_core::WindowPlacement
 impl Debug for libtmux_core::WindowSnapshot
 impl Debug for libtmux_core::WindowTarget
+impl Debug for libtmux_core::control::BlockResult
 impl Debug for libtmux_core::control::ControlBlock
 impl Debug for libtmux_core::control::ControlCommandRefusal
 impl Debug for libtmux_core::control::ControlFault
@@ -1276,6 +1300,7 @@ impl Debug for libtmux_core::server_types::Principal
 impl Debug for libtmux_core::server_types::PromptKind
 impl Debug for libtmux_core::supervision::CleanupErrors
 impl Default for libtmux_core::ControlClientLimits
+impl Default for libtmux_core::ControlLimits
 impl Default for libtmux_core::DispatchLimits
 impl Default for libtmux_core::OutputLimits
 impl Default for libtmux_core::control::ControlLimits
@@ -1318,6 +1343,7 @@ impl Eq for libtmux_core::ClientSnapshot
 impl Eq for libtmux_core::CommandKind
 impl Eq for libtmux_core::CommandSummary
 impl Eq for libtmux_core::ControlClientLimits
+impl Eq for libtmux_core::ControlLimits
 impl Eq for libtmux_core::CreatedPane
 impl Eq for libtmux_core::CreatedSession
 impl Eq for libtmux_core::CreatedWindow
@@ -1369,6 +1395,7 @@ impl Eq for libtmux_core::WindowLinkSnapshot
 impl Eq for libtmux_core::WindowPlacement
 impl Eq for libtmux_core::WindowSnapshot
 impl Eq for libtmux_core::WindowTarget
+impl Eq for libtmux_core::control::BlockResult
 impl Eq for libtmux_core::control::ControlBlock
 impl Eq for libtmux_core::control::ControlCommandRefusal
 impl Eq for libtmux_core::control::ControlFault
@@ -1456,6 +1483,7 @@ impl From<&str> for libtmux_core::options::OptionValue
 impl From<OsString> for libtmux_core::LayoutSpec
 impl From<OsString> for libtmux_core::TmuxArg
 impl From<PathBuf> for libtmux_core::TmuxArg
+impl From<RequirementError> for libtmux_core::driver::Error
 impl From<String> for libtmux_core::LayoutSpec
 impl From<String> for libtmux_core::TmuxArg
 impl From<String> for libtmux_core::TmuxText
@@ -1466,6 +1494,7 @@ impl From<i16> for libtmux_core::options::OptionValue
 impl From<i32> for libtmux_core::options::OptionValue
 impl From<i64> for libtmux_core::options::OptionValue
 impl From<i8> for libtmux_core::options::OptionValue
+impl From<libtmux_core::ControlLimits> for libtmux_core::control::ControlLimits
 impl From<libtmux_core::CreatedPane> for libtmux_core::CreationReceipt
 impl From<libtmux_core::CreatedSession> for libtmux_core::CreationReceipt
 impl From<libtmux_core::CreatedWindow> for libtmux_core::CreationReceipt
@@ -1483,6 +1512,7 @@ impl From<libtmux_core::VersionError> for libtmux_core::Error
 impl From<libtmux_core::VersionError> for libtmux_core::driver::Error
 impl From<libtmux_core::WindowId> for libtmux_core::WindowTarget
 impl From<libtmux_core::WindowId> for libtmux_core::plan::WindowTarget
+impl From<libtmux_core::control::ControlReply> for libtmux_core::control::BlockResult
 impl From<libtmux_core::options::OptionValue> for libtmux_core::TmuxText
 impl From<libtmux_core::plan::CapturePane> for libtmux_core::plan::Op
 impl From<libtmux_core::plan::KillPane> for libtmux_core::plan::Op
@@ -1576,6 +1606,7 @@ impl PartialEq for libtmux_core::ClientSnapshot
 impl PartialEq for libtmux_core::CommandKind
 impl PartialEq for libtmux_core::CommandSummary
 impl PartialEq for libtmux_core::ControlClientLimits
+impl PartialEq for libtmux_core::ControlLimits
 impl PartialEq for libtmux_core::CreatedPane
 impl PartialEq for libtmux_core::CreatedSession
 impl PartialEq for libtmux_core::CreatedWindow
@@ -1627,6 +1658,7 @@ impl PartialEq for libtmux_core::WindowLinkSnapshot
 impl PartialEq for libtmux_core::WindowPlacement
 impl PartialEq for libtmux_core::WindowSnapshot
 impl PartialEq for libtmux_core::WindowTarget
+impl PartialEq for libtmux_core::control::BlockResult
 impl PartialEq for libtmux_core::control::ControlBlock
 impl PartialEq for libtmux_core::control::ControlCommandRefusal
 impl PartialEq for libtmux_core::control::ControlFault
@@ -1737,6 +1769,7 @@ impl TrivialClone for libtmux_core::CaptureOptions
 impl TrivialClone for libtmux_core::ChannelWait
 impl TrivialClone for libtmux_core::CommandKind
 impl TrivialClone for libtmux_core::ControlClientLimits
+impl TrivialClone for libtmux_core::ControlLimits
 impl TrivialClone for libtmux_core::CreationNonce
 impl TrivialClone for libtmux_core::DispatchLimits
 impl TrivialClone for libtmux_core::Effect
@@ -1971,6 +2004,7 @@ module libtmux_core::plan
 module libtmux_core::query
 module libtmux_core::server_types
 module libtmux_core::since
+proc_macro libtmux_core::Filterable = libtmux_macros::Filterable
 struct libtmux_core::Capture
 struct libtmux_core::CaptureOptions
 struct libtmux_core::CapturedLine
@@ -1980,6 +2014,7 @@ struct libtmux_core::Command
 struct libtmux_core::CommandChain
 struct libtmux_core::CommandSummary
 struct libtmux_core::ControlClientLimits
+struct libtmux_core::ControlLimits
 struct libtmux_core::CreatedPane
 struct libtmux_core::CreatedSession
 struct libtmux_core::CreatedWindow
@@ -2020,6 +2055,7 @@ struct libtmux_core::WindowFields<Target>
 struct libtmux_core::WindowId
 struct libtmux_core::WindowLinkSnapshot
 struct libtmux_core::WindowSnapshot
+struct libtmux_core::control::BlockResult
 struct libtmux_core::control::ControlBlock
 struct libtmux_core::control::ControlIdentity
 struct libtmux_core::control::ControlLimits
@@ -2315,7 +2351,7 @@ struct_field libtmux_core::driver::Error::ControlMode::source: Option<io::Error>
 struct_field libtmux_core::driver::Error::ControlModeFrameTooLarge::frame: &'static str
 struct_field libtmux_core::driver::Error::ControlModeFrameTooLarge::limit: usize
 struct_field libtmux_core::driver::Error::ControlProtocol::fault: libtmux_core::control::ControlFault
-struct_field libtmux_core::driver::Error::CoreOperation::source: Box<libtmux_core::Error>
+struct_field libtmux_core::driver::Error::CoreOperation::source: std::sync::Arc<libtmux_core::Error>
 struct_field libtmux_core::driver::Error::DecodeListing::detail: libtmux_core::driver::ListingDecodeError
 struct_field libtmux_core::driver::Error::DecodeListing::list_command: &'static str
 struct_field libtmux_core::driver::Error::DuplicateRequest::command: libtmux_core::CommandSummary

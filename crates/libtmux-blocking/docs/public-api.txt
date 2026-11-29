@@ -166,7 +166,7 @@ function libtmux_blocking::Server::buffer: fn(&self, name: impl AsRef<[u8]>) -> 
 function libtmux_blocking::Server::buffer_names: fn(&self) -> Result<Vec<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
 function libtmux_blocking::Server::builder: fn() -> libtmux_blocking::ServerBuilder
 function libtmux_blocking::Server::capabilities: fn(&self) -> Result<&libtmux_blocking::EngineCapabilities, libtmux_blocking::Error>
-function libtmux_blocking::Server::capture: fn(&self, pane: &libtmux_blocking::PaneKey) -> Result<Vec<u8>, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::capture: fn(&self, pane: &libtmux_blocking::PaneKey) -> Result<Vec<u8>, libtmux_blocking::Error>
 function libtmux_blocking::Server::capture_with: fn(&self, pane: &libtmux_blocking::PaneKey, options: libtmux_blocking::RequestOptions) -> Result<Vec<u8>, libtmux_blocking::OperationError>
 function libtmux_blocking::Server::chain: fn(&self, chain: libtmux_blocking::CommandChain) -> Result<libtmux_blocking::CommandResult, libtmux_blocking::Error>
 function libtmux_blocking::Server::check_alive: fn(&self) -> Result<(), libtmux_blocking::Error>
@@ -191,7 +191,7 @@ function libtmux_blocking::Server::find_window: fn(&self, client: Option<&libtmu
 function libtmux_blocking::Server::format: fn(&self, pane: Option<&libtmux_blocking::Pane>, format: &str) -> Result<libtmux_blocking::TmuxText, libtmux_blocking::Error>
 function libtmux_blocking::Server::from_env: fn() -> Result<Self, libtmux_blocking::Error>
 function libtmux_blocking::Server::from_env_value: fn(value: Option<impl Into<OsString>>) -> Result<Self, libtmux_blocking::Error>
-function libtmux_blocking::Server::generation: fn(&self) -> Result<libtmux_blocking::ServerGeneration, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::generation: fn(&self) -> Result<libtmux_blocking::ServerGeneration, libtmux_blocking::Error>
 function libtmux_blocking::Server::generation_with: fn(&self, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::ServerGeneration, libtmux_blocking::OperationError>
 function libtmux_blocking::Server::grant_access: fn(&self, user: &str, mode: libtmux_blocking::AccessMode) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::has_session: fn(&self, name: impl AsRef<[u8]>) -> Result<bool, libtmux_blocking::Error>
@@ -206,22 +206,23 @@ function libtmux_blocking::Server::inspect_window: fn(&self, receipt: &libtmux_b
 function libtmux_blocking::Server::is_alive: fn(&self) -> bool
 function libtmux_blocking::Server::key_bindings: fn(&self, table: Option<&str>) -> Result<Vec<String>, libtmux_blocking::Error>
 function libtmux_blocking::Server::kill: fn(&self) -> Result<(), libtmux_blocking::Error>
-function libtmux_blocking::Server::kill_created_pane: fn(&self, receipt: &libtmux_blocking::CreatedPane) -> Result<(), libtmux_blocking::OperationError>
-function libtmux_blocking::Server::kill_created_session: fn(&self, receipt: &libtmux_blocking::CreatedSession) -> Result<(), libtmux_blocking::OperationError>
-function libtmux_blocking::Server::kill_created_window: fn(&self, receipt: &libtmux_blocking::CreatedWindow) -> Result<(), libtmux_blocking::OperationError>
+function libtmux_blocking::Server::kill_created_pane: fn(&self, receipt: &libtmux_blocking::CreatedPane) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Server::kill_created_session: fn(&self, receipt: &libtmux_blocking::CreatedSession) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Server::kill_created_window: fn(&self, receipt: &libtmux_blocking::CreatedWindow) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::load_buffer: fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::lock_all: fn(&self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::lock_channel: fn(&self, channel: &str) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::new: fn() -> Result<Self, libtmux_blocking::Error>
-function libtmux_blocking::Server::new_session: fn(&self, request: impl Into<libtmux_blocking::NewSession>) -> Result<libtmux_blocking::CreatedSession, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::new_session: fn(&self, request: impl Into<libtmux_blocking::NewSession>) -> Result<libtmux_blocking::CreatedSession, libtmux_blocking::Error>
 function libtmux_blocking::Server::new_session_with: fn(&self, request: libtmux_blocking::NewSession, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::CreatedSession, libtmux_blocking::OperationError>
-function libtmux_blocking::Server::new_window: fn(&self, session: &libtmux_blocking::SessionKey, request: impl Into<libtmux_blocking::NewWindow>) -> Result<libtmux_blocking::CreatedWindow, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::new_window: fn(&self, session: &libtmux_blocking::SessionKey, request: impl Into<libtmux_blocking::NewWindow>) -> Result<libtmux_blocking::CreatedWindow, libtmux_blocking::Error>
 function libtmux_blocking::Server::new_window_with: fn(&self, session: &libtmux_blocking::SessionKey, request: impl Into<libtmux_blocking::NewWindow>, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::CreatedWindow, libtmux_blocking::OperationError>
-function libtmux_blocking::Server::observe_pane: fn(&self, pane: libtmux_blocking::PaneId) -> Result<libtmux_blocking::PaneKey, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::observe_pane: fn(&self, pane: libtmux_blocking::PaneId) -> Result<libtmux_blocking::PaneKey, libtmux_blocking::Error>
 function libtmux_blocking::Server::observe_pane_with: fn(&self, pane: libtmux_blocking::PaneId, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::PaneKey, libtmux_blocking::OperationError>
 function libtmux_blocking::Server::option_names: fn(&self) -> Result<Vec<String>, libtmux_blocking::Error>
 function libtmux_blocking::Server::options: fn(&self) -> Result<BTreeMap<String, libtmux_blocking::OptionValue>, libtmux_blocking::Error>
 function libtmux_blocking::Server::over_control_mode: fn(&self, sender: &libtmux_blocking::control::ControlSender) -> Result<Self, libtmux_blocking::Error>
+function libtmux_blocking::Server::owns_control_client: fn(&self, pid: u32) -> bool
 function libtmux_blocking::Server::pane_by_id: fn(&self, id: &libtmux_blocking::PaneId) -> Result<Option<libtmux_blocking::Pane>, libtmux_blocking::Error>
 function libtmux_blocking::Server::panes: fn(&self) -> Result<Vec<libtmux_blocking::Pane>, libtmux_blocking::Error>
 function libtmux_blocking::Server::prompt_history: fn(&self, kind: libtmux_blocking::PromptKind) -> Result<Vec<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
@@ -247,15 +248,15 @@ function libtmux_blocking::Server::set_typed_global_window_option: fn(&self, nam
 function libtmux_blocking::Server::set_typed_option: fn(&self, name: &str, value: impl Into<libtmux_blocking::OptionValue>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::shutdown: fn(&self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::signal_channel: fn(&self, channel: &str) -> Result<(), libtmux_blocking::Error>
-function libtmux_blocking::Server::snapshots: fn<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::snapshots: fn<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, libtmux_blocking::Error>
 function libtmux_blocking::Server::snapshots_with: fn<S: libtmux_core::Snapshot>(&self, options: libtmux_blocking::RequestOptions) -> Result<Vec<S>, libtmux_blocking::OperationError>
 function libtmux_blocking::Server::socket_name: fn(&self) -> Option<&OsStr>
 function libtmux_blocking::Server::socket_path: fn(&self) -> &Path
 function libtmux_blocking::Server::source_file: fn(&self, path: impl Into<PathBuf>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::spawn_shell: fn(&self, command: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
-function libtmux_blocking::Server::split_pane: fn(&self, pane: &libtmux_blocking::PaneKey, request: impl Into<libtmux_blocking::SplitPane>) -> Result<libtmux_blocking::CreatedPane, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::split_pane: fn(&self, pane: &libtmux_blocking::PaneKey, request: impl Into<libtmux_blocking::SplitPane>) -> Result<libtmux_blocking::CreatedPane, libtmux_blocking::Error>
 function libtmux_blocking::Server::split_pane_with: fn(&self, pane: &libtmux_blocking::PaneKey, request: impl Into<libtmux_blocking::SplitPane>, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::CreatedPane, libtmux_blocking::OperationError>
-function libtmux_blocking::Server::split_window: fn(&self, window: &libtmux_blocking::WindowKey, request: impl Into<libtmux_blocking::SplitPane>) -> Result<libtmux_blocking::CreatedPane, libtmux_blocking::OperationError>
+function libtmux_blocking::Server::split_window: fn(&self, window: &libtmux_blocking::WindowKey, request: impl Into<libtmux_blocking::SplitPane>) -> Result<libtmux_blocking::CreatedPane, libtmux_blocking::Error>
 function libtmux_blocking::Server::split_window_with: fn(&self, window: &libtmux_blocking::WindowKey, request: impl Into<libtmux_blocking::SplitPane>, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::CreatedPane, libtmux_blocking::OperationError>
 function libtmux_blocking::Server::start: fn(&self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::tmux_executable: fn(&self) -> &OsStr
@@ -407,16 +408,19 @@ function libtmux_blocking::control::ControlError::effect: fn(&self) -> Effect
 function libtmux_blocking::control::ControlError::fault: fn(&self) -> Option<libtmux_blocking::control::ControlFault>
 function libtmux_blocking::control::ControlError::is_cleanup_pending: fn(&self) -> bool
 function libtmux_blocking::control::ControlError::policy_refusal: fn(&self) -> Option<libtmux_blocking::control::ControlCommandRefusal>
-function libtmux_blocking::control::ControlEvents::next_event: fn(&mut self) -> Result<Option<libtmux_blocking::control::ControlNotice>, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlEvents::next_notice: fn(&mut self) -> Option<Result<libtmux_blocking::control::ControlNotice, libtmux_blocking::control::ControlError>>
-function libtmux_blocking::control::ControlEvents::shutdown: fn(&self) -> Result<(), libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::attach: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId) -> Result<Self, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::attach_with_limits: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId, limits: libtmux_blocking::ControlLimits) -> Result<Self, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::attach_with_options: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId, limits: libtmux_blocking::ControlLimits, options: libtmux_blocking::RequestOptions) -> Result<Self, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::next_event: fn(&mut self) -> Result<Option<libtmux_blocking::control::ControlNotice>, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlEvents::next_event: fn(&mut self) -> Option<Result<libtmux_blocking::control::Event, libtmux_blocking::Error>>
+function libtmux_blocking::control::ControlEvents::next_notice: fn(&mut self) -> Option<Result<libtmux_blocking::control::ControlNotice, libtmux_blocking::Error>>
+function libtmux_blocking::control::ControlEvents::shutdown: fn(self) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::control::ControlMode::attach: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId) -> Result<Self, libtmux_blocking::Error>
+function libtmux_blocking::control::ControlMode::attach_raw: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId) -> Result<Self, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::attach_raw_with_limits: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId, limits: libtmux_blocking::control::ControlLimits) -> Result<Self, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::attach_with_limits: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId, limits: libtmux_blocking::ControlLimits) -> Result<Self, libtmux_blocking::Error>
+function libtmux_blocking::control::ControlMode::attach_with_options: fn(server: &libtmux_blocking::Server, session: &libtmux_blocking::SessionId, limits: impl Into<libtmux_blocking::control::ControlLimits>, options: libtmux_blocking::RequestOptions) -> Result<Self, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::next_event: fn(&mut self) -> Option<Result<libtmux_blocking::control::Event, libtmux_blocking::Error>>
 function libtmux_blocking::control::ControlMode::reply_timeout: fn(self, timeout: Duration) -> Self
-function libtmux_blocking::control::ControlMode::send: fn(&self, command: libtmux_blocking::Command) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlMode::shutdown: fn(&self) -> Result<(), libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::send: fn(&self, command: libtmux_blocking::Command) -> Result<libtmux_blocking::control::BlockResult, libtmux_blocking::Error>
+function libtmux_blocking::control::ControlMode::send_raw: fn(&self, command: libtmux_blocking::Command) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlMode::shutdown: fn(self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::control::ControlMode::split: fn(self) -> (libtmux_blocking::control::ControlSender, libtmux_blocking::control::ControlEvents)
 function libtmux_blocking::control::ControlSender::continue_pane: fn(&self, pane: libtmux_blocking::PaneId) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlSender::is_closed: fn(&self) -> bool
@@ -426,8 +430,10 @@ function libtmux_blocking::control::ControlSender::pause_pane: fn(&self, pane: l
 function libtmux_blocking::control::ControlSender::reply_timeout: fn(self, timeout: Duration) -> Self
 function libtmux_blocking::control::ControlSender::resume_pane: fn(&self, pane: &libtmux_blocking::PaneId) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::control::ControlSender::run_plan: fn(&self, plan: &Plan) -> Result<libtmux_blocking::plan::PlanResult, libtmux_blocking::Error>
-function libtmux_blocking::control::ControlSender::send: fn(&self, command: libtmux_blocking::Command) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
-function libtmux_blocking::control::ControlSender::send_with: fn(&self, command: libtmux_blocking::Command, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlSender::send: fn(&self, command: libtmux_blocking::Command) -> Result<libtmux_blocking::control::BlockResult, libtmux_blocking::Error>
+function libtmux_blocking::control::ControlSender::send_raw: fn(&self, command: libtmux_blocking::Command) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlSender::send_raw_with: fn(&self, command: libtmux_blocking::Command, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::control::ControlReply, libtmux_blocking::control::ControlError>
+function libtmux_blocking::control::ControlSender::send_with: fn(&self, command: libtmux_blocking::Command, options: libtmux_blocking::RequestOptions) -> Result<libtmux_blocking::control::BlockResult, libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlSender::shutdown: fn(&self) -> Result<(), libtmux_blocking::control::ControlError>
 function libtmux_blocking::control::ControlSender::subscribe: fn(&self, name: &str, watching: &libtmux_blocking::control::Subscription, format: &str) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::control::ControlSender::unmute_pane: fn(&self, pane: &libtmux_blocking::PaneId) -> Result<(), libtmux_blocking::Error>
@@ -567,6 +573,7 @@ impl Filterable for libtmux_blocking::Session
 impl Filterable for libtmux_blocking::SessionTree
 impl Filterable for libtmux_blocking::Window
 impl Filterable for libtmux_blocking::WindowTree
+impl From<RequirementError> for libtmux_blocking::control::ControlError
 impl From<libtmux_blocking::OperationError> for libtmux_blocking::control::ControlError
 impl From<libtmux_blocking::control::ControlCommandRefusal> for libtmux_blocking::control::ControlError
 impl From<libtmux_blocking::control::ControlError> for libtmux_blocking::Error
@@ -607,6 +614,7 @@ module libtmux_blocking::plan
 module libtmux_blocking::query
 module libtmux_blocking::since = libtmux_core::version::since
 module libtmux_blocking::test
+proc_macro libtmux_blocking::Filterable = libtmux_macros::Filterable
 struct libtmux_blocking::AccessRule = libtmux_core::server_types::AccessRule
 struct libtmux_blocking::CancellationToken
 struct libtmux_blocking::CaptureOptions = libtmux_core::pane_values::CaptureOptions
@@ -619,7 +627,7 @@ struct libtmux_blocking::CommandChain = libtmux_core::command::CommandChain
 struct libtmux_blocking::CommandResult = libtmux_core::driver::result::CommandResult
 struct libtmux_blocking::CommandSummary = libtmux_core::command::CommandSummary
 struct libtmux_blocking::ControlClientLimits = libtmux_core::limits::ControlClientLimits
-struct libtmux_blocking::ControlLimits = libtmux_core::control::ControlLimits
+struct libtmux_blocking::ControlLimits = libtmux_core::limits::ControlLimits
 struct libtmux_blocking::CreatedPane = libtmux_core::receipt::CreatedPane
 struct libtmux_blocking::CreatedSession = libtmux_core::receipt::CreatedSession
 struct libtmux_blocking::CreatedWindow = libtmux_core::receipt::CreatedWindow
@@ -667,6 +675,7 @@ struct libtmux_blocking::WindowLinkSnapshot = libtmux_core::window_link::WindowL
 struct libtmux_blocking::WindowSnapshot = libtmux_core::snapshot::WindowSnapshot
 struct libtmux_blocking::WindowTree
 struct libtmux_blocking::WindowTreeFields
+struct libtmux_blocking::control::BlockResult = libtmux_core::control::result::BlockResult
 struct libtmux_blocking::control::ControlBlock = libtmux_core::control::ControlBlock
 struct libtmux_blocking::control::ControlError
 struct libtmux_blocking::control::ControlEvents
