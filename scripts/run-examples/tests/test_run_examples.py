@@ -82,3 +82,44 @@ def test_mixed_reader_receives_the_socket_as_a_single_argument(tmp_path: Path) -
     fixture = run_examples.Fixture(tmp_path / "private directory")
     assert mixed.features.split(",") == ["blocking", "tokio"]
     assert run_examples.cargo_run(mixed, fixture)[-2:] == ["--", str(fixture.socket)]
+
+
+@pytest.mark.parametrize(
+    ("key", "reader"),
+    [
+        ("libtmux-blocking|native_workflow", "libtmux-blocking|native_workflow"),
+        ("libtmux|native_workflow", "libtmux|native_workflow"),
+        ("libtmux-blocking|reader_fixture", "libtmux|api_mixed"),
+    ],
+)
+def test_native_examples_run_through_the_shipped_rust_fixture(
+    tmp_path: Path, key: str, reader: str
+) -> None:
+    rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
+    fixture = run_examples.Fixture(tmp_path)
+    fixture.examples = {reader: tmp_path / "copied reader"}
+    command = run_examples.cargo_run(rows[key], fixture)
+    assert command[command.index("--manifest-path") + 1] == "crates/libtmux-blocking/Cargo.toml"
+    assert command[command.index("--example") + 1] == "reader_fixture"
+    assert command[command.index("--features") + 1] == "test-support"
+    assert command[-2:] == ["--", str(tmp_path / "copied reader")]
+
+
+def test_build_output_selects_the_example_executable_not_a_dependency(tmp_path: Path) -> None:
+    import json
+
+    (row,) = run_examples.parse_table("libtmux | native_workflow | blocking,plan\n")
+    binary = tmp_path / "target/debug/examples/native_workflow"
+    output = "\n".join(
+        json.dumps(record)
+        for record in [
+            {"reason": "compiler-artifact", "target": {"name": "libtmux", "kind": ["lib"]}},
+            {
+                "reason": "compiler-artifact",
+                "target": {"name": "native_workflow", "kind": ["example"]},
+                "executable": str(binary),
+            },
+            {"reason": "build-finished", "success": True},
+        ]
+    )
+    assert run_examples.example_executable(output, row) == binary

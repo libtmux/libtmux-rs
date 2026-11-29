@@ -49,7 +49,8 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 # The last column is a list of words: `control` for an example that needs
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
 # pane does and is handed this script's server by name, and `socket` for one
-# that takes the fixture socket as a command-line argument.
+# that takes the fixture socket as a command-line argument. `native-fixture`
+# runs a copied example through the shipped Rust-owned `reader_fixture`.
 #
 # The column before it is what the example must print, and it answers two
 # questions a leak check cannot.
@@ -82,6 +83,9 @@ libtmux-tokio | matrix   | plan,control-mode,test-support,query |    |          
 libtmux-tokio | orchestrate | test-support                              |    |               | 3 of 3 jobs finished
 libtmux-tokio | recover  | test-support                                  |    |               | is_object_gone: false
 libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket
+libtmux-blocking | native_workflow | plan | | | native workflow | native-fixture
+libtmux-blocking | reader_fixture | test-support | | | mixed runtime | native-fixture
+libtmux | native_workflow | blocking,plan | | | native workflow | native-fixture
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
@@ -210,6 +214,22 @@ def cargo_options(row: Row) -> list[str]:
     return options
 
 
+def example_executable(output: str, row: Row) -> Path:
+    """The executable Cargo built for this example, rather than a dependency."""
+    artifacts = [json.loads(line) for line in output.splitlines() if line.strip()]
+    paths = [
+        Path(artifact["executable"])
+        for artifact in artifacts
+        if artifact.get("reason") == "compiler-artifact"
+        and artifact.get("target", {}).get("name") == row.example
+        and "example" in artifact.get("target", {}).get("kind", [])
+        and artifact.get("executable")
+    ]
+    if len(paths) != 1:
+        raise ValueError(f"expected one executable for {row.key}, found {len(paths)}")
+    return paths[0]
+
+
 class Fixture:
     """A tmux server this script owns, which the `pane` examples are handed by name."""
 
@@ -218,6 +238,7 @@ class Fixture:
         self.socket = directory / "server.sock"
         self.tmux_value = ""
         self.version = ""
+        self.examples: dict[str, Path] = {}
 
     def tmux(self, *arguments: str) -> str:
         return subprocess.run(
@@ -257,6 +278,10 @@ class Fixture:
 
 def cargo_run(row: Row, fixture: Fixture) -> list[str]:
     """The `cargo run` command for a row; its environment is `run_environment`."""
+    if row.needs_word("native-fixture"):
+        reader = "libtmux|api_mixed" if row.example == "reader_fixture" else row.key
+        owner = Row("libtmux-blocking", "reader_fixture", "test-support", "", "", "", "")
+        return ["cargo", "run", *cargo_options(owner), "--", str(fixture.examples[reader])]
     arguments = row.arguments.split()
     if row.needs_word("socket"):
         arguments.append(str(fixture.socket))
@@ -400,9 +425,22 @@ def main() -> int:
         # and a cold build inside that window reads as a server that never did.
         print(f"building {len(rows)} examples")
         for row in rows:
-            built = subprocess.run(["cargo", "build", *cargo_options(row)], cwd=ROOT, check=False)
+            built = subprocess.run(
+                ["cargo", "build", *cargo_options(row), "--message-format=json"],
+                cwd=ROOT,
+                stdout=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
             if built.returncode != 0:
                 return built.returncode
+            # Both clients ship `native_workflow`; Cargo's unhashed executable
+            # path is reused, so retain each build before another can replace it.
+            executable = example_executable(built.stdout, row)
+            copied = run_dir / "examples" / row.crate / row.example
+            copied.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(executable, copied)
+            fixture.examples[row.key] = copied
 
         print("\n=== sandbox: variables that name a server are not followed")
         failure = sandbox_probe(fixture, run_dir / "probe.out")
@@ -414,7 +452,7 @@ def main() -> int:
             if row.needs_word("control") and not qualified:
                 print("positive control example requires a daemon ranking at or above tmux 3.7")
                 continue
-            out = run_dir / f"{row.example}.out"
+            out = run_dir / f"{row.crate}.{row.example}.out"
             if row.driver:
                 ran = run_driven(row, fixture, out)
                 if ran:

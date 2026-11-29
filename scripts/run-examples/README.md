@@ -13,6 +13,12 @@ directions before it runs anything, so an added example with no row fails and
 so does a row naming an example that is gone. A `pane` example reads `$TMUX`
 as a process inside a pane does, and is handed the fixture server by name.
 A `socket` example receives the same private socket path as an argument.
+The two `native_workflow` examples run as copied binaries through the shipped
+`libtmux-blocking` `reader_fixture`. That fixture starts a native `TestServer`,
+passes its socket to the reader, checks that its original generation and
+sessions survived, and shuts down. The `reader_fixture` row exercises it with
+the mixed-client reader. Each build is copied before another crate's example
+with the same name can replace Cargo's executable path.
 Before the table, the script runs `inspect` with every variable that selects a
 server aimed at the fixture and requires that it finds none.
 
