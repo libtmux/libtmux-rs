@@ -164,7 +164,9 @@ def test_workspace_readers_use_the_dependencies_declared_on_their_page(
     programs = clients.prepare_workspace_readers(project, staged, document)
     package = tomllib.loads((project / "Cargo.toml").read_text())
     declared = package["dependencies"]
-    assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | ({"tokio"} if uses_runtime else set())
+    assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | (
+        {"tokio"} if uses_runtime else set()
+    )
     assert declared["tmux-workspace"] == {
         "path": str(staged["tmux-workspace"]),
         "default-features": False,
