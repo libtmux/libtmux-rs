@@ -954,12 +954,17 @@ impl Window {
     /// Returns [`crate::ScopeError`] when creation, the operation, or cleanup
     /// fails. The operation's error needs no conversion into [`Error`].
     ///
+    /// When a failed acquisition carries a verified pane receipt, cleanup
+    /// uses that receipt. If cleanup also fails, `ScopeError::Creation` holds
+    /// [`Error::OperationAndCleanup`] with both original errors.
+    /// An interrupted creation without a receipt may have an unknown effect
+    /// and leave an unidentified pane; no cleanup by ID is attempted.
+    ///
     /// # Cancel safety
     ///
-    /// Nothing is left behind. Once polled, creation and cleanup run in tasks
-    /// of their own, so the pane is killed even if this future is dropped or
-    /// the operation panics, while the Tokio runtime is alive. A cleanup
-    /// failure then has no caller to reach; the `tracing` feature records it.
+    /// While the runtime is alive, a supervisor attempts cleanup for an
+    /// acknowledged pane even when the caller drops the future or panics.
+    /// The `tracing` feature records cleanup failures when the caller is gone.
     pub async fn with_pane<T, E>(
         &self,
         options: impl Into<SplitOptions>,
@@ -969,7 +974,18 @@ impl Window {
         let options = options.into();
         scoped::run(
             "with-pane",
-            async move { window.split(options).await },
+            async move {
+                let result = window.split(options).await;
+                let Err(primary) = result else {
+                    return result;
+                };
+                let Some(receipt) = primary.created_pane() else {
+                    return Err(primary);
+                };
+                let server = crate::Server::from_core(Arc::clone(&window.core));
+                let cleanup = server.kill_created_pane(receipt).await;
+                Error::after_cleanup(Err(primary), cleanup)
+            },
             Pane::kill,
             operation,
         )

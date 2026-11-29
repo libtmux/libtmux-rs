@@ -941,6 +941,12 @@ guard.shutdown()?;
     /// Returns [`crate::ScopeError`] when creation, the operation, or cleanup
     /// fails. The operation's error needs no conversion into [`Error`].
     ///
+    /// When a failed acquisition carries a verified pane receipt, cleanup
+    /// uses that receipt. If cleanup also fails, `ScopeError::Creation` holds
+    /// [`Error::OperationAndCleanup`] with both original errors.
+    /// An interrupted creation without a receipt may have an unknown effect
+    /// and leave an unidentified pane; no cleanup by ID is attempted.
+    ///
     pub fn with_pane<T, E>(
         &self,
         options: impl Into<SplitOptions>,
@@ -950,7 +956,18 @@ guard.shutdown()?;
         let options = options.into();
         scoped::run(
             "with-pane",
-            move || window.split(options),
+            move || {
+                let result = window.split(options);
+                let Err(primary) = result else {
+                    return result;
+                };
+                let Some(receipt) = primary.created_pane() else {
+                    return Err(primary);
+                };
+                let server = crate::Server::from_core(Arc::clone(&window.core));
+                let cleanup = server.kill_created_pane(receipt);
+                Error::after_cleanup(Err(primary), cleanup)
+            },
             Pane::kill,
             operation,
         )

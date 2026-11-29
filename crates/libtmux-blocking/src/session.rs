@@ -866,6 +866,12 @@ guard.shutdown()?;
     /// Returns [`crate::ScopeError`] when creation, the operation, or cleanup
     /// fails. The operation's error needs no conversion into [`Error`].
     ///
+    /// When a failed acquisition carries a verified window receipt, cleanup
+    /// uses that receipt. If cleanup also fails, `ScopeError::Creation` holds
+    /// [`Error::OperationAndCleanup`] with both original errors.
+    /// An interrupted creation without a receipt may have an unknown effect
+    /// and leave an unidentified window; no cleanup by ID is attempted.
+    ///
     pub fn with_window<T, E>(
         &self,
         options: impl Into<NewWindowOptions>,
@@ -875,7 +881,18 @@ guard.shutdown()?;
         let options = options.into();
         scoped::run(
             "with-window",
-            move || session.new_window(options),
+            move || {
+                let result = session.new_window(options);
+                let Err(primary) = result else {
+                    return result;
+                };
+                let Some(receipt) = primary.created_window() else {
+                    return Err(primary);
+                };
+                let server = crate::Server::from_core(Arc::clone(&session.core));
+                let cleanup = server.kill_created_window(receipt);
+                Error::after_cleanup(Err(primary), cleanup)
+            },
             Window::kill,
             operation,
         )

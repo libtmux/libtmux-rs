@@ -1041,3 +1041,196 @@ fn a_borrowed_route_cannot_create_a_session_on_a_replacement_daemon() {
     assert_eq!(sessions.stdout, b"fixture\n");
     drop((sender, events));
 }
+
+fn failed_scope_acquisition(window_scope: bool, fail_cleanup: bool) {
+    use std::cell::Cell;
+
+    use crate::{NewWindow, ObjectError, ScopeError, SplitDirection, SplitPane};
+
+    let fixture = Fixture::new();
+    let server = &fixture.server;
+    let created = server.new_session("keeper").unwrap();
+    let session = server.inspect_session(&created).unwrap();
+    let window = session.active_window().unwrap().unwrap();
+    let (hook, failed_hook) = if window_scope {
+        (
+            "after-new-window",
+            "kill-window -t keeper:scoped ; select-pane -t %4294967295",
+        )
+    } else {
+        (
+            "after-split-window",
+            "kill-pane -t keeper:0.1 ; select-pane -t %4294967295",
+        )
+    };
+    server
+        .set_hook(
+            hook,
+            if fail_cleanup {
+                failed_hook
+            } else {
+                "select-pane -t %4294967295"
+            },
+        )
+        .unwrap();
+    let called = Cell::new(false);
+    let result = if window_scope {
+        session.with_window(NewWindow::new("scoped").command("exec sleep 30"), |_| {
+            called.set(true);
+            Ok::<(), std::convert::Infallible>(())
+        })
+    } else {
+        window.with_pane(
+            SplitPane::new(SplitDirection::Below).command("exec sleep 30"),
+            |_| {
+                called.set(true);
+                Ok::<(), std::convert::Infallible>(())
+            },
+        )
+    };
+    server.unset_hook(hook).unwrap();
+    let windows = session.windows().unwrap();
+    let panes = window.panes().unwrap();
+    assert!(!called.get(), "failed acquisition never calls the body");
+    let ScopeError::Creation(error) = result.unwrap_err() else {
+        panic!("the acquisition failure is retained");
+    };
+    let primary = if fail_cleanup {
+        let ObjectError::OperationAndCleanup { primary, cleanup } = &error else {
+            panic!("creation and cleanup failures must both survive: {error:?}");
+        };
+        assert!(matches!(
+            cleanup.operation_error(),
+            Some(Error::Command {
+                operation: CommandKind::KillWindow | CommandKind::KillPane,
+                status: Some(1),
+                ..
+            })
+        ));
+        primary.as_ref()
+    } else {
+        &error
+    };
+    if window_scope {
+        assert!(primary.created_window().is_some());
+    } else {
+        assert!(primary.created_pane().is_some());
+    }
+    assert_eq!(windows.len(), 1, "the acknowledged scoped window is killed");
+    assert_eq!(panes.len(), 1, "the acknowledged scoped pane is killed");
+}
+
+#[test]
+fn failed_window_scope_acquisition_cleans_its_receipt() {
+    failed_scope_acquisition(true, false);
+}
+
+#[test]
+fn failed_pane_scope_acquisition_cleans_its_receipt() {
+    failed_scope_acquisition(false, false);
+}
+
+#[test]
+fn failed_window_scope_acquisition_retains_a_cleanup_failure() {
+    failed_scope_acquisition(true, true);
+}
+
+#[test]
+fn failed_pane_scope_acquisition_retains_a_cleanup_failure() {
+    failed_scope_acquisition(false, true);
+}
+
+fn failed_scope_acquisition_refuses_a_replacement(window_scope: bool) {
+    use crate::{NewWindow, ObjectError, ScopeError, SplitDirection, SplitPane};
+
+    let fixture = Fixture::new();
+    let original = fixture.server.new_session("original").unwrap();
+    let executable = fixture.root.path().join("scope-client");
+    std::fs::write(
+        fixture.root.path().join("tmux-path"),
+        fixture.executable.as_encoded_bytes(),
+    )
+    .unwrap();
+    std::fs::write(&executable, b"#!/usr/bin/env python3\nimport os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif not any(arg in sys.argv[1:] for arg in ('new-window','split-window')):\n os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'created').write_text(str(result.returncode))\nwhile not (root/'release').exists(): time.sleep(0.001)\nsys.exit(result.returncode)\n").unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let client = Server::at(fixture.server.socket_path())
+        .unwrap()
+        .with_executable(executable);
+    let session = client.inspect_session(&original).unwrap();
+    let window = session.active_window().unwrap().unwrap();
+    let hook = if window_scope {
+        "after-new-window"
+    } else {
+        "after-split-window"
+    };
+    fixture
+        .server
+        .set_hook(hook, "select-pane -t %4294967295")
+        .unwrap();
+
+    let (result, replacement, replacement_window) = std::thread::scope(|threads| {
+        let worker = threads.spawn(|| {
+            if window_scope {
+                session.with_window(NewWindow::new("scoped").command("exec sleep 30"), |_| {
+                    Ok::<(), std::convert::Infallible>(())
+                })
+            } else {
+                window.with_pane(
+                    SplitPane::new(SplitDirection::Below).command("exec sleep 30"),
+                    |_| Ok::<(), std::convert::Infallible>(()),
+                )
+            }
+        });
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while !fixture.root.path().join("created").exists() {
+            if Instant::now() >= deadline {
+                std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
+                panic!("the native client must acknowledge creation before replacement");
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        fixture.stop();
+        fixture.start();
+        let current = fixture.server.new_session("replacement").unwrap();
+        let (replacement, replacement_window) = if window_scope {
+            let created = fixture.server.new_session("reused-window").unwrap();
+            (created.pane().clone(), created.window())
+        } else {
+            let created = fixture
+                .server
+                .split_window(&current.window_key(), SplitDirection::Below)
+                .unwrap();
+            (created.pane().clone(), created.window())
+        };
+        std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
+        (worker.join().unwrap(), replacement, replacement_window)
+    });
+    assert!(
+        fixture.server.capture(&replacement).is_ok(),
+        "the replacement survives stale cleanup"
+    );
+    let ScopeError::Creation(ObjectError::OperationAndCleanup { primary, .. }) =
+        result.unwrap_err()
+    else {
+        panic!("both the old acquisition and refused stale cleanup are retained");
+    };
+    if window_scope {
+        let receipt = primary.created_window().unwrap();
+        assert_eq!(receipt.window(), replacement_window);
+        assert_ne!(receipt.generation(), replacement.generation());
+    } else {
+        let receipt = primary.created_pane().unwrap();
+        assert_eq!(receipt.pane().id(), replacement.id());
+        assert_ne!(receipt.generation(), replacement.generation());
+    }
+}
+
+#[test]
+fn failed_window_scope_acquisition_cannot_kill_a_replacement() {
+    failed_scope_acquisition_refuses_a_replacement(true);
+}
+
+#[test]
+fn failed_pane_scope_acquisition_cannot_kill_a_replacement() {
+    failed_scope_acquisition_refuses_a_replacement(false);
+}

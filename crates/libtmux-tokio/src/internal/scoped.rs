@@ -50,11 +50,28 @@ where
     CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
 {
     let (handoff, receive) = oneshot::channel();
+    #[cfg(feature = "tracing")]
+    let (observed, observation) = oneshot::channel();
     let supervisor = async move {
         let outcome = create.await.map(|created| {
             let cleanup = ScopeCleanup::new(cleanup(created.clone()));
             (created, cleanup)
         });
+        #[cfg(feature = "tracing")]
+        let failure = match &outcome {
+            Err(Error::OperationAndCleanup { cleanup, .. }) => Some(cleanup.to_string()),
+            _ => None,
+        };
+        #[cfg(feature = "tracing")]
+        let delivered = handoff.send(outcome).is_ok();
+        #[cfg(feature = "tracing")]
+        if let Some(error) = failure {
+            let acknowledged = delivered && observation.await.is_ok();
+            if !acknowledged {
+                trace_cleanup_failure(&error);
+            }
+        }
+        #[cfg(not(feature = "tracing"))]
         let _ = handoff.send(outcome);
     };
     #[cfg(feature = "tracing")]
@@ -63,7 +80,11 @@ where
     let supervisor = tokio::spawn(supervisor);
 
     match receive.await {
-        Ok(outcome) => outcome,
+        Ok(outcome) => {
+            #[cfg(feature = "tracing")]
+            let _ = observed.send(());
+            outcome
+        }
         Err(_) => match supervisor.await {
             Err(error) => std::panic::resume_unwind(error.into_panic()),
             Ok(()) => unreachable!("the creation supervisor ended without a handoff"),
@@ -323,6 +344,59 @@ mod tests {
             .await
             .expect("the owned creation supervisor cleans up");
         assert!(!operation_polled.load(Ordering::Relaxed));
+    }
+
+    #[cfg(feature = "tracing")]
+    #[tokio::test]
+    async fn cancellation_during_failed_creation_records_the_cleanup_failure() {
+        for abandon_before_reply in [true, false] {
+            let creation_started = Arc::new(Notify::new());
+            let creation_release = Arc::new(Notify::new());
+            let creation_finished = Arc::new(Notify::new());
+            let failures = CleanupFailures::default();
+            let subscriber = tracing_subscriber::registry().with(failures.clone());
+            let _guard = tracing::subscriber::set_default(subscriber);
+            let mut scope = Box::pin(super::run(
+                "with-window",
+                {
+                    let started = Arc::clone(&creation_started);
+                    let release = Arc::clone(&creation_release);
+                    let finished = Arc::clone(&creation_finished);
+                    async move {
+                        started.notify_one();
+                        release.notified().await;
+                        finished.notify_one();
+                        Err::<Resource, _>(Error::OperationAndCleanup {
+                            primary: Box::new(Error::from_object_gone(
+                                ObjectKind::Window,
+                                "@1".into(),
+                            )),
+                            cleanup: Box::new(Error::from_object_gone(
+                                ObjectKind::Window,
+                                "@2".into(),
+                            )),
+                        })
+                    }
+                },
+                |_resource: Resource| async { Ok(()) },
+                async |_resource: &Resource| Ok::<(), Error>(()),
+            ));
+            tokio::select! {
+                outcome = &mut scope => panic!("creation remains pending: {outcome:?}"),
+                () = creation_started.notified() => {}
+            }
+            if abandon_before_reply {
+                drop(scope);
+                creation_release.notify_one();
+            } else {
+                creation_release.notify_one();
+                creation_finished.notified().await;
+                drop(scope);
+            }
+            tokio::time::timeout(TEST_TIMEOUT, failures.seen.notified())
+                .await
+                .expect("the detached acquisition reports its cleanup failure");
+        }
     }
 
     #[cfg(feature = "tracing")]
