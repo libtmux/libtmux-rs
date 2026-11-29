@@ -125,7 +125,7 @@ impl Error {
 impl From<crate::Error> for Error {
     fn from(source: crate::Error) -> Self {
         Self::CoreOperation {
-            source: Box::new(source),
+            source: std::sync::Arc::new(source),
         }
     }
 }

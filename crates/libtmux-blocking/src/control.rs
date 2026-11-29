@@ -115,17 +115,11 @@ impl ControlMode {
         let server = &ordinary;
         let permit = server.core.children.reserve_persistent(options)?;
         let initial = probe(server, session.clone(), options)?;
-        if let Some(expected) = server.core.expected_generation() {
-            if expected != initial.generation() {
-                return Err(
-                    ControlError::object(crate::ObjectError::ServerGenerationChanged {
-                        expected,
-                        found: initial.generation(),
-                    })
-                    .before_submission(),
-                );
-            }
-        }
+        let generation = initial.generation();
+        let source = server
+            .core
+            .bind_generation(generation)
+            .map_err(|expected| ControlError::generation_changed(expected, generation))?;
         let endpoint = pin::PinnedEndpoint::new(server.socket_path(), server.tmux_executable())
             .map_err(|error| ControlError::native(error, false))?;
         let pinned = Server::from_core(Arc::new(
@@ -158,9 +152,7 @@ impl ControlMode {
             request_completion_gate: Mutex::new(None),
             limits,
             identity,
-            native_server: server
-                .bound_to(initial.generation())
-                .map_err(ControlError::object)?,
+            native_server: Server::from_core(Arc::new(source)),
             ended: AtomicBool::new(false),
         });
         server.core.control_clients.register(&shared)?;

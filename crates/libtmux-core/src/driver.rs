@@ -303,7 +303,7 @@ pub enum Error {
     CoreOperation {
         /// The shared failure, including any verified receipt.
         #[source]
-        source: Box<crate::Error>,
+        source: std::sync::Arc<crate::Error>,
     },
 
     /// A supervised operation failed with its original transport cause.

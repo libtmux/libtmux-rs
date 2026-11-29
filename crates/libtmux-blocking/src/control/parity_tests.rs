@@ -53,7 +53,7 @@ fn awaited_control_cleanup_keeps_primary_pending_and_failure_evidence() {
         .pending();
     let retained = failure.clone();
     let mapped = failure.after(ObjectError::CoreOperation {
-        source: Box::new(libtmux_core::Error::FramedRead),
+        source: std::sync::Arc::new(libtmux_core::Error::FramedRead),
     });
     let ObjectError::OperationCleanupPending { source } = mapped else {
         panic!("pending evidence retained");
@@ -216,4 +216,22 @@ fn native_control_vocabulary_streams_and_captures_exact_pane_output() {
     }));
     shutdown.unwrap();
     fixture.server.shutdown().unwrap();
+}
+
+#[test]
+fn control_failure_classification_survives_a_second_owner() {
+    for error in [
+        ControlError::from(libtmux_core::control::ControlCommandRefusal::BlockingCommand),
+        ControlError::from(libtmux_core::Error::BeforeSpawn),
+        ControlError::from(libtmux_core::Error::SessionNameInUse),
+    ] {
+        let shared: ObjectError = error.clone().into();
+        let expected = (shared.kind(), shared.operation_effect(), shared.to_string());
+        drop(shared);
+        let last: ObjectError = error.into();
+        assert_eq!(
+            expected,
+            (last.kind(), last.operation_effect(), last.to_string())
+        );
+    }
 }

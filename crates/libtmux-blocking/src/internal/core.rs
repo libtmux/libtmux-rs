@@ -107,9 +107,17 @@ impl Core {
     }
 
     pub(crate) fn bound_to(&self, expected: ServerGeneration) -> Result<Self, ObjectError> {
+        self.bind_generation(expected)
+            .map_err(|found| ObjectError::ServerGenerationChanged { expected, found })
+    }
+
+    pub(crate) fn bind_generation(
+        &self,
+        expected: ServerGeneration,
+    ) -> Result<Self, ServerGeneration> {
         if let Some(found) = self.generation {
             if expected != found {
-                return Err(ObjectError::ServerGenerationChanged { expected, found });
+                return Err(found);
             }
         }
         Ok(Self {

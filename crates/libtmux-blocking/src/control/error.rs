@@ -28,11 +28,14 @@ pub struct ControlError(Arc<Failure>);
 #[derive(Debug)]
 enum Failure {
     Admission(ControlError),
-    Core(Error),
-    Object(crate::ObjectError),
+    Core(Arc<Error>),
+    GenerationChanged {
+        expected: libtmux_core::ServerGeneration,
+        found: libtmux_core::ServerGeneration,
+    },
     Policy(ControlCommandRefusal),
     Native {
-        source: std::io::Error,
+        source: Arc<std::io::Error>,
         effect: Effect,
     },
     Protocol {
@@ -53,7 +56,7 @@ impl ControlError {
         match self.0.as_ref() {
             Failure::Admission(_) | Failure::Policy(_) => Effect::NotSubmitted,
             Failure::Core(error) => error.effect(),
-            Failure::Object(error) => error.operation_effect().unwrap_or(Effect::Unknown),
+            Failure::GenerationChanged { .. } => Effect::NotSubmitted,
             Failure::Native { effect, .. } | Failure::Protocol { effect, .. } => *effect,
             Failure::Cleanup { primary, .. } | Failure::CleanupPending(primary) => primary.effect(),
         }
@@ -138,8 +141,11 @@ impl ControlError {
         }))
     }
 
-    pub(super) fn object(source: crate::ObjectError) -> Self {
-        Self(Arc::new(Failure::Object(source)))
+    pub(super) fn generation_changed(
+        expected: libtmux_core::ServerGeneration,
+        found: libtmux_core::ServerGeneration,
+    ) -> Self {
+        Self(Arc::new(Failure::GenerationChanged { expected, found }))
     }
 
     pub(super) fn after(self, primary: crate::ObjectError) -> crate::ObjectError {
@@ -163,7 +169,7 @@ impl ControlError {
 
     pub(super) fn native(source: std::io::Error, submitted: bool) -> Self {
         Self(Arc::new(Failure::Native {
-            source,
+            source: Arc::new(source),
             effect: stage(submitted),
         }))
     }
@@ -194,7 +200,7 @@ const fn stage(submitted: bool) -> Effect {
 
 impl From<Error> for ControlError {
     fn from(error: Error) -> Self {
-        Self(Arc::new(Failure::Core(error)))
+        Self(Arc::new(Failure::Core(Arc::new(error))))
     }
 }
 
@@ -220,70 +226,56 @@ impl From<ControlError> for crate::ObjectError {
             }
             .into()
         }
-        match Arc::try_unwrap(error.0) {
-            Ok(Failure::Core(error)) => error.into(),
-            Ok(Failure::Object(error)) => error,
-            Ok(Failure::Admission(primary)) => staged(primary.into(), Effect::NotSubmitted),
-            Ok(Failure::Policy(refusal)) => match refusal {
+        match error.0.as_ref() {
+            Failure::Core(source) => Self::CoreOperation {
+                source: Arc::clone(source),
+            },
+            Failure::GenerationChanged { expected, found } => staged(
+                Self::ServerGenerationChanged {
+                    expected: *expected,
+                    found: *found,
+                },
+                Effect::NotSubmitted,
+            ),
+            Failure::Admission(primary) => staged(primary.clone().into(), Effect::NotSubmitted),
+            Failure::Policy(refusal) => match refusal {
                 ControlCommandRefusal::BlockingCommand => Self::control_mode_blocking(),
                 ControlCommandRefusal::InvalidSubscriptionName => {
                     Self::control_mode_invalid_subscription()
                 }
                 _ => Self::control_mode_unrepresentable(),
             },
-            Ok(Failure::Native { source, effect }) => staged(
-                Self::from_control_mode(crate::ControlModeErrorKind::Transport, Some(source)),
-                effect,
-            ),
-            Ok(Failure::Protocol { fault, effect }) => {
-                staged(Self::ControlProtocol { fault }, effect)
-            }
-            Ok(Failure::Cleanup { primary, errors }) => Self::OperationAndCleanup {
-                primary: Box::new(primary.into()),
-                cleanup: Box::new(cleanup(errors)),
-            },
-            Ok(Failure::CleanupPending(primary)) => Self::OperationCleanupPending {
-                source: Box::new(primary.into()),
-            },
-            Err(shared) => {
-                let original = ControlError(shared);
-                let primary = staged(
-                    original.fault().map_or_else(
-                        || {
-                            Self::from_control_mode(
-                                crate::ControlModeErrorKind::Transport,
-                                Some(std::io::Error::other(original.clone())),
-                            )
-                        },
-                        |fault| Self::ControlProtocol { fault },
-                    ),
-                    original.effect(),
+            Failure::Native { source, effect } => {
+                let cause = source.raw_os_error().map_or_else(
+                    || std::io::Error::new(source.kind(), Arc::clone(source)),
+                    std::io::Error::from_raw_os_error,
                 );
-                let primary = if let Some(errors) = original.cleanup_errors() {
-                    let copy = |error: &std::io::Error| {
-                        error.raw_os_error().map_or_else(
-                            || std::io::Error::new(error.kind(), "control cleanup failed"),
-                            std::io::Error::from_raw_os_error,
-                        )
-                    };
-                    Self::OperationAndCleanup {
-                        primary: Box::new(primary),
-                        cleanup: Box::new(cleanup(CleanupErrors {
-                            kill: errors.kill.as_ref().map(copy),
-                            reap: errors.reap.as_ref().map(copy),
-                        })),
-                    }
-                } else {
-                    primary
+                staged(
+                    Self::from_control_mode(crate::ControlModeErrorKind::Transport, Some(cause)),
+                    *effect,
+                )
+            }
+            Failure::Protocol { fault, effect } => {
+                staged(Self::ControlProtocol { fault: *fault }, *effect)
+            }
+            Failure::Cleanup { primary, errors } => {
+                let copy = |error: &std::io::Error| {
+                    error.raw_os_error().map_or_else(
+                        || std::io::Error::new(error.kind(), "control cleanup failed"),
+                        std::io::Error::from_raw_os_error,
+                    )
                 };
-                if original.is_cleanup_pending() {
-                    Self::OperationCleanupPending {
-                        source: Box::new(primary),
-                    }
-                } else {
-                    primary
+                Self::OperationAndCleanup {
+                    primary: Box::new(primary.clone().into()),
+                    cleanup: Box::new(cleanup(CleanupErrors {
+                        kill: errors.kill.as_ref().map(copy),
+                        reap: errors.reap.as_ref().map(copy),
+                    })),
                 }
             }
+            Failure::CleanupPending(primary) => Self::OperationCleanupPending {
+                source: Box::new(primary.clone().into()),
+            },
         }
     }
 }
@@ -293,7 +285,13 @@ impl fmt::Display for ControlError {
         match self.0.as_ref() {
             Failure::Admission(error) => error.fmt(formatter),
             Failure::Core(error) => error.fmt(formatter),
-            Failure::Object(error) => error.fmt(formatter),
+            Failure::GenerationChanged { expected, found } => {
+                crate::ObjectError::ServerGenerationChanged {
+                    expected: *expected,
+                    found: *found,
+                }
+                .fmt(formatter)
+            }
             Failure::Policy(refusal) => refusal.fmt(formatter),
             Failure::Native { .. } => formatter.write_str("native control transport failed"),
             Failure::Protocol { fault, .. } => fault.fmt(formatter),
@@ -311,10 +309,10 @@ impl std::error::Error for ControlError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         Some(match self.0.as_ref() {
             Failure::Admission(error) => error,
-            Failure::Core(error) => error,
-            Failure::Object(error) => error,
+            Failure::Core(error) => error.as_ref(),
+            Failure::GenerationChanged { .. } => return None,
             Failure::Policy(refusal) => refusal,
-            Failure::Native { source, .. } => source,
+            Failure::Native { source, .. } => source.as_ref(),
             Failure::Protocol { fault, .. } => fault,
             Failure::Cleanup { primary, .. } | Failure::CleanupPending(primary) => primary,
         })
