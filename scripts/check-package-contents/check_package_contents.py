@@ -139,7 +139,7 @@ REQUIRED = {
     ],
 }
 
-CRATE_NAME = r"\b(libtmux-macros|libtmux|tmux-mcp|tmux-workspace)\b"
+CRATE_NAME = r"\b(" + "|".join(re.escape(name) for name in CRATES) + r")\b"
 MANIFEST_LINE = re.compile(CRATE_NAME + r'\s*=\s*(?:\{[^}]*version\s*=\s*)?"([^"]+)"')
 CARGO_ADD = re.compile(r"cargo add " + CRATE_NAME + r"@([0-9A-Za-z.+-]+)")
 CARGO_INSTALL = re.compile(
@@ -183,9 +183,16 @@ def check_versions(
     problems = []
     for doc in listing:
         path = root / doc
-        if not doc.endswith(".md") or not path.is_file():
+        if path.suffix not in {".md", ".rs"} or not path.is_file():
             continue
-        for crate, found in documented_versions(path.read_text(encoding="utf-8", errors="replace")):
+        content = path.read_text(encoding="utf-8", errors="replace")
+        if path.suffix == ".rs":
+            content = "\n".join(
+                line[3:]
+                for line in map(str.lstrip, content.splitlines())
+                if line.startswith(("///", "//!"))
+            )
+        for crate, found in documented_versions(content):
             if found != versions[crate]:
                 problems.append(
                     f"{name} ships {doc}, which tells the reader to depend on "

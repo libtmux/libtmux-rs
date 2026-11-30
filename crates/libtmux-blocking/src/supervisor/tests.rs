@@ -24,6 +24,52 @@ fn options(duration: Duration, limit: usize) -> ActiveRequest {
 }
 
 #[test]
+fn one_shot_control_stdin_stays_open_without_supplying_bytes() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let fixture = fixture::Fixture::new();
+    let executable = fixture.path("stdin-state");
+    std::fs::write(
+        &executable,
+        br"#!/usr/bin/env python3
+import os
+
+os.set_blocking(0, False)
+try:
+    data = os.read(0, 1)
+except BlockingIOError:
+    print('stdin=held')
+else:
+    print('stdin=eof' if not data else 'stdin=bytes')
+",
+    )
+    .unwrap();
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let server = Server::at(fixture.path("socket"))
+        .unwrap()
+        .with_executable(executable);
+    let cases: &[(&[&str], &[u8])] = &[
+        (&["-N", "-C", "capture-pane"], b"stdin=held\n"),
+        (&["-C", "-N", "capture-pane"], b"stdin=held\n"),
+        (&["capture-pane"], b"stdin=eof\n"),
+        (&["capture-pane", "-C"], b"stdin=eof\n"),
+        (&["run-shell", "-C", "literal"], b"stdin=eof\n"),
+        (&["-N", "run-shell", "-C", "literal"], b"stdin=eof\n"),
+    ];
+    for &(arguments, expected) in cases {
+        let (output, late) = server
+            .core
+            .output(arguments, options(Duration::from_secs(3), 1024), None)
+            .unwrap();
+        assert!(output.status.success(), "{arguments:?}");
+        assert!(!late, "{arguments:?}");
+        assert_eq!(output.stdout, expected, "{arguments:?}");
+        assert!(output.stderr.is_empty(), "{arguments:?}");
+    }
+    server.shutdown().unwrap();
+}
+
+#[test]
 fn builder_output_limits_apply_to_their_own_streams() {
     let fixture = fixture::Fixture::new();
     for (limited, stdout, stderr) in [("stdout", 4, 32), ("stderr", 32, 4)] {

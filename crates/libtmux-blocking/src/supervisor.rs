@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt as _;
 #[cfg(test)]
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::{Child, Command, ExitStatus, Output, Stdio};
+use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 #[cfg(feature = "control-mode")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, mpsc};
@@ -27,8 +27,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const MAX_CLEANUP_SUMMARY: usize = 1024;
 
 #[derive(Clone, Copy)]
-enum OutputMode {
+enum StdioMode {
     Collect,
+    OneShotControl,
     DiscardStdout,
 }
 
@@ -321,7 +322,7 @@ impl Children {
             command,
             options,
             creation_socket.map(CreationReceipt::Control),
-            OutputMode::Collect,
+            StdioMode::Collect,
             None,
         )
     }
@@ -331,6 +332,7 @@ impl Children {
         command: Command,
         options: ActiveRequest,
         creation: Option<(PathBuf, CreationNonce, CreationKind)>,
+        keep_stdin_open: bool,
     ) -> Result<(Output, bool), Error> {
         self.dispatch_inner(
             command,
@@ -340,7 +342,11 @@ impl Children {
                 nonce,
                 kind,
             }),
-            OutputMode::Collect,
+            if keep_stdin_open {
+                StdioMode::OneShotControl
+            } else {
+                StdioMode::Collect
+            },
             None,
         )
     }
@@ -355,7 +361,7 @@ impl Children {
             command,
             options,
             None,
-            OutputMode::Collect,
+            StdioMode::Collect,
             Some(reservation),
         )
     }
@@ -365,7 +371,7 @@ impl Children {
         command: Command,
         options: ActiveRequest,
     ) -> Result<(Output, bool), Error> {
-        self.dispatch_inner(command, options, None, OutputMode::DiscardStdout, None)
+        self.dispatch_inner(command, options, None, StdioMode::DiscardStdout, None)
     }
 
     fn dispatch_inner(
@@ -373,7 +379,7 @@ impl Children {
         command: Command,
         options: ActiveRequest,
         creation: Option<CreationReceipt>,
-        output_mode: OutputMode,
+        stdio_mode: StdioMode,
         reservation: Option<Arc<dyn Send + Sync>>,
     ) -> Result<(Output, bool), Error> {
         check_before_spawn(&options)?;
@@ -397,7 +403,7 @@ impl Children {
                     command,
                     &options,
                     creation.as_ref(),
-                    output_mode,
+                    stdio_mode,
                     permit,
                     &tx,
                     #[cfg(test)]
@@ -467,7 +473,7 @@ fn supervise(
     mut command: Command,
     options: &ActiveRequest,
     creation: Option<&CreationReceipt>,
-    output_mode: OutputMode,
+    stdio_mode: StdioMode,
     permit: OrdinaryPermit,
     tx: &mpsc::Sender<Event<(Output, bool)>>,
     #[cfg(test)] hooks: (Option<&Path>, Option<Arc<tests::CleanupGate>>),
@@ -479,14 +485,17 @@ fn supervise(
     }
     let spawned = command
         .process_group(0)
-        .stdin(Stdio::null())
-        .stdout(match output_mode {
-            OutputMode::Collect => Stdio::piped(),
-            OutputMode::DiscardStdout => Stdio::null(),
+        .stdin(match stdio_mode {
+            StdioMode::OneShotControl => Stdio::piped(),
+            StdioMode::Collect | StdioMode::DiscardStdout => Stdio::null(),
+        })
+        .stdout(match stdio_mode {
+            StdioMode::Collect | StdioMode::OneShotControl => Stdio::piped(),
+            StdioMode::DiscardStdout => Stdio::null(),
         })
         .stderr(Stdio::piped())
         .spawn();
-    let child = match spawned {
+    let mut child = match spawned {
         Ok(child) => child,
         Err(error) => {
             drop(permit);
@@ -494,7 +503,10 @@ fn supervise(
             return;
         }
     };
+    // Child::wait closes stdin; retain the one-shot writer with its owner.
+    let stdin = child.stdin.take();
     let mut child = OwnedChild::new(child);
+    child.stdin = stdin;
     child.ordinary = Some(permit);
     #[cfg(test)]
     {
@@ -507,7 +519,7 @@ fn supervise(
         options,
         &mut stdout,
         &mut stderr,
-        output_mode,
+        stdio_mode,
         #[cfg(test)]
         hooks.0,
     );
@@ -555,6 +567,7 @@ fn publish_cleanup(
 
 pub(super) struct OwnedChild {
     pub(super) child: Option<Child>,
+    stdin: Option<ChildStdin>,
     group: Option<Pid>,
     // Field drop follows Drop's final wait, including during unwinding.
     ordinary: Option<OrdinaryPermit>,
@@ -567,6 +580,7 @@ impl OwnedChild {
         let group = i32::try_from(child.id()).ok().and_then(Pid::from_raw);
         Self {
             child: Some(child),
+            stdin: None,
             group,
             ordinary: None,
             #[cfg(test)]
@@ -708,6 +722,7 @@ impl Drop for OwnedChild {
             let _ = self.finish();
             self.reap();
         }
+        drop(self.stdin.take());
     }
 }
 
@@ -758,7 +773,7 @@ fn drain(
     options: &ActiveRequest,
     stdout: &mut Vec<u8>,
     stderr: &mut Vec<u8>,
-    output_mode: OutputMode,
+    stdio_mode: StdioMode,
     #[cfg(test)] reject_pipe_setup: Option<&Path>,
 ) -> Result<(), Error> {
     #[cfg(test)]
@@ -776,11 +791,11 @@ fn drain(
         .ok_or_else(|| Error::LostReply(io::Error::other("subprocess is unavailable")))?;
     let missing_pipe =
         || Error::LostReply(io::Error::other("subprocess output pipe is unavailable"));
-    let mut out = match output_mode {
-        OutputMode::Collect => {
+    let mut out = match stdio_mode {
+        StdioMode::Collect | StdioMode::OneShotControl => {
             Pipe::new(process.stdout.take().ok_or_else(missing_pipe)?, "stdout")?
         }
-        OutputMode::DiscardStdout => Pipe {
+        StdioMode::DiscardStdout => Pipe {
             reader: None,
             stream: "stdout",
         },

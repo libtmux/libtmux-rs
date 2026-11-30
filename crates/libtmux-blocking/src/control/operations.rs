@@ -46,6 +46,7 @@ impl ControlSender {
                 nonce,
                 libtmux_core::CreationKind::Session,
             )),
+            false,
         )?;
         libtmux_core::Reply::new(
             output.status.code(),

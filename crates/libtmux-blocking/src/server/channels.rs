@@ -213,7 +213,7 @@ impl Server {
                     })
                     .start()
                     {
-                        let _ = children.dispatch_ordinary(release, options, None);
+                        let _ = children.dispatch_ordinary(release, options, None, false);
                     }
                 }
             })
