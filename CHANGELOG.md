@@ -18,11 +18,22 @@ crate is in that crate's changelog:
 Crates are versioned together except `tmux-mcp`, which moves at its own pace
 because its dependencies need a newer compiler than the libraries do.
 
-Releases are numbered `0.1.N`, and each release increments `N`. The API is not
-settled: any release may change or remove exported identifiers, and the
-changelog marks each break. Pin an exact version to avoid one.
+The `0.2.0` series begins with `0.2.0-alpha.1`. Any release may change or
+remove exported identifiers. The changelog marks each break. Pin an exact
+version to avoid one.
 
 ## Unreleased
+
+## 0.2.0-alpha.1 - 2026-11-29
+
+`libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
+`libtmux-macros`, `tmux-workspace` and `tmux-mcp` are all at `0.2.0-alpha.1`.
+
+This is the first release of the separate native blocking and Tokio clients.
+They share requests, snapshots and creation receipts through `libtmux-core`.
+[Migration from 0.1.2][native-client-migration]
+
+[native-client-migration]: crates/libtmux/docs/migration.md
 
 ### Added
 
