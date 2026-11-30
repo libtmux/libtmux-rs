@@ -1,11 +1,10 @@
 //! Isolated real-tmux support for downstream tests.
 //!
-//! To use [`TestServer`] in a project next to your `libtmux-rs` checkout,
-//! add the driver as a test dependency in that project's `Cargo.toml`.
+//! To use [`TestServer`], enable `test-support` in your development dependencies.
 //!
 //! ```toml
 //! [dev-dependencies]
-//! libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio", features = ["test-support"] }
+//! libtmux-tokio = { version = "0.2.0-alpha.1", features = ["test-support"] }
 //! ```
 //!
 //! Run the tests from the project that uses the fixture.
