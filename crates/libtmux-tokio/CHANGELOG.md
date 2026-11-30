@@ -7,6 +7,10 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
+No entries for `libtmux-tokio`.
+
+## 0.2.0-alpha.1 - 2026-11-29
+
 ### Added
 
 - `libtmux-tokio` provides the asynchronous client previously exported by
