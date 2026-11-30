@@ -35,7 +35,8 @@ to tmux. Its values and checks need no server connection or async runtime.
 
 </div>
 
-From a Rust project beside this checkout, add core as a path dependency.
+Until the first crates.io release of `libtmux-core`, add it from a
+`libtmux-rs` checkout next to your Rust project.
 
 ```console
 $ cargo add libtmux-core --path ../libtmux-rs/crates/libtmux-core
