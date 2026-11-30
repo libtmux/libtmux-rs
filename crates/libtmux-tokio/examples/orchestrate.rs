@@ -20,7 +20,7 @@
 
 use std::time::Duration;
 
-use libtmux_tokio::{ChannelWait, NewWindowOptions, Server};
+use libtmux_tokio::{ChannelWait, NewWindow, Server};
 
 /// What to run, and the name it answers to.
 const JOBS: [(&str, &str); 3] = [
@@ -57,16 +57,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // deadline.
                     // The pane can have a different PATH from the launching process.
                     let script = format!(r#"{work}; "$JOB_TMUX" wait-for -S "$JOB_CHANNEL""#);
-                    let window = session
+                    // A quick job can exit before a second command inspects its window.
+                    let created = server
                         .new_window(
-                            NewWindowOptions::new(name)
+                            session.key(),
+                            NewWindow::new(name)
                                 .command(script)
                                 .environment("JOB_TMUX", tmux.as_os_str())
                                 .environment("JOB_CHANNEL", &channel),
                         )
                         .await?;
 
-                    println!("  {name} started in window {}", window.id());
+                    println!("  {name} started in window {}", created.window());
                     channels.push((name, channel));
                 }
 
