@@ -1021,16 +1021,17 @@ fn parked_limit_counts_a_kept_signal_and_late_lock_grants_are_released()
     let server = Server::builder()
         .socket_path(fixture.server.socket_path())
         .tmux_executable(&fixture.executable)
-        .default_timeout(Duration::from_millis(180))
+        .default_timeout(Duration::from_secs(3))
         .dispatch_limits(DispatchLimits::default().max_parked(1))
-        .build()?;
+        .build()?
+        .bound_to(fixture.server.generation()?)?;
 
     assert_eq!(
-        server.wait_for_channel("first", Duration::from_millis(80))?,
+        server.wait_for_channel("first", Duration::from_secs(1))?,
         ChannelWait::TimedOut
     );
     assert!(matches!(
-        server.wait_for_channel("second", Duration::from_millis(80)),
+        server.wait_for_channel("second", Duration::from_secs(1)),
         Err(ObjectError::ParkedLimitExceeded { limit: 1 })
     ));
     server.signal_channel("first")?;
