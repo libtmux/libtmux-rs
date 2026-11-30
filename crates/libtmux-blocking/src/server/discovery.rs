@@ -313,8 +313,8 @@ impl Server {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # let name = format!("doc-server-sessions-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let sessions = server.sessions()?;
@@ -343,8 +343,8 @@ impl Server {
 ///
 /// ```
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// # let server = &libtmux_blocking::Server::new()?;
-/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # let name = format!("doc-server-session-tree-{}", std::process::id());
+/// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
 /// session.new_window("editor")?;
 ///
@@ -381,8 +381,8 @@ pub struct SessionTree {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use libtmux_blocking::SplitDirection;
 ///
-/// # let server = &libtmux_blocking::Server::new()?;
-/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # let name = format!("doc-server-window-tree-{}", std::process::id());
+/// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
 /// let window = session.active_window()?.expect("a session has a window");
 /// window.split(SplitDirection::Below)?;
@@ -623,8 +623,8 @@ impl Server {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-owns-control-client-{}", std::process::id());
+    /// # let name = format!("doc-server-owns-control-client-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // Nothing has opened a control client yet.

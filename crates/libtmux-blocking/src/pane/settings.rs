@@ -51,8 +51,8 @@ impl Pane {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # let name = format!("doc-pane-options-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a session has a window");
     /// let pane = window.active_pane()?.expect("a window has a pane");
@@ -203,8 +203,8 @@ impl Pane {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-pane-hook-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a session has a window");
     /// let pane = window.active_pane()?.expect("a window has a pane");

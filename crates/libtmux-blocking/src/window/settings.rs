@@ -54,8 +54,8 @@ impl Window {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # let name = format!("doc-window-options-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.new_window("w")?;
     ///
@@ -219,8 +219,8 @@ impl Window {
     /// use std::collections::BTreeMap;
     /// use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-window-set-hooks-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
@@ -276,8 +276,8 @@ impl Window {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-window-hook-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.new_window("w")?;
     ///

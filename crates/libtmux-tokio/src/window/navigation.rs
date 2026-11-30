@@ -43,8 +43,8 @@ impl Window {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::query::Filterable as _;
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-searched-{}", std::process::id());
+    /// # let name = format!("doc-window-search-panes-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
@@ -105,8 +105,8 @@ impl Window {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{PaneDirection, SplitDirection};
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-directions-{}", std::process::id());
+    /// # let name = format!("doc-window-focus-direction-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a session has a window");
     ///
@@ -167,8 +167,8 @@ impl Window {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{SplitDirection, SplitOptions};
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-panes-{}", std::process::id());
+    /// # let name = format!("doc-window-last-pane-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.active_window().await?.expect("a window");
     ///

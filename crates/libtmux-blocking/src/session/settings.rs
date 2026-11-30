@@ -55,8 +55,8 @@ impl Session {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # let name = format!("doc-session-options-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// session.set_option("status-left-length", "30")?;
@@ -121,8 +121,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::{Error, OptionValue};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-typed-{}", std::process::id());
+    /// # let name = format!("doc-session-set-typed-option-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// session.set_typed_option("history-limit", 5000)?;
@@ -235,8 +235,8 @@ impl Session {
     /// use std::collections::BTreeMap;
     /// use libtmux_blocking::{IndexedHooks, ReplaceMode, TmuxText};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-session-set-hooks-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let mut entries = BTreeMap::new();
@@ -287,8 +287,8 @@ impl Session {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-session-hooks-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// session.set_hook("alert-bell", "display-message rang")?;
@@ -316,8 +316,8 @@ impl Session {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-session-hook-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// assert!(session.hook("alert-bell")?.is_none());
@@ -374,8 +374,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::EnvironmentEntry;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-read-{}", std::process::id());
+    /// # let name = format!("doc-session-environment-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// assert_eq!(session.environment("EDITOR")?, None);
@@ -433,8 +433,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::EnvironmentEntry;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-env-{}", std::process::id());
+    /// # let name = format!("doc-session-environment-all-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// session.set_environment("EDITOR", "vi")?;
@@ -475,8 +475,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::EnvironmentEntry;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-hidden-{}", std::process::id());
+    /// # let name = format!("doc-session-hide-environment-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// session.hide_environment("PAGER")?;

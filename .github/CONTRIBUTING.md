@@ -284,8 +284,12 @@ start doctests directly through rustdoc. `scripts/sandbox/sandbox_rustdoc.py`
 runs those rustdoc invocations inside the same sandbox. On the pinned
 toolchain Cargo supplies the runner to rustdoc itself. Rustdoc can merge live
 examples into one program. They run in sequence and share its default socket.
-A live example that needs a session must create one. Release server-side waits
-and jobs before returning, including when an example cancels the client.
+A live example that needs a session must create one.
+The first Tokio quickstart exercises the default socket. Give each other
+live session example its own socket name, including the process ID so two
+runs can overlap. Killing the last session can leave its daemon exiting
+when the next example starts. Release server-side waits and jobs before
+returning, including when an example cancels the client.
 
 - `cargo test` and `cargo run` get the runner and `[env]` when their working
   directory is inside the checkout: Cargo reads `.cargo/config.toml` from the

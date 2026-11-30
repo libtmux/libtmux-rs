@@ -142,8 +142,8 @@ impl Pane {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-captured-{}", std::process::id());
+    /// # let name = format!("doc-pane-capture-with-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux_blocking::CaptureOptions;
     ///
@@ -278,8 +278,8 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::CaptureOptions;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-prompts-{}", std::process::id());
+    /// # let name = format!("doc-pane-capture-lines-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let pane = session.panes()?.remove(0);
     ///
@@ -353,8 +353,8 @@ impl Pane {
     /// use libtmux_blocking::PaneWait;
     /// use std::time::Duration;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-waiting-{}", std::process::id());
+    /// # let name = format!("doc-pane-wait-for-text-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// pane.send_line("printf 'ready\\n'")?;
@@ -397,8 +397,8 @@ impl Pane {
     /// use libtmux_blocking::PaneWait;
     /// use std::time::Duration;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-settling-{}", std::process::id());
+    /// # let name = format!("doc-pane-wait-for-quiet-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// let settled = pane
@@ -458,8 +458,8 @@ impl Pane {
     /// use libtmux_blocking::PaneWait;
     /// use std::time::Duration;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-counting-{}", std::process::id());
+    /// # let name = format!("doc-pane-wait-until-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// // The leading `echo` starts the output on a row of its own: keys sent
