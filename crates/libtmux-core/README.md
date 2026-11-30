@@ -26,8 +26,9 @@
 Both clients use its IDs, snapshots, options and commands.
 
 Use [`libtmux-blocking`][blocking] or [`libtmux-tokio`][tokio] to inspect or
-change a running server. Both are also available through the [`libtmux`
-facade][facade], as `libtmux::blocking` and `libtmux::tokio`.
+change a running server. The [`libtmux` facade][facade] provides
+`libtmux::blocking` by default. Enable its `tokio` feature to add
+`libtmux::tokio`.
 
 Use core directly to check a configuration's option values before connecting
 to tmux. Its values and checks need no server connection or async runtime.
@@ -80,8 +81,9 @@ listing, [`SnapshotList`][list-source] can decode the original reply.
 `pane.snapshot().clone()` keeps a `PaneSnapshot` from the last listing.
 Use the live pane's `send_line` to type into it and `capture` to read its screen.
 
-See the [blocking pane example][blocking-pane] or the
-[Tokio pane example][tokio-pane] for those live operations.
+The [Tokio example][tokio-pane] types into a live pane and waits for text.
+The [blocking example][blocking-pane] passes a saved pane key to
+`Server::capture` to read the screen as bytes.
 
 A `WindowKey` identifies one window on one daemon, independent of its links.
 `WindowSnapshot` keeps that window's fields. `WindowLinkSnapshot` keeps its
@@ -116,7 +118,7 @@ A new tmux session starts with a window and a pane. The clients'
 which keeps all three IDs.
 
 `created.session()` gives the `SessionId` (`$…`), and `created.window()` gives
-the first `WindowId` (`@…`). `created.pane()` gives a `PaneKey` containing the
+the first `WindowId` (`@…`). `created.pane()` borrows the `PaneKey` containing the
 first `PaneId` (`%…`) and the daemon it came from.
 
 `created.session_key()` and `created.window_key()` bind the other IDs to
@@ -184,7 +186,7 @@ Core decodes the returned values. The drivers ask tmux to expand the formats
 when listing objects or reading a field.
 
 [Ordinary creation receipts for driver authors][encoding-notes] ·
-[Changelog](CHANGELOG.md)
+[Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/CHANGELOG.md)
 
 [blocking]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-blocking
 [tokio]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio
