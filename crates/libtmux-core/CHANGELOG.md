@@ -4,6 +4,10 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+No entries for `libtmux-core`.
+
+## 0.2.0-alpha.1 - 2026-11-29
+
 ### Added
 
 - `libtmux-core` describes tmux requests, filters saved snapshots and records
