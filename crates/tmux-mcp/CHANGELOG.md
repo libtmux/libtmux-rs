@@ -4,9 +4,9 @@ Notable changes to `tmux-mcp`. The format follows [Keep a
 Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Releases are numbered `0.1.N`, and each release increments `N`. The API is not
-settled: any release may change or remove exported identifiers, and the
-changelog marks each break. Pin an exact version to avoid one.
+The `0.2.0` series begins with `0.2.0-alpha.1`. Any release may change or
+remove exported identifiers. The changelog marks each break. Pin an exact
+version to avoid one.
 
 The crates are released together, so every release has a section here.
 `tmux-mcp` moves at its own pace, so the version in a heading is not always its
@@ -19,6 +19,10 @@ changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md),
 which a published crate cannot link by a relative path.
 
 ## Unreleased
+
+No entries for `tmux-mcp`.
+
+## 0.2.0-alpha.1 - 2026-11-29
 
 ### Added
 
