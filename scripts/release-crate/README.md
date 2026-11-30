@@ -1,9 +1,8 @@
 # release-crate
 
-Reads a crate release out of its tag, and attaches the packaged crate to the
-GitHub release. The `publish` job of the
-[`Release`](../../.github/workflows/release.yml) workflow runs both, around
-`cargo package` and `cargo publish`.
+Resolves a release tag, checks the registry, and attaches the packaged crate
+to the GitHub release. The `publish` job runs these steps around `cargo package`
+and `cargo publish`. [`Release` workflow](../../.github/workflows/release.yml)
 
 A release tag names one crate, `<crate>@v<version>`.
 
@@ -12,6 +11,16 @@ member of that name at that version, so a tag naming a version the manifest
 does not carry cannot publish whatever the manifest says. It appends `package`,
 `version` and `crate_file` (`target/package/<package>-<version>.crate`) to
 `$GITHUB_OUTPUT`.
+
+`registry` checks the packaged crate against the SHA-256 checksum of the
+tagged version in the crates.io API. It writes `published=true` to
+`$GITHUB_OUTPUT` for a match and `published=false` when the version is absent.
+A checksum conflict or a failed lookup stops the job. On a match, the
+workflow proceeds to attestation and attachment with the verified archive.
+
+After a first upload with an API token, wait for the version to appear on
+crates.io and in its index, then push the tag for the same release commit. A
+workflow dispatch on the tag also retries attachment after successful upload.
 
 `attach` uploads the crate to the release of the tag and creates the release
 first when it does not exist, so a retry after a partial publish finds the

@@ -1,11 +1,15 @@
-"""A tag must name a workspace crate at its manifest version, and the attach step retries safely."""
+"""A release checks its tag, archive and registry entry before attaching the crate."""
 
 from __future__ import annotations
 
+import io
 import json
 import pathlib
 import subprocess
+from email.message import Message
 from typing import Any
+from urllib import request
+from urllib.error import HTTPError, URLError
 
 import pytest
 import release_crate
@@ -18,6 +22,8 @@ METADATA = json.dumps(
         ]
     }
 )
+VERSION_URL = "https://crates.io/api/v1/crates/tmux-mcp/0.2.0-alpha.1"
+CHECKSUM = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
 
 class Recorder:
@@ -92,6 +98,88 @@ def test_target_writes_nothing_for_a_refused_tag(
 def test_a_cargo_failure_is_not_a_pass(capsys: pytest.CaptureFixture[str]) -> None:
     assert release_crate.main(["target", "libtmux@v0.1.0"], {}, Recorder(metadata_status=101)) == 1
     assert "cargo metadata failed" in capsys.readouterr().err
+
+
+class RegistryResponse(io.BytesIO):
+    status = 200
+    url = VERSION_URL
+
+
+def registry_version(**changes: object) -> bytes:
+    version = {
+        "crate": "tmux-mcp",
+        "num": "0.2.0-alpha.1",
+        "checksum": CHECKSUM,
+        "yanked": False,
+    }
+    return json.dumps({"version": version | changes}).encode()
+
+
+@pytest.mark.parametrize(
+    ("response", "published", "error"),
+    [
+        (registry_version(), "true", ""),
+        (HTTPError(VERSION_URL, 404, "Not Found", Message(), None), "false", ""),
+        (HTTPError("https://example.org", 404, "Not Found", Message(), None), "", "HTTP 404"),
+        (HTTPError(VERSION_URL, 503, "Unavailable", Message(), None), "", "HTTP 503"),
+        (URLError(TimeoutError()), "", "could not read crates.io"),
+        (b"<html>Unavailable</html>", "", "invalid crates.io response"),
+        (b'{"version":null}', "", "invalid crates.io response"),
+        (registry_version(num="0.2.0-alpha.10"), "", "invalid crates.io response"),
+        (registry_version(crate="tmux_mcp"), "", "invalid crates.io response"),
+        (registry_version(checksum="abc"), "", "invalid crates.io response"),
+        (registry_version(yanked=True), "", "yanked"),
+        (registry_version(checksum="0" * 64), "", "checksum differs"),
+    ],
+)
+def test_registry_checks_the_exact_published_archive(
+    response: bytes | Exception,
+    published: str,
+    error: str,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def open_registry(query: request.Request, *, timeout: int) -> RegistryResponse:
+        assert query.full_url == VERSION_URL
+        assert timeout > 0
+        if isinstance(response, Exception):
+            raise response
+        return RegistryResponse(response)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(request, "urlopen", open_registry)
+    archive = tmp_path / "target/package/tmux-mcp-0.2.0-alpha.1.crate"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"abc")
+    output = tmp_path / "output"
+    status = release_crate.main(
+        ["registry", "tmux-mcp@v0.2.0-alpha.1"], {"GITHUB_OUTPUT": str(output)}, Recorder()
+    )
+    if error:
+        assert status == 1
+        assert error in capsys.readouterr().err
+        assert not output.exists()
+    else:
+        assert status == 0
+        assert output.read_text(encoding="utf-8") == f"published={published}\n"
+
+
+def test_registry_requires_a_staged_crate_even_for_an_unpublished_version(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def missing_version(query: request.Request, *, timeout: int) -> RegistryResponse:
+        raise HTTPError(query.full_url, 404, "Not Found", Message(), None)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(request, "urlopen", missing_version)
+    output = tmp_path / "output"
+    status = release_crate.main(
+        ["registry", "tmux-mcp@v0.2.0-alpha.1"], {"GITHUB_OUTPUT": str(output)}, Recorder()
+    )
+    assert status == 1
+    assert "could not read staged crate" in capsys.readouterr().err
+    assert not output.exists()
 
 
 def test_an_existing_release_gets_the_crate_uploaded() -> None:

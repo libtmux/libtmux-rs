@@ -3,9 +3,10 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Read a crate release out of its tag, and attach the packaged crate to the release.
+"""Resolve a release tag, check the registry, and attach the packaged crate.
 
     release_crate.py target TAG
+    release_crate.py registry TAG
     release_crate.py attach TAG PACKAGE VERSION CRATE_FILE
 
 A release tag names one crate, `<crate>@v<version>`. `target` splits the tag at
@@ -14,6 +15,11 @@ that version, and appends `package`, `version` and `crate_file`
 (`target/package/<package>-<version>.crate`) to $GITHUB_OUTPUT. A tag is an
 assertion about the tree, and a tag naming a version the manifest does not
 carry would otherwise publish whatever the manifest says.
+
+`registry` checks the staged archive against any existing crates.io entry for
+the tagged version. It writes `published=true` if the SHA-256 checksums match,
+and `published=false` if the version is absent. A checksum conflict or failed
+lookup stops the release.
 
 `attach` uploads the crate to the GitHub release of the tag, and creates the
 release first when it does not exist. It is idempotent, because a dispatch
@@ -25,12 +31,19 @@ and GITHUB_REPOSITORY.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from http import HTTPStatus
+from http.client import HTTPException
+from urllib import request
+from urllib.error import HTTPError
+from urllib.parse import quote
 
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -118,6 +131,72 @@ def resolve(tag: str, run: Run) -> Target:
     return target
 
 
+def registry_checksum(target: Target) -> str | None:
+    """Fetch the checksum for the exact version from crates.io."""
+    name = quote(target.package, safe="")
+    number = quote(target.version, safe="")
+    url = f"https://crates.io/api/v1/crates/{name}/{number}"
+    release = f"{target.package} {target.version}"
+    invalid = f"invalid crates.io response for {release}"
+    query = request.Request(
+        url,
+        headers={
+            "User-Agent": "libtmux-rs release (https://github.com/libtmux/libtmux-rs)",
+            "Cache-Control": "no-cache",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with request.urlopen(query, timeout=15) as response:
+            if response.status != HTTPStatus.OK or response.url != url:
+                raise ReleaseError(invalid)
+            payload = json.load(response)
+    except HTTPError as error:
+        error.close()
+        if error.code == HTTPStatus.NOT_FOUND and error.url == url:
+            return None
+        raise ReleaseError(f"could not read crates.io for {release} (HTTP {error.code})") from error
+    except (OSError, HTTPException) as error:
+        raise ReleaseError(f"could not read crates.io for {release} ({error})") from error
+    except ValueError as error:
+        raise ReleaseError(invalid) from error
+
+    version = payload.get("version") if isinstance(payload, dict) else None
+    if (
+        not isinstance(version, dict)
+        or version.get("crate") != target.package
+        or version.get("num") != target.version
+    ):
+        raise ReleaseError(invalid)
+    checksum = version.get("checksum")
+    yanked = version.get("yanked")
+    if not isinstance(checksum, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", checksum):
+        raise ReleaseError(invalid)
+    if not isinstance(yanked, bool):
+        raise ReleaseError(invalid)
+    if yanked:
+        raise ReleaseError(f"{release} is yanked on crates.io")
+    return checksum.lower()
+
+
+def registry_matches(target: Target) -> bool:
+    """Check the staged archive against the exact published version, if present."""
+    try:
+        with open(target.crate_file, "rb") as archive:
+            staged_checksum = hashlib.file_digest(archive, "sha256").hexdigest()
+    except OSError as error:
+        raise ReleaseError(f"could not read staged crate {target.crate_file} ({error})") from error
+    published_checksum = registry_checksum(target)
+    if published_checksum is None:
+        return False
+    if staged_checksum != published_checksum:
+        raise ReleaseError(
+            f"checksum differs for {target.package} {target.version} "
+            f"(crates.io {published_checksum}, staged {staged_checksum})"
+        )
+    return True
+
+
 def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
     tag, package, version, crate_file = args
     repository = environ.get("GITHUB_REPOSITORY", "")
@@ -138,10 +217,14 @@ def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
 
 def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.run) -> int:
     try:
-        if len(argv) == 2 and argv[0] == "target":
+        if len(argv) == 2 and argv[0] in {"target", "registry"}:
             target = resolve(argv[1], run)
+            if argv[0] == "target":
+                lines = f"package={target.package}\nversion={target.version}\ncrate_file={target.crate_file}\n"
+            else:
+                published = "true" if registry_matches(target) else "false"
+                lines = f"published={published}\n"
             destination = environ.get("GITHUB_OUTPUT")
-            lines = f"package={target.package}\nversion={target.version}\ncrate_file={target.crate_file}\n"
             if destination:
                 with open(destination, "a", encoding="utf-8") as output:
                     output.write(lines)
@@ -154,6 +237,7 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
         return 1
     sys.stderr.write(
         "usage: release_crate.py target TAG\n"
+        "       release_crate.py registry TAG\n"
         "       release_crate.py attach TAG PACKAGE VERSION CRATE_FILE\n"
     )
     return 2

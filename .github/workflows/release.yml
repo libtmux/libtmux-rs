@@ -119,6 +119,18 @@ jobs:
           PACKAGE: ${{ steps.target.outputs.package }}
         run: cargo package --package "$PACKAGE" --locked
 
+      # First uploads use an API token. Match the registry checksum before
+      # attesting the archive and attaching it to the release.
+      - name: Check for an existing upload on crates.io
+        id: registry
+        env:
+          TAG: ${{ github.ref_name }}
+        run: uv run scripts/release-crate/release_crate.py registry "$TAG"
+
+      - name: Fail if the registry result is missing or invalid
+        if: steps.registry.outputs.published != 'true' && steps.registry.outputs.published != 'false'
+        run: exit 1
+
       # crates.io does not host or verify provenance yet, and cargo does not
       # check it, so this attests the packaged `.crate` on the release instead.
       # It is real -- Sigstore-signed, logged in Rekor -- just not surfaced by
@@ -131,9 +143,11 @@ jobs:
 
       - name: Authenticate with crates.io
         id: auth
+        if: steps.registry.outputs.published == 'false'
         uses: rust-lang/crates-io-auth-action@v1
 
       - name: Publish
+        if: steps.registry.outputs.published == 'false'
         env:
           PACKAGE: ${{ steps.target.outputs.package }}
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
