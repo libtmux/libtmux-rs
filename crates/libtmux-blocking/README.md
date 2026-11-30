@@ -11,12 +11,14 @@
 
 # libtmux-blocking
 
-[![CI]][actions]
+[![CI]][actions] [![crates.io]][crate]
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
 [![License]][license] [![MSRV]][rust-1.85]
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
 [actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
+[crates.io]: https://img.shields.io/crates/v/libtmux-blocking.svg?label=libtmux-blocking
+[crate]: https://crates.io/crates/libtmux-blocking
 [MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
 [rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
 [License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
@@ -41,11 +43,8 @@ to five seconds and one MiB per stream.
 
 ## Create and clean a session
 
-`libtmux-blocking` is unpublished. From a binary project next to this
-checkout, add the client:
-
 ```console
-$ cargo add libtmux-blocking --path ../libtmux-rs/crates/libtmux-blocking
+$ cargo add libtmux-blocking
 ```
 
 Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
@@ -343,7 +342,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 
 ```toml
 [dev-dependencies]
-libtmux-blocking = { path = "../libtmux-rs/crates/libtmux-blocking", features = ["test-support"] }
+libtmux-blocking = { version = "0.1.2", features = ["test-support"] }
 ```
 
 ```rust,no_run

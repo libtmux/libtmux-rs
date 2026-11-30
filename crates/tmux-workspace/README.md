@@ -285,20 +285,19 @@ The library uses `libtmux-tokio` and reads a document the way the command
 does, tmuxp's way. The command reference lists
 [where the two differ](docs/cli.md#where-the-command-and-the-library-differ).
 
-The native driver crates are unpublished. Start a binary project beside a
-`libtmux-rs` checkout:
+Create a binary project and enter its directory.
 
 ```console
 $ cargo new workspace-plan
 $ cd workspace-plan
 ```
 
-Set its `Cargo.toml` dependencies to:
+Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { path = "../libtmux-rs/crates/tmux-workspace", default-features = false }
-libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }
+tmux-workspace = { version = "0.1.2", default-features = false }
+libtmux-tokio = "0.1.2"
 ```
 
 `default-features = false` leaves the command and its dependencies out. The

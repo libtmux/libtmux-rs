@@ -4,13 +4,37 @@ Run one task from its imports through daemon cleanup. Each `api_*.rs` file
 contains its own entrypoint and error handling; no Rustdoc setup or example
 helper is added before execution.
 
-You need a Unix environment, tmux 3.3a or newer, and the Rust toolchain in the
-repository's `rust-toolchain.toml`. Each program starts a private server of
-its own:
+You need a Unix environment, Rust 1.85 or newer, and tmux 3.3a or newer.
+Each program starts its own private server.
 
 - Its socket is under `/tmp/libtmux-rs-dev/`, and its configuration is
   `/dev/null`.
 - It never connects to the default server or the one `$TMUX` names.
+
+## Run as a separate consumer
+
+Create a binary project.
+
+```console
+$ cargo new tmux-example && cd tmux-example
+```
+
+Add the published client and the dependencies shared by the examples.
+
+```console
+$ cargo add libtmux-tokio tempfile@3.20 &&
+  cargo add tokio@1.40 --features macros,rt,time
+```
+
+Save `src/main.rs` with the contents of the crate's
+[`api_construction.rs`](../api_construction.rs).
+
+```console
+$ cargo run --quiet
+```
+
+To try another task, save its `api_*.rs` from the same crate release as
+`src/main.rs`.
 
 ## Run a source example
 
@@ -63,13 +87,11 @@ $ cargo run --locked -p libtmux-tokio --example api_capture
 The input and capture programs wait for the shell prompt before sending, and
 compare complete output lines, so the echoed command cannot satisfy the check.
 
-## Run as a separate consumer
+## Replay a documented source revision
 
-Place a checkout of this repository at `libtmux-source` in an otherwise
-empty working directory. Use the source revision recorded with the example
-being read; the API documentation pins that checkout and its source links.
-
-Copy the complete setup files and construction program, then run it:
+Put a checkout of the revision recorded by the API documentation at
+`libtmux-source` in an empty working directory. Copy its Cargo manifest,
+Rust toolchain file and program, then run the example.
 
 ```console
 $ mkdir src &&
@@ -78,10 +100,6 @@ $ mkdir src &&
   cp libtmux-source/crates/libtmux-tokio/examples/api_construction.rs src/main.rs &&
   cargo run --quiet
 ```
-
-To try another task, copy its `api_*.rs` file to `src/main.rs`. The Cargo and
-toolchain files serve every program. The consumer declares Tokio and tempfile,
-and does not enable `test-support`.
 
 ## Results and cleanup
 

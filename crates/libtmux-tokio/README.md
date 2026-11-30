@@ -11,12 +11,14 @@
 
 # libtmux-tokio
 
-[![CI]][actions]
+[![CI]][actions] [![crates.io]][crate]
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
 [![License]][license] [![MSRV]][rust-1.85]
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
 [actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
+[crates.io]: https://img.shields.io/crates/v/libtmux-tokio.svg?label=libtmux-tokio
+[crate]: https://crates.io/crates/libtmux-tokio
 [MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
 [rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
 [License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
@@ -40,16 +42,10 @@ tmux, and agents that share a terminal.
 > not settled: any release may change or remove exported identifiers, and the
 > changelog marks each break. Pin an exact version to avoid one.
 
-`libtmux-tokio` is unpublished. Use this checkout for the API below.
-Published `libtmux` 0.1.2 has the earlier root async API and Tokio-backed
-blocking bridge; its [released guide][released-guide] covers that API.
-
 See the [migration notes](docs/migration.md) for the native driver split.
 [`libtmux-macros`][pkg-macros], [`tmux-workspace`][pkg-workspace] and
 [`tmux-mcp`][pkg-mcp] are also in the workspace, under
 [Packages](#packages).
-
-[released-guide]: https://libtmux.org/en/rs/v0.1.2/
 
 **Contents** — [Quick start](#quick-start) ·
 [Where to start](#where-to-start) ·
@@ -68,12 +64,12 @@ See the [migration notes](docs/migration.md) for the native driver split.
 
 ## Quick start
 
-Connect to a running tmux server by passing its absolute socket path. From a
-binary project next to the `libtmux-rs` checkout, add the client and Tokio:
+Connect to a running tmux server by passing its absolute socket path. Add
+the client and a Tokio runtime to your project's `Cargo.toml`.
 
 ```toml
 [dependencies]
-libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }
+libtmux-tokio = "0.1.2"
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -113,7 +109,7 @@ Enable Tokio's entrypoint macro for the complete programs below:
 
 ```toml
 [dependencies]
-libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }
+libtmux-tokio = "0.1.2"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -832,11 +828,11 @@ assert_eq!(text.to_string_lossy(), "editor");
 ### [`TestServer`]: a private tmux per test
 
 `test-support` exports [`libtmux_tokio::test::TestServer`], the same guard this
-crate's own suite uses. For a test project next to the checkout:
+crate's own suite uses. Enable the feature in your development dependencies.
 
 ```toml
 [dev-dependencies]
-libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio", features = ["test-support"] }
+libtmux-tokio = { version = "0.1.2", features = ["test-support"] }
 ```
 
 Each guard owns a tmux child on a private socket with an empty config, so tests

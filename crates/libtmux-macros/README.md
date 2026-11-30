@@ -34,11 +34,11 @@ a field does not compile.
 
 ## Quick start
 
-`libtmux` re-exports the macro behind `derive`. From a binary project beside
-this checkout, enable it without either runtime client:
+`libtmux` re-exports the macro. Enable its `derive` feature to use it on
+your own structs without pulling in a runtime client.
 
 ```console
-$ cargo add libtmux --path ../libtmux-rs/crates/libtmux --no-default-features --features derive
+$ cargo add libtmux --no-default-features --features derive
 ```
 
 <details>
@@ -46,7 +46,7 @@ $ cargo add libtmux --path ../libtmux-rs/crates/libtmux --no-default-features --
 
 ```toml
 [dependencies]
-libtmux = { path = "../libtmux-rs/crates/libtmux", default-features = false, features = ["derive"] }
+libtmux = { version = "0.1.2", default-features = false, features = ["derive"] }
 ```
 
 </details>

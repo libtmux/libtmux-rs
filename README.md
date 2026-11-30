@@ -53,15 +53,10 @@ workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 
 ## Quick start
 
-The native drivers are unpublished and available from this checkout.
-Published `libtmux` 0.1.2 has the earlier root async API and a Tokio-backed
-blocking bridge; its [released guide][released-guide] covers that API.
-
-With a binary project next to the `libtmux-rs` directory, add the default
-blocking client:
+Add `libtmux` to your project to use the default blocking client.
 
 ```console
-$ cargo add libtmux --path ../libtmux-rs/crates/libtmux
+$ cargo add libtmux
 ```
 
 Save this as `src/main.rs`. [`blocking::Server::at`][blocking-server-at] selects
@@ -119,7 +114,7 @@ The [complete Tokio quick start](crates/libtmux-tokio/README.md#quick-start)
 lists session names from an absolute socket path you supply and shuts down
 its client. It borrows the daemon and preserves its sessions.
 
-Follow its checkout dependency setup and save the program as `src/main.rs`.
+Add the dependencies shown there and save the program as `src/main.rs`.
 Pass the socket of an existing server with `cargo run -- /absolute/path/to/socket`.
 The program needs no fixture feature.
 
@@ -133,7 +128,7 @@ process-specific name and kills that session when its scoped body finishes.
 Enable the capabilities they use:
 
 ```console
-$ cargo add libtmux --path ../libtmux-rs/crates/libtmux --features tokio,plan,query,control-mode
+$ cargo add libtmux --features tokio,plan,query,control-mode
 ```
 
 ```console
@@ -195,7 +190,6 @@ asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
 
 Not for you if you need Windows without WSL, because tmux does not run there.
 
-[released-guide]: https://libtmux.org/en/rs/v0.1.2/
 
 ## Work in panes
 
@@ -552,13 +546,19 @@ it into an MCP client.
 | Crate | Version | What it is |
 | --- | --- | --- |
 | [`libtmux`](crates/libtmux) | [![libtmux]][libtmux-crate] | Shared types and native client namespaces |
-| [`libtmux-core`](crates/libtmux-core) | Source checkout | Offline types, commands and receipts |
-| [`libtmux-blocking`](crates/libtmux-blocking) | Source checkout | Native blocking client |
-| [`libtmux-tokio`](crates/libtmux-tokio) | Source checkout | Tokio client and control driver |
+| [`libtmux-core`](crates/libtmux-core) | [![libtmux-core]][core-crate] | tmux IDs, snapshots, options and commands shared by both clients |
+| [`libtmux-blocking`](crates/libtmux-blocking) | [![libtmux-blocking]][blocking-crate] | Native blocking client |
+| [`libtmux-tokio`](crates/libtmux-tokio) | [![libtmux-tokio]][tokio-crate] | Tokio client and control driver |
 | [`libtmux-macros`](crates/libtmux-macros) | [![libtmux-macros]][macros-crate] | `#[derive(Filterable)]`, for your own structs |
 | [`tmux-mcp`](crates/tmux-mcp) | [![tmux-mcp]][mcp-crate] | A Model Context Protocol server over tmux |
 | [`tmux-workspace`](crates/tmux-workspace) | [![tmux-workspace]][workspace-crate] | A tmuxp-style YAML builder |
 
+[libtmux-core]: https://img.shields.io/crates/v/libtmux-core.svg?label=libtmux-core
+[core-crate]: https://crates.io/crates/libtmux-core
+[libtmux-blocking]: https://img.shields.io/crates/v/libtmux-blocking.svg?label=libtmux-blocking
+[blocking-crate]: https://crates.io/crates/libtmux-blocking
+[libtmux-tokio]: https://img.shields.io/crates/v/libtmux-tokio.svg?label=libtmux-tokio
+[tokio-crate]: https://crates.io/crates/libtmux-tokio
 [libtmux-macros]: https://img.shields.io/crates/v/libtmux-macros.svg?label=libtmux-macros
 [macros-crate]: https://crates.io/crates/libtmux-macros
 [tmux-workspace]: https://img.shields.io/crates/v/tmux-workspace.svg?label=tmux-workspace

@@ -11,12 +11,14 @@
 
 # libtmux-core
 
-[![CI]][actions]
+[![CI]][actions] [![crates.io]][crate]
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
 [![License][license-badge]][license] [![MSRV]][rust-1.85]
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
 [actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
+[crates.io]: https://img.shields.io/crates/v/libtmux-core.svg?label=libtmux-core
+[crate]: https://crates.io/crates/libtmux-core
 [MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
 [rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
 [license-badge]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
@@ -35,11 +37,8 @@ to tmux. Its values and checks need no server connection or async runtime.
 
 </div>
 
-Until the first crates.io release of `libtmux-core`, add it from a
-`libtmux-rs` checkout next to your Rust project.
-
 ```console
-$ cargo add libtmux-core --path ../libtmux-rs/crates/libtmux-core
+$ cargo add libtmux-core
 ```
 
 > Releases are numbered `0.1.N`, and each release increments `N`. The API is

@@ -43,10 +43,10 @@ sessions at a supplied endpoint. Its fixture is built in a separate Cargo
 project. Resolved feature trees must keep `test-support` out of every public
 reader, including the mixed consumer.
 
-Seven Tokio programs use the guide's consumer manifest and the sources in the
-Tokio archive. The proof records each program's digest, stdout bytes and
-cleanup result so the docs job can compare them with the examples copied
-from its HTML and Markdown.
+Seven Tokio programs use the manifest for replaying a documented source
+revision and the programs in the Tokio archive. The proof records each
+program's digest, stdout bytes and cleanup result for comparison with the
+examples copied from the documentation's HTML and Markdown.
 
 The workspace README and library guide each supply their own dependency
 block. The gate compiles their four programs using those blocks and the

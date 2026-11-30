@@ -209,20 +209,19 @@ document the same way, tmuxp's; the last section of
 
 ## Install
 
-The native driver crates are unpublished. Start a binary project beside a
-`libtmux-rs` checkout:
+Create a binary project and enter its directory.
 
 ```console
 $ cargo new workspace-example
 $ cd workspace-example
 ```
 
-Set its `Cargo.toml` dependencies to:
+Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { path = "../libtmux-rs/crates/tmux-workspace", default-features = false }
-libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }
+tmux-workspace = { version = "0.1.2", default-features = false }
+libtmux-tokio = "0.1.2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 

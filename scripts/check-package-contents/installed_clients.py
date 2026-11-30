@@ -556,19 +556,12 @@ def prepare_workspace_readers(
         raise ValueError(f"workspace {document} must show one dependency manifest")
     original = manifests[0] + "\n"
     declared = tomllib.loads(original)["dependencies"]
-    manifest = original
-    for package, spec in declared.items():
-        if package in staged:
-            expected = f"../libtmux-rs/crates/{package}"
-            if not isinstance(spec, dict) or spec.get("path") != expected:
-                raise ValueError(f"workspace {document} does not name the {package} checkout path")
-            manifest = manifest.replace(json.dumps(expected), json.dumps(str(staged[package])))
     stem = f"workspace_{Path(document).stem.lower()}"
     binaries = project / "src/bin"
     binaries.mkdir(parents=True)
     (project / "Cargo.toml").write_text(
         f'[package]\nname = "{stem.replace("_", "-")}"\nversion = "0.0.0"\nedition = "2024"\n'
-        + manifest
+        + original
         + "\n"
         + registry_patches(staged)
     )

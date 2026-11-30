@@ -164,18 +164,24 @@ def test_workspace_readers_use_the_dependencies_declared_on_their_page(
     programs = clients.prepare_workspace_readers(project, staged, document)
     package = tomllib.loads((project / "Cargo.toml").read_text())
     declared = package["dependencies"]
+    workspace = tomllib.loads((clients.ROOT / "Cargo.toml").read_text())
+    version = workspace["workspace"]["package"]["version"]
     assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | (
         {"tokio"} if uses_runtime else set()
     )
     assert declared["tmux-workspace"] == {
-        "path": str(staged["tmux-workspace"]),
+        "version": version,
         "default-features": False,
     }
-    assert declared["libtmux-tokio"] == {
-        "path": str(staged["libtmux-tokio"]),
+    assert declared["libtmux-tokio"] == version
+    if uses_runtime:
+        assert declared["tokio"] == {"version": "1", "features": ["rt-multi-thread", "macros"]}
+    assert package["patch"]["crates-io"] == {
+        name: {"path": str(path)} for name, path in staged.items()
     }
     assert len(programs) == program_count
     for source, provenance in programs.values():
+        assert provenance["declaredDependencies"] == declared
         assert provenance["sourceFile"] == f"crates/tmux-workspace/{document}"
         assert provenance["sourceSha256"] == clients.sha256(staged["tmux-workspace"] / document)
         assert source.read_text().startswith("use ")
@@ -185,14 +191,18 @@ def test_workspace_readers_use_the_dependencies_declared_on_their_page(
 def test_workspace_reader_preparation_preserves_missing_dependencies(tmp_path: Path) -> None:
     crate = tmp_path / "archive"
     crate.mkdir()
+    dependencies = (
+        '[dependencies]\ntmux-workspace = { version = "1.2.3", default-features = false }\n'
+    )
     (crate / "README.md").write_text(
-        "```toml\n[dependencies]\ntmux-workspace = { path = "
-        '"../libtmux-rs/crates/tmux-workspace", default-features = false }\n```\n'
+        f"```toml\n{dependencies}```\n"
         "```rust\nuse libtmux_tokio::test::TestServer;\nfn main() {}\n```\n"
     )
     project = tmp_path / "consumer"
     clients.prepare_workspace_readers(project, {"tmux-workspace": crate}, "README.md")
-    declared = tomllib.loads((project / "Cargo.toml").read_text())["dependencies"]
+    manifest = (project / "Cargo.toml").read_text()
+    assert dependencies in manifest
+    declared = tomllib.loads(manifest)["dependencies"]
     assert set(declared) == {"tmux-workspace"}, "the proof must not repair the reader's setup"
 
 

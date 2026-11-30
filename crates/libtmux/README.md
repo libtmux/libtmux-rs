@@ -34,10 +34,10 @@ domain types available on their own.
 
 ## Create and clean a session
 
-From a binary project next to this checkout, add the default blocking client:
+Add `libtmux` to use the default blocking client.
 
 ```console
-$ cargo add libtmux --path ../libtmux-rs/crates/libtmux
+$ cargo add libtmux
 ```
 
 [`blocking::Server::at`][server-at] binds the client to your socket. Save this
@@ -239,13 +239,13 @@ It prints `native workflow`. The reader has no Tokio or test-support dependency.
 
 ## Isolate a native test
 
-In a project beside this checkout, add the facade as a development dependency.
+Add `libtmux` as a development dependency.
 Its `test-support` feature provides a private socket, configuration and foreground
 daemon for each fixture.
 
 ```toml
 [dev-dependencies]
-libtmux = { path = "../libtmux-rs/crates/libtmux", version = "0.1.2", features = ["test-support"] }
+libtmux = { version = "0.1.2", features = ["test-support"] }
 ```
 
 Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.
