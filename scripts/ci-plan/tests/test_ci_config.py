@@ -11,8 +11,10 @@ manifest tests.
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
+import subprocess
 
 import ci_plan
 import pytest
@@ -254,10 +256,12 @@ def test_every_spelling_of_a_raw_call_is_caught(call: str) -> None:
 def test_a_python_file_is_executable_exactly_when_it_has_a_shebang() -> None:
     # ruff's EXE001 and EXE002 check this, but not under WSL, so a contributor
     # there would only learn of a wrong mode from CI.
-    files = [
-        *sorted((ROOT / "scripts").rglob("*.py")),
-        *sorted((ROOT / "crates/tmux-workspace/tests/fixtures").glob("*.py")),
-    ]
+    paths = subprocess.check_output(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "*.py"],
+        cwd=ROOT,
+    )
+    files = [ROOT / os.fsdecode(name) for name in paths.split(b"\0") if name]
+    files = [path for path in files if path.is_file()]
     assert len(files) > 20
     wrong = []
     for path in files:

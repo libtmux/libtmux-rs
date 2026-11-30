@@ -248,18 +248,18 @@ fmt-check:
 fmt:
     cargo fmt --all
 
-# The support scripts under scripts/ and the pseudo-terminal fixtures of the
-# tmux-workspace tests are typed Python. Format, lint and type-check them, then
+# The support scripts, embedded workspace bridge and its pseudo-terminal
+# test fixtures are Python. Format, lint and type-check them, then
 # run the script tests, which include the supervisor cases and the checks that
 # hold the CI workflows to the plan.
 #
 # Format, lint, type check and test the support scripts
 [group: 'lint']
 scripts:
-    uv run --project scripts --locked ruff format --check --config scripts/pyproject.toml scripts crates/tmux-workspace/tests/fixtures
-    uv run --project scripts --locked ruff check --config scripts/pyproject.toml scripts crates/tmux-workspace/tests/fixtures
-    uv run --project scripts --locked ty check --project scripts scripts crates/tmux-workspace/tests/fixtures
-    uv run --project scripts --locked pytest scripts
+    uv run --project scripts --python 3.12 --locked ruff format --check --config scripts/pyproject.toml scripts crates/tmux-workspace/src/cli crates/tmux-workspace/tests/fixtures
+    uv run --project scripts --python 3.12 --locked ruff check --config scripts/pyproject.toml scripts crates/tmux-workspace/src/cli crates/tmux-workspace/tests/fixtures
+    uv run --project scripts --python 3.12 --locked ty check --project scripts --error-on-warning scripts crates/tmux-workspace/src/cli crates/tmux-workspace/tests/fixtures
+    uv run --project scripts --python 3.12 --locked pytest scripts
 
 # Run clippy over every target and feature
 [group: 'lint']

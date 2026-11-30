@@ -218,9 +218,10 @@ mod settings;
 /// use libtmux_blocking::{NewSession, Server, SplitDirection};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let server = Server::new()?;
+/// let name = format!("rustdoc-window-{}", std::process::id());
+/// let server = Server::builder().socket_name(name.as_str()).build()?;
 /// server.with_session(
-///     NewSession::new(format!("rustdoc-window-{}", std::process::id()))
+///     NewSession::new(name)
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     |session| {
@@ -449,8 +450,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use std::time::{Duration, SystemTime};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-busy-{}", std::process::id());
+    /// # let name = format!("doc-window-last-activity-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
@@ -573,8 +574,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::Layout;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-arranged-{}", std::process::id());
+    /// # let name = format!("doc-window-select-layout-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     ///
@@ -750,8 +751,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::{Rotation, SplitDirection, SplitOptions};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-turning-{}", std::process::id());
+    /// # let name = format!("doc-window-rotate-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below))?;
@@ -818,8 +819,8 @@ impl Window {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-raw-{}", std::process::id());
+    /// # let name = format!("doc-window-cmd-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
@@ -852,8 +853,8 @@ impl Window {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-shown-{}", std::process::id());
+    /// # let name = format!("doc-window-format-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
@@ -979,8 +980,8 @@ impl Window {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-resized-window-{}", std::process::id());
+    /// # let name = format!("doc-window-resize-by-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux_blocking::ResizeDirection;
     ///
@@ -1088,8 +1089,8 @@ impl Window {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-sized-{}", std::process::id());
+    /// # let name = format!("doc-window-resize-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.windows()?.remove(0);
     ///
@@ -1213,8 +1214,8 @@ impl Window {
     /// use libtmux_blocking::query::Filterable as _;
     /// use libtmux_blocking::{Availability, Window};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-read-{}", std::process::id());
+    /// # let name = format!("doc-window-get-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a session has a window");
     /// let fields = Window::filter_fields();

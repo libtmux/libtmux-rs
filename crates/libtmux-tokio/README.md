@@ -255,8 +255,9 @@ use libtmux_tokio::{NewSession, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
-    let example = NewSession::new(format!("libtmux-hierarchy-{}", std::process::id()));
+    let name = format!("libtmux-hierarchy-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
+    let example = NewSession::new(name);
     let tree = server
         .with_session(example, async |_| server.hierarchy().await)
         .await?;
@@ -301,10 +302,11 @@ use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-channel-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-channel-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -345,10 +347,11 @@ use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-waiting-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-waiting-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -411,10 +414,11 @@ use libtmux_tokio::{NewSession, Server};
 # #[cfg(feature = "control-mode")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-watch-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-watch-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -472,10 +476,11 @@ use libtmux_tokio::{NewSession, Pane, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-query-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-query-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -503,10 +508,11 @@ use libtmux_tokio::{NewSession, Server, SessionTree, WindowTree};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-relations-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-relations-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -564,10 +570,11 @@ use libtmux_tokio::{NewSession, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-errors-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-errors-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -657,10 +664,11 @@ use libtmux_tokio::{NewSession, Server};
 # #[cfg(feature = "control-mode")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-routed-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-routed-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {
@@ -762,10 +770,11 @@ use libtmux_tokio::{Command, NewSession, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let name = format!("libtmux-command-{}", std::process::id());
+    let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-command-{}", std::process::id()))
+            NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
             async |session| {

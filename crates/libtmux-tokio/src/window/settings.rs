@@ -54,8 +54,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # let name = format!("doc-window-options-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.new_window("w").await?;
     ///
@@ -239,8 +239,8 @@ impl Window {
     /// use std::collections::BTreeMap;
     /// use libtmux_tokio::{IndexedHooks, ReplaceMode, TmuxText};
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-window-set-hooks-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
@@ -301,8 +301,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-window-hook-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.new_window("w").await?;
     ///

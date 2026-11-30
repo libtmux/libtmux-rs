@@ -302,9 +302,10 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// let server = Server::new()?;
+/// let name = format!("rustdoc-server-{}", std::process::id());
+/// let server = Server::builder().socket_name(name.as_str()).build()?;
 /// server.with_session(
-///     NewSession::new(format!("rustdoc-server-{}", std::process::id()))
+///     NewSession::new(name)
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     async |session| {
@@ -552,8 +553,8 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-daemon-version-{}", std::process::id());
+    /// # let name = format!("doc-server-daemon-version-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     /// let version = server.daemon_version().await?;
     /// assert!(version.meets(&libtmux_tokio::TmuxVersion::MIN_SUPPORTED));
@@ -945,8 +946,8 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # let name = format!("doc-server-generation-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let generation = server.generation().await?;
@@ -1067,8 +1068,8 @@ impl Server {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::control::ControlMode;
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-routed-{}", std::process::id());
+    /// # let name = format!("doc-server-over-control-mode-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let version = server.capabilities().await?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);

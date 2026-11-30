@@ -55,8 +55,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-opts-{}", std::process::id());
+    /// # let name = format!("doc-session-options-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_option("status-left-length", "30").await?;
@@ -126,8 +126,8 @@ impl Session {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::{Error, OptionValue};
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-typed-{}", std::process::id());
+    /// # let name = format!("doc-session-set-typed-option-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_typed_option("history-limit", 5000).await?;
@@ -259,8 +259,8 @@ impl Session {
     /// use std::collections::BTreeMap;
     /// use libtmux_tokio::{IndexedHooks, ReplaceMode, TmuxText};
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-session-set-hooks-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// let mut entries = BTreeMap::new();
@@ -316,8 +316,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-session-hooks-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_hook("alert-bell", "display-message rang").await?;
@@ -349,8 +349,8 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-hooked-{}", std::process::id());
+    /// # let name = format!("doc-session-hook-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// assert!(session.hook("alert-bell").await?.is_none());
@@ -416,8 +416,8 @@ impl Session {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::EnvironmentEntry;
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-read-{}", std::process::id());
+    /// # let name = format!("doc-session-environment-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// assert_eq!(session.environment("EDITOR").await?, None);
@@ -480,8 +480,8 @@ impl Session {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::EnvironmentEntry;
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-env-{}", std::process::id());
+    /// # let name = format!("doc-session-environment-all-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_environment("EDITOR", "vi").await?;
@@ -526,8 +526,8 @@ impl Session {
     /// # runtime.block_on(async {
     /// use libtmux_tokio::EnvironmentEntry;
     ///
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-hidden-{}", std::process::id());
+    /// # let name = format!("doc-session-hide-environment-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.hide_environment("PAGER").await?;

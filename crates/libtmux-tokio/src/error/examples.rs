@@ -46,9 +46,10 @@
 //!
 //! # #[tokio::main(flavor = "current_thread")]
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let server = Server::new()?;
+//! let name = format!("error-survivor-{}", std::process::id());
+//! let server = Server::builder().socket_name(name.as_str()).build()?;
 //! server.with_session(
-//!     NewSession::new(format!("error-survivor-{}", std::process::id()))
+//!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |_survivor| {
 //!         let mut stale = server.with_session(
@@ -108,9 +109,10 @@
 //!
 //! # #[tokio::main(flavor = "current_thread")]
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let server = Server::new()?;
+//! let name = format!("error-window-{}", std::process::id());
+//! let server = Server::builder().socket_name(name.as_str()).build()?;
 //! server.with_session(
-//!     NewSession::new(format!("error-window-{}", std::process::id()))
+//!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |session| {
 //!         let window = session.new_window("doomed").await?;
@@ -132,9 +134,10 @@
 //!
 //! # #[tokio::main(flavor = "current_thread")]
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let server = Server::new()?;
+//! let name = format!("error-operation-{}", std::process::id());
+//! let server = Server::builder().socket_name(name.as_str()).build()?;
 //! let outcome = server.with_session(
-//!     NewSession::new(format!("error-operation-{}", std::process::id()))
+//!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |_session| Err::<(), _>("operation failed"),
 //! ).await;
@@ -168,9 +171,10 @@
 //!
 //! # #[tokio::main(flavor = "current_thread")]
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let server = Server::new()?;
+//! let name = format!("command-result-{}", std::process::id());
+//! let server = Server::builder().socket_name(name.as_str()).build()?;
 //! server.with_session(
-//!     NewSession::new(format!("command-result-{}", std::process::id()))
+//!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |session| {
 //!         let result = server.cmd(

@@ -43,8 +43,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::query::Filterable as _;
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-searched-{}", std::process::id());
+    /// # let name = format!("doc-window-search-panes-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
@@ -101,8 +101,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::{PaneDirection, SplitDirection};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-directions-{}", std::process::id());
+    /// # let name = format!("doc-window-focus-direction-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a session has a window");
     ///
@@ -157,8 +157,8 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use libtmux_blocking::{SplitDirection, SplitOptions};
     ///
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-panes-{}", std::process::id());
+    /// # let name = format!("doc-window-last-pane-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     ///

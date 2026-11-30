@@ -31,9 +31,10 @@ use crate::{Command, ObjectError as Error, ObjectKind};
 /// use libtmux_blocking::{NewSession, Server};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let server = Server::new()?;
+/// let name = format!("rustdoc-client-{}", std::process::id());
+/// let server = Server::builder().socket_name(name.as_str()).build()?;
 /// server.with_session(
-///     NewSession::new(format!("rustdoc-client-{}", std::process::id()))
+///     NewSession::new(name)
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     |session| {
@@ -295,8 +296,8 @@ impl Client {
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// # let server = &libtmux_blocking::Server::new()?;
-    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # let name = format!("doc-client-attached-session-{}", std::process::id());
+    /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// // A control-mode connection is a client, so the server has one to find.

@@ -316,8 +316,8 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-work-{}", std::process::id());
+    /// # let name = format!("doc-server-sessions-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// let sessions = server.sessions().await?;
@@ -350,8 +350,8 @@ impl Server {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
 /// # runtime.block_on(async {
-/// # let server = &libtmux_tokio::Server::new()?;
-/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # let name = format!("doc-server-session-tree-{}", std::process::id());
+/// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
 /// session.new_window("editor").await?;
 ///
@@ -392,8 +392,8 @@ pub struct SessionTree {
 /// # runtime.block_on(async {
 /// use libtmux_tokio::SplitDirection;
 ///
-/// # let server = &libtmux_tokio::Server::new()?;
-/// # let name = format!("libtmux-work-{}", std::process::id());
+/// # let name = format!("doc-server-window-tree-{}", std::process::id());
+/// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
 /// let window = session.active_window().await?.expect("a session has a window");
 /// window.split(SplitDirection::Below).await?;
@@ -638,8 +638,8 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
-    /// # let server = &libtmux_tokio::Server::new()?;
-    /// # let name = format!("libtmux-owns-control-client-{}", std::process::id());
+    /// # let name = format!("doc-server-owns-control-client-{}", std::process::id());
+    /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // Nothing has opened a control client yet.

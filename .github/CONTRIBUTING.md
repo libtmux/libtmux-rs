@@ -284,8 +284,12 @@ start doctests directly through rustdoc. `scripts/sandbox/sandbox_rustdoc.py`
 runs those rustdoc invocations inside the same sandbox. On the pinned
 toolchain Cargo supplies the runner to rustdoc itself. Rustdoc can merge live
 examples into one program. They run in sequence and share its default socket.
-A live example that needs a session must create one. Release server-side waits
-and jobs before returning, including when an example cancels the client.
+A live example that needs a session must create one.
+The first Tokio quickstart exercises the default socket. Give each other
+live session example its own socket name, including the process ID so two
+runs can overlap. Killing the last session can leave its daemon exiting
+when the next example starts. Release server-side waits and jobs before
+returning, including when an example cancels the client.
 
 - `cargo test` and `cargo run` get the runner and `[env]` when their working
   directory is inside the checkout: Cargo reads `.cargo/config.toml` from the
@@ -395,46 +399,55 @@ consistent `Cargo.lock` before the gate can run. Committing it is not required
 to run the local gate.
 
 `scripts` formats, lints, type-checks and tests the support scripts under
-`scripts/` and the two pseudo-terminal fixtures the `tmux-workspace` tests run,
+`scripts/` and the Python bridge and pseudo-terminal fixtures in `tmux-workspace`,
 all typed Python run with `uv`; the policy for what may stay
 there is [`SCRIPTS.md`](SCRIPTS.md). Its tests include the supervisor cases of
 the slow compatibility lane, which exercise Linux pidfd containment and skip on
 other Unix targets, and the checks that hold the CI workflows to the plan. The
-recipe runs these four commands, and the CI `just check` job runs the recipe:
+recipe runs these commands on Python 3.12, including the locked tmuxp 1.74.0
+bridge dependency. Only the exact ty pin is exempt from the scripts project’s
+three-day package cooldown. The CI `just check` job runs the recipe.
 
 ```console
 $ uv run \
     --project scripts \
+    --python 3.12 \
     --locked \
     ruff format \
     --check \
     --config scripts/pyproject.toml \
     scripts \
+    crates/tmux-workspace/src/cli \
     crates/tmux-workspace/tests/fixtures
 ```
 
 ```console
 $ uv run \
     --project scripts \
+    --python 3.12 \
     --locked \
     ruff check \
     --config scripts/pyproject.toml \
     scripts \
+    crates/tmux-workspace/src/cli \
     crates/tmux-workspace/tests/fixtures
 ```
 
 ```console
 $ uv run \
     --project scripts \
+    --python 3.12 \
     --locked \
     ty check \
+    --error-on-warning \
     --project scripts \
     scripts \
+    crates/tmux-workspace/src/cli \
     crates/tmux-workspace/tests/fixtures
 ```
 
 ```console
-$ uv run --project scripts --locked pytest scripts
+$ uv run --project scripts --python 3.12 --locked pytest scripts
 ```
 
 These gates are **not** in `just check` and run only in CI:
