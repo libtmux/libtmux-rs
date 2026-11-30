@@ -4,6 +4,10 @@ Notable changes to `libtmux-blocking`.
 
 ## Unreleased
 
+No entries for `libtmux-blocking`.
+
+## 0.2.0-alpha.1 - 2026-11-29
+
 ### Added
 
 - `libtmux-blocking` creates sessions, arranges windows and panes, sends input,
