@@ -100,6 +100,17 @@ def test_a_readme_that_does_not_link_its_changelog_is_flagged(root: pathlib.Path
     assert problems(root) == ["crates/libtmux-macros/README.md does not link CHANGELOG.md"]
 
 
+@pytest.mark.parametrize("link", ["[Changes]({url})", "[Changes][log]\n\n[log]: {url}"])
+def test_trunk_link_must_point_to_the_crates_own_changelog(root: pathlib.Path, link: str) -> None:
+    readme = root / "crates/libtmux-core/README.md"
+    url = "https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/CHANGELOG.md"
+    readme.write_text(link.format(url=url))
+    assert problems(root) == []
+
+    readme.write_text(link.format(url=url.replace("/libtmux-core/", "/libtmux-tokio/")))
+    assert problems(root) == ["crates/libtmux-core/README.md does not link CHANGELOG.md"]
+
+
 def test_a_root_changelog_without_an_unreleased_section_is_flagged(root: pathlib.Path) -> None:
     """The root file keeps the placeholder the next release lands under."""
     assert problems(root) == []

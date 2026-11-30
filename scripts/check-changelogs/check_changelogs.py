@@ -5,9 +5,8 @@
 # ///
 """Fail when a published crate has no changelog it ships and links.
 
-Four crates are published and tagged on their own, so a reader of one should
-not have to read the history of the other three. Each keeps a `CHANGELOG.md`
-beside its `Cargo.toml`. This check holds that file to what a reader and the
+Each publishable crate keeps a `CHANGELOG.md` beside its `Cargo.toml`.
+This check holds that file to what a reader and the
 release rely on: it opens with the crate's own name, so one pasted over another
 crate's is noticed; it has an Unreleased section for the next release to land
 under; the crate's `include` list ships it; and the crate's README links it.
@@ -90,7 +89,11 @@ def check(root: pathlib.Path) -> list[str]:
                 f"{label}/Cargo.toml does not include /CHANGELOG.md, so {name} does not ship it"
             )
         readme = (directory / "README.md").read_text()
-        if "](CHANGELOG.md)" not in readme and "]: CHANGELOG.md" not in readme:
+        trunk_url = f"https://github.com/libtmux/libtmux-rs/blob/master/{label}/CHANGELOG.md"
+        if not any(
+            f"]({target})" in readme or re.search(rf"\]: {re.escape(target)}(?=[\s#]|$)", readme)
+            for target in ("CHANGELOG.md", trunk_url)
+        ):
             problems.append(f"{label}/README.md does not link CHANGELOG.md")
     return problems
 
