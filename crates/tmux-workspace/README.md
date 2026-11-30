@@ -25,10 +25,9 @@ back into one, [import][cli-import] a tmuxinator or teamocil project, and
 [search][cli-search] the workspaces you have. The same package is a
 [library](#using-it-from-rust).
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one. This includes
-> commands and flags; the [changelog][changelog] lists each change.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 **Contents** — [Quick start](#quick-start) ·
 [Load sessions](#load-sessions) ·
@@ -46,7 +45,7 @@ Install the command. It needs tmux 3.3a or newer on `PATH`, and Rust 1.85 to
 build:
 
 ```console
-$ cargo install tmux-workspace --locked
+$ cargo install tmux-workspace --version 0.2.0-alpha.1 --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a
@@ -54,7 +53,7 @@ prebuilt binary for Linux or macOS when the release carries one, and builds
 from source when it does not:
 
 ```console
-$ cargo binstall tmux-workspace
+$ cargo binstall tmux-workspace --version 0.2.0-alpha.1
 ```
 
 Describe a session in `dev.yaml`:
@@ -296,8 +295,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.1.2", default-features = false }
-libtmux-tokio = "0.1.2"
+tmux-workspace = { version = "0.2.0-alpha.1", default-features = false }
+libtmux-tokio = "0.2.0-alpha.1"
 ```
 
 `default-features = false` leaves the command and its dependencies out. The
@@ -377,8 +376,8 @@ Lets an MCP client read the sessions a workspace built, as
 
 ## Support and status
 
-- **Versions.** Releases are numbered `0.1.N`, and any release may change
-  commands and flags. Pin an exact version.
+- **Versions.** Releases before `1.0.0` may change commands and flags.
+  The [changelog][changelog] lists each change.
 - **tmux 3.3a or newer**, on `PATH`, and **Rust 1.85** to build.
 - **Linux, including WSL.** macOS is best-effort.
 - **Prebuilt binaries** for Linux and macOS come with a release when it

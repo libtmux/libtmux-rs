@@ -38,12 +38,12 @@ to tmux. Its values and checks need no server connection or async runtime.
 </div>
 
 ```console
-$ cargo add libtmux-core
+$ cargo add libtmux-core@0.2.0-alpha.1
 ```
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 ## Recognise the tmux objects
 

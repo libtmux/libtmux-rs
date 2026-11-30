@@ -37,14 +37,14 @@ Both collect up to 32 MiB of stdout and one MiB of stderr. Explicit
 [`RequestOptions`] passed to methods such as [`Server::capture_with`] default
 to five seconds and one MiB per stream.
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 ## Create and clean a session
 
 ```console
-$ cargo add libtmux-blocking
+$ cargo add libtmux-blocking@0.2.0-alpha.1
 ```
 
 Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
@@ -342,7 +342,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 
 ```toml
 [dev-dependencies]
-libtmux-blocking = { version = "0.1.2", features = ["test-support"] }
+libtmux-blocking = { version = "0.2.0-alpha.1", features = ["test-support"] }
 ```
 
 ```rust,no_run

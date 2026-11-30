@@ -37,7 +37,7 @@ domain types available on their own.
 Add `libtmux` to use the default blocking client.
 
 ```console
-$ cargo add libtmux
+$ cargo add libtmux@0.2.0-alpha.1
 ```
 
 [`blocking::Server::at`][server-at] binds the client to your socket. Save this
@@ -155,9 +155,9 @@ drivers in one process.
 [Migration guide](docs/migration.md) ·
 [Versioned Rust guide](https://libtmux.org/en/rs/)
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is not
-> settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 ## Create windows, wait and run a plan
 
@@ -245,7 +245,7 @@ daemon for each fixture.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.1.2", features = ["test-support"] }
+libtmux = { version = "0.2.0-alpha.1", features = ["test-support"] }
 ```
 
 Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.

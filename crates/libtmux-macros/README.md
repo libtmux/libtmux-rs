@@ -23,9 +23,9 @@ Derive it on a struct, then [filter a list of that struct](#quick-start) with
 the expressions `libtmux` uses for panes. A comparison that has no meaning for
 a field does not compile.
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 **Contents** — [Quick start](#quick-start) · [Relations](#relations) ·
 [Attributes](#attributes) · [Packages](#packages) ·
@@ -38,7 +38,7 @@ a field does not compile.
 your own structs without pulling in a runtime client.
 
 ```console
-$ cargo add libtmux --no-default-features --features derive
+$ cargo add libtmux@0.2.0-alpha.1 --no-default-features --features derive
 ```
 
 <details>
@@ -46,7 +46,7 @@ $ cargo add libtmux --no-default-features --features derive
 
 ```toml
 [dependencies]
-libtmux = { version = "0.1.2", default-features = false, features = ["derive"] }
+libtmux = { version = "0.2.0-alpha.1", default-features = false, features = ["derive"] }
 ```
 
 </details>
@@ -163,8 +163,6 @@ with the same expressions.
 
 ## Support and status
 
-- **Versions.** Releases are numbered `0.1.N`, and any release may change the
-  API. Pin an exact version.
 - **One version with `libtmux-core`.** The derive expands to paths into a hidden
   core surface, so `libtmux-core` pins this crate to its own exact version.
 - **No tmux needed.** The derive is compile-time code, and the examples above

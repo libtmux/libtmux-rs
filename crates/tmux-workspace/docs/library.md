@@ -1,18 +1,18 @@
 Build tmux workspaces from [tmuxp](https://tmuxp.git-pull.com/)-style YAML,
 using [libtmux-tokio](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio).
 
-This is the library. The package also ships the `tmux-workspace` command, a
-native tmuxp: `cargo install tmux-workspace`, and
-see its [README](https://crates.io/crates/tmux-workspace) and its
-[reference](crate::command).
+The package also ships the `tmux-workspace` command, a native tmuxp.
+Run `cargo install tmux-workspace --version 0.2.0-alpha.1`. See its
+[README](https://crates.io/crates/tmux-workspace) and [reference](crate::command).
+
 The library reads tmuxp's own example files and, by default, records rather
 than acts on a handful of tmuxp's keys;
 [Reading a tmuxp file](#reading-a-tmuxp-file) names them and says where it
 still departs from tmuxp.
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 Describe the workspace:
 
@@ -220,8 +220,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.1.2", default-features = false }
-libtmux-tokio = "0.1.2"
+tmux-workspace = { version = "0.2.0-alpha.1", default-features = false }
+libtmux-tokio = "0.2.0-alpha.1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 

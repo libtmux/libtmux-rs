@@ -38,9 +38,9 @@ makes them.
 It suits tools that drive a terminal program, test suites that need a real
 tmux, and agents that share a terminal.
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 See the [migration notes](docs/migration.md) for the native driver split.
 [`libtmux-macros`][pkg-macros], [`tmux-workspace`][pkg-workspace] and
@@ -69,7 +69,7 @@ the client and a Tokio runtime to your project's `Cargo.toml`.
 
 ```toml
 [dependencies]
-libtmux-tokio = "0.1.2"
+libtmux-tokio = "0.2.0-alpha.1"
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -109,7 +109,7 @@ Enable Tokio's entrypoint macro for the complete programs below:
 
 ```toml
 [dependencies]
-libtmux-tokio = "0.1.2"
+libtmux-tokio = "0.2.0-alpha.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -832,7 +832,7 @@ crate's own suite uses. Enable the feature in your development dependencies.
 
 ```toml
 [dev-dependencies]
-libtmux-tokio = { version = "0.1.2", features = ["test-support"] }
+libtmux-tokio = { version = "0.2.0-alpha.1", features = ["test-support"] }
 ```
 
 Each guard owns a tmux child on a private socket with an empty config, so tests
@@ -963,7 +963,7 @@ running sessions back into them, and imports tmuxinator and teamocil projects.
 [docs.rs][workspace-docsrs] · [Guide][workspace-guide]
 
 ```console
-$ cargo install tmux-workspace --locked
+$ cargo install tmux-workspace --version 0.2.0-alpha.1 --locked
 ```
 
 Build the session a workspace file describes, and attach to it:
@@ -987,7 +987,7 @@ changes state names what it changes.
 [Connect a client][mcp-connect] · [Guide][mcp-guide]
 
 ```console
-$ cargo install tmux-mcp
+$ cargo install tmux-mcp --version 0.2.0-alpha.1
 ```
 
 Register it with Claude Code. [The guide][mcp-guide] covers the other clients:

@@ -865,7 +865,7 @@ checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
 
 [[package]]
 name = "libtmux"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "libtmux-blocking",
  "libtmux-core",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "libtmux-blocking"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "getrandom 0.3.4",
  "libtmux-core",
@@ -890,7 +890,7 @@ dependencies = [
 
 [[package]]
 name = "libtmux-core"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "caseless",
  "libtmux-macros",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "libtmux-macros"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "libtmux",
  "proc-macro-crate",
@@ -916,7 +916,7 @@ dependencies = [
 
 [[package]]
 name = "libtmux-tokio"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "criterion",
  "futures-core",
@@ -1702,7 +1702,7 @@ checksum = "1f3ccbac311fea05f86f61904b462b55fb3df8837a366dfc601a0161d0532f20"
 
 [[package]]
 name = "tmux-mcp"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "getrandom 0.4.3",
  "jsonschema",
@@ -1718,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "tmux-workspace"
-version = "0.1.2"
+version = "0.2.0-alpha.1"
 dependencies = [
  "anstyle-parse",
  "clap",

@@ -62,11 +62,11 @@ Both the root `README.md` and each crate's `README.md` follow this shape:
   and close with short bold-lead bullets under `What it leaves out` and
   `Support and status` (`tmux 3.3a or newer`, `Rust 1.85 or newer`).
 
-The version warning is worded the same in every libtmux port. Do not reword it:
+Use the same version warning in the root and crate READMEs.
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is not
-> settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 ## API documentation
 
@@ -181,8 +181,8 @@ tooling, and each release's opening version summary.
   in `tmux-mcp`'s file and the root's only). Every crate file carries each
   workspace release heading and writes ``No entries for `libtmux-macros`.``
   when unchanged.
-- Prefix breaking `0.1.N` bullets with `**Breaking.**` and give the migration
-  in the same bullet.
+- Prefix bullets for breaking changes before `1.0.0` with `**Breaking.**` and
+  give the migration in the same bullet.
 - Lead with the literal identifier (`Pane::capture_lines`, `LIBTMUX_TOOLSETS`,
   `tmux://capabilities`) and a concrete verb from the caller's side; record an
   MSRV raise with both versions.

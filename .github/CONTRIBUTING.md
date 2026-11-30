@@ -483,9 +483,8 @@ a prerelease-to-prerelease step as a major change and skips every lint,
 reporting `0 checks: 0 pass, 254 skip` and then `no semver update required`,
 which reads like a clean bill of health and is not one. `0.1.0` is the first
 non-prerelease version, so the tool has a release to compare against. No
-recipe runs it yet. Because any `0.1.N` release may break the API, a break it
-reports is not a failure; it has to be marked `**Breaking.**` in the
-changelog.
+recipe runs it yet. For releases before `1.0.0`, mark each API break it reports
+with `**Breaking.**` in the changelog.
 
 **Runtime parity is a separate requirement.** `just api-parity` records the
 grouped comparison of those four baselines in
@@ -669,13 +668,11 @@ and does the comment that came with it survive the gates in
 
 ## Releases
 
-Publishing is done by `.github/workflows/release.yml`, on a
-`<crate>@v<version>` tag. There is no API token anywhere: the workflow mints a
-short-lived one from crates.io by exchanging a GitHub OIDC identity token
-through `rust-lang/crates-io-auth-action`. Nothing in the repository can
-publish without such a tag, because the `release` environment only accepts
-refs matching `*@v*`, and crates.io checks the environment as well as the
-workflow file.
+A `<crate>@v<version>` tag starts `.github/workflows/release.yml`. The
+repository stores no crates.io API token. For automated uploads, the
+workflow uses `rust-lang/crates-io-auth-action` to exchange its GitHub OIDC
+identity for a short-lived crates.io token. The `release` environment accepts
+tags matching `*@v*`.
 
 **One tag names one crate.** The crates do not share a version — `tmux-mcp`
 moves at its own pace — so a workspace-wide tag could not say what was being
@@ -684,18 +681,17 @@ released. The tag also orders the work: publishing a crate before the
 from the registry rather than from the tree. Tags go out leaves-first, and
 each waits for the previous to appear on crates.io.
 
-Releases are numbered `0.1.N` (`0.1.0`, `0.1.1`, and so on), with no
-`-alpha` or other prerelease tag unless the maintainer asks for one. To cut a
-release:
+Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
+`-alpha.1` when the maintainer requests a prerelease.
 
 1. Bump `[workspace.package] version` and the exact `libtmux-core`,
    `libtmux-blocking`, `libtmux-tokio`, `libtmux` and `libtmux-macros`
    requirements in `[workspace.dependencies]` together — they use the same
    number. A published crate whose dependency points at the previous version
    will not resolve. `tmux-mcp` carries its own version and is bumped separately.
-2. Bump the version every README tells a reader to depend on. The packaged
-   crate ships its README, so a stale one is shipped install instructions;
-   `just package` fails on it.
+2. Update install commands and dependency examples in READMEs and shipped
+   guides. Specify prerelease versions explicitly. `just package` checks the
+   versions in packaged documentation.
 3. `cargo update --workspace`, which moves the workspace members in `Cargo.lock`
    and nothing else. `just check` passes `--locked` and fails without it.
 4. Move the `Unreleased` entries of the root changelog and of each crate's
@@ -744,9 +740,13 @@ Settings:
 | Workflow filename | `release.yml` |
 | Environment | `release` |
 
-A crate has to have been published at least once by hand before it can be
-configured. New crates need that first publication and trusted-publisher setup
-before their release tags can publish through this workflow.
+For `0.2.0-alpha.1`, a crate owner uploads all seven packages from a clean
+checkout of the verified release commit. Run `cargo publish --locked -p <crate>`
+in the dependency order above. Once each exact version
+appears in the Cargo index, push its tag at that same commit. The workflow
+compares the registry checksum with its archive before attesting and
+attaching it to the GitHub release. A new crate can register the trusted
+publisher above after its first upload.
 
 ## Compatibility
 
@@ -814,8 +814,6 @@ opens a session on the one lane that runs, so it needs a single `tmux-ref` and
 at most one `rust-toolchain`, and it connects only the account that started the
 run. A dispatch runs the fuzz and benchmark jobs as well, as before.
 
-Releases are numbered `0.1.N`, and each release increments `N`. The API is not
-settled: any release may change or remove exported identifiers, without a
-deprecation period, and the changelog marks each break. That is stated in
-`README.md` and the crate READMEs in the wording every libtmux port uses; keep
-them in agreement with the sentence in [`WRITING.md`](WRITING.md).
+Before `1.0.0`, a release may change or remove exported identifiers without
+a deprecation period. The changelog marks each break. Keep the warning in
+the root and crate READMEs in sync with [`WRITING.md`](WRITING.md).

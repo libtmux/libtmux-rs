@@ -35,9 +35,9 @@ Use the native blocking or Tokio client to create sessions, split windows,
 [send input][`Pane::send_line`], wait for output and run a plan. You can also [query stored fields][Typed field handles], [load tmuxp
 workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 
-> Releases are numbered `0.1.N`, and each release increments `N`. The API is
-> not settled: any release may change or remove exported identifiers, and the
-> changelog marks each break. Pin an exact version to avoid one.
+> Before `1.0.0`, any release may change or remove exported identifiers.
+> The changelog marks each break. Pin an exact version to keep using the
+> release you tested.
 
 **Contents** — [Quick start](#quick-start) ·
 [Is this for you?](#is-this-for-you) ·
@@ -56,7 +56,7 @@ workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 Add `libtmux` to your project to use the default blocking client.
 
 ```console
-$ cargo add libtmux
+$ cargo add libtmux@0.2.0-alpha.1
 ```
 
 Save this as `src/main.rs`. [`blocking::Server::at`][blocking-server-at] selects
@@ -128,7 +128,7 @@ process-specific name and kills that session when its scoped body finishes.
 Enable the capabilities they use:
 
 ```console
-$ cargo add libtmux --features tokio,plan,query,control-mode
+$ cargo add libtmux@0.2.0-alpha.1 --features tokio,plan,query,control-mode
 ```
 
 ```console
@@ -517,7 +517,7 @@ what it became, not the steps between. More:
 [imports][workspace-cli-import] tmuxinator and teamocil projects.
 
 ```console
-$ cargo install tmux-workspace --locked
+$ cargo install tmux-workspace --version 0.2.0-alpha.1 --locked
 ```
 
 ```console
@@ -535,7 +535,7 @@ server over this API, read-biased, where every tool that changes state names
 exactly what it changes.
 
 ```console
-$ cargo install tmux-mcp
+$ cargo install tmux-mcp --version 0.2.0-alpha.1
 ```
 
 See [its README](crates/tmux-mcp/README.md) for the tool list and for wiring
@@ -583,7 +583,7 @@ objects. `libtmux` re-exports it behind its `derive` feature.
 [Guide][macros-guide]
 
 ```console
-$ cargo add libtmux --features derive
+$ cargo add libtmux@0.2.0-alpha.1 --features derive
 ```
 
 [Its README][macros-guide] filters a list of `Job` structs with the expressions
