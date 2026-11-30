@@ -107,6 +107,9 @@ def test_trunk_link_must_point_to_the_crates_own_changelog(root: pathlib.Path, l
     readme.write_text(link.format(url=url))
     assert problems(root) == []
 
+    readme.write_text(f"```markdown\n{link.format(url=url)}\n```\n")
+    assert problems(root) == ["crates/libtmux-core/README.md does not link CHANGELOG.md"]
+
     readme.write_text(link.format(url=url.replace("/libtmux-core/", "/libtmux-tokio/")))
     assert problems(root) == ["crates/libtmux-core/README.md does not link CHANGELOG.md"]
 

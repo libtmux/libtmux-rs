@@ -88,7 +88,7 @@ def check(root: pathlib.Path) -> list[str]:
             problems.append(
                 f"{label}/Cargo.toml does not include /CHANGELOG.md, so {name} does not ship it"
             )
-        readme = (directory / "README.md").read_text()
+        readme = "\n".join(outside_fences((directory / "README.md").read_text()))
         trunk_url = f"https://github.com/libtmux/libtmux-rs/blob/master/{label}/CHANGELOG.md"
         if not any(
             f"]({target})" in readme or re.search(rf"\]: {re.escape(target)}(?=[\s#]|$)", readme)
