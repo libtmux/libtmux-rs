@@ -121,13 +121,14 @@ def test_build_output_selects_the_example_executable_not_a_dependency(tmp_path: 
     assert run_examples.example_executable(output, row) == binary
 
 
-def test_only_the_three_native_fixture_readers_need_copied_builds() -> None:
+def test_native_fixture_readers_use_copied_builds() -> None:
     rows = run_examples.parse_table(run_examples.TABLE)
     readers = run_examples.native_reader_keys(rows)
     assert readers == {
         "libtmux-blocking|native_workflow",
         "libtmux|native_workflow",
         "libtmux|api_mixed",
+        "libtmux|shared_window",
     }
     for row in rows:
         command = run_examples.cargo_build(row, readers)

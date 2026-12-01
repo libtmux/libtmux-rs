@@ -25,6 +25,37 @@ async fn at(session: &libtmux_tokio::Session, index: i32) -> WindowLink {
 }
 
 #[tokio::test]
+async fn detached_placement_keeps_focus_and_refuses_an_occupied_destination() {
+    let guard = TestServer::new().await.unwrap();
+    let work = guard.session("work").await.unwrap();
+    let review = guard.session("review").await.unwrap();
+    let build = work
+        .new_window(NewWindowOptions::new("build").index(2))
+        .await
+        .unwrap();
+    let current = active(&review).await;
+
+    build.link_to_detached(&review, Some(7)).await.unwrap();
+    assert_eq!(active(&review).await.id(), current.id());
+    let mut link = at(&review, 7).await;
+    assert_eq!(link.window().id(), build.id());
+    assert!(
+        link.move_to_detached(&review, current.index())
+            .await
+            .is_err()
+    );
+    assert_eq!(at(&review, 7).await.window().id(), build.id());
+    link.move_to_detached(&review, 8).await.unwrap();
+    assert_eq!(link.snapshot().index(), 8);
+    assert!(review.window_at(7).await.unwrap().is_none());
+    assert_eq!(active(&review).await.id(), current.id());
+    link.unlink().await.unwrap();
+    assert!(review.window_at(8).await.unwrap().is_none());
+    assert_eq!(at(&work, 2).await.window().id(), build.id());
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn reindexed_source_with_reused_slot_refuses_select_move_and_swap() {
     let guard = TestServer::new().await.unwrap();
     let session = guard.session("link-source").await.unwrap();
