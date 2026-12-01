@@ -96,11 +96,18 @@ $ rm -f -- "$directory/socket" && rmdir -- "$directory"
 
 ### Capture with both clients
 
-The [mixed-client program](examples/api_mixed.rs) creates a session with the
-blocking client and passes its pane key to Tokio for capture. The program
-accepts an absolute socket path and removes only its own verified session.
-It also recovers a verified receipt from a creation error before cleanup.
-It preserves an operation failure together with any cleanup failure.
+Session creation gives you the key of its first pane. Pass it directly to
+`capture` for the visible bytes. For input or a wait, look up a live pane
+using the same key. Both calls check the daemon that supplied the key.
+
+| Task | Blocking | Tokio |
+| --- | --- | --- |
+| Capture the screen | `server.capture(created.pane())?` | `server.capture(created.pane()).await?` |
+| Get a pane handle | `server.pane_by_key(created.pane())?` | `server.pane_by_key(created.pane()).await?` |
+
+The [mixed-client program](examples/api_mixed.rs) creates the session with
+the blocking client. Tokio waits for its first pane to print `mixed runtime`
+and captures the screen. The program cleans up the session it created.
 
 Run the reader on a private socket. The shell records the daemon and session IDs,
 checks that the reader preserved them, then stops that daemon.
