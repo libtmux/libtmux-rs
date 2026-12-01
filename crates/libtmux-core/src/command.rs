@@ -577,8 +577,8 @@ impl fmt::Debug for CommandChain {
 ///
 /// Control mode takes a line that tmux parses, not an argv, so a token
 /// holding a space or a quote has to survive that parse. Anything outside a
-/// conservative safe set is double quoted with `\` and `"` escaped, which is
-/// what tmux's own parser undoes.
+/// conservative safe set is double quoted. tmux expands dollar variables and
+/// leading tildes even inside double quotes, so escape those too.
 ///
 /// A token holding a byte that is not valid UTF-8 cannot be written to a text
 /// protocol at all, so this reports that rather than corrupting it.
@@ -599,7 +599,7 @@ fn render_control_mode_token(value: &OsStr) -> Option<String> {
     let mut rendered = String::with_capacity(text.len() + 2);
     rendered.push('"');
     for character in text.chars() {
-        if matches!(character, '\\' | '"') {
+        if matches!(character, '\\' | '"' | '$' | '~') {
             rendered.push('\\');
         }
         rendered.push(character);
