@@ -99,6 +99,7 @@ impl Error {
             | Self::SupervisorLost { .. } => ErrorKind::Transport,
             Self::InvalidVersionOutput { .. }
             | Self::DecodeListing { .. }
+            | Self::UnreadableOptionValue { .. }
             | Self::UnreadableFormatValue { .. }
             | Self::UnreadableAccessRule { .. } => ErrorKind::Decode,
             Self::ControlModeFrameTooLarge { .. } => ErrorKind::Decode,
@@ -212,6 +213,7 @@ impl Error {
             | Self::CommandFailed { .. }
             | Self::NoEffect { .. }
             | Self::DecodeListing { .. }
+            | Self::UnreadableOptionValue { .. }
             | Self::UnreadableAccessRule { .. } => false,
             #[cfg(feature = "plan")]
             Self::PlanInterrupted { source, .. } => source.is_transient(),

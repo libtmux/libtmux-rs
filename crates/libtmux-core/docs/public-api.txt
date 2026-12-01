@@ -297,6 +297,7 @@ enum libtmux_core::formats::row::FormatCodecPhase
 enum libtmux_core::options::OptionKind
 enum libtmux_core::options::OptionValue
 enum libtmux_core::options::OptionValueRefusal
+enum libtmux_core::options::ResolvedOption
 enum libtmux_core::plan::Attribution
 enum libtmux_core::plan::Op
 enum libtmux_core::plan::OperationKind
@@ -1040,6 +1041,7 @@ impl Clone for libtmux_core::options::OptionKind
 impl Clone for libtmux_core::options::OptionSchema
 impl Clone for libtmux_core::options::OptionValue
 impl Clone for libtmux_core::options::OptionValueRefusal
+impl Clone for libtmux_core::options::ResolvedOption
 impl Clone for libtmux_core::plan::Attribution
 impl Clone for libtmux_core::plan::CapturePane
 impl Clone for libtmux_core::plan::Effects
@@ -1264,6 +1266,7 @@ impl Debug for libtmux_core::options::OptionKind
 impl Debug for libtmux_core::options::OptionSchema
 impl Debug for libtmux_core::options::OptionValue
 impl Debug for libtmux_core::options::OptionValueRefusal
+impl Debug for libtmux_core::options::ResolvedOption
 impl Debug for libtmux_core::plan::Attribution
 impl Debug for libtmux_core::plan::CapturePane
 impl Debug for libtmux_core::plan::Effects
@@ -1437,6 +1440,7 @@ impl Eq for libtmux_core::options::OptionKind
 impl Eq for libtmux_core::options::OptionSchema
 impl Eq for libtmux_core::options::OptionValue
 impl Eq for libtmux_core::options::OptionValueRefusal
+impl Eq for libtmux_core::options::ResolvedOption
 impl Eq for libtmux_core::plan::Attribution
 impl Eq for libtmux_core::plan::Effects
 impl Eq for libtmux_core::plan::OperationKind
@@ -1701,6 +1705,7 @@ impl PartialEq for libtmux_core::options::OptionKind
 impl PartialEq for libtmux_core::options::OptionSchema
 impl PartialEq for libtmux_core::options::OptionValue
 impl PartialEq for libtmux_core::options::OptionValueRefusal
+impl PartialEq for libtmux_core::options::ResolvedOption
 impl PartialEq for libtmux_core::plan::Attribution
 impl PartialEq for libtmux_core::plan::Effects
 impl PartialEq for libtmux_core::plan::OperationKind
@@ -2433,6 +2438,7 @@ struct_field libtmux_core::driver::Error::Timeout::timeout: std::time::Duration
 struct_field libtmux_core::driver::Error::UnreadableAccessRule::marker: String
 struct_field libtmux_core::driver::Error::UnreadableFormatValue::detail: libtmux_core::IdParseError
 struct_field libtmux_core::driver::Error::UnreadableFormatValue::format: &'static str
+struct_field libtmux_core::driver::Error::UnreadableOptionValue::option: String
 struct_field libtmux_core::driver::Error::UnrecognizedTmuxVersion::found: libtmux_core::TmuxVersion
 struct_field libtmux_core::driver::Error::UnsupportedCapability::capability: &'static str
 struct_field libtmux_core::driver::Error::UnsupportedCapability::found: libtmux_core::TmuxVersion
@@ -2458,6 +2464,8 @@ struct_field libtmux_core::options::OptionValue::Text::0: libtmux_core::TmuxText
 struct_field libtmux_core::options::OptionValueRefusal::NotAChoice::choices: &'static [&'static str]
 struct_field libtmux_core::options::OptionValueRefusal::OutOfRange::range: std::ops::RangeInclusive<i64>
 struct_field libtmux_core::options::OptionValueRefusal::WrongKind::expected: libtmux_core::options::OptionKind
+struct_field libtmux_core::options::ResolvedOption::Inherited::0: libtmux_core::options::OptionValue
+struct_field libtmux_core::options::ResolvedOption::Local::0: libtmux_core::options::OptionValue
 struct_field libtmux_core::plan::Effects::creates: Option<libtmux_core::plan::Scope>
 struct_field libtmux_core::plan::Effects::destructive: bool
 struct_field libtmux_core::plan::Effects::idempotent: bool
@@ -2735,6 +2743,7 @@ variant libtmux_core::driver::Error::SupervisorLost
 variant libtmux_core::driver::Error::Timeout
 variant libtmux_core::driver::Error::UnreadableAccessRule
 variant libtmux_core::driver::Error::UnreadableFormatValue
+variant libtmux_core::driver::Error::UnreadableOptionValue
 variant libtmux_core::driver::Error::UnrecognizedLayout
 variant libtmux_core::driver::Error::UnrecognizedTmuxVersion
 variant libtmux_core::driver::Error::UnsupportedCapability
@@ -2857,6 +2866,8 @@ variant libtmux_core::options::OptionValue::Text
 variant libtmux_core::options::OptionValueRefusal::NotAChoice
 variant libtmux_core::options::OptionValueRefusal::OutOfRange
 variant libtmux_core::options::OptionValueRefusal::WrongKind
+variant libtmux_core::options::ResolvedOption::Inherited
+variant libtmux_core::options::ResolvedOption::Local
 variant libtmux_core::plan::Attribution::Merged
 variant libtmux_core::plan::Attribution::PerCommand
 variant libtmux_core::plan::Op::CapturePane

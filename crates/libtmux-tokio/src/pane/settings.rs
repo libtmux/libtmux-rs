@@ -11,9 +11,7 @@ use super::Pane;
 impl Pane {
     /// List the option names set at this pane's scope.
     ///
-    /// Values are not included: tmux renders them for display with three
-    /// different quoting styles, so re-parsing them would be guesswork. Read
-    /// each value with [`Self::typed_option`], which decodes the exact bytes.
+    /// Read the value bytes with [`Self::typed_option`].
     ///
     /// Names are `String`, not [`TmuxText`](crate::TmuxText), because tmux's
     /// own are ASCII and every option method takes one as `&str`; a user
@@ -31,10 +29,8 @@ impl Pane {
 
     /// Read every option set on this pane, decoded by its declared kind.
     ///
-    /// Costs one tmux command per option, because each value is read as the
-    /// bytes tmux stored rather than the form it lists them in. Use
-    /// [`Self::option_names`] when only the names are wanted, and
-    /// [`Self::typed_option`] for one value.
+    /// Reads values individually. Use [`Self::option_names`] for names alone
+    /// and [`Self::typed_option`] for one value.
     ///
     /// Reports what is set *at this scope*, not what the object resolves to.
     /// A session that has set nothing of its own answers empty even though

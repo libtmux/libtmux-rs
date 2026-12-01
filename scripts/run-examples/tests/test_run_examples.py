@@ -155,6 +155,7 @@ def test_only_the_native_and_arena_readers_need_copied_builds() -> None:
         "libtmux-blocking|native_workflow",
         "libtmux|native_workflow",
         "libtmux|api_mixed",
+        "libtmux|session_palette",
     }
     for row in rows:
         command = run_examples.cargo_build(row, readers)

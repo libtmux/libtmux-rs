@@ -318,6 +318,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 It prints `native workflow`. The reader has no Tokio or test-support dependency.
 
+## Preview a session palette
+
+Run [the session palette example](examples/session_palette.rs) with the name
+and absolute socket path of an existing session.
+
+```console
+$ cargo run -p libtmux --example session_palette -- work "$socket"
+```
+
+The example changes the status bar on that session. Press Enter or close
+stdin to restore it. The example prints `Session palette restored` once
+restoration succeeds. A failed operation exits with status 1.
+
+Both clients expose `Session::effective_option`. The example saves the
+values and their origins before applying the palette. It writes back each
+local value, including empty strings, and unsets each option that inherited.
+An unset option follows the global value in effect at restore time.
+Restoring a local override overwrites edits to that same option made during
+the preview. Use a session where you control these two settings.
+
+The example runs `tmux` from `PATH`. The prompt and errors go to stderr.
+Terminating the process during the preview can leave the palette in place.
+
 ## Isolate a native test
 
 Add `libtmux` as a development dependency.

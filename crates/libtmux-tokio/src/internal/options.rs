@@ -1,10 +1,9 @@
 //! Reading and writing tmux options and hooks.
 //!
-//! Options are read one at a time through `show-options -v`, which prints the
-//! stored bytes verbatim. The listing form is not used for values: tmux
-//! renders them with `args_escape`, which picks bare-with-backslashes, double
-//! quotes, or single quotes depending on content, so re-parsing it would be
-//! guesswork. Names are read from the listing because a name is plain ASCII.
+//! Most reads use `show-options -v`. tmux 3.4 and 3.5 escape bytes on
+//! output, so text with backslashes on those releases needs the named
+//! listing. Its inner quoting distinguishes actual bytes from literal
+//! escape spellings. The named listing also carries the inheritance marker.
 //!
 //! Hooks live in the same option tables in supported tmux releases, so they
 //! share this path. A hook is an array option, which is why its name carries
@@ -20,7 +19,9 @@ use crate::hooks::IndexedHooks;
 use crate::hooks::ReplaceMode;
 use crate::internal::core::Core;
 use crate::{Command, CommandChain, Error};
-use crate::{OptionScope, OptionValue};
+use crate::{OptionKind, OptionScope, OptionValue, ResolvedOption, option_schema};
+use libtmux_core::formats::TransportDialect;
+use libtmux_core::options::wire::{decode_option_string, listed_option, split_slot};
 
 /// Which option table an operation reads or writes.
 #[derive(Clone, Copy, Debug)]
@@ -63,62 +64,151 @@ impl Scope<'_> {
     }
 }
 
-/// Read one option's exact stored value.
-///
-/// Absence is reported two different ways because tmux stores two kinds of
-/// option. A built-in option always exists, so an unset one prints nothing and
-/// exits zero. A user option, whose name begins with `@`, exists only while it
-/// is set, so an unset one is simply unknown and tmux fails. Both become
-/// `None`; the name shape decides which rule applies, so no error text is
-/// parsed.
-///
-/// An option deliberately set to the empty string cannot be told apart from an
-/// unset one, because tmux prints nothing for either.
+/// Read one option without inheritance.
 pub(crate) async fn get(
     core: &Core,
     scope: Scope<'_>,
     name: &str,
 ) -> Result<Option<TmuxText>, Error> {
-    let command = scope
-        .apply(Command::new("show-options"))
-        .arg("-v")
-        .arg("--")
-        .arg(escape_format(name));
-    let result = core.execute(command).await?;
-
-    if !result.success() {
-        let failure = Error::from_refused_result("show-options", &result, None);
-
-        // A user option that is not set is not merely empty, it is unknown to
-        // tmux, so that one failure is the answer `None`.
-        //
-        // Only that one. The earlier version asked what the caller had named
-        // and swallowed every failure for an `@` name, which made a pane that
-        // had gone away read as a pane whose option was never set -- tmux says
-        // "invalid option: @x" for the first and "no such pane: %1" for the
-        // second, in the stderr this already holds.
-        if name.starts_with('@')
-            && matches!(
-                failure,
-                Error::OptionRejected {
-                    kind: crate::OptionErrorKind::Unknown,
-                    ..
-                }
-            )
-        {
-            return Ok(None);
-        }
-
-        return Err(failure);
-    }
-
+    let Some(result) = show(core, scope, name, Some("-v")).await? else {
+        return Ok(None);
+    };
     let stdout = result.stdout();
     let value = stdout.strip_suffix(b"\n").unwrap_or(stdout);
-    if value.is_empty() {
+    // Some tmux releases also print LF for an unset array index.
+    if stdout.is_empty() || (value.is_empty() && name.contains('[')) {
         return Ok(None);
     }
 
-    Ok(Some(TmuxText::from(value.to_vec())))
+    if value.contains(&b'\\')
+        && is_string_option(name)
+        && TransportDialect::for_version(&core.format_version().await?) == TransportDialect::Vis
+    {
+        return legacy_text(core, scope, name).await;
+    }
+    Ok(Some(TmuxText::from_bytes(value)))
+}
+
+/// Read a scalar session option and its origin in one tmux invocation.
+pub(crate) async fn effective(
+    core: &Core,
+    target: &str,
+    name: &str,
+) -> Result<Option<ResolvedOption>, Error> {
+    let scope = Scope::Session(target);
+    ensure_scope(core, scope, name).await?;
+    if name.contains('[') {
+        return Err(unreadable_option(name));
+    }
+    let Some(result) = show(core, scope, name, Some("-A")).await? else {
+        return Ok(None);
+    };
+    let stdout = result.stdout();
+    if stdout.is_empty() {
+        return Ok(None);
+    }
+    let row = stdout
+        .strip_suffix(b"\n")
+        .ok_or_else(|| unreadable_option(name))?;
+    let (effective_name, inherited, value) = listed_option(row, name)
+        .filter(|(label, _, bytes)| !label.contains('[') && !bytes.contains(&b'\n'))
+        .ok_or_else(|| unreadable_option(name))?;
+    ensure_scope(core, scope, effective_name).await?;
+    let value = if is_string_option(effective_name) {
+        decode_option_string(value).ok_or_else(|| unreadable_option(name))?
+    } else {
+        if option_schema(effective_name).is_none() {
+            return Err(unreadable_option(name));
+        }
+        TmuxText::from_bytes(value)
+    };
+    let value = OptionValue::decode(effective_name, value);
+    Ok(Some(if inherited {
+        ResolvedOption::Inherited(value)
+    } else {
+        ResolvedOption::Local(value)
+    }))
+}
+
+async fn show(
+    core: &Core,
+    scope: Scope<'_>,
+    name: &str,
+    flag: Option<&str>,
+) -> Result<Option<crate::CommandResult>, Error> {
+    let mut command = scope.apply(Command::new("show-options"));
+    if let Some(flag) = flag {
+        command = command.arg(flag);
+    }
+    let result = core
+        .execute(command.arg("--").arg(escape_format(name)))
+        .await?;
+    if result.success() {
+        return Ok(Some(result));
+    }
+
+    let failure = Error::from_refused_result("show-options", &result, None);
+    // An unset user option is unknown to tmux. A failed target lookup still
+    // reports its own error.
+    if name.starts_with('@')
+        && matches!(
+            failure,
+            Error::OptionRejected {
+                kind: crate::OptionErrorKind::Unknown,
+                ..
+            }
+        )
+    {
+        return Ok(None);
+    }
+
+    Err(failure)
+}
+
+fn is_string_option(name: &str) -> bool {
+    name.starts_with('@')
+        || option_schema(name).is_some_and(|schema| schema.kind() == OptionKind::Text)
+}
+
+/// Read the quoted spelling when the plain value cannot distinguish escapes.
+async fn legacy_text(core: &Core, scope: Scope<'_>, name: &str) -> Result<Option<TmuxText>, Error> {
+    let Some(result) = show(core, scope, name, None).await? else {
+        return Ok(None);
+    };
+    if result.stdout().is_empty() {
+        return Ok(None);
+    }
+    let rows = result
+        .stdout()
+        .strip_suffix(b"\n")
+        .ok_or_else(|| unreadable_option(name))?;
+
+    let decode_row = |row| {
+        listed_option(row, name)
+            .filter(|(_, _, value)| !value.contains(&b'\n'))
+            .and_then(|(_, _, value)| decode_option_string(value))
+            .ok_or_else(|| unreadable_option(name))
+    };
+    if name.starts_with('@') {
+        return decode_row(rows).map(Some);
+    }
+
+    // An unindexed array can print multiple values. Preserve the line
+    // separator of the usual value-only read.
+    let mut bytes = Vec::new();
+    for (index, row) in rows.split(|byte| *byte == b'\n').enumerate() {
+        if index > 0 {
+            bytes.push(b'\n');
+        }
+        bytes.extend_from_slice(decode_row(row)?.as_bytes());
+    }
+    Ok(Some(TmuxText::from(bytes)))
+}
+
+fn unreadable_option(name: &str) -> Error {
+    Error::UnreadableOptionValue {
+        option: name.to_owned(),
+    }
 }
 
 /// Read one option, decoded by its declared kind.
@@ -193,7 +283,7 @@ pub(crate) async fn set_typed(
 ) -> Result<(), Error> {
     // A user option has no entry in the table, and neither has a name newer
     // than it; both go to tmux as written.
-    if let Some(schema) = crate::option_schema(name) {
+    if let Some(schema) = option_schema(name) {
         schema
             .check(&value)
             .map_err(|reason| Error::OptionValueRefused {
@@ -303,7 +393,7 @@ async fn ensure_scope(core: &Core, scope: Scope<'_>, name: &str) -> Result<(), E
 
     // `option_schema` resolves the name the way tmux does: it drops an index,
     // maps the legacy spellings, and takes an unambiguous prefix.
-    let Some(schema) = crate::option_schema(name) else {
+    let Some(schema) = option_schema(name) else {
         // tmux will answer "unknown option" itself, and its message names what
         // it could not resolve better than a guess here would.
         return Ok(());
@@ -399,13 +489,6 @@ pub(crate) async fn hook_slots(core: &Core, scope: Scope<'_>) -> Result<Vec<Stri
         .filter(|slot| slot.contains('['))
         .map(ToOwned::to_owned)
         .collect())
-}
-
-/// Split a `name[index]` slot into its parts.
-pub(crate) fn split_slot(slot: &str) -> Option<(&str, u32)> {
-    let (name, rest) = slot.split_once('[')?;
-    let index = rest.strip_suffix(']')?.parse().ok()?;
-    Some((name, index))
 }
 
 /// Read every hook that is set at one scope.
