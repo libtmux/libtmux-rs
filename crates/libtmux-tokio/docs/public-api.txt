@@ -210,6 +210,7 @@ function libtmux_tokio::Server::options: async fn(&self) -> Result<BTreeMap<Stri
 function libtmux_tokio::Server::over_control_mode: async fn(&self, sender: &libtmux_tokio::control::ControlSender) -> Result<Self, libtmux_tokio::Error>
 function libtmux_tokio::Server::owns_control_client: fn(&self, pid: u32) -> bool
 function libtmux_tokio::Server::pane_by_id: async fn(&self, id: &libtmux_tokio::PaneId) -> Result<Option<libtmux_tokio::Pane>, libtmux_tokio::Error>
+function libtmux_tokio::Server::pane_by_key: async fn(&self, key: &libtmux_tokio::PaneKey) -> Result<Option<libtmux_tokio::Pane>, libtmux_tokio::Error>
 function libtmux_tokio::Server::panes: async fn(&self) -> Result<Vec<libtmux_tokio::Pane>, libtmux_tokio::Error>
 function libtmux_tokio::Server::prompt_history: async fn(&self, kind: libtmux_tokio::PromptKind) -> Result<Vec<libtmux_tokio::TmuxText>, libtmux_tokio::Error>
 function libtmux_tokio::Server::require_generation: async fn(&self, expected: libtmux_tokio::ServerGeneration) -> Result<(), libtmux_tokio::Error>
