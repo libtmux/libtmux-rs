@@ -143,6 +143,14 @@ The [scoped control example](https://github.com/libtmux/libtmux-rs/blob/master/c
 reads the build session and window IDs through the same attached client.
 The original server still owns its ordinary client.
 
+In the private-socket example above, replace the `cargo run` line with:
+
+```sh
+cargo run -p libtmux --features control-mode --example scoped_control -- "$socket"
+```
+
+It prints `read the build session over control`.
+
 ## Describe a session
 
 `NewSession` describes what to create. Constructing it performs no I/O.
