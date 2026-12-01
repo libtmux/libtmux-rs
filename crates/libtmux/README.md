@@ -133,6 +133,16 @@ checks that the reader preserved them, then stops that daemon.
 It prints `mixed runtime`. The [standalone consumer manifest](examples/api/consumer.toml)
 selects only `blocking` and `tokio`; the reader needs no test fixture feature.
 
+### Run commands over one attached client
+
+Enable `control-mode` with the blocking or Tokio client. On tmux 3.7 and
+newer, `server.with_routed_control(session.key(), …)` attaches to that
+session for the callback. It waits for the connection to close on return,
+so you can remove the session through the original server.
+The [scoped control example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/scoped_control.rs)
+reads the build session and window IDs through the same attached client.
+The original server still owns its ordinary client.
+
 ## Describe a session
 
 `NewSession` describes what to create. Constructing it performs no I/O.
