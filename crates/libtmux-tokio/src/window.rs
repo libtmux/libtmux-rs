@@ -1121,6 +1121,34 @@ impl Window {
     /// # }
     /// ```
     pub async fn link_to(&self, session: &Session, index: Option<i32>) -> Result<(), Error> {
+        self.link_with(session, index, Command::new("link-window"))
+            .await
+    }
+
+    /// Link this window into `session` and leave its current window selected.
+    ///
+    /// This is tmux's `link-window -d`. Use an explicit index to choose the
+    /// placement, or `None` to let tmux choose a free index.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Window::link_to`], including refusal
+    /// when another window occupies the requested index.
+    pub async fn link_to_detached(
+        &self,
+        session: &Session,
+        index: Option<i32>,
+    ) -> Result<(), Error> {
+        self.link_with(session, index, Command::new("link-window").arg("-d"))
+            .await
+    }
+
+    async fn link_with(
+        &self,
+        session: &Session,
+        index: Option<i32>,
+        command: Command,
+    ) -> Result<(), Error> {
         self.core
             .require_same_instance(&session.core, "link-window")?;
         let target = index.map_or_else(
@@ -1131,7 +1159,7 @@ impl Window {
         listing::mutate(
             &self.core,
             "link-window",
-            Command::new("link-window")
+            command
                 .arg("-s")
                 .arg(self.id().to_string())
                 .arg("-t")
