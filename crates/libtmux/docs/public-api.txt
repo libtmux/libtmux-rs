@@ -41,6 +41,7 @@ struct libtmux::NewWindow = libtmux_core::new_window::NewWindow
 struct libtmux::ObjectKey = libtmux_core::receipt::ObjectKey
 struct libtmux::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux::PaneId = libtmux_core::target::PaneId
+struct libtmux::PaneProgram = libtmux_core::pane_program::PaneProgram
 struct libtmux::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
 struct libtmux::ReleaseSuffix = libtmux_core::version::ReleaseSuffix
 struct libtmux::ReleaseVersion = libtmux_core::version::ReleaseVersion
