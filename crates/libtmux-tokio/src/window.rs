@@ -22,7 +22,7 @@ use crate::session::Session;
 use crate::snapshot::{Availability, FieldRef, WindowFields, WindowInfo};
 use crate::snapshot::{WindowProjection, stored_time};
 use crate::target::{SessionId, WindowId};
-use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
+use crate::{Command, CommandResult, Error, ObjectKind, PaneProgram, TmuxArg};
 
 mod link;
 mod navigation;
@@ -706,16 +706,42 @@ impl Window {
         command: Option<impl Into<OsString>>,
         respawn_mode: Respawn,
     ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| match command {
+            Some(command) => respawn.arg("--").arg(command.into()),
+            None => respawn,
+        })
+        .await
+    }
+
+    /// Restart the window with an executable and literal arguments.
+    ///
+    /// The effect on the window is the same as [`Self::respawn`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the restart, including a live
+    /// process under [`Respawn::OnlyIfDead`].
+    pub async fn respawn_program(
+        &mut self,
+        program: PaneProgram,
+        respawn_mode: Respawn,
+    ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| respawn.pane_program(program))
+            .await
+    }
+
+    async fn respawn_with(
+        &mut self,
+        respawn_mode: Respawn,
+        append_command: impl FnOnce(Command) -> Command,
+    ) -> Result<&mut Self, Error> {
         let mut respawn = Command::new("respawn-window")
             .arg("-t")
             .arg(self.id().to_string());
         if respawn_mode.kills() {
             respawn = respawn.arg("-k");
         }
-        if let Some(command) = command {
-            respawn = respawn.arg("--").arg(command.into());
-        }
-
+        let respawn = append_command(respawn);
         listing::mutate(&self.core, "respawn-window", respawn).await?;
         self.refresh()
             .await

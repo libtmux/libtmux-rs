@@ -209,3 +209,17 @@ fn control_records_refuse_embedded_delimiters_and_bound_quoting_before_rendering
     );
     assert!(chain.control_mode_line_bounded(line.len() - 1).is_none());
 }
+
+#[test]
+fn control_records_keep_dollar_and_tilde_text_literal() {
+    let command = Command::new("new-window")
+        .arg("--")
+        .sensitive_arg("/bin/sh")
+        .sensitive_arg(r#"exec "$0""#)
+        .sensitive_arg("$HOME")
+        .sensitive_arg("~/notes");
+    assert_eq!(
+        command.control_mode_line().as_deref(),
+        Some(r#"new-window -- /bin/sh "exec \"\$0\"" "\$HOME" "\~/notes""#)
+    );
+}
