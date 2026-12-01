@@ -683,7 +683,7 @@
     "crates/libtmux-core/src/ordinary_capture.rs": "ce54638dd8a0541c3ea9ed356170cf1f604612a7ed697cc4da5da468ae60b3fa",
     "crates/libtmux-core/src/ordinary_creation.rs": "90fca5f52f1740df3d6faaa1d870388ac02ee147100a84e55af6973f5245d10b",
     "crates/libtmux-core/src/ordinary_read.rs": "4a77818098198967adebe52bff65db35aa82dea6567554e5f9653d3b7e1b5fcd",
-    "crates/libtmux-core/src/pane_program.rs": "e2ab64012fc6067576318c84d9efbb0313234682baa7d6e9d473975b08f65c12",
+    "crates/libtmux-core/src/pane_program.rs": "de7f45e66b683b93aad1d430fba8bddcc0ebc31be7d4d6e0b68c9e7d557dbfe0",
     "crates/libtmux-core/src/pane_values.rs": "21ff8711ad7beabf9b7111caacd9cfd71e557679e7ea8930bfa4e550c8d9bc2b",
     "crates/libtmux-core/src/placement.rs": "8cfabbb54af92fc8670de9b2eacf600758c23a9d017d9994ab89d1753fd71c4b",
     "crates/libtmux-core/src/plan.rs": "b97a534a97c008cbfc8695af90ef803772e6a9f25ef83b3c76e94aa4048d1dcb",

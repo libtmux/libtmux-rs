@@ -11,6 +11,10 @@ use crate::{Command, Operand};
 /// arguments are redacted in command diagnostics. A creation receipt identifies
 /// the pane. The program may exit before you observe it.
 ///
+/// The subprocess transport accepts operating-system strings. A command sent
+/// directly over a control connection must fit one UTF-8 record. Such a command
+/// refuses arguments containing non-UTF-8 bytes, carriage returns or newlines.
+///
 /// # Examples
 ///
 /// ```

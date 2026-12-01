@@ -950,7 +950,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "7e796c6384f10f8ceec4aad7d997f4d9ae6a15bb878d8cbd2b2d0ec0c9c59155"
+    "sha256": "e8d5eb5ddb942e98eccb08bf77f343578cfb320d2399bae179367ea214d58764"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
