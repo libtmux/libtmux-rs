@@ -32,6 +32,8 @@ version to avoid one.
 
 ### Changed
 
+- The Rust quick start tests an interactive greeter, from its first prompt
+  to its exit status. The example runs against a private tmux socket. (#238)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
