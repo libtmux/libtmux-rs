@@ -8,7 +8,8 @@ use super::{
     Chainable, Effects, Op, Operation, Safety, Scope, SessionTarget, Slot, WindowSlot, WindowTarget,
 };
 use super::{Resolver, WINDOW_FORMAT};
-use crate::Command;
+use crate::pane_program::PaneCommand;
+use crate::{Command, PaneProgram};
 
 /// Create a window in a session.
 ///
@@ -57,18 +58,7 @@ pub struct NewWindow {
         schemars(with = "Option<crate::plan::wire::Argument>")
     )]
     start_directory: Option<OsString>,
-    #[cfg_attr(
-        feature = "serde",
-        serde(
-            serialize_with = "crate::plan::wire::optional_argument",
-            deserialize_with = "crate::plan::wire::parse_optional_argument"
-        )
-    )]
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "Option<crate::plan::wire::Argument>")
-    )]
-    command: Option<OsString>,
+    command: Option<PaneCommand>,
     #[cfg_attr(
         feature = "serde",
         serde(
@@ -148,10 +138,19 @@ impl NewWindow {
         self
     }
 
-    /// Run this instead of a shell in the window's pane.
+    /// Run a shell command in the window's pane.
     #[must_use]
     pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
+        self.command = Some(PaneCommand::Shell(command.into()));
+        self
+    }
+
+    /// Run an executable with literal arguments in the window's pane.
+    ///
+    /// Replaces a previous [shell command](Self::command) or program.
+    #[must_use]
+    pub fn program(mut self, program: PaneProgram) -> Self {
+        self.command = Some(PaneCommand::Program(program));
         self
     }
 
@@ -168,9 +167,7 @@ impl NewWindow {
         if let Some(directory) = &self.start_directory {
             request = request.start_directory(directory);
         }
-        if let Some(command) = &self.command {
-            request = request.command(command);
-        }
+        request.command.clone_from(&self.command);
         for (name, value) in &self.environment {
             request = request.environment(name, value);
         }

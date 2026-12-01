@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 660/660 (100%). Full declared coverage
+All-feature Tokio declarations covered: 663/663 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,18 +21,18 @@ need individual positive mappings.
 
 | Package | Public records |
 | --- | ---: |
-| `libtmux-core` | 2936 |
-| `libtmux-blocking` | 731 |
-| `libtmux-tokio` | 660 |
-| `libtmux` | 74 |
+| `libtmux-core` | 2949 |
+| `libtmux-blocking` | 734 |
+| `libtmux-tokio` | 663 |
+| `libtmux` | 75 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
 | declaration-difference | 5 |
-| matching | 395 |
+| matching | 396 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
-| runtime-async-only | 258 |
+| runtime-async-only | 260 |
 
 Raw missing paths can represent different runtime interfaces or additional
 native entry points. The reviewed comparison below retains every raw declaration
@@ -40,9 +40,9 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 395 | 141 |
+| matching | 396 | 141 |
 | native-addition | 73 | 29 |
-| runtime-async-only | 258 | 258 |
+| runtime-async-only | 260 | 260 |
 | verified-adapter | 7 | 5 |
 
 ## Object and workflow methods
@@ -57,14 +57,14 @@ obligations.
 | --- | ---: | ---: | ---: | ---: |
 | `Server` | 124 | 112 | 112 | 0 |
 | `Session` | 50 | 50 | 50 | 0 |
-| `Window` | 57 | 57 | 57 | 0 |
-| `Pane` | 76 | 76 | 76 | 0 |
+| `Window` | 58 | 58 | 58 | 0 |
+| `Pane` | 77 | 77 | 77 | 0 |
 | `Client` | 22 | 22 | 22 | 0 |
 | `WindowLink` | 7 | 7 | 7 | 0 |
 | `ServerBuilder` | 10 | 10 | 10 | 0 |
 | `CaptureOptions` | 0 | 0 | 0 | 9 |
-| `NewWindowOptions` | 0 | 0 | 0 | 11 |
-| `SplitOptions` | 0 | 0 | 0 | 11 |
+| `NewWindowOptions` | 0 | 0 | 0 | 12 |
+| `SplitOptions` | 0 | 0 | 0 | 12 |
 | `JoinOptions` | 0 | 0 | 0 | 3 |
 | `control::ControlSender` | 17 | 11 | 11 | 0 |
 | `control::ControlEvents` | 3 | 3 | 3 | 0 |
@@ -78,15 +78,15 @@ counts that surface once.
 
 | Group | Shared core | Facade | Uncovered Tokio | Native additions | Different declarations |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| builders | 49 | 1 | 0 | 0 | 0 |
+| builders | 50 | 1 | 0 | 0 | 0 |
 | configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
 | control-and-streams | 285 | 1 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
 | output-and-errors | 456 | 8 | 0 | 3 | 0 |
-| plans | 482 | 1 | 0 | 0 | 0 |
+| plans | 484 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |
-| shared-and-other-types | 1102 | 48 | 0 | 0 | 0 |
+| shared-and-other-types | 1112 | 49 | 0 | 0 | 0 |
 | snapshots-and-identities | 180 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 
@@ -139,20 +139,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 660 | 731 | 0 | 0 |
-| `control-mode` | 529 | 600 | 0 | 0 |
-| `control-plan` | 551 | 622 | 0 | 0 |
-| `default` | 515 | 553 | 0 | 0 |
-| `derive` | 516 | 554 | 0 | 0 |
-| `full` | 589 | 660 | 0 | 0 |
-| `no-default` | 478 | 516 | 0 | 0 |
-| `plan` | 499 | 537 | 0 | 0 |
-| `query` | 515 | 553 | 0 | 0 |
-| `schema` | 478 | 516 | 0 | 0 |
-| `serde` | 478 | 516 | 0 | 0 |
-| `test-support` | 548 | 586 | 0 | 0 |
-| `tracing` | 478 | 516 | 0 | 0 |
-| `unstable-fuzzing` | 566 | 637 | 0 | 0 |
+| `all` | 663 | 734 | 0 | 0 |
+| `control-mode` | 532 | 603 | 0 | 0 |
+| `control-plan` | 554 | 625 | 0 | 0 |
+| `default` | 518 | 556 | 0 | 0 |
+| `derive` | 519 | 557 | 0 | 0 |
+| `full` | 592 | 663 | 0 | 0 |
+| `no-default` | 481 | 519 | 0 | 0 |
+| `plan` | 502 | 540 | 0 | 0 |
+| `query` | 518 | 556 | 0 | 0 |
+| `schema` | 481 | 519 | 0 | 0 |
+| `serde` | 481 | 519 | 0 | 0 |
+| `test-support` | 551 | 589 | 0 | 0 |
+| `tracing` | 481 | 519 | 0 | 0 |
+| `unstable-fuzzing` | 569 | 640 | 0 | 0 |
 
 ## Feature routing and proof limits
 

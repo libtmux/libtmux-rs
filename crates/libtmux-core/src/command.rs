@@ -266,6 +266,12 @@ impl Command {
         Some(line)
     }
 
+    /// Append a literal pane process to a creation or respawn request.
+    #[doc(hidden)]
+    pub fn pane_program(self, program: crate::PaneProgram) -> Self {
+        crate::pane_program::PaneCommand::Program(program).append_to(self)
+    }
+
     /// Append one sensitive logical argument.
     ///
     /// The value is dispatched exactly but diagnostics use one
