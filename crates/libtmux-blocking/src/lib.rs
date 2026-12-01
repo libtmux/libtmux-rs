@@ -87,8 +87,8 @@ pub use libtmux_core::options::{
 pub use libtmux_core::{
     Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedPane,
     CreatedSession, CreatedWindow, CreationReceipt, EngineCapabilities, NewSession, NewWindow,
-    PaneKey, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane, WindowKey,
-    WindowLinkSnapshot, WindowSnapshot,
+    PaneKey, PaneProgram, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane,
+    WindowKey, WindowLinkSnapshot, WindowSnapshot,
 };
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]

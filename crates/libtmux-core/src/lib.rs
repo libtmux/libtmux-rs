@@ -27,6 +27,7 @@ pub mod options;
 mod ordinary_capture;
 mod ordinary_creation;
 mod ordinary_read;
+mod pane_program;
 mod pane_values;
 mod placement;
 #[cfg(feature = "plan")]
@@ -68,6 +69,7 @@ pub use operand::{Operand, OperandKind, argv_operand};
 pub use ordinary_capture::OrdinaryCapturePrefix;
 pub use ordinary_creation::CreationNonce;
 pub use ordinary_read::{OrdinaryGenerationProbe, OrdinaryPaneObservation, OrdinaryPaneProbe};
+pub use pane_program::PaneProgram;
 pub use pane_values::{CaptureOptions, CapturedLine, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;

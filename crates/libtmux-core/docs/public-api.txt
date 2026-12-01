@@ -450,6 +450,7 @@ function libtmux_core::NewSession::new: fn(name: impl Into<libtmux_core::TmuxArg
 function libtmux_core::NewSession::operands: fn(&self, print_format: &str) -> Vec<libtmux_core::Operand>
 function libtmux_core::NewSession::ordinary_arguments: fn(&self, nonce: libtmux_core::CreationNonce) -> Vec<std::ffi::OsString>
 function libtmux_core::NewSession::ordinary_operands: fn(&self, nonce: libtmux_core::CreationNonce) -> Vec<libtmux_core::Operand>
+function libtmux_core::NewSession::program: fn(self, program: libtmux_core::PaneProgram) -> Self
 function libtmux_core::NewSession::size: fn(self, width: u32, height: u32) -> Self
 function libtmux_core::NewSession::start_directory: fn(self, directory: impl Into<libtmux_core::TmuxArg>) -> Self
 function libtmux_core::NewSession::window_name: fn(self, name: impl Into<libtmux_core::TmuxArg>) -> Self
@@ -460,6 +461,7 @@ function libtmux_core::NewWindow::index: fn(self, index: impl Into<i64>) -> Self
 function libtmux_core::NewWindow::new: fn(name: impl Into<libtmux_core::TmuxArg>) -> Self
 function libtmux_core::NewWindow::ordinary_arguments: fn(&self, session: &libtmux_core::SessionKey, nonce: libtmux_core::CreationNonce) -> Vec<OsString>
 function libtmux_core::NewWindow::placement: const fn(self, placement: libtmux_core::WindowPlacement) -> Self
+function libtmux_core::NewWindow::program: fn(self, program: libtmux_core::PaneProgram) -> Self
 function libtmux_core::NewWindow::replace_existing: const fn(self) -> Self
 function libtmux_core::NewWindow::select: const fn(self) -> Self
 function libtmux_core::NewWindow::start_directory: fn(self, directory: impl Into<libtmux_core::TmuxArg>) -> Self
@@ -490,6 +492,9 @@ function libtmux_core::OutputLimits::max_stdout_bytes: const fn(self, bytes: usi
 function libtmux_core::OutputLimits::stderr_bytes: const fn(self) -> usize
 function libtmux_core::OutputLimits::stdout_bytes: const fn(self) -> usize
 function libtmux_core::PaneFields::for_target: fn(target: &'static str) -> Self
+function libtmux_core::PaneProgram::arg: fn(self, argument: impl Into<OsString>) -> Self
+function libtmux_core::PaneProgram::args: fn(self, arguments: impl IntoIterator<Item = impl Into<OsString>>) -> Self
+function libtmux_core::PaneProgram::new: fn(executable: impl Into<OsString>) -> io::Result<Self>
 function libtmux_core::PaneSnapshot::alternate_saved_x: const fn(&self) -> &u32
 function libtmux_core::PaneSnapshot::alternate_saved_y: const fn(&self) -> &u32
 function libtmux_core::PaneSnapshot::bracket_paste_flag: const fn(&self) -> libtmux_core::Availability<&bool>
@@ -608,6 +613,7 @@ function libtmux_core::SplitPane::full: const fn(self) -> Self
 function libtmux_core::SplitPane::new: const fn(direction: libtmux_core::SplitDirection) -> Self
 function libtmux_core::SplitPane::ordinary_arguments: fn(&self, pane: &libtmux_core::PaneKey, nonce: libtmux_core::CreationNonce) -> Vec<OsString>
 function libtmux_core::SplitPane::ordinary_window_arguments: fn(&self, window: &libtmux_core::WindowKey, nonce: libtmux_core::CreationNonce) -> Vec<OsString>
+function libtmux_core::SplitPane::program: fn(self, program: libtmux_core::PaneProgram) -> Self
 function libtmux_core::SplitPane::select: const fn(self) -> Self
 function libtmux_core::SplitPane::size: const fn(self, size: libtmux_core::PaneSize) -> Self
 function libtmux_core::SplitPane::start_directory: fn(self, directory: impl Into<libtmux_core::TmuxArg>) -> Self
@@ -751,6 +757,7 @@ function libtmux_core::plan::NewWindow::focus: const fn(self) -> Self
 function libtmux_core::plan::NewWindow::index: const fn(self, index: u32) -> Self
 function libtmux_core::plan::NewWindow::name: fn(self, name: impl Into<OsString>) -> Self
 function libtmux_core::plan::NewWindow::new: fn(target: impl Into<libtmux_core::plan::SessionTarget>) -> Self
+function libtmux_core::plan::NewWindow::program: fn(self, program: libtmux_core::PaneProgram) -> Self
 function libtmux_core::plan::NewWindow::start_directory: fn(self, directory: impl Into<OsString>) -> Self
 function libtmux_core::plan::Op::effects: const fn(&self) -> libtmux_core::plan::Effects
 function libtmux_core::plan::Op::is_chainable: const fn(&self) -> bool
@@ -807,6 +814,7 @@ function libtmux_core::plan::SplitWindow::focus: const fn(self) -> Self
 function libtmux_core::plan::SplitWindow::from_pane: fn(target: impl Into<libtmux_core::plan::PaneTarget>) -> Self
 function libtmux_core::plan::SplitWindow::horizontal: const fn(self) -> Self
 function libtmux_core::plan::SplitWindow::new: fn(target: impl Into<libtmux_core::plan::WindowTarget>) -> Self
+function libtmux_core::plan::SplitWindow::program: fn(self, program: libtmux_core::PaneProgram) -> Self
 function libtmux_core::plan::SplitWindow::start_directory: fn(self, directory: impl Into<OsString>) -> Self
 function libtmux_core::plan::Step::indices: fn(&self) -> &[usize]
 function libtmux_core::plan::Step::is_empty: fn(&self) -> bool
@@ -970,6 +978,7 @@ impl Clone for libtmux_core::OrdinaryPaneObservation
 impl Clone for libtmux_core::OutputLimits
 impl Clone for libtmux_core::PaneDirection
 impl Clone for libtmux_core::PaneId
+impl Clone for libtmux_core::PaneProgram
 impl Clone for libtmux_core::PaneProgressState
 impl Clone for libtmux_core::PaneSize
 impl Clone for libtmux_core::PaneSnapshot
@@ -1189,6 +1198,7 @@ impl Debug for libtmux_core::OrdinaryVersionProbe
 impl Debug for libtmux_core::OutputLimits
 impl Debug for libtmux_core::PaneDirection
 impl Debug for libtmux_core::PaneId
+impl Debug for libtmux_core::PaneProgram
 impl Debug for libtmux_core::PaneProgressState
 impl Debug for libtmux_core::PaneSize
 impl Debug for libtmux_core::PaneSnapshot
@@ -1366,6 +1376,7 @@ impl Eq for libtmux_core::OptionScope
 impl Eq for libtmux_core::OutputLimits
 impl Eq for libtmux_core::PaneDirection
 impl Eq for libtmux_core::PaneId
+impl Eq for libtmux_core::PaneProgram
 impl Eq for libtmux_core::PaneProgressState
 impl Eq for libtmux_core::PaneSize
 impl Eq for libtmux_core::PaneSnapshot
@@ -1629,6 +1640,7 @@ impl PartialEq for libtmux_core::OptionScope
 impl PartialEq for libtmux_core::OutputLimits
 impl PartialEq for libtmux_core::PaneDirection
 impl PartialEq for libtmux_core::PaneId
+impl PartialEq for libtmux_core::PaneProgram
 impl PartialEq for libtmux_core::PaneProgressState
 impl PartialEq for libtmux_core::PaneSize
 impl PartialEq for libtmux_core::PaneSnapshot
@@ -2036,6 +2048,7 @@ struct libtmux_core::OrdinaryVersionProbe
 struct libtmux_core::OutputLimits
 struct libtmux_core::PaneFields<Target>
 struct libtmux_core::PaneId
+struct libtmux_core::PaneProgram
 struct libtmux_core::PaneSnapshot
 struct libtmux_core::ReleaseSuffix
 struct libtmux_core::ReleaseVersion
