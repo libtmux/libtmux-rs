@@ -35,9 +35,7 @@ fn array_scope(name: &str) -> options::Scope<'static> {
 impl Server {
     /// List the server option names.
     ///
-    /// Values are not included: tmux renders them for display with three
-    /// different quoting styles, so re-parsing them would be guesswork. Read
-    /// each value with [`Self::typed_option`], which decodes the exact bytes.
+    /// Read the value bytes with [`Self::typed_option`].
     ///
     /// Names are `String`, not [`crate::TmuxText`], because tmux's
     /// own are ASCII and every option method takes one as `&str`; a user
@@ -54,10 +52,8 @@ impl Server {
 
     /// Read every option set at this server, decoded by its declared kind.
     ///
-    /// Costs one tmux command per option, because each value is read as the
-    /// bytes tmux stored rather than the form it lists them in. Use
-    /// [`Self::option_names`] when only the names are wanted, and
-    /// [`Self::typed_option`] for one value.
+    /// Reads values individually. Use [`Self::option_names`] for names alone
+    /// and [`Self::typed_option`] for one value.
     ///
     /// An array option keeps the indexed name tmux lists it under, so
     /// `command-alias[0]` and `command-alias[1]` are separate entries.

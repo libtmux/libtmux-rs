@@ -65,6 +65,10 @@ required-features = ["blocking", "plan"]
 name = "shared_window"
 required-features = ["blocking"]
 
+[[example]]
+name = "session_palette"
+required-features = ["blocking"]
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]

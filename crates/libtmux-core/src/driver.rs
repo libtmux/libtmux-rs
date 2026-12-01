@@ -481,9 +481,19 @@ pub enum Error {
         detail: String,
     },
 
+    /// A named option reply could not be read as a value.
+    ///
+    /// The reply may contain array entries where the caller requested one
+    /// scalar option, or use a spelling that cannot be decoded losslessly.
+    #[error("cannot decode the tmux value for {option}. For arrays, read individual entries")]
+    UnreadableOptionValue {
+        /// The option name. The reply bytes are withheld.
+        option: String,
+    },
+
     /// The handle's scope is not one tmux keeps this option in.
     ///
-    /// Raised instead of sending the write, because tmux would not refuse it.
+    /// Raised before a write or when reading a session option's origin.
     /// tmux resolves an option by name rather than by the flags it was sent
     /// with, so `mouse` through a pane handle becomes the whole session's
     /// `mouse` and reports success. Reading it back through the same handle
@@ -491,10 +501,7 @@ pub enum Error {
     ///
     /// [`crate::options::OptionSchema::accepts`] answers ahead of the call, for a
     /// caller choosing a handle rather than reacting to a refusal.
-    #[error(
-        "tmux keeps {option} in {declared:?}, so writing it through a \
-         {requested:?} handle would land there instead"
-    )]
+    #[error("tmux keeps {option} in {declared:?}. A {requested:?} handle gives the wrong scope")]
     OptionScopeMismatch {
         /// The option that was asked for.
         option: String,
@@ -1552,6 +1559,10 @@ impl fmt::Debug for Error {
                 .debug_struct("AfterEffect")
                 .field("operation", operation)
                 .field("source", source)
+                .finish(),
+            Self::UnreadableOptionValue { option } => formatter
+                .debug_struct("UnreadableOptionValue")
+                .field("option", option)
                 .finish(),
             Self::OptionScopeMismatch {
                 option,

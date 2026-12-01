@@ -129,6 +129,7 @@ def test_native_fixture_readers_use_copied_builds() -> None:
         "libtmux|native_workflow",
         "libtmux|api_mixed",
         "libtmux|shared_window",
+        "libtmux|session_palette",
     }
     for row in rows:
         command = run_examples.cargo_build(row, readers)
