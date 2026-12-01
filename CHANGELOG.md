@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::pane_by_key` resolves a pane key from either client to a handle
+  for input and waits. Use `Server::capture` with the same key to read the
+  screen directly. (#222)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
