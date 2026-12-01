@@ -259,6 +259,7 @@ function libtmux_tokio::Server::window_by_id: async fn(&self, id: &libtmux_tokio
 function libtmux_tokio::Server::window_links: async fn(&self) -> Result<Vec<libtmux_tokio::WindowLink>, libtmux_tokio::Error>
 function libtmux_tokio::Server::windows: async fn(&self) -> Result<Vec<libtmux_tokio::Window>, libtmux_tokio::Error>
 function libtmux_tokio::Server::with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>
+function libtmux_tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux_tokio::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>
 function libtmux_tokio::Server::with_session: async fn<T, E>(&self, options: impl Into<libtmux_tokio::NewSession>, operation: impl AsyncFnOnce(&libtmux_tokio::Session) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>
 function libtmux_tokio::ServerBuilder::build: fn(self) -> Result<libtmux_tokio::Server, libtmux_tokio::Error>
 function libtmux_tokio::ServerBuilder::colors: const fn(self, colors: u16) -> Self

@@ -21,40 +21,73 @@ where
     CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
     Operation: AsyncFnOnce(&R) -> Result<T, E>,
 {
-    let (created, cleanup) = acquire(create, cleanup)
-        .await
-        .map_err(ScopeError::Creation)?;
-    let outcome = operation(&created).await;
+    run_owned(
+        operation_name,
+        async move {
+            let created = create.await?;
+            Ok((created.clone(), created))
+        },
+        cleanup,
+        operation,
+    )
+    .await
+}
 
-    match (outcome, cleanup.finish().await) {
-        (outcome, Ok(())) => outcome.map_err(ScopeError::Operation),
-        (Ok(value), Err(error)) => Err(ScopeError::Cleanup {
-            value,
-            cleanup: error.after_effect(operation_name),
-        }),
-        (Err(operation), Err(cleanup)) => Err(ScopeError::OperationAndCleanup {
-            operation,
-            cleanup: cleanup.after_effect(operation_name),
-        }),
+/// Hand the callback its borrowed resource while the supervisor owns cleanup.
+pub(crate) fn run_owned<R, Owner, T, E, Create, Cleanup, CleanupFuture, Operation>(
+    operation_name: &'static str,
+    create: Create,
+    cleanup: Cleanup,
+    operation: Operation,
+) -> impl Future<Output = Result<T, ScopeError<T, E>>>
+where
+    R: Send + 'static,
+    Owner: Send + 'static,
+    Create: Future<Output = Result<(R, Owner), Error>> + Send + 'static,
+    Cleanup: FnOnce(Owner) -> CleanupFuture + Send + 'static,
+    CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
+    Operation: AsyncFnOnce(&R) -> Result<T, E>,
+{
+    // The supervisor takes the attachment state on first poll. Keep that
+    // state out of the callback's future while the caller is doing other work.
+    let create = Box::pin(create);
+    async move {
+        let (created, cleanup) = acquire(create, cleanup)
+            .await
+            .map_err(ScopeError::Creation)?;
+        let outcome = operation(&created).await;
+
+        match (outcome, cleanup.finish().await) {
+            (outcome, Ok(())) => outcome.map_err(ScopeError::Operation),
+            (Ok(value), Err(error)) => Err(ScopeError::Cleanup {
+                value,
+                cleanup: error.after_effect(operation_name),
+            }),
+            (Err(operation), Err(cleanup)) => Err(ScopeError::OperationAndCleanup {
+                operation,
+                cleanup: cleanup.after_effect(operation_name),
+            }),
+        }
     }
 }
 
-async fn acquire<R, Create, Cleanup, CleanupFuture>(
+async fn acquire<R, Owner, Create, Cleanup, CleanupFuture>(
     create: Create,
     cleanup: Cleanup,
 ) -> Result<(R, ScopeCleanup), Error>
 where
-    R: Clone + Send + 'static,
-    Create: Future<Output = Result<R, Error>> + Send + 'static,
-    Cleanup: FnOnce(R) -> CleanupFuture + Send + 'static,
+    R: Send + 'static,
+    Owner: Send + 'static,
+    Create: Future<Output = Result<(R, Owner), Error>> + Send + 'static,
+    Cleanup: FnOnce(Owner) -> CleanupFuture + Send + 'static,
     CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
 {
     let (handoff, receive) = oneshot::channel();
     #[cfg(feature = "tracing")]
     let (observed, observation) = oneshot::channel();
     let supervisor = async move {
-        let outcome = create.await.map(|created| {
-            let cleanup = ScopeCleanup::new(cleanup(created.clone()));
+        let outcome = create.await.map(|(created, owner)| {
+            let cleanup = ScopeCleanup::new(cleanup(owner));
             (created, cleanup)
         });
         #[cfg(feature = "tracing")]

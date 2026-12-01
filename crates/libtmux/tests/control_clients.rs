@@ -64,6 +64,54 @@ fn native_control_types_limits_and_errors_are_available_through_the_facade() {
     guard.shutdown().unwrap();
 }
 
+#[cfg(feature = "blocking")]
+#[test]
+fn a_routed_scope_refuses_foreign_anchors_and_detaches_when_the_body_unwinds() {
+    use libtmux::blocking as client;
+
+    let guard = client::test::TestServer::new().unwrap();
+    let server = guard.server();
+    let anchor = guard.session("build").unwrap();
+    let foreign = client::Server::builder()
+        .socket_path(guard.socket_path().with_extension("other"))
+        .build()
+        .unwrap();
+    let result = foreign.with_routed_control(anchor.key(), |_| Ok::<(), ()>(()));
+    assert!(matches!(
+        result,
+        Err(client::ScopeError::Creation(
+            libtmux::Error::ServerMismatch { .. }
+        ))
+    ));
+    if server
+        .daemon_version()
+        .unwrap()
+        .managed_control_eligible(true)
+    {
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _: Result<(), client::ScopeError<(), ()>> =
+                server.with_routed_control(anchor.key(), |routed| {
+                    assert!(
+                        routed
+                            .clients()
+                            .unwrap()
+                            .iter()
+                            .any(client::Client::is_control_mode)
+                    );
+                    panic!("the caller abandoned its saved route")
+                });
+        }));
+        let panic = unwound.expect_err("the attached callback must run");
+        assert_eq!(
+            panic.downcast_ref::<&str>(),
+            Some(&"the caller abandoned its saved route")
+        );
+        assert!(server.clients().unwrap().is_empty());
+    }
+    foreign.shutdown().unwrap();
+    guard.shutdown().unwrap();
+}
+
 #[cfg(feature = "tokio")]
 #[tokio::test]
 async fn tokio_control_uses_the_same_shared_limits_and_block_result_through_the_facade() {

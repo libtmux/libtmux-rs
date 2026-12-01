@@ -61,6 +61,10 @@ required-features = ["blocking", "tokio"]
 name = "native_workflow"
 required-features = ["blocking", "plan"]
 
+[[example]]
+name = "scoped_control"
+required-features = ["blocking", "control-mode"]
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]

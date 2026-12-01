@@ -23,6 +23,27 @@
       ]
     },
     {
+      "id": "closure-server-with-routed-control",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux_blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux_blocking::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux_tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux_tokio::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-blocking/src/server/operations.rs",
+          "contains": "pub fn with_routed_control"
+        },
+        {
+          "source": "crates/libtmux-tokio/src/server/operations.rs",
+          "contains": "pub async fn with_routed_control"
+        }
+      ]
+    },
+    {
       "id": "closure-server-with-session",
       "kind": "closure-adapter",
       "blocking": [

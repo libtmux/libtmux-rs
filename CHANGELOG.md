@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::with_routed_control` attaches a control client to a session for
+  a callback. Both clients confirm shutdown on return, and Tokio
+  supervises cleanup after cancellation. (#241)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
