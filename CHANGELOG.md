@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `PaneProgram` supplies executable and argument boundaries for session,
+  window and pane creation, respawn and shared plans. Empty arguments
+  remain distinct. (#162)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
