@@ -382,8 +382,8 @@ pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 #[doc(hidden)]
 pub use internal::environment::__fuzz_environment_listing;
 pub use libtmux_core::options::{
-    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, names as option_names,
-    option_schema,
+    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, ResolvedOption,
+    names as option_names, option_schema,
 };
 pub use libtmux_core::{
     Availability, ClientSnapshot, PaneProgressState, PaneSnapshot, SessionSnapshot, WindowSnapshot,

@@ -27,6 +27,7 @@ enum libtmux_blocking::PromptKind = libtmux_core::server_types::PromptKind
 enum libtmux_blocking::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux_blocking::RequestTimeout
 enum libtmux_blocking::ResizeDirection = libtmux_core::window_values::ResizeDirection
+enum libtmux_blocking::ResolvedOption = libtmux_core::options::ResolvedOption
 enum libtmux_blocking::Respawn = libtmux_core::window_values::Respawn
 enum libtmux_blocking::Rotation = libtmux_core::window_values::Rotation
 enum libtmux_blocking::ScopeError = libtmux_core::driver::scoped::ScopeError
@@ -296,6 +297,7 @@ function libtmux_blocking::Session::cmd: fn(&self, command: libtmux_blocking::Co
 function libtmux_blocking::Session::created: fn(&self) -> SystemTime
 function libtmux_blocking::Session::detach_clients: fn(&self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Session::display: fn(&self, message: &str) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Session::effective_option: fn(&self, name: &str) -> Result<Option<libtmux_blocking::ResolvedOption>, libtmux_blocking::Error>
 function libtmux_blocking::Session::environment: fn(&self, name: &str) -> Result<Option<libtmux_blocking::EnvironmentEntry>, libtmux_blocking::Error>
 function libtmux_blocking::Session::environment_all: fn(&self) -> Result<BTreeMap<String, libtmux_blocking::EnvironmentEntry>, libtmux_blocking::Error>
 function libtmux_blocking::Session::format: fn(&self, template: &str) -> Result<libtmux_blocking::TmuxText, libtmux_blocking::Error>

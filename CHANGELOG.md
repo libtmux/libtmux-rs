@@ -24,6 +24,13 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Session::effective_option` reports whether a scalar value is local or
+  inherited. The palette example restores both states. Both clients
+  preserve empty local strings, literal option bytes and dollar signs when
+  writing over control mode. (#240)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
