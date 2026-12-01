@@ -284,7 +284,8 @@ A tmux window can appear at different indexes in two sessions. The
 [shared-window example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/shared_window.rs)
 links a build window into a review session, moves that link to the next
 index, then unlinks it. The reviewer stays on their original window. The
-build pane keeps running in the work session.
+build pane keeps running in the work session after the unlink. The example
+then cleans up both of its sessions.
 
 From a checkout, run it on a private socket:
 
