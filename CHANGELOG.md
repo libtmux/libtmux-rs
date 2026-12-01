@@ -45,6 +45,9 @@ version to avoid one.
   through `get_tmux_capabilities`. (#158, #259)
 - `install_executable_bytes` preserves non-UTF-8 fixture script bytes through
   the readiness check in both native clients. (#262)
+- `Window::link_to_detached` and `WindowLink::move_to_detached` place a
+  shared window without selecting it in the destination session. Both
+  clients support the native `-d` behaviour. (#221, #242)
 
 ### Changed
 
