@@ -24,6 +24,7 @@ enum libtmux_tokio::Principal = libtmux_core::server_types::Principal
 enum libtmux_tokio::PromptKind = libtmux_core::server_types::PromptKind
 enum libtmux_tokio::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux_tokio::ResizeDirection = libtmux_core::window_values::ResizeDirection
+enum libtmux_tokio::ResolvedOption = libtmux_core::options::ResolvedOption
 enum libtmux_tokio::Respawn = libtmux_core::window_values::Respawn
 enum libtmux_tokio::Rotation = libtmux_core::window_values::Rotation
 enum libtmux_tokio::ScopeError = libtmux_core::driver::scoped::ScopeError
@@ -277,6 +278,7 @@ function libtmux_tokio::Session::cmd: async fn(&self, command: libtmux_tokio::Co
 function libtmux_tokio::Session::created: fn(&self) -> SystemTime
 function libtmux_tokio::Session::detach_clients: async fn(&self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Session::display: async fn(&self, message: &str) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Session::effective_option: async fn(&self, name: &str) -> Result<Option<libtmux_tokio::ResolvedOption>, libtmux_tokio::Error>
 function libtmux_tokio::Session::environment: async fn(&self, name: &str) -> Result<Option<libtmux_tokio::EnvironmentEntry>, libtmux_tokio::Error>
 function libtmux_tokio::Session::environment_all: async fn(&self) -> Result<BTreeMap<String, libtmux_tokio::EnvironmentEntry>, libtmux_tokio::Error>
 function libtmux_tokio::Session::format: async fn(&self, template: &str) -> Result<libtmux_tokio::TmuxText, libtmux_tokio::Error>
