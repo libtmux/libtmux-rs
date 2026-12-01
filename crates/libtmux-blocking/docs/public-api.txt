@@ -224,6 +224,7 @@ function libtmux_blocking::Server::options: fn(&self) -> Result<BTreeMap<String,
 function libtmux_blocking::Server::over_control_mode: fn(&self, sender: &libtmux_blocking::control::ControlSender) -> Result<Self, libtmux_blocking::Error>
 function libtmux_blocking::Server::owns_control_client: fn(&self, pid: u32) -> bool
 function libtmux_blocking::Server::pane_by_id: fn(&self, id: &libtmux_blocking::PaneId) -> Result<Option<libtmux_blocking::Pane>, libtmux_blocking::Error>
+function libtmux_blocking::Server::pane_by_key: fn(&self, key: &libtmux_blocking::PaneKey) -> Result<Option<libtmux_blocking::Pane>, libtmux_blocking::Error>
 function libtmux_blocking::Server::panes: fn(&self) -> Result<Vec<libtmux_blocking::Pane>, libtmux_blocking::Error>
 function libtmux_blocking::Server::prompt_history: fn(&self, kind: libtmux_blocking::PromptKind) -> Result<Vec<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
 function libtmux_blocking::Server::require_generation: fn(&self, expected: libtmux_blocking::ServerGeneration) -> Result<(), libtmux_blocking::Error>
