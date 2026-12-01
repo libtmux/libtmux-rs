@@ -281,6 +281,7 @@ function libtmux_blocking::Server::window_links: fn(&self) -> Result<Vec<libtmux
 function libtmux_blocking::Server::windows: fn(&self) -> Result<Vec<libtmux_blocking::Window>, libtmux_blocking::Error>
 function libtmux_blocking::Server::with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>
 function libtmux_blocking::Server::with_executable: fn(self, executable: impl Into<OsString>) -> Self
+function libtmux_blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux_blocking::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>
 function libtmux_blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux_blocking::NewSession>, operation: impl FnOnce(&libtmux_blocking::Session) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>
 function libtmux_blocking::ServerBuilder::build: fn(self) -> Result<libtmux_blocking::Server, libtmux_blocking::Error>
 function libtmux_blocking::ServerBuilder::colors: const fn(self, colors: u16) -> Self

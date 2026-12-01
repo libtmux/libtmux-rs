@@ -69,6 +69,10 @@ required-features = ["blocking", "plan"]
 name = "session_palette"
 required-features = ["blocking"]
 
+[[example]]
+name = "scoped_control"
+required-features = ["blocking", "control-mode"]
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]

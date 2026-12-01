@@ -245,6 +245,7 @@
         "windows",
         "with_channel_lock",
         "with_executable",
+        "with_routed_control",
         "with_session"
       ],
       "ServerBuilder": [
@@ -713,6 +714,7 @@
         "window_links",
         "windows",
         "with_channel_lock",
+        "with_routed_control",
         "with_session"
       ],
       "ServerBuilder": [
@@ -954,7 +956,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "9655637e4d6a2903ece4df8f0e140b513b69ed5c5b8008e1d47d239aac7a802c"
+    "sha256": "e9f10013e7ead1ed7ec987b6acebd2d42912a212b40ef095a28dce2c13984b9c"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -964,15 +966,15 @@
   },
   "coverage": {
     "libtmux": 75,
-    "libtmux-blocking": 736,
+    "libtmux-blocking": 737,
     "libtmux-core": 2960,
-    "libtmux-tokio": 665
+    "libtmux-tokio": 666
   },
   "declared_function_counts": {
     "matching": 141,
     "native-addition": 29,
     "runtime-async-only": 261,
-    "verified-adapter": 5
+    "verified-adapter": 6
   },
   "driver_aliases": {
     "libtmux-blocking": {
@@ -1197,7 +1199,7 @@
     "matching": 397,
     "native-addition": 73,
     "runtime-async-only": 261,
-    "verified-adapter": 7
+    "verified-adapter": 8
   },
   "feature_comparison": [
     {
@@ -1410,7 +1412,7 @@
         ]
       },
       "manifest": "crates/libtmux/Cargo.toml",
-      "manifest_sha256": "a886f1a6df6ffe0f6593bdf96418dbd3823294a3378d1b3a1cd15762774724b7",
+      "manifest_sha256": "7ae5823e25eaf303653d8e42394135d9e346f3991c8189e1e480cf34ef84d93d",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -1969,6 +1971,11 @@
           "attribute": "#[cfg(feature = \"unstable-fuzzing\")]",
           "following": "#[doc(hidden)]",
           "source": "crates/libtmux-blocking/src/server/keys.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub fn with_routed_control<T, E>(",
+          "source": "crates/libtmux-blocking/src/server/operations.rs"
         },
         {
           "attribute": "#[cfg(feature = \"query\")]",
@@ -5335,6 +5342,11 @@
           "attribute": "#[cfg(feature = \"unstable-fuzzing\")]",
           "following": "#[doc(hidden)]",
           "source": "crates/libtmux-tokio/src/server/keys.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub async fn with_routed_control<T, E>(",
+          "source": "crates/libtmux-tokio/src/server/operations.rs"
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
@@ -12040,6 +12052,29 @@
           ]
         },
         {
+          "blocking": "function libtmux_blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux_blocking::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux_blocking::ScopeError<T, E>>",
+          "key": "function Server::with_routed_control",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux_tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux_tokio::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux_tokio::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-server-with-routed-control",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-server-with-routed-control",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
           "blocking": "function libtmux_blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux_blocking::NewSession>, operation: impl FnOnce(&libtmux_blocking::Session) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>",
           "blocking_output": "Result<T, libtmux_blocking::ScopeError<T, E>>",
           "key": "function Server::with_session",
@@ -14816,8 +14851,8 @@
     },
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
-      "records": 736,
-      "sha256": "22aed4f9db2f6dc7e2a3b4b254d3cdb9d46204a34419891734eb3b33a7016eb3"
+      "records": 737,
+      "sha256": "6b85075552b60f75a8649cafd59ddd502a26e5221692988a60e70fbd131ca1ea"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -14826,38 +14861,38 @@
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
-      "records": 665,
-      "sha256": "65803bd6c79179c1a56a4c77022f6783c28d77421475640aed7a02571558266d"
+      "records": 666,
+      "sha256": "079211f48f12d0774b2e7c093d9f41087794e54ed35e42fd2e37ad59ee4cd6ff"
     }
   },
   "mapping_policy": {
     "path": "scripts/api-parity/mappings.json",
-    "sha256": "0cb21ceb203501145bd048253ebe845708f08244a16b75013471138b80b7765e"
+    "sha256": "9ac73013a869f454371c89a44a452ab8410c90048bd99bd4b2b494a7fa4ad2c1"
   },
   "parity_status": "declared-complete",
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 736,
+      "blocking_records": 737,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 665,
+      "tokio_records": 666,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 605,
+      "blocking_records": 606,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 534,
+      "tokio_records": 535,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 627,
+      "blocking_records": 628,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 556,
+      "tokio_records": 557,
       "uncovered": []
     },
     {
@@ -14878,10 +14913,10 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 665,
+      "blocking_records": 666,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 594,
+      "tokio_records": 595,
       "uncovered": []
     },
     {
@@ -14942,15 +14977,15 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 642,
+      "blocking_records": 643,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 571,
+      "tokio_records": 572,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
-    "declaration-difference": 5,
+    "declaration-difference": 6,
     "matching": 397,
     "missing-blocking": 2,
     "missing-tokio": 73,
@@ -15075,9 +15110,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 665,
+    "covered_records": 666,
     "native_additions": 73,
-    "source_records": 665,
+    "source_records": 666,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

@@ -1843,6 +1843,28 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
         pane.key()
     );
 
+    #[cfg(feature = "control-mode")]
+    if server
+        .daemon_version()
+        .await
+        .unwrap()
+        .managed_control_eligible(true)
+    {
+        let result = server
+            .with_routed_control(&first.session_key(), async |_| Ok::<(), ()>(()))
+            .await;
+        assert!(
+            matches!(
+                result,
+                Err(libtmux_tokio::ScopeError::Creation(
+                    Error::ServerGenerationChanged { .. }
+                ))
+            ),
+            "{result:?}"
+        );
+        assert!(server.clients().await.unwrap().is_empty());
+    }
+
     let window = current.active_window().await.unwrap().unwrap();
     assert!(matches!(
         window.link_to(&old_session, Some(7)).await,
