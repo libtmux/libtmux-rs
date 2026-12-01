@@ -680,7 +680,7 @@
     "crates/libtmux-core/src/operand.rs": "b673f98a8986e8f0f89d63508ee41469a24a6902a4444e4b9429fd974f299ae7",
     "crates/libtmux-core/src/options.rs": "4c4d5476b5f821eb1f4d7f740a83a04256fb2cee7b9efd73be993a0946f8bfdb",
     "crates/libtmux-core/src/options/generated.rs": "6d263764539d38d0d9ea03815edde8a214b299539a39c1ceb861900354afd8df",
-    "crates/libtmux-core/src/options/wire.rs": "76c8e4711ca90834f32c7ef0ef59a8ca545815c6ab982f0b316c7ea2604de27e",
+    "crates/libtmux-core/src/options/wire.rs": "7f66fd3b129260e8f0d3654402313c8b512e6ded59ce564b0e33aee6846f44b1",
     "crates/libtmux-core/src/ordinary_capture.rs": "ce54638dd8a0541c3ea9ed356170cf1f604612a7ed697cc4da5da468ae60b3fa",
     "crates/libtmux-core/src/ordinary_creation.rs": "90fca5f52f1740df3d6faaa1d870388ac02ee147100a84e55af6973f5245d10b",
     "crates/libtmux-core/src/ordinary_read.rs": "4a77818098198967adebe52bff65db35aa82dea6567554e5f9653d3b7e1b5fcd",
