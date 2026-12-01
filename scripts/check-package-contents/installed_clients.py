@@ -699,6 +699,8 @@ def consume(
     patches = registry_patches(staged)
     facade = staged["libtmux"]
     blocking = readme_program(facade, "blocking")
+    if blocking != readme_program(ROOT, "blocking"):
+        raise ValueError("the repository and facade blocking README programs differ")
     mixed = tomllib.loads((facade / "examples/api/consumer.toml").read_text())["dependencies"]
     extras = "\n".join(
         f"{name} = {{ version = {json.dumps(spec['version'])}, features = {json.dumps(spec['features'])} }}"
@@ -706,6 +708,7 @@ def consume(
         if name != "libtmux"
     )
     session_output = b"created and cleaned one session\n"
+    cli_test_output = b"greeting test passed\n"
     workflow_output = b"native workflow\n"
     lanes = [
         (
@@ -715,7 +718,7 @@ def consume(
             'fn main() { let _ = libtmux_core::NewSession::new("work"); }\n',
             b"",
         ),
-        ("blocking", "libtmux", [], blocking, session_output),
+        ("blocking", "libtmux", [], blocking, cli_test_output),
         (
             "blocking-direct",
             "libtmux-blocking",
@@ -723,7 +726,7 @@ def consume(
             readme_program(staged["libtmux-blocking"], "blocking"),
             session_output,
         ),
-        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking, session_output),
+        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking, cli_test_output),
         (
             "blocking-query",
             "libtmux-blocking",
