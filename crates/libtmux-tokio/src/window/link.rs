@@ -67,7 +67,8 @@ impl WindowLink {
     ///
     /// This is tmux's `move-window -d`. Other sessions retain their links
     /// to the same window. If the moved link was selected, tmux may select
-    /// another window in the source session. The handle follows the moved link.
+    /// another window in the source session. Moving the last window out of a
+    /// session closes that session. The handle follows the moved link.
     ///
     /// # Errors
     ///
