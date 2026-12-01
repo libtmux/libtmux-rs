@@ -12,6 +12,7 @@ pub fn split_slot(slot: &str) -> Option<(&str, u32)> {
 }
 
 /// Split one named listing into its option name, inherited marker and value bytes.
+///
 /// The requested name disambiguates user options containing whitespace or a star.
 #[must_use]
 pub fn listed_option<'a>(row: &'a [u8], requested: &'a str) -> Option<(&'a str, bool, &'a [u8])> {
