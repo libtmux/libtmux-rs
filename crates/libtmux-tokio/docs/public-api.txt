@@ -354,6 +354,7 @@ function libtmux_tokio::Window::last_pane: async fn(&self) -> Result<Option<libt
 function libtmux_tokio::Window::layout: fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::Window::link: fn(&self) -> libtmux_tokio::WindowLink
 function libtmux_tokio::Window::link_to: async fn(&self, session: &libtmux_tokio::Session, index: Option<i32>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Window::link_to_detached: async fn(&self, session: &libtmux_tokio::Session, index: Option<i32>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Window::linked_sessions: async fn(&self) -> Result<Vec<libtmux_tokio::Session>, libtmux_tokio::Error>
 function libtmux_tokio::Window::name: fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::Window::next_layout: async fn(&mut self) -> Result<&mut Self, libtmux_tokio::Error>
@@ -388,6 +389,7 @@ function libtmux_tokio::Window::width: fn(&self) -> u32
 function libtmux_tokio::Window::with_pane: async fn<T, E>(&self, options: impl Into<libtmux_tokio::SplitPane>, operation: impl AsyncFnOnce(&libtmux_tokio::Pane) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>
 function libtmux_tokio::WindowLink::into_window: fn(self) -> libtmux_tokio::Window
 function libtmux_tokio::WindowLink::move_to: async fn(&mut self, session: &libtmux_tokio::Session, index: i32) -> Result<&mut Self, libtmux_tokio::Error>
+function libtmux_tokio::WindowLink::move_to_detached: async fn(&mut self, session: &libtmux_tokio::Session, index: i32) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::WindowLink::select: async fn(&mut self) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::WindowLink::snapshot: const fn(&self) -> &libtmux_tokio::WindowLinkSnapshot
 function libtmux_tokio::WindowLink::swap_with: async fn(&mut self, other: &Self) -> Result<&mut Self, libtmux_tokio::Error>

@@ -373,6 +373,7 @@ function libtmux_blocking::Window::last_pane: fn(&self) -> Result<Option<libtmux
 function libtmux_blocking::Window::layout: fn(&self) -> &libtmux_blocking::TmuxText
 function libtmux_blocking::Window::link: fn(&self) -> libtmux_blocking::WindowLink
 function libtmux_blocking::Window::link_to: fn(&self, session: &libtmux_blocking::Session, index: Option<i32>) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Window::link_to_detached: fn(&self, session: &libtmux_blocking::Session, index: Option<i32>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Window::linked_sessions: fn(&self) -> Result<Vec<libtmux_blocking::Session>, libtmux_blocking::Error>
 function libtmux_blocking::Window::name: fn(&self) -> &libtmux_blocking::TmuxText
 function libtmux_blocking::Window::next_layout: fn(&mut self) -> Result<&mut Self, libtmux_blocking::Error>
@@ -407,6 +408,7 @@ function libtmux_blocking::Window::width: fn(&self) -> u32
 function libtmux_blocking::Window::with_pane: fn<T, E>(&self, options: impl Into<libtmux_blocking::SplitPane>, operation: impl FnOnce(&libtmux_blocking::Pane) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>
 function libtmux_blocking::WindowLink::into_window: fn(self) -> libtmux_blocking::Window
 function libtmux_blocking::WindowLink::move_to: fn(&mut self, session: &libtmux_blocking::Session, index: i32) -> Result<&mut Self, libtmux_blocking::Error>
+function libtmux_blocking::WindowLink::move_to_detached: fn(&mut self, session: &libtmux_blocking::Session, index: i32) -> Result<&mut Self, libtmux_blocking::Error>
 function libtmux_blocking::WindowLink::select: fn(&mut self) -> Result<&mut Self, libtmux_blocking::Error>
 function libtmux_blocking::WindowLink::snapshot: const fn(&self) -> &libtmux_blocking::WindowLinkSnapshot
 function libtmux_blocking::WindowLink::swap_with: fn(&mut self, other: &Self) -> Result<&mut Self, libtmux_blocking::Error>

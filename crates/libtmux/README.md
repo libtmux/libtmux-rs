@@ -377,6 +377,27 @@ assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Share a build pane between sessions
+
+A tmux window can appear at different indexes in two sessions. The
+[shared-window example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/shared_window.rs)
+links a build window into a review session, moves that link to the next
+index, then unlinks it. The reviewer stays on their original window. The
+build pane keeps running in the work session.
+
+From a checkout, run it on a private socket:
+
+```sh
+(
+set -eu
+mkdir -p /tmp/libtmux-rs-dev
+directory=$(mktemp -d /tmp/libtmux-rs-dev/shared.XXXXXX)
+socket="$directory/socket"
+trap 'tmux -N -S "$socket" kill-server >/dev/null 2>&1 || :; rm -f -- "$socket"; rmdir "$directory"' EXIT
+cargo run -p libtmux --example shared_window -- "$socket"
+)
+```
+
 ## Isolate a native test
 
 Add `libtmux` as a development dependency.
