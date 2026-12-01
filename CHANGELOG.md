@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Window::link_to_detached` and `WindowLink::move_to_detached` place a
+  shared window without selecting it in the destination session. Both
+  clients support the native `-d` behaviour. (#221)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
