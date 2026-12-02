@@ -16,10 +16,10 @@ The manifest pins each lane by the commit its tag must name, and the build
 checks the tag is annotated, peels to that commit and that the installed
 binary reports the lane's version. A lane the manifest does not hold, named in
 `LIBTMUX_COMPAT_LANES`, is resolved to a commit and built as a development
-build. The `compat` CI job takes its lanes from `scripts/ci-plan`. The shared
-`build-tmux` action pins a release by the SHA256 of its archive and installs a
-binary only, so it does not keep these commit pins, and the `format-catalog`
-lane needs the source tree.
+build. The `compat` CI job takes its lanes from `scripts/ci-plan`.
+[libtmux/setup-tmux](https://github.com/libtmux/setup-tmux) pins releases by
+archive SHA-256 and installs binaries only, so it does not keep these tag commit
+pins, and the `format-catalog` lane needs the source tree.
 
 `just compat` runs it. It is slow, builds every lane it is given and needs
 Linux, a `C.UTF-8` locale and `uv`.
