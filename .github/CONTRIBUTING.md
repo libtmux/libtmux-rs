@@ -100,6 +100,15 @@ Every test runs against whatever `tmux` resolves to, unless
 $ LIBTMUX_TEST_TMUX=/path/to/tmux-3.5a just test
 ```
 
+To install local tmux matrix releases (`3.0a` through `3.8`, `preview`, or git
+refs) on Linux or macOS, use
+[libtmux/mise-tmux](https://github.com/libtmux/mise-tmux) (`v0.1.0`) with
+`mise`, for example:
+
+```console
+$ mise use vfox:libtmux/mise-tmux@3.8
+```
+
 Fixture deadlines bound a tmux that starts with a core to spare. On a machine
 running several times its cores in work -- a shared runner, or a laptop with
 another suite on it -- five seconds stops bounding startup and starts deciding
