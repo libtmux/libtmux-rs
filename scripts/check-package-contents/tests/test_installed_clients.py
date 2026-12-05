@@ -128,7 +128,7 @@ def test_archived_guides_preserve_reader_setup_and_source(tmp_path: Path) -> Non
     source = b'fn main() { println!("compiled guide"); }\n'
     (examples / "api_read.rs").write_bytes(source)
     (examples / "api/consumer.toml").write_text(
-        '[dependencies]\nlibtmux-tokio = { version = "=0.2.0-alpha.1", features = ["query"] }\n'
+        '[dependencies]\nlibtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio", features = ["query"] }\n'
     )
     manifest = examples / "api/manifest.json"
     entry = {
@@ -136,24 +136,27 @@ def test_archived_guides_preserve_reader_setup_and_source(tmp_path: Path) -> Non
         "cargoExample": "api_read",
         "sourceFile": "crates/libtmux-tokio/examples/api_read.rs",
     }
-    staged = {"libtmux-tokio": crate}
+    core = tmp_path / "archived-core"
+    core.mkdir()
+    staged = {"libtmux-tokio": crate, "libtmux-core": core}
     manifest.write_text(json.dumps({"examples": [entry]}))
-    project = tmp_path / "reader"
+    project = tmp_path / "valid" / "reader"
     programs = clients.prepare_guide_readers(project, staged)
     package = tomllib.loads((project / "Cargo.toml").read_text())
     assert package["dependencies"]["libtmux-tokio"] == {
-        "version": "=0.2.0-alpha.1",
+        "path": "../libtmux-rs/crates/libtmux-tokio",
         "features": ["query"],
     }
-    assert package["patch"]["crates-io"]["libtmux-tokio"] == {"path": str(crate)}
+    assert (project.parent / "libtmux-rs/crates/libtmux-tokio").resolve() == crate
+    assert package["patch"]["crates-io"] == {"libtmux-core": {"path": str(core)}}
     assert programs["api_read"][0].read_bytes() == source
 
     manifest.write_text(json.dumps({"examples": [{**entry, "sourceFile": "crates/other.rs"}]}))
     with pytest.raises(ValueError, match="source"):
-        clients.prepare_guide_readers(tmp_path / "wrong-source", staged)
+        clients.prepare_guide_readers(tmp_path / "wrong-source" / "reader", staged)
     manifest.write_text(json.dumps({"examples": [entry, entry]}))
     with pytest.raises(ValueError, match="duplicate"):
-        clients.prepare_guide_readers(tmp_path / "duplicate", staged)
+        clients.prepare_guide_readers(tmp_path / "duplicate" / "reader", staged)
 
 
 @pytest.mark.parametrize(
@@ -212,8 +215,19 @@ def test_workspace_reader_preparation_preserves_missing_dependencies(tmp_path: P
 
 def test_native_dependency_identity_requires_the_selected_archive(tmp_path: Path) -> None:
     staged = {"libtmux-core": tmp_path / "libtmux-core-0.1.2"}
+    staged["libtmux-core"].mkdir()
     row = f"libtmux-core v0.1.2 ({staged['libtmux-core']})"
     assert clients.check_dependency_tree([row, row + " (*)"], staged, expect_tokio=False) == [row]
+    alias = tmp_path / "reader-core"
+    alias.symlink_to(staged["libtmux-core"], target_is_directory=True)
+    aliased_row = f"libtmux-core v0.1.2 ({alias})"
+    assert clients.check_dependency_tree([aliased_row], staged, expect_tokio=False) == [aliased_row]
+    other = tmp_path / "other-core"
+    other.mkdir()
+    with pytest.raises(ValueError, match="staged source"):
+        clients.check_dependency_tree(
+            [f"libtmux-core v0.1.2 ({other})"], staged, expect_tokio=False
+        )
     with pytest.raises(ValueError, match="staged source"):
         clients.check_dependency_tree(["libtmux-core v0.1.2"], staged, expect_tokio=False)
     with pytest.raises(ValueError, match="one staged core"):

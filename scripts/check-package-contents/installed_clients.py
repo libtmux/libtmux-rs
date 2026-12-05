@@ -132,7 +132,8 @@ def check_dependency_tree(
     for row in rows:
         for package, path in staged.items():
             if row.startswith(f"{package} v"):
-                if not row.endswith(f" ({path})"):
+                _, _, location = row.rpartition(" (")
+                if not location.endswith(")") or Path(location[:-1]).resolve() != path.resolve():
                     raise ValueError(f"{package} did not resolve its staged source: {row}")
                 native.append(row)
     if len([row for row in native if row.startswith("libtmux-core v")]) != 1:
@@ -497,10 +498,20 @@ def prepare_guide_readers(
     crate = staged["libtmux-tokio"]
     examples = crate / "examples"
     entries = json.loads((examples / "api/manifest.json").read_bytes())["examples"]
+    manifest = (examples / "api/consumer.toml").read_text()
+    dependencies = tomllib.loads(manifest).get("dependencies")
+    dependency = dependencies.get("libtmux-tokio") if isinstance(dependencies, dict) else None
+    checkout_path = "libtmux-rs/crates/libtmux-tokio"
+    if not isinstance(dependency, dict) or dependency.get("path") != f"../{checkout_path}":
+        raise ValueError("archived Tokio guide must use the adjacent libtmux-rs checkout")
+
+    checkout_crate = project.parent / checkout_path
+    checkout_crate.parent.mkdir(parents=True)
+    checkout_crate.symlink_to(crate, target_is_directory=True)
     binaries = project / "src/bin"
     binaries.mkdir(parents=True)
-    manifest = (examples / "api/consumer.toml").read_text()
-    (project / "Cargo.toml").write_text(manifest + "\n" + registry_patches(staged))
+    registry = {name: path for name, path in staged.items() if name != "libtmux-tokio"}
+    (project / "Cargo.toml").write_text(manifest + "\n" + registry_patches(registry))
     programs = {}
     for entry in entries:
         name = entry["cargoExample"]

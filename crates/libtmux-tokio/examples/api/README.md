@@ -9,38 +9,33 @@ The capability programs use `Server::private()` to own an empty daemon and
 reap it on exit. The construction example starts with a plain client to show
 which operation starts tmux.
 
-## Run as a separate consumer
+## Run from a checkout
 
-Create a binary project.
+Create the example project next to the `libtmux-rs` checkout. Its
+[`Cargo.toml`](consumer.toml) resolves `libtmux-tokio` from that checkout.
+The registry release `0.2.0-alpha.1` predates `Server::private()`.
 
-```console
-$ cargo new tmux-example && cd tmux-example
-```
-
-Copy [`consumer.toml`](consumer.toml) to `Cargo.toml`. For a registry
-release, copy the program from the same release as the dependency.
-`0.2.0-alpha.1` predates `Server::private()`. For programs copied from
-this checkout, point Cargo at its Tokio crate:
+Run these commands from the directory containing the `libtmux-rs` checkout.
 
 ```console
-$ cargo add --path /path/to/libtmux-rs/crates/libtmux-tokio
-```
-
-Save the crate's [`api_construction.rs`](../api_construction.rs) as
-`src/main.rs`.
-
-```console
+$ mkdir -p tmux-example/src
+$ cd tmux-example
+$ cp ../libtmux-rs/crates/libtmux-tokio/examples/api/consumer.toml Cargo.toml
+$ cp ../libtmux-rs/rust-toolchain.toml .
+$ cp ../libtmux-rs/crates/libtmux-tokio/examples/api_listings.rs src/main.rs
 $ cargo run --quiet
 ```
 
-To try another task, save its `api_*.rs` from the same crate release as
+To try another task, copy its `api_*.rs` from the same checkout to
 `src/main.rs`.
 
-[`watch.rs`](../watch.rs) needs tmux 3.7 or newer. Copy it as
-`src/main.rs` and enable `control-mode` on the same dependency:
+[`watch.rs`](../watch.rs) needs tmux 3.7 or newer and the `control-mode`
+feature. Run these commands in the example project.
 
 ```console
-$ cargo add --path /path/to/libtmux-rs/crates/libtmux-tokio --features control-mode
+$ cp ../libtmux-rs/crates/libtmux-tokio/examples/watch.rs src/main.rs
+$ cargo add --path ../libtmux-rs/crates/libtmux-tokio --features control-mode
+$ cargo run --quiet
 ```
 
 ## Run a source example

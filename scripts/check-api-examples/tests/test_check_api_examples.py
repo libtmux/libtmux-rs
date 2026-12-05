@@ -92,6 +92,12 @@ def split_root(tmp_path):
         "libtmux-tokio",
         [example("libtmux-tokio", "construction", ["libtmux_tokio::Server"])],
     )
+    write(
+        tmp_path,
+        "crates/libtmux-tokio/examples/api/consumer.toml",
+        '[package]\nname = "example"\n'
+        '[dependencies]\nlibtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio" }\n',
+    )
     mixed = example(
         "libtmux",
         "mixed",
@@ -121,6 +127,16 @@ def test_records_whole_files_and_native_targets(root, manifest):
         ]
         for item in example["files"]:
             assert item["code"] == (root / item["sourceFile"]).read_text()
+
+
+def test_split_tokio_export_refuses_the_registry_dependency(split_root):
+    write(
+        split_root,
+        "crates/libtmux-tokio/examples/api/consumer.toml",
+        '[dependencies]\nlibtmux-tokio = "=0.2.0-alpha.1"\n',
+    )
+    with pytest.raises(ValueError, match="adjacent libtmux-rs checkout"):
+        CHECK.validate_workspace(split_root)
 
 
 def test_rejects_unknown_native_target(root, manifest):

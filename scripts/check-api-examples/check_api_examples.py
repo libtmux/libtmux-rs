@@ -113,6 +113,15 @@ def validate(
         setup.append({**source_file(root, item["sourceFile"]), "name": item["name"]})
     if names != {"Cargo.toml", "rust-toolchain.toml"}:
         raise ValueError("both Cargo and toolchain setup files are required")
+    if split and package == "libtmux-tokio":
+        (cargo,) = (file for file in setup if file["name"] == "Cargo.toml")
+        dependencies = tomllib.loads(cargo["code"]).get("dependencies")
+        dependency = dependencies.get(package) if isinstance(dependencies, dict) else None
+        if (
+            not isinstance(dependency, dict)
+            or dependency.get("path") != "../libtmux-rs/crates/libtmux-tokio"
+        ):
+            raise ValueError("Tokio example setup must use the adjacent libtmux-rs checkout")
     examples = []
     identifiers = set()
     targets = set()
