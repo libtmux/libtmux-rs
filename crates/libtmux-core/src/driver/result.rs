@@ -248,17 +248,17 @@ impl CommandResult {
         result: &CommandResult,
         late: bool,
     ) -> Option<super::Error> {
-        crate::Error::absent_socket(
+        use crate::error::{ColdEndpoint, observation_socket_failure};
+
+        let kind = match observation_socket_failure(
             socket,
             result.exit_code(),
             result.stdout(),
             result.stderr(),
             late,
-        )?;
-        let kind = if result.stderr().starts_with(b"no server running on ") {
-            super::ServerGoneKind::NotRunning
-        } else {
-            super::ServerGoneKind::Unreachable
+        )? {
+            ColdEndpoint::Absent => super::ServerGoneKind::NotRunning,
+            ColdEndpoint::Stale => super::ServerGoneKind::Unreachable,
         };
         Some(super::Error::ServerGone { command, kind })
     }

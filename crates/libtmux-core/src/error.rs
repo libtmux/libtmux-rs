@@ -321,10 +321,49 @@ fn creation_status(status: Option<i32>) -> String {
     )
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ColdEndpoint {
+    Absent,
+    Stale,
+}
+
+pub(crate) fn cold_endpoint_diagnostic(diagnostic: &[u8]) -> Option<(&[u8], ColdEndpoint)> {
+    let (path, reason) = if let Some(path) = diagnostic.strip_prefix(b"no server running on ") {
+        (path, ColdEndpoint::Absent)
+    } else {
+        let path = diagnostic.strip_prefix(b"error connecting to ")?;
+        [
+            (
+                b" (No such file or directory)".as_slice(),
+                ColdEndpoint::Absent,
+            ),
+            (b" (Connection refused)", ColdEndpoint::Stale),
+            (b" (Socket operation on non-socket)", ColdEndpoint::Stale),
+        ]
+        .into_iter()
+        .find_map(|(suffix, reason)| path.strip_suffix(suffix).map(|path| (path, reason)))?
+    };
+    (!path.is_empty()).then_some((path, reason))
+}
+
+pub(crate) fn observation_socket_failure(
+    socket: &std::path::Path,
+    status: Option<i32>,
+    stdout: &[u8],
+    stderr: &[u8],
+    late: bool,
+) -> Option<ColdEndpoint> {
+    if late || status != Some(1) || !stdout.is_empty() {
+        return None;
+    }
+    let (reported, reason) = cold_endpoint_diagnostic(stderr.strip_suffix(b"\n")?)?;
+    (reported == socket.as_os_str().as_encoded_bytes()).then_some(reason)
+}
+
 impl Error {
     /// Classify a timely observation's exact no-server diagnostic.
     ///
-    /// The selected endpoint and single diagnostic line must match. This
+    /// The complete diagnostic must name the selected endpoint. This
     /// classifies a read failure; it establishes no mutation replay guarantee.
     #[doc(hidden)]
     #[must_use]
@@ -335,28 +374,7 @@ impl Error {
         stderr: &[u8],
         late: bool,
     ) -> Option<Self> {
-        if late || status != Some(1) || !stdout.is_empty() {
-            return None;
-        }
-        let diagnostic = stderr.strip_suffix(b"\n")?;
-        if diagnostic.contains(&b'\n') || diagnostic.contains(&b'\r') {
-            return None;
-        }
-        let socket = socket.as_os_str().as_encoded_bytes();
-        if socket.is_empty() {
-            return None;
-        }
-        if diagnostic.strip_prefix(b"no server running on ") == Some(socket) {
-            return Some(Self::ServerGone);
-        }
-        let path = diagnostic.strip_prefix(b"error connecting to ")?;
-        [
-            b" (No such file or directory)".as_slice(),
-            b" (Connection refused)",
-        ]
-        .iter()
-        .any(|suffix| path.strip_suffix(*suffix) == Some(socket))
-        .then_some(Self::ServerGone)
+        observation_socket_failure(socket, status, stdout, stderr, late).map(|_| Self::ServerGone)
     }
 
     /// Borrow a creation receipt verified before a later failure.
