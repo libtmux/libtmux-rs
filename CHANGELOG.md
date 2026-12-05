@@ -37,6 +37,9 @@ version to avoid one.
   both clients. `Session::typed_option` returns `None` for empty indexed
   slots. The palette example restores local overrides and inheritance.
   (#240, #246)
+- `Server::with_routed_control` attaches a control client to a session for
+  a callback. Both clients confirm shutdown on return, and Tokio
+  supervises cleanup after cancellation. (#241, #245)
 
 ### Changed
 
