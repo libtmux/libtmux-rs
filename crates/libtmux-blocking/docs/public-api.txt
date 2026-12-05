@@ -156,6 +156,8 @@ function libtmux_blocking::Pane::width: fn(&self) -> u32
 function libtmux_blocking::Pane::window: fn(&self) -> Result<Option<libtmux_blocking::Window>, libtmux_blocking::Error>
 function libtmux_blocking::Pane::window_id: const fn(&self) -> &libtmux_blocking::WindowId
 function libtmux_blocking::Pane::window_index: const fn(&self) -> i32
+function libtmux_blocking::PrivateServer::server: const fn(&self) -> &libtmux_blocking::Server
+function libtmux_blocking::PrivateServer::shutdown: fn(self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::access_rules: fn(&self) -> Result<Vec<libtmux_blocking::AccessRule>, libtmux_blocking::Error>
 function libtmux_blocking::Server::append_array_option: fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::array_option: fn(&self, name: &str) -> Result<libtmux_blocking::SparseValues<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
@@ -225,6 +227,7 @@ function libtmux_blocking::Server::over_control_mode: fn(&self, sender: &libtmux
 function libtmux_blocking::Server::owns_control_client: fn(&self, pid: u32) -> bool
 function libtmux_blocking::Server::pane_by_id: fn(&self, id: &libtmux_blocking::PaneId) -> Result<Option<libtmux_blocking::Pane>, libtmux_blocking::Error>
 function libtmux_blocking::Server::panes: fn(&self) -> Result<Vec<libtmux_blocking::Pane>, libtmux_blocking::Error>
+function libtmux_blocking::Server::private: fn() -> Result<libtmux_blocking::PrivateServer, libtmux_blocking::Error>
 function libtmux_blocking::Server::prompt_history: fn(&self, kind: libtmux_blocking::PromptKind) -> Result<Vec<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
 function libtmux_blocking::Server::require_generation: fn(&self, expected: libtmux_blocking::ServerGeneration) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::resolved_tmux_executable: fn(&self) -> Option<PathBuf>
@@ -510,6 +513,7 @@ impl Debug for libtmux_blocking::Client
 impl Debug for libtmux_blocking::KeyBinding
 impl Debug for libtmux_blocking::MenuItem
 impl Debug for libtmux_blocking::Pane
+impl Debug for libtmux_blocking::PrivateServer
 impl Debug for libtmux_blocking::RequestOptions
 impl Debug for libtmux_blocking::RequestTimeout
 impl Debug for libtmux_blocking::Server
@@ -647,6 +651,7 @@ struct libtmux_blocking::Pane
 struct libtmux_blocking::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux_blocking::PaneId = libtmux_core::target::PaneId
 struct libtmux_blocking::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
+struct libtmux_blocking::PrivateServer
 struct libtmux_blocking::ReleaseSuffix = libtmux_core::version::ReleaseSuffix
 struct libtmux_blocking::ReleaseVersion = libtmux_core::version::ReleaseVersion
 struct libtmux_blocking::RequestOptions

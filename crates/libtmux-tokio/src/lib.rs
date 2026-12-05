@@ -348,6 +348,7 @@ mod limits;
 mod pane;
 #[cfg(feature = "plan")]
 pub mod plan;
+mod private_runtime;
 #[cfg(feature = "query")]
 pub mod query;
 mod server;
@@ -400,8 +401,8 @@ pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
 #[doc(hidden)]
 pub use server::__fuzz_parse_key_bindings;
 pub use server::{
-    AccessMode, AccessRule, ChannelWait, Chooser, KeyBinding, MenuItem, Principal, PromptKind,
-    Server, ServerBuilder, SessionTree, WindowTree,
+    AccessMode, AccessRule, ChannelWait, Chooser, KeyBinding, MenuItem, Principal, PrivateServer,
+    PromptKind, Server, ServerBuilder, SessionTree, WindowTree,
 };
 #[cfg(feature = "query")]
 pub use server::{SessionTreeFields, WindowTreeFields};

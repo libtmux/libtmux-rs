@@ -24,7 +24,9 @@ mod discovery;
 mod inspect;
 mod interactive;
 mod operations;
+mod private;
 pub use interactive::MenuItem;
+pub use private::PrivateServer;
 mod keys;
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]

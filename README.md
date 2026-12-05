@@ -40,6 +40,7 @@ workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 > release you tested.
 
 **Contents** — [Quick start](#quick-start) ·
+[Start a private server](#start-a-private-server) ·
 [Is this for you?](#is-this-for-you) ·
 [Work in panes](#work-in-panes) ·
 [Query what is there](#query-what-is-there) ·
@@ -107,6 +108,35 @@ $ cargo run -- "$directory/socket"
 It prints `created and cleaned one session`. The scope kills its session even
 if reading the panes fails. It also cleans up a verified creation receipt
 when creation reports a later failure.
+
+### Start a private server
+
+The checkout's default blocking client can start an empty tmux server on a
+private socket. From a Cargo project next to the `libtmux-rs` checkout,
+add its `libtmux` crate.
+
+```console
+$ cargo add --path ../libtmux-rs/crates/libtmux
+```
+
+Save this as `src/main.rs` and run `cargo run`.
+
+```rust
+use libtmux::blocking::Server;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let private = Server::private()?;
+    let receipt = private.server().new_session("playground")?;
+    assert!(private.server().inspect_session(&receipt).is_ok());
+    private.shutdown()?;
+    Ok(())
+}
+```
+
+The Tokio client provides the same owner with
+`Server::private().await?` and `private.shutdown().await?`. Await shutdown
+to run daemon cleanup on Tokio's blocking pool. Dropping the owner waits
+until the daemon exits and removes its directory.
 
 ### Use the Tokio client
 

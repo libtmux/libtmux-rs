@@ -45,6 +45,7 @@ mod limits;
 mod pane;
 #[cfg(feature = "plan")]
 pub mod plan;
+mod private_runtime;
 /// Typed predicates over tmux listings and snapshots.
 #[cfg(feature = "query")]
 pub mod query;
@@ -97,6 +98,7 @@ pub use libtmux_core::{formats::__fuzz_format_rows, layout::__fuzz_layout};
 pub use limits::ControlClientLimits;
 pub use limits::{DispatchLimits, OutputLimits};
 pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
+pub use server::PrivateServer;
 pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
 #[cfg(feature = "query")]

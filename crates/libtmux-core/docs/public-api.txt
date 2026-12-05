@@ -2153,6 +2153,8 @@ struct_field libtmux_core::Error::ObservationFailed::source: Box<libtmux_core::E
 struct_field libtmux_core::Error::OutputLimit::limit: usize
 struct_field libtmux_core::Error::OutputLimit::stream: &'static str
 struct_field libtmux_core::Error::PaneNotFound::0: libtmux_core::PaneId
+struct_field libtmux_core::Error::PrivateServerIo::operation: &'static str
+struct_field libtmux_core::Error::PrivateServerIo::source: std::io::Error
 struct_field libtmux_core::Error::Shutdown::0: String
 struct_field libtmux_core::Error::SnapshotRow::0: libtmux_core::FormatCodecError
 struct_field libtmux_core::Error::Spawn::0: std::io::Error
@@ -2545,6 +2547,7 @@ variant libtmux_core::Error::LostReply
 variant libtmux_core::Error::ObservationFailed
 variant libtmux_core::Error::OutputLimit
 variant libtmux_core::Error::PaneNotFound
+variant libtmux_core::Error::PrivateServerIo
 variant libtmux_core::Error::ServerGone
 variant libtmux_core::Error::SessionNameInUse
 variant libtmux_core::Error::Shutdown

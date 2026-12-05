@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 659/659 (100%). Full declared coverage
+All-feature Tokio declarations covered: 664/664 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,18 +21,18 @@ need individual positive mappings.
 
 | Package | Public records |
 | --- | ---: |
-| `libtmux-core` | 2936 |
-| `libtmux-blocking` | 730 |
-| `libtmux-tokio` | 659 |
+| `libtmux-core` | 2939 |
+| `libtmux-blocking` | 735 |
+| `libtmux-tokio` | 664 |
 | `libtmux` | 74 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
 | declaration-difference | 5 |
-| matching | 395 |
+| matching | 398 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
-| runtime-async-only | 257 |
+| runtime-async-only | 259 |
 
 Raw missing paths can represent different runtime interfaces or additional
 native entry points. The reviewed comparison below retains every raw declaration
@@ -40,9 +40,9 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 395 | 141 |
+| matching | 398 | 142 |
 | native-addition | 73 | 29 |
-| runtime-async-only | 257 | 257 |
+| runtime-async-only | 259 | 259 |
 | verified-adapter | 7 | 5 |
 
 ## Object and workflow methods
@@ -55,7 +55,7 @@ obligations.
 
 | Owner | Blocking calls | Tokio calls | Same names | Shared core calls |
 | --- | ---: | ---: | ---: | ---: |
-| `Server` | 123 | 111 | 111 | 0 |
+| `Server` | 124 | 112 | 112 | 0 |
 | `Session` | 50 | 50 | 50 | 0 |
 | `Window` | 57 | 57 | 57 | 0 |
 | `Pane` | 76 | 76 | 76 | 0 |
@@ -82,7 +82,7 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
 | control-and-streams | 285 | 1 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 456 | 8 | 0 | 3 | 0 |
+| output-and-errors | 459 | 8 | 0 | 3 | 0 |
 | plans | 482 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |
@@ -139,20 +139,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 659 | 730 | 0 | 0 |
-| `control-mode` | 528 | 599 | 0 | 0 |
-| `control-plan` | 550 | 621 | 0 | 0 |
-| `default` | 514 | 552 | 0 | 0 |
-| `derive` | 515 | 553 | 0 | 0 |
-| `full` | 588 | 659 | 0 | 0 |
-| `no-default` | 477 | 515 | 0 | 0 |
-| `plan` | 498 | 536 | 0 | 0 |
-| `query` | 514 | 552 | 0 | 0 |
-| `schema` | 477 | 515 | 0 | 0 |
-| `serde` | 477 | 515 | 0 | 0 |
-| `test-support` | 547 | 585 | 0 | 0 |
-| `tracing` | 477 | 515 | 0 | 0 |
-| `unstable-fuzzing` | 565 | 636 | 0 | 0 |
+| `all` | 664 | 735 | 0 | 0 |
+| `control-mode` | 533 | 604 | 0 | 0 |
+| `control-plan` | 555 | 626 | 0 | 0 |
+| `default` | 519 | 557 | 0 | 0 |
+| `derive` | 520 | 558 | 0 | 0 |
+| `full` | 593 | 664 | 0 | 0 |
+| `no-default` | 482 | 520 | 0 | 0 |
+| `plan` | 503 | 541 | 0 | 0 |
+| `query` | 519 | 557 | 0 | 0 |
+| `schema` | 482 | 520 | 0 | 0 |
+| `serde` | 482 | 520 | 0 | 0 |
+| `test-support` | 552 | 590 | 0 | 0 |
+| `tracing` | 482 | 520 | 0 | 0 |
+| `unstable-fuzzing` | 570 | 641 | 0 | 0 |
 
 ## Feature routing and proof limits
 

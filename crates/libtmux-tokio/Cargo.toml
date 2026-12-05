@@ -131,7 +131,7 @@ full = ["control-mode", "derive", "plan", "query", "schema", "serde", "tracing"]
 # Exposes internal parsers to a fuzzer. Not a supported API, not in
 # `full`, and nothing but `fuzz/` turns it on.
 unstable-fuzzing = ["libtmux-core/unstable-fuzzing", "control-mode", "query", "serde"]
-control-mode = ["dep:tempfile", "dep:futures-core", "tokio/io-util", "tokio/process", "tokio/sync"]
+control-mode = ["dep:futures-core", "tokio/io-util", "tokio/process", "tokio/sync"]
 # The derive writes `impl Filterable`, which does not exist without `query`.
 derive = ["libtmux-core/derive", "query"]
 # Recording tmux work before doing it. No new dependencies: it is opt-in
@@ -142,7 +142,7 @@ query = ["libtmux-core/query"]
 # generation part of the ordinary serialization feature.
 schema = ["dep:schemars", "dep:serde_json", "libtmux-core/schema", "serde"]
 serde = ["dep:serde", "libtmux-core/serde"]
-test-support = ["dep:tempfile", "rustix/fs", "rustix/net"]
+test-support = ["rustix/fs", "rustix/net"]
 tracing = ["dep:tracing"]
 
 [dependencies]
@@ -153,7 +153,7 @@ rustix = { version = "1.1.4", features = ["process"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
-tempfile = { workspace = true, optional = true }
+tempfile.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "signal", "sync", "time"] }
 tracing = { version = "0.1.36", optional = true }
@@ -165,7 +165,6 @@ futures-core = "0.3"
 jsonschema.workspace = true
 serde_json.workspace = true
 static_assertions = "1.1.0"
-tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-stream = "0.1.19"
 tracing-subscriber = "0.3.23"

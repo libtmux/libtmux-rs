@@ -1,3 +1,6 @@
+mod private;
+pub use private::PrivateServer;
+
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
