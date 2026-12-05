@@ -514,24 +514,31 @@ mod linux {
         }
 
         fn spawn_marked_process(containment: &OwnerContainment) -> ChildGuard {
+            spawn_ready_process(|command| containment.configure(command))
+        }
+
+        fn spawn_ready_process(configure: impl FnOnce(&mut Command)) -> ChildGuard {
             let mut command = Command::new("sh");
             command
                 .arg("-c")
-                .arg("printf ready; trap '' TERM; sleep 86400 & wait")
-                .stdin(Stdio::null())
+                .arg("trap '' TERM; printf ready; read -r line")
+                .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
-            containment.configure(&mut command);
-            let mut child = command.spawn().expect("marked process starts");
+            configure(&mut command);
+            let mut child = ChildGuard {
+                child: command.spawn().expect("marked process starts"),
+            };
             let mut readiness = [0_u8; 5];
             child
+                .child
                 .stdout
                 .as_mut()
                 .expect("marked process stdout is piped")
                 .read_exact(&mut readiness)
                 .expect("marked process publishes readiness");
             assert_eq!(readiness, *b"ready");
-            ChildGuard { child }
+            child
         }
 
         fn write_process_view(path: &std::path::Path, pid: u32, start_time: u64, marker: &OsStr) {
@@ -760,17 +767,9 @@ mod linux {
         #[test]
         fn copied_exact_marker_is_admitted_without_ancestry() {
             let containment = OwnerContainment::new(OsStr::new("copied-marker"));
-            let mut command = Command::new("sh");
-            command
-                .arg("-c")
-                .arg("exec sleep 86400")
-                .env(super::OWNER_ENV, &containment.marker)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null());
-            let mut copied = ChildGuard {
-                child: command.spawn().expect("copied-marker process starts"),
-            };
+            let mut copied = spawn_ready_process(|command| {
+                command.env(super::OWNER_ENV, &containment.marker);
+            });
 
             assert!(
                 terminate_all(&containment.marker, Duration::from_secs(5)),
