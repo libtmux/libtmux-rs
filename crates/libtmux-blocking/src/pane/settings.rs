@@ -55,8 +55,7 @@ impl Pane {
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session
-    ///     .active_window()
-    ///     ?
+    ///     .active_window()?
     ///     .expect("a session has a window");
     /// let pane = window.active_pane()?.expect("a window has a pane");
     ///
@@ -210,8 +209,7 @@ impl Pane {
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session
-    ///     .active_window()
-    ///     ?
+    ///     .active_window()?
     ///     .expect("a session has a window");
     /// let pane = window.active_pane()?.expect("a window has a pane");
     ///

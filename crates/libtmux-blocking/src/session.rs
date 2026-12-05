@@ -412,8 +412,7 @@ impl Session {
     ///
     /// let fields = libtmux_blocking::Window::filter_fields();
     /// let found = session
-    ///     .search_windows(&fields.window_name.eq("build"))
-    ///     ?;
+    ///     .search_windows(&fields.window_name.eq("build"))?;
     /// assert_eq!(found.len(), 1);
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -663,8 +662,7 @@ impl Session {
     ///
     /// let result = session
     ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p")
-    ///         .arg("#{session_name}"))
-    ///     ?;
+    ///         .arg("#{session_name}"))?;
     /// assert_eq!(
     ///     result.stdout_lossy().trim(),
     ///     session.name().to_string_lossy()

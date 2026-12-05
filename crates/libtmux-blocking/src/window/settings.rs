@@ -230,8 +230,7 @@ impl Window {
     ///
     /// window
     ///     .set_hooks("pane-died", &IndexedHooks::from(entries),
-    ///         ReplaceMode::Replace)
-    ///     ?;
+    ///         ReplaceMode::Replace)?;
     ///
     /// let written = window.hook("pane-died")?.expect("the hook is set");
     /// assert_eq!(written.len(), 2);

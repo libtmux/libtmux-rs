@@ -154,8 +154,7 @@ impl Pane {
     /// assert!(everything.len() >= visible.len());
     ///
     /// let last_ten = pane
-    ///     .capture_with(CaptureOptions::visible().start(-10))
-    ///     ?;
+    ///     .capture_with(CaptureOptions::visible().start(-10))?;
     /// assert!(last_ten.len() >= visible.len());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
@@ -406,8 +405,7 @@ impl Pane {
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// let settled = pane
-    ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
-    ///     ?;
+    ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))?;
     /// assert_eq!(settled, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
@@ -475,8 +473,7 @@ impl Pane {
     /// let ticked = pane
     ///     .wait_until(Duration::from_secs(10), |lines| {
     ///         lines.iter().filter(|line| **line == "tick").count() == 3
-    ///     })
-    ///     ?;
+    ///     })?;
     /// assert_eq!(ticked, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
