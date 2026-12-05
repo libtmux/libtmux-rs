@@ -75,6 +75,20 @@ impl WindowLink {
     ///
     /// Returns the same errors as [`WindowLink::move_to`], including a stale
     /// source placement or an occupied destination.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_blocking::{Session, WindowLink};
+    ///
+    /// # fn example(link: &mut WindowLink, review: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let selected = review.active_window()?.ok_or("no selection")?;
+    /// link.move_to_detached(review, 4)?;
+    /// let current = review.active_window()?.ok_or("no selection")?;
+    /// assert_eq!(current.id(), selected.id());
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn move_to_detached(&mut self, session: &Session, index: i32) -> Result<&mut Self, Error> {
         self.move_with(session, index, Command::new("move-window").arg("-d"))
     }
