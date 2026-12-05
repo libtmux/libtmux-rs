@@ -1133,6 +1133,20 @@ impl fmt::Display for ListingDecodeError {
 impl std::error::Error for ListingDecodeError {}
 
 impl Error {
+    /// Borrow the completed operation reports from an interrupted plan.
+    ///
+    /// Use the slots of the original plan to look up receipts in this prefix.
+    #[cfg(feature = "plan")]
+    #[must_use]
+    pub fn plan_report(&self) -> Option<crate::plan::PlanReport<'_>> {
+        match self {
+            Self::PlanInterrupted { completed, .. } => {
+                Some(crate::plan::PlanReport::new(completed))
+            }
+            _ => None,
+        }
+    }
+
     #[doc(hidden)]
     #[must_use]
     pub const fn control_mode(source: io::Error) -> Self {

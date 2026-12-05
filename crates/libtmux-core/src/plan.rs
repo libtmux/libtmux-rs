@@ -65,7 +65,7 @@ pub use ops::{
     SelectPane, SelectWindow, SendKeys, SetEnvironment, SetOption, SplitTarget, SplitWindow,
 };
 pub use planner::{Planner, Step, StepReason};
-pub use report::{Attribution, OperationReport, OperationValue, Outcome};
+pub use report::{Attribution, OperationReport, OperationValue, Outcome, PlanReport, SlotReceipt};
 
 /// What an operation does to tmux state.
 ///
@@ -299,7 +299,7 @@ pub(in crate::plan) struct SlotUse {
     producer: ProducerIdentity,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::plan) struct ProducerIdentity(u64);
 
 static NEXT_PRODUCER_ID: AtomicU64 = AtomicU64::new(1);

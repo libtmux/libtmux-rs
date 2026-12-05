@@ -450,6 +450,7 @@ function libtmux_blocking::plan::PlanResult::created: fn(&self, step: usize) -> 
 function libtmux_blocking::plan::PlanResult::dispatches: const fn(&self) -> usize
 function libtmux_blocking::plan::PlanResult::is_complete: fn(&self) -> bool
 function libtmux_blocking::plan::PlanResult::operations: fn(&self) -> &[OperationReport]
+function libtmux_blocking::plan::PlanResult::report: fn(&self) -> PlanReport<'_>
 function libtmux_blocking::plan::PlanResult::steps: fn(&self) -> &[libtmux_blocking::plan::StepOutcome]
 function libtmux_blocking::plan::StepOutcome::attribution: const fn(&self) -> Attribution
 function libtmux_blocking::plan::StepOutcome::has_sensitive_input: const fn(&self) -> bool

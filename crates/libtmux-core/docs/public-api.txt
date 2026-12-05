@@ -16,6 +16,7 @@ assoc_const libtmux_core::plan::OperationKind::ALL: &'static [Self]
 assoc_const libtmux_core::query::FilterEnum::FILTER_VARIANTS: &'static [&'static str]
 assoc_const libtmux_core::query::Filterable::FILTER_TARGET: &'static str
 assoc_type libtmux_core::plan::Operation::Creates: libtmux_core::plan::FromStep
+assoc_type libtmux_core::plan::SlotReceipt::Receipt
 assoc_type libtmux_core::query::Filterable::Fields
 assoc_type libtmux_core::query::ReadField::Value<'a> where Target: 'a
 constant libtmux_core::options::names::ACTIVITY_ACTION: &str
@@ -710,6 +711,7 @@ function libtmux_core::driver::Error::kind: fn(&self) -> libtmux_core::driver::E
 function libtmux_core::driver::Error::minimum_version: fn(&self) -> Option<&libtmux_core::ReleaseVersion>
 function libtmux_core::driver::Error::operation_effect: fn(&self) -> Option<libtmux_core::Effect>
 function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libtmux_core::Error>
+function libtmux_core::driver::Error::plan_report: fn(&self) -> Option<libtmux_core::plan::PlanReport<'_>>
 function libtmux_core::driver::ListingDecodeError::field_name: const fn(&self) -> Option<&'static str>
 function libtmux_core::driver::ListingDecodeError::row: const fn(&self) -> Option<usize>
 function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>
@@ -777,6 +779,9 @@ function libtmux_core::plan::Plan::new: const fn() -> Self
 function libtmux_core::plan::Plan::preview: fn(&self) -> Vec<Option<libtmux_core::Command>>
 function libtmux_core::plan::Plan::steps: fn(&self) -> &[libtmux_core::plan::Op]
 function libtmux_core::plan::Plan::validate: fn(&self) -> Result<(), libtmux_core::plan::PlanValidationError>
+function libtmux_core::plan::PlanReport::created: fn<T: libtmux_core::plan::SlotReceipt>(&self, slot: libtmux_core::plan::Slot<T>) -> Option<&'a <T as libtmux_core::plan::SlotReceipt>::Receipt>
+function libtmux_core::plan::PlanReport::new: const fn(operations: &'a [libtmux_core::plan::OperationReport]) -> Self
+function libtmux_core::plan::PlanReport::operations: const fn(&self) -> &'a [libtmux_core::plan::OperationReport]
 function libtmux_core::plan::PlanValidationError::expected_scope: const fn(&self) -> libtmux_core::plan::Scope
 function libtmux_core::plan::PlanValidationError::kind: const fn(&self) -> libtmux_core::plan::PlanValidationErrorKind
 function libtmux_core::plan::PlanValidationError::source_scope: const fn(&self) -> Option<libtmux_core::plan::Scope>
@@ -1868,6 +1873,9 @@ impl libtmux_core::plan::Operation for libtmux_core::plan::SendKeys
 impl libtmux_core::plan::Operation for libtmux_core::plan::SetEnvironment
 impl libtmux_core::plan::Operation for libtmux_core::plan::SetOption
 impl libtmux_core::plan::Operation for libtmux_core::plan::SplitWindow
+impl libtmux_core::plan::SlotReceipt for libtmux_core::plan::PaneSlot
+impl libtmux_core::plan::SlotReceipt for libtmux_core::plan::SessionSlot
+impl libtmux_core::plan::SlotReceipt for libtmux_core::plan::WindowSlot
 impl libtmux_core::query::FilterEnum for libtmux_core::PaneProgressState
 impl libtmux_core::query::FilterSchema for libtmux_core::ClientSnapshot
 impl libtmux_core::query::FilterSchema for libtmux_core::PaneSnapshot
@@ -1877,6 +1885,10 @@ impl libtmux_core::query::Filterable for libtmux_core::ClientSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::PaneSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::SessionSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::WindowSnapshot
+impl<'a> Clone for libtmux_core::plan::PlanReport<'a>
+impl<'a> Copy for libtmux_core::plan::PlanReport<'a>
+impl<'a> Debug for libtmux_core::plan::PlanReport<'a>
+impl<'a> TrivialClone for libtmux_core::plan::PlanReport<'a>
 impl<'de, T: libtmux_core::query::Filterable> Deserialize<'de> for libtmux_core::query::FilterExpr<T>
 impl<'de, T> Deserialize<'de> for libtmux_core::plan::Slot<T>
 impl<'de> Deserialize<'de> for libtmux_core::NewSession
@@ -2076,6 +2088,7 @@ struct libtmux_core::plan::OperationReport
 struct libtmux_core::plan::PaneSlot
 struct libtmux_core::plan::Pause
 struct libtmux_core::plan::Plan
+struct libtmux_core::plan::PlanReport<'a>
 struct libtmux_core::plan::PlanValidationError
 struct libtmux_core::plan::RenameWindow
 struct libtmux_core::plan::SelectLayout
@@ -2482,6 +2495,8 @@ trait libtmux_core::Snapshot: libtmux_core::snapshot::list::sealed::Sealed + Siz
 trait libtmux_core::plan::Chainable: libtmux_core::plan::Operation
 trait libtmux_core::plan::FromStep
 trait libtmux_core::plan::Operation: Into<libtmux_core::plan::Op>
+trait libtmux_core::plan::SlotReceipt: libtmux_core::plan::report::sealed::Sealed
+trait libtmux_core::plan::report::sealed::Sealed
 trait libtmux_core::query::FilterEnum
 trait libtmux_core::query::FilterSchema: libtmux_core::query::Filterable
 trait libtmux_core::query::Filterable: Sized

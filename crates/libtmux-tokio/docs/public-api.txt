@@ -416,6 +416,7 @@ function libtmux_tokio::plan::PlanResult::created: fn(&self, step: usize) -> Opt
 function libtmux_tokio::plan::PlanResult::dispatches: const fn(&self) -> usize
 function libtmux_tokio::plan::PlanResult::is_complete: fn(&self) -> bool
 function libtmux_tokio::plan::PlanResult::operations: fn(&self) -> &[OperationReport]
+function libtmux_tokio::plan::PlanResult::report: fn(&self) -> PlanReport<'_>
 function libtmux_tokio::plan::PlanResult::steps: fn(&self) -> &[libtmux_tokio::plan::StepOutcome]
 function libtmux_tokio::plan::StepOutcome::attribution: const fn(&self) -> Attribution
 function libtmux_tokio::plan::StepOutcome::has_sensitive_input: const fn(&self) -> bool

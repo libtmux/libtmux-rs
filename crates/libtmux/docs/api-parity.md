@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 659/659 (100%). Full declared coverage
+All-feature Tokio declarations covered: 660/660 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,15 +21,15 @@ need individual positive mappings.
 
 | Package | Public records |
 | --- | ---: |
-| `libtmux-core` | 2936 |
-| `libtmux-blocking` | 730 |
-| `libtmux-tokio` | 659 |
+| `libtmux-core` | 2951 |
+| `libtmux-blocking` | 731 |
+| `libtmux-tokio` | 660 |
 | `libtmux` | 74 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
 | declaration-difference | 5 |
-| matching | 395 |
+| matching | 396 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
 | runtime-async-only | 257 |
@@ -40,7 +40,7 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 395 | 141 |
+| matching | 396 | 142 |
 | native-addition | 73 | 29 |
 | runtime-async-only | 257 | 257 |
 | verified-adapter | 7 | 5 |
@@ -82,8 +82,8 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
 | control-and-streams | 285 | 1 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 456 | 8 | 0 | 3 | 0 |
-| plans | 482 | 1 | 0 | 0 | 0 |
+| output-and-errors | 457 | 8 | 0 | 3 | 0 |
+| plans | 496 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |
 | shared-and-other-types | 1102 | 48 | 0 | 0 | 0 |
@@ -139,14 +139,14 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 659 | 730 | 0 | 0 |
+| `all` | 660 | 731 | 0 | 0 |
 | `control-mode` | 528 | 599 | 0 | 0 |
-| `control-plan` | 550 | 621 | 0 | 0 |
+| `control-plan` | 551 | 622 | 0 | 0 |
 | `default` | 514 | 552 | 0 | 0 |
 | `derive` | 515 | 553 | 0 | 0 |
-| `full` | 588 | 659 | 0 | 0 |
+| `full` | 589 | 660 | 0 | 0 |
 | `no-default` | 477 | 515 | 0 | 0 |
-| `plan` | 498 | 536 | 0 | 0 |
+| `plan` | 499 | 537 | 0 | 0 |
 | `query` | 514 | 552 | 0 | 0 |
 | `schema` | 477 | 515 | 0 | 0 |
 | `serde` | 477 | 515 | 0 | 0 |

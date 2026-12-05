@@ -12,7 +12,9 @@ use std::ffi::OsString;
 use std::fmt;
 use std::str::FromStr as _;
 
-use super::{Attribution, Op, OperationReport, OperationValue, Outcome, Part, Plan, Scope, Step};
+use super::{
+    Attribution, Op, OperationReport, OperationValue, Outcome, Part, Plan, PlanReport, Scope, Step,
+};
 use super::{Planner, layouts};
 #[cfg(feature = "control-mode")]
 use crate::control::ControlSender;
@@ -161,15 +163,27 @@ impl StepOutcome {
 /// # Examples
 ///
 /// ```no_run
-/// use libtmux_tokio::{Error, Server, plan::{Plan, Planner}};
+/// use libtmux_tokio::{Error, Server, plan::{NewSession, NewWindow, Plan, Planner}};
 ///
-/// # async fn example(server: &Server, plan: &Plan) -> Result<(), Error> {
-/// let result = server.run_plan(plan, Planner::Sequential).await?;
-/// assert_eq!(result.operations().len(), plan.len());
-/// for operation in result.operations() {
-///     println!("{}: {:?}", operation.index(), operation.outcome());
+/// # async fn example(server: &Server) -> Result<(), Error> {
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("batch"));
+/// let window = plan.add(NewWindow::new(session).name("results"));
+/// match server.run_plan(&plan, Planner::Sequential).await {
+///     Ok(result) => {
+///         if let Some(receipt) = result.report().created(window) {
+///             println!("Created window {}", receipt.window());
+///         }
+///         Ok(())
+///     }
+///     Err(error) => {
+///         let Some(receipt) = error.plan_report().and_then(|report| report.created(session)) else {
+///             return Err(error);
+///         };
+///         let cleanup = server.kill_created_session(receipt).await;
+///         Error::after_cleanup(Err(error), cleanup)
+///     }
 /// }
-/// # Ok(())
 /// # }
 /// ```
 #[derive(Clone)]
@@ -193,6 +207,12 @@ impl fmt::Debug for PlanResult {
 }
 
 impl PlanResult {
+    /// View operation evidence and look up receipts through the plan's original slots.
+    #[must_use]
+    pub fn report(&self) -> PlanReport<'_> {
+        PlanReport::new(self.operations())
+    }
+
     /// One report per recorded operation, in plan order.
     #[must_use]
     pub fn operations(&self) -> &[OperationReport] {
@@ -225,6 +245,8 @@ impl PlanResult {
     }
 
     /// The concrete id a creating operation produced, if it bound one.
+    ///
+    /// Use [`Self::report`] for a typed receipt from the original slot.
     #[must_use]
     pub fn created(&self, step: usize) -> Option<&OsString> {
         self.bound.get(&(step, Part::Created))
@@ -232,7 +254,7 @@ impl PlanResult {
 }
 
 struct Progress<'a> {
-    ops: &'a [Op],
+    plan: &'a Plan,
     outcomes: Vec<Outcome>,
     reported: Vec<StepOutcome>,
     bound: HashMap<(usize, Part), OsString>,
@@ -240,10 +262,10 @@ struct Progress<'a> {
 }
 
 impl<'a> Progress<'a> {
-    fn new(ops: &'a [Op], dispatch_capacity: usize) -> Self {
+    fn new(plan: &'a Plan, dispatch_capacity: usize) -> Self {
         Self {
-            ops,
-            outcomes: vec![Outcome::Skipped; ops.len()],
+            plan,
+            outcomes: vec![Outcome::Skipped; plan.len()],
             reported: Vec::with_capacity(dispatch_capacity),
             bound: HashMap::new(),
             effect_seen: false,
@@ -274,17 +296,12 @@ impl<'a> Progress<'a> {
             return source;
         };
         // The planner dispatches contiguous operations in recording order.
-        let completed = operation_reports(
-            &self.ops[..=last],
-            &self.outcomes,
-            &self.reported,
-            &self.bound,
-        );
+        let completed = operation_reports(self.plan, &self.outcomes[..=last], &self.reported);
         Error::from_plan_interrupted(completed.into_boxed_slice(), Box::new(source))
     }
 
     fn finish(self) -> PlanResult {
-        let operations = operation_reports(self.ops, &self.outcomes, &self.reported, &self.bound);
+        let operations = operation_reports(self.plan, &self.outcomes, &self.reported);
         PlanResult {
             operations,
             dispatches: self.reported.len(),
@@ -372,7 +389,7 @@ impl Execution<'_> {
         self.validate_layouts(server).await?;
         let mut server = server.clone();
         let steps = planner.steps(self);
-        let mut progress = Progress::new(self.steps(), steps.len());
+        let mut progress = Progress::new(self.0, steps.len());
 
         for step in steps {
             if let [index] = step.indices() {
@@ -805,25 +822,25 @@ fn decode_binding(bytes: &[u8], scope: Scope) -> Result<OsString, Error> {
 
 /// Correlate dispatch evidence back to the operations that produced it.
 fn operation_reports(
-    ops: &[Op],
+    plan: &Plan,
     outcomes: &[Outcome],
     steps: &[StepOutcome],
-    _bound: &HashMap<(usize, Part), OsString>,
 ) -> Vec<OperationReport> {
-    let mut dispatches = vec![None; ops.len()];
+    let mut dispatches = vec![None; outcomes.len()];
     for step in steps {
         for &index in step.step().indices() {
             dispatches[index] = Some(step);
         }
     }
 
-    ops.iter()
+    plan.steps()
+        .iter()
+        .zip(outcomes)
         .enumerate()
-        .map(|(index, op)| {
-            let outcome = outcomes[index];
-            OperationReport::new(
+        .map(|(index, (op, &outcome))| {
+            OperationReport::for_plan(
+                plan,
                 index,
-                op.kind(),
                 outcome,
                 dispatches[index].map(StepOutcome::attribution),
                 operation_value(op, outcome, dispatches[index]),
@@ -896,7 +913,7 @@ impl Execution<'_> {
         self.validate_option_scopes()?;
         self.validate_control_layouts(sender)?;
         let server = sender.native_server().over_control_mode(sender).await?;
-        let mut progress = Progress::new(self.steps(), self.len());
+        let mut progress = Progress::new(self.0, self.len());
 
         for (index, op) in self.steps().iter().enumerate() {
             if let Op::NewSession(request) = op {
