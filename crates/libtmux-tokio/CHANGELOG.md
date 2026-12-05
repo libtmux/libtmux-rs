@@ -13,6 +13,13 @@ For earlier releases of the async client, see the
   server supplied by a supervisor.
   [PR #15](https://github.com/libtmux/libtmux-rs/pull/15)
 
+### Fixed
+
+- `ControlClientLimits::max_clients` applies across a server and its routed
+  views. Attachments from a nested `with_routed_control` callback use the
+  same limit.
+  ([#245](https://github.com/libtmux/libtmux-rs/pull/245))
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 ### Added
