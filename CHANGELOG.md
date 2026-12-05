@@ -32,6 +32,15 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- `Server::hierarchy` preserves the session and window index on panes under
+  each window link in `libtmux-blocking` and `libtmux-tokio`. (#209)
+- `list_panes` in `tmux-mcp` returns each physical pane once when a window
+  has multiple links. (#209)
+- `recover.rs` counts window links before and after unlinking one index and
+  prints the remaining placements. (#209)
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
