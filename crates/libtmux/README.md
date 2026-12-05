@@ -260,19 +260,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .command("exec sleep 30"),
         |session| -> Result<(), Error> {
             let window = session.new_window(
-                NewWindow::new("literal#{window_id}")
-                    .command("exec sleep 30"),
+                NewWindow::new("literal#{window_id}").command("exec sleep 30"),
             )?;
             assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
-            let pane = window
-                .split(SplitPane::new(SplitDirection::Right).command(
-                    "printf 'typed pane ready\\n'; exec sleep 30",
-                ))?;
+            let pane =
+                window
+                    .split(SplitPane::new(SplitDirection::Right).command(
+                        "printf 'typed pane ready\\n'; exec sleep 30",
+                    ))?;
             assert_eq!(
-                pane.wait_for_text(
-                    "typed pane ready",
-                    Duration::from_secs(5)
-                )?,
+                pane.wait_for_text("typed pane ready", Duration::from_secs(5))?,
                 PaneWait::Arrived
             );
             assert_eq!(
@@ -291,10 +288,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let result = server.run_plan(&plan, Planner::Marked)?;
             assert!(result.is_complete());
             let receipt = result.operations()[0].value();
-            assert!(matches!(
-                receipt,
-                Some(OperationValue::CreatedPane(_))
-            ));
+            assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));
             if let Some(OperationValue::CreatedPane(receipt)) = receipt {
                 let _ = server.capture(receipt.pane())?;
                 server.kill_created_pane(receipt)?;
