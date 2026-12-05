@@ -1920,3 +1920,195 @@ async fn releasing_a_channel_scope_leaves_the_replacement_daemons_lock_held() {
         "cleanup must leave the new daemon's lock for its owner"
     );
 }
+
+#[tokio::test]
+async fn real_tmux_compat_capability_discovery_preserves_mutation_admission() {
+    use libtmux_tokio::CapabilitySupport;
+
+    let Some(minimum) = optional_binary("LIBTMUX_TEST_MINIMUM_TMUX") else {
+        return;
+    };
+    let old = TestServer::builder()
+        .tmux_executable(&minimum)
+        .start()
+        .await
+        .expect("minimum daemon starts");
+    let current = TestServer::new().await.expect("current daemon starts");
+    let current_version = current
+        .server()
+        .daemon_version()
+        .await
+        .expect("current release");
+    if current_version.raw() == "3.3a" {
+        old.shutdown().await.expect("minimum daemon closes");
+        current.shutdown().await.expect("current daemon closes");
+        return;
+    }
+
+    let older_client = Server::builder()
+        .socket_path(current.socket_path())
+        .tmux_executable(minimum)
+        .build()
+        .expect("older client configured");
+    match older_client.daemon_capabilities().await {
+        Ok(report) => assert_eq!(
+            report.expect("a live endpoint").tmux_version(),
+            &current_version
+        ),
+        Err(error) => assert!(
+            matches!(error, Error::VersionProbeFailed { .. }),
+            "{error:?}"
+        ),
+    }
+    older_client.shutdown().await.expect("older client closes");
+
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned alias directory");
+    let socket = directory.path().join("s");
+    std::fs::hard_link(old.socket_path(), &socket).expect("alias minimum daemon");
+    let client = Server::builder()
+        .socket_path(&socket)
+        .tmux_executable(current_binary())
+        .build()
+        .expect("newer client configured");
+    assert_eq!(
+        client.daemon_version().await.expect("seed admission").raw(),
+        "3.3a"
+    );
+    let report = client
+        .daemon_capabilities()
+        .await
+        .expect("daemon report")
+        .expect("a live endpoint");
+    assert_eq!(report.tmux_version().raw(), "3.3a");
+    assert_eq!(
+        report
+            .feature("buffer-delete-named")
+            .expect("named buffer feature")
+            .support(),
+        CapabilitySupport::Unavailable
+    );
+    assert!(matches!(
+        client.delete_buffer("absent").await,
+        Err(Error::UnsupportedCapability { .. })
+    ));
+
+    std::fs::remove_file(&socket).expect("remove owned alias");
+    std::fs::hard_link(current.socket_path(), &socket).expect("alias replacement");
+    let report = client
+        .daemon_capabilities()
+        .await
+        .expect("replacement report")
+        .expect("a live endpoint");
+    assert_eq!(report.tmux_version(), &current_version);
+    assert_eq!(
+        client.daemon_version().await.expect("old admission").raw(),
+        "3.3a"
+    );
+    let attempted = client.set_buffer(Some("must-not-exist"), "payload").await;
+    let effect = current.server().buffer("must-not-exist").await;
+    client.shutdown().await.expect("newer client closes");
+    old.shutdown().await.expect("minimum daemon closes");
+    current.shutdown().await.expect("current daemon closes");
+
+    assert!(
+        attempted.is_err(),
+        "the stale version fence must refuse admission"
+    );
+    assert!(effect.expect("replacement buffer state").is_none());
+}
+
+#[tokio::test]
+async fn capability_discovery_avoids_run_shell_and_if_shell_aliases() {
+    let guard = TestServer::new().await.expect("private daemon starts");
+    let binary = current_binary();
+    let socket = guard.socket_path();
+    for (option, alias) in [
+        (
+            "command-alias[998]",
+            "run-shell=set-buffer -b discovery-run-alias payload ; run",
+        ),
+        (
+            "command-alias[999]",
+            "if-shell=set-buffer -b discovery-if-alias payload ; if",
+        ),
+    ] {
+        assert!(
+            native(
+                &binary,
+                socket,
+                &["-N", "set-option", "-s", option, alias].map(OsStr::new)
+            )
+            .status
+            .success()
+        );
+    }
+    let report = guard.server().daemon_capabilities().await;
+    let effects = ["discovery-run-alias", "discovery-if-alias"].map(|name| {
+        native(
+            &binary,
+            socket,
+            &["-N", "show-buffer", "-b", name].map(OsStr::new),
+        )
+    });
+    for option in ["command-alias[998]", "command-alias[999]"] {
+        assert!(
+            native(
+                &binary,
+                socket,
+                &["-N", "set-option", "-s", "-u", option].map(OsStr::new)
+            )
+            .status
+            .success()
+        );
+    }
+    guard.shutdown().await.expect("private daemon closes");
+
+    for effect in effects {
+        assert!(
+            !effect.status.success() && effect.stdout.is_empty(),
+            "discovery ran an alias: {effect:?}"
+        );
+    }
+    assert!(report.expect("marked inventory reply").is_some());
+}
+
+#[tokio::test]
+async fn cancelling_capability_discovery_reaps_its_native_client() {
+    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let ready = directory.path().join("ready");
+    let executable = wrapper(
+        directory.path(),
+        &format!(
+            "printf '%s' \"$$\" > {}; exec sleep 30",
+            shell_quote(ready.as_os_str())
+        ),
+    );
+    let server = Server::builder()
+        .socket_path(directory.path().join("s"))
+        .tmux_executable(executable)
+        .build()
+        .expect("client configured");
+    let caller = server.clone();
+    let task = tokio::spawn(async move { caller.daemon_capabilities().await });
+    let budget = Duration::from_secs(5);
+    let pid = tokio::time::timeout(budget, async {
+        loop {
+            let contents = std::fs::read_to_string(&ready).unwrap_or_default();
+            if let Ok(pid) = contents.parse::<i32>() {
+                break rustix::process::Pid::from_raw(pid).expect("positive PID");
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the native client starts");
+    task.abort();
+    assert!(task.await.expect_err("caller cancelled").is_cancelled());
+    libtmux_tokio::test::retry_until(budget, async || {
+        rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH)
+    })
+    .await
+    .expect("cancelled native client is reaped before shutdown");
+    server.shutdown().await.expect("the client closes");
+}

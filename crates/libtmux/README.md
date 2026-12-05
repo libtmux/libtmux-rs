@@ -360,6 +360,23 @@ the preview. Use a session where you control these two settings.
 The example runs `tmux` from `PATH`. The prompt and errors go to stderr.
 Terminating the process during the preview can leave the palette in place.
 
+## Find a feature's tmux version
+
+Look up a release rule offline or ask either native client for the rules that
+apply to its running daemon. `Server::daemon_capabilities` returns `None` on
+an empty socket. On an ordinary handle, `Server::capabilities` reports the
+configured executable's version.
+
+```rust
+use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
+
+let release = TmuxVersion::parse_output(b"tmux 3.3a\n")?;
+let feature = CapabilityDefinition::find("buffer-delete-named")
+    .ok_or("unknown feature")?;
+assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ## Isolate a native test
 
 Add `libtmux` as a development dependency.

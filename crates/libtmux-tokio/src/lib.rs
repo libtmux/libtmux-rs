@@ -389,6 +389,10 @@ pub use libtmux_core::{
     Availability, ClientSnapshot, PaneProgressState, PaneSnapshot, SessionSnapshot, WindowSnapshot,
 };
 pub use libtmux_core::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
+};
+pub use libtmux_core::{
     CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewSession, NewWindow, PaneKey,
     PaneProgram, SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
 };

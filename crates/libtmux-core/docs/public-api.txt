@@ -247,6 +247,8 @@ constant libtmux_core::since::MIRRORED_LAYOUTS: libtmux_core::ReleaseVersion
 constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion
 constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion
 enum libtmux_core::Availability<T>
+enum libtmux_core::CapabilityHandling
+enum libtmux_core::CapabilitySupport
 enum libtmux_core::ChannelWait
 enum libtmux_core::CommandKind
 enum libtmux_core::CreationReceipt
@@ -323,6 +325,18 @@ function libtmux_core::Availability::available: fn(self) -> Option<T>
 function libtmux_core::Availability::copied: const fn(self) -> libtmux_core::Availability<T>
 function libtmux_core::Availability::is_available: const fn(&self) -> bool
 function libtmux_core::Availability::map: fn<U>(self, transform: impl FnOnce(T) -> U) -> libtmux_core::Availability<U>
+function libtmux_core::CapabilityDefinition::all: const fn() -> &'static [&'static Self]
+function libtmux_core::CapabilityDefinition::find: fn(id: &str) -> Option<&'static Self>
+function libtmux_core::CapabilityDefinition::handling: const fn(&self) -> libtmux_core::CapabilityHandling
+function libtmux_core::CapabilityDefinition::id: const fn(&self) -> &'static str
+function libtmux_core::CapabilityDefinition::name: const fn(&self) -> &'static str
+function libtmux_core::CapabilityDefinition::since: const fn(&self) -> libtmux_core::ReleaseVersion
+function libtmux_core::CapabilityDefinition::summary: const fn(&self) -> &'static str
+function libtmux_core::CapabilityDefinition::support: fn(&self, version: &libtmux_core::TmuxVersion) -> libtmux_core::CapabilitySupport
+function libtmux_core::CapabilityHandling::as_str: const fn(self) -> &'static str
+function libtmux_core::CapabilityStatus::definition: const fn(&self) -> &'static libtmux_core::CapabilityDefinition
+function libtmux_core::CapabilityStatus::support: const fn(&self) -> libtmux_core::CapabilitySupport
+function libtmux_core::CapabilitySupport::as_str: const fn(self) -> &'static str
 function libtmux_core::Capture::arguments: fn(socket: &Path, key: &libtmux_core::PaneKey) -> Result<Vec<OsString>, libtmux_core::Error>
 function libtmux_core::CaptureOptions::end: const fn(self, line: i32) -> Self
 function libtmux_core::CaptureOptions::escape_sequences: const fn(self) -> Self
@@ -411,6 +425,12 @@ function libtmux_core::CreationReceipt::generation: const fn(&self) -> libtmux_c
 function libtmux_core::CreationReceipt::pane: const fn(&self) -> &libtmux_core::PaneKey
 function libtmux_core::CreationReceipt::session: fn(&self) -> libtmux_core::SessionId
 function libtmux_core::CreationReceipt::window: fn(&self) -> libtmux_core::WindowId
+function libtmux_core::DaemonCapabilities::feature: fn(&self, id: &str) -> Option<libtmux_core::CapabilityStatus>
+function libtmux_core::DaemonCapabilities::features: fn(&self) -> impl ExactSizeIterator<Item = libtmux_core::CapabilityStatus> + '_
+function libtmux_core::DaemonCapabilities::from_tmux_version: const fn(tmux_version: libtmux_core::TmuxVersion) -> Self
+function libtmux_core::DaemonCapabilities::tmux_version: const fn(&self) -> &libtmux_core::TmuxVersion
+function libtmux_core::DaemonCapabilities::workaround: fn(&self, id: &str) -> Option<libtmux_core::WorkaroundStatus>
+function libtmux_core::DaemonCapabilities::workarounds: fn(&self) -> impl ExactSizeIterator<Item = libtmux_core::WorkaroundStatus> + '_
 function libtmux_core::DispatchLimits::acquire_timeout: const fn(self, timeout: Option<Duration>) -> Self
 function libtmux_core::DispatchLimits::admission_timeout: const fn(self) -> Option<Duration>
 function libtmux_core::DispatchLimits::in_flight: const fn(self) -> usize
@@ -661,6 +681,16 @@ function libtmux_core::WindowSnapshot::window_panes: const fn(&self) -> &u32
 function libtmux_core::WindowSnapshot::window_visible_layout: const fn(&self) -> &libtmux_core::TmuxText
 function libtmux_core::WindowSnapshot::window_width: const fn(&self) -> &u32
 function libtmux_core::WindowSnapshot::window_zoomed_flag: const fn(&self) -> &bool
+function libtmux_core::WorkaroundDefinition::all: const fn() -> &'static [&'static Self]
+function libtmux_core::WorkaroundDefinition::broken_in: const fn(&self) -> libtmux_core::ReleaseVersion
+function libtmux_core::WorkaroundDefinition::find: fn(id: &str) -> Option<&'static Self>
+function libtmux_core::WorkaroundDefinition::fixed_in: const fn(&self) -> libtmux_core::ReleaseVersion
+function libtmux_core::WorkaroundDefinition::id: const fn(&self) -> &'static str
+function libtmux_core::WorkaroundDefinition::is_active: fn(&self, version: &libtmux_core::TmuxVersion) -> bool
+function libtmux_core::WorkaroundDefinition::name: const fn(&self) -> &'static str
+function libtmux_core::WorkaroundDefinition::summary: const fn(&self) -> &'static str
+function libtmux_core::WorkaroundStatus::active: const fn(&self) -> bool
+function libtmux_core::WorkaroundStatus::definition: const fn(&self) -> &'static libtmux_core::WorkaroundDefinition
 function libtmux_core::argv_operand: fn(value: &std::ffi::OsStr) -> std::ffi::OsString
 function libtmux_core::control::BlockResult::blocks: fn(&self) -> &[libtmux_core::control::ControlBlock]
 function libtmux_core::control::BlockResult::hook_failures: const fn(&self) -> usize
@@ -944,6 +974,10 @@ impl AsRef<[u8]> for libtmux_core::TmuxText
 impl AsRef<str> for libtmux_core::PaneId
 impl AsRef<str> for libtmux_core::SessionId
 impl AsRef<str> for libtmux_core::WindowId
+impl Clone for libtmux_core::CapabilityDefinition
+impl Clone for libtmux_core::CapabilityHandling
+impl Clone for libtmux_core::CapabilityStatus
+impl Clone for libtmux_core::CapabilitySupport
 impl Clone for libtmux_core::Capture
 impl Clone for libtmux_core::CaptureOptions
 impl Clone for libtmux_core::CapturedLine
@@ -960,6 +994,7 @@ impl Clone for libtmux_core::CreatedSession
 impl Clone for libtmux_core::CreatedWindow
 impl Clone for libtmux_core::CreationNonce
 impl Clone for libtmux_core::CreationReceipt
+impl Clone for libtmux_core::DaemonCapabilities
 impl Clone for libtmux_core::DispatchLimits
 impl Clone for libtmux_core::Effect
 impl Clone for libtmux_core::EngineCapabilities
@@ -1009,6 +1044,8 @@ impl Clone for libtmux_core::WindowLinkSnapshot
 impl Clone for libtmux_core::WindowPlacement
 impl Clone for libtmux_core::WindowSnapshot
 impl Clone for libtmux_core::WindowTarget
+impl Clone for libtmux_core::WorkaroundDefinition
+impl Clone for libtmux_core::WorkaroundStatus
 impl Clone for libtmux_core::control::BlockResult
 impl Clone for libtmux_core::control::ControlBlock
 impl Clone for libtmux_core::control::ControlCommandRefusal
@@ -1086,6 +1123,10 @@ impl Clone for libtmux_core::server_types::AccessRule
 impl Clone for libtmux_core::server_types::Chooser
 impl Clone for libtmux_core::server_types::Principal
 impl Clone for libtmux_core::server_types::PromptKind
+impl Copy for libtmux_core::CapabilityDefinition
+impl Copy for libtmux_core::CapabilityHandling
+impl Copy for libtmux_core::CapabilityStatus
+impl Copy for libtmux_core::CapabilitySupport
 impl Copy for libtmux_core::Capture
 impl Copy for libtmux_core::CaptureOptions
 impl Copy for libtmux_core::ChannelWait
@@ -1117,6 +1158,8 @@ impl Copy for libtmux_core::ServerGeneration
 impl Copy for libtmux_core::SessionNameError
 impl Copy for libtmux_core::SplitDirection
 impl Copy for libtmux_core::WindowPlacement
+impl Copy for libtmux_core::WorkaroundDefinition
+impl Copy for libtmux_core::WorkaroundStatus
 impl Copy for libtmux_core::control::ControlCommandRefusal
 impl Copy for libtmux_core::control::ControlFault
 impl Copy for libtmux_core::control::ControlLimits
@@ -1161,6 +1204,10 @@ impl Copy for libtmux_core::server_types::AccessMode
 impl Copy for libtmux_core::server_types::Chooser
 impl Copy for libtmux_core::server_types::Principal
 impl Copy for libtmux_core::server_types::PromptKind
+impl Debug for libtmux_core::CapabilityDefinition
+impl Debug for libtmux_core::CapabilityHandling
+impl Debug for libtmux_core::CapabilityStatus
+impl Debug for libtmux_core::CapabilitySupport
 impl Debug for libtmux_core::Capture
 impl Debug for libtmux_core::CaptureOptions
 impl Debug for libtmux_core::CapturedLine
@@ -1177,6 +1224,7 @@ impl Debug for libtmux_core::CreatedSession
 impl Debug for libtmux_core::CreatedWindow
 impl Debug for libtmux_core::CreationNonce
 impl Debug for libtmux_core::CreationReceipt
+impl Debug for libtmux_core::DaemonCapabilities
 impl Debug for libtmux_core::DispatchLimits
 impl Debug for libtmux_core::Effect
 impl Debug for libtmux_core::EngineCapabilities
@@ -1230,6 +1278,8 @@ impl Debug for libtmux_core::WindowLinkSnapshot
 impl Debug for libtmux_core::WindowPlacement
 impl Debug for libtmux_core::WindowSnapshot
 impl Debug for libtmux_core::WindowTarget
+impl Debug for libtmux_core::WorkaroundDefinition
+impl Debug for libtmux_core::WorkaroundStatus
 impl Debug for libtmux_core::control::BlockResult
 impl Debug for libtmux_core::control::ControlBlock
 impl Debug for libtmux_core::control::ControlCommandRefusal
@@ -1349,6 +1399,10 @@ impl Display for libtmux_core::query::ExactlyOneError
 impl Display for libtmux_core::query::FilterExpressionError
 impl Display for libtmux_core::query::MultipleItemsError
 impl Display for libtmux_core::supervision::CleanupErrors
+impl Eq for libtmux_core::CapabilityDefinition
+impl Eq for libtmux_core::CapabilityHandling
+impl Eq for libtmux_core::CapabilityStatus
+impl Eq for libtmux_core::CapabilitySupport
 impl Eq for libtmux_core::CaptureOptions
 impl Eq for libtmux_core::CapturedLine
 impl Eq for libtmux_core::ChannelWait
@@ -1362,6 +1416,7 @@ impl Eq for libtmux_core::CreatedSession
 impl Eq for libtmux_core::CreatedWindow
 impl Eq for libtmux_core::CreationNonce
 impl Eq for libtmux_core::CreationReceipt
+impl Eq for libtmux_core::DaemonCapabilities
 impl Eq for libtmux_core::DispatchLimits
 impl Eq for libtmux_core::Effect
 impl Eq for libtmux_core::EngineCapabilities
@@ -1409,6 +1464,8 @@ impl Eq for libtmux_core::WindowLinkSnapshot
 impl Eq for libtmux_core::WindowPlacement
 impl Eq for libtmux_core::WindowSnapshot
 impl Eq for libtmux_core::WindowTarget
+impl Eq for libtmux_core::WorkaroundDefinition
+impl Eq for libtmux_core::WorkaroundStatus
 impl Eq for libtmux_core::control::BlockResult
 impl Eq for libtmux_core::control::ControlBlock
 impl Eq for libtmux_core::control::ControlCommandRefusal
@@ -1581,6 +1638,8 @@ impl Hash for libtmux_core::WindowPlacement
 impl Hash for libtmux_core::WindowTarget
 impl Hash for libtmux_core::driver::ErrorKind
 impl Hash for libtmux_core::driver::ServerGoneKind
+impl JsonSchema for libtmux_core::CapabilityHandling
+impl JsonSchema for libtmux_core::CapabilitySupport
 impl JsonSchema for libtmux_core::NewSession
 impl JsonSchema for libtmux_core::plan::CapturePane
 impl JsonSchema for libtmux_core::plan::KillPane
@@ -1614,6 +1673,10 @@ impl Ord for libtmux_core::TmuxText
 impl Ord for libtmux_core::WindowId
 impl Ord for libtmux_core::WindowTarget
 impl Ord for libtmux_core::plan::Safety
+impl PartialEq for libtmux_core::CapabilityDefinition
+impl PartialEq for libtmux_core::CapabilityHandling
+impl PartialEq for libtmux_core::CapabilityStatus
+impl PartialEq for libtmux_core::CapabilitySupport
 impl PartialEq for libtmux_core::CaptureOptions
 impl PartialEq for libtmux_core::CapturedLine
 impl PartialEq for libtmux_core::ChannelWait
@@ -1627,6 +1690,7 @@ impl PartialEq for libtmux_core::CreatedSession
 impl PartialEq for libtmux_core::CreatedWindow
 impl PartialEq for libtmux_core::CreationNonce
 impl PartialEq for libtmux_core::CreationReceipt
+impl PartialEq for libtmux_core::DaemonCapabilities
 impl PartialEq for libtmux_core::DispatchLimits
 impl PartialEq for libtmux_core::Effect
 impl PartialEq for libtmux_core::EngineCapabilities
@@ -1674,6 +1738,8 @@ impl PartialEq for libtmux_core::WindowLinkSnapshot
 impl PartialEq for libtmux_core::WindowPlacement
 impl PartialEq for libtmux_core::WindowSnapshot
 impl PartialEq for libtmux_core::WindowTarget
+impl PartialEq for libtmux_core::WorkaroundDefinition
+impl PartialEq for libtmux_core::WorkaroundStatus
 impl PartialEq for libtmux_core::control::BlockResult
 impl PartialEq for libtmux_core::control::ControlBlock
 impl PartialEq for libtmux_core::control::ControlCommandRefusal
@@ -1751,6 +1817,8 @@ impl PartialOrd for libtmux_core::TmuxVersion
 impl PartialOrd for libtmux_core::WindowId
 impl PartialOrd for libtmux_core::WindowTarget
 impl PartialOrd for libtmux_core::plan::Safety
+impl Serialize for libtmux_core::CapabilityHandling
+impl Serialize for libtmux_core::CapabilitySupport
 impl Serialize for libtmux_core::NewSession
 impl Serialize for libtmux_core::plan::CapturePane
 impl Serialize for libtmux_core::plan::Effects
@@ -1781,6 +1849,10 @@ impl SnapshotFields for libtmux_core::ClientSnapshot
 impl SnapshotFields for libtmux_core::PaneSnapshot
 impl SnapshotFields for libtmux_core::SessionSnapshot
 impl SnapshotFields for libtmux_core::WindowSnapshot
+impl TrivialClone for libtmux_core::CapabilityDefinition
+impl TrivialClone for libtmux_core::CapabilityHandling
+impl TrivialClone for libtmux_core::CapabilityStatus
+impl TrivialClone for libtmux_core::CapabilitySupport
 impl TrivialClone for libtmux_core::Capture
 impl TrivialClone for libtmux_core::CaptureOptions
 impl TrivialClone for libtmux_core::ChannelWait
@@ -1812,6 +1884,8 @@ impl TrivialClone for libtmux_core::ServerGeneration
 impl TrivialClone for libtmux_core::SessionNameError
 impl TrivialClone for libtmux_core::SplitDirection
 impl TrivialClone for libtmux_core::WindowPlacement
+impl TrivialClone for libtmux_core::WorkaroundDefinition
+impl TrivialClone for libtmux_core::WorkaroundStatus
 impl TrivialClone for libtmux_core::control::ControlCommandRefusal
 impl TrivialClone for libtmux_core::control::ControlFault
 impl TrivialClone for libtmux_core::control::ControlLimits
@@ -1896,6 +1970,8 @@ impl libtmux_core::query::Filterable for libtmux_core::SessionSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::WindowSnapshot
 impl<'de, T: libtmux_core::query::Filterable> Deserialize<'de> for libtmux_core::query::FilterExpr<T>
 impl<'de, T> Deserialize<'de> for libtmux_core::plan::Slot<T>
+impl<'de> Deserialize<'de> for libtmux_core::CapabilityHandling
+impl<'de> Deserialize<'de> for libtmux_core::CapabilitySupport
 impl<'de> Deserialize<'de> for libtmux_core::NewSession
 impl<'de> Deserialize<'de> for libtmux_core::plan::CapturePane
 impl<'de> Deserialize<'de> for libtmux_core::plan::Effects
@@ -2022,6 +2098,8 @@ module libtmux_core::query
 module libtmux_core::server_types
 module libtmux_core::since
 proc_macro libtmux_core::Filterable = libtmux_macros::Filterable
+struct libtmux_core::CapabilityDefinition
+struct libtmux_core::CapabilityStatus
 struct libtmux_core::Capture
 struct libtmux_core::CaptureOptions
 struct libtmux_core::CapturedLine
@@ -2036,6 +2114,7 @@ struct libtmux_core::CreatedPane
 struct libtmux_core::CreatedSession
 struct libtmux_core::CreatedWindow
 struct libtmux_core::CreationNonce
+struct libtmux_core::DaemonCapabilities
 struct libtmux_core::DispatchLimits
 struct libtmux_core::EngineCapabilities
 struct libtmux_core::FormatCodecError
@@ -2073,6 +2152,8 @@ struct libtmux_core::WindowFields<Target>
 struct libtmux_core::WindowId
 struct libtmux_core::WindowLinkSnapshot
 struct libtmux_core::WindowSnapshot
+struct libtmux_core::WorkaroundDefinition
+struct libtmux_core::WorkaroundStatus
 struct libtmux_core::control::BlockResult
 struct libtmux_core::control::ControlBlock
 struct libtmux_core::control::ControlIdentity
@@ -2519,6 +2600,11 @@ variant libtmux_core::Availability::Absent
 variant libtmux_core::Availability::Available
 variant libtmux_core::Availability::Unproven
 variant libtmux_core::Availability::Unsupported
+variant libtmux_core::CapabilityHandling::Fallback
+variant libtmux_core::CapabilityHandling::Refuse
+variant libtmux_core::CapabilitySupport::Available
+variant libtmux_core::CapabilitySupport::Fallback
+variant libtmux_core::CapabilitySupport::Unavailable
 variant libtmux_core::ChannelWait::Signalled
 variant libtmux_core::ChannelWait::TimedOut
 variant libtmux_core::CommandKind::CapturePane

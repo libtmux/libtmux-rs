@@ -11,65 +11,14 @@
 //! A quirk is not a capability. A release-specific defect libtmux works
 //! around is listed apart, as a workaround with the exact releases it covers.
 
-#![cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "the manifest emitter reads every entry; refusals read only some"
-    )
-)]
-
 use crate::since;
 use crate::{ReleaseSuffix, ReleaseVersion};
 
-/// What libtmux does where a capability is missing.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Handling {
-    /// Return a typed error before anything runs.
-    Refuse,
-    /// Take another path that gives a close answer.
-    Fallback,
-}
+pub use crate::WorkaroundDefinition as Workaround;
+use crate::{CapabilityDefinition as Capability, CapabilityHandling as Handling};
 
-impl Handling {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Refuse => "refuse",
-            Self::Fallback => "fallback",
-        }
-    }
-}
-
-/// A tmux command and the flags of it a capability depends on.
-pub(crate) type Command = (&'static str, &'static [&'static str]);
-
-/// A feature that exists from one release on.
-pub(crate) struct Capability {
-    /// Stable kebab-case id shared across the libtmux ports.
-    pub(crate) id: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) summary: &'static str,
-    pub(crate) since: ReleaseVersion,
-    pub(crate) handling: Handling,
-    /// The public error a refusal returns.
-    pub(crate) error: &'static str,
-    /// Public API names, written as the generated API reference spells them.
-    pub(crate) apis: &'static [&'static str],
-    pub(crate) commands: &'static [Command],
-}
-
-/// A defect in exact releases that libtmux refuses.
-#[derive(Debug)]
-pub struct Workaround {
-    pub(crate) id: &'static str,
-    pub(crate) name: &'static str,
-    pub(crate) summary: &'static str,
-    /// First affected release up to, not including, the first fixed one.
-    pub broken_in: ReleaseVersion,
-    pub fixed_in: ReleaseVersion,
-    pub(crate) apis: &'static [&'static str],
-    pub(crate) commands: &'static [Command],
-}
+#[cfg(test)]
+type Command = (&'static str, &'static [&'static str]);
 
 /// Exactly tmux 3.7 gets `break-pane` and the characters in names wrong; 3.7a
 /// fixes both.
@@ -123,7 +72,7 @@ pub(crate) const CONTROL_PANE_OFF: Capability = Capability {
 pub(crate) const BUFFER_DELETE_NAMED: Capability = Capability {
     id: "buffer-delete-named",
     name: "Named buffer deletion",
-    summary: "Delete one paste buffer by name. Nested below 3.4, a missing name deletes the most recent buffer.",
+    summary: "Delete one paste buffer by name. Before 3.4, a missing name deletes the most recent buffer.",
     since: since::NAMED_BUFFER_IDENTITY,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
@@ -137,7 +86,7 @@ pub(crate) const BUFFER_DELETE_NAMED: Capability = Capability {
 pub(crate) const BUFFER_RENAME: Capability = Capability {
     id: "buffer-rename",
     name: "Buffer rename",
-    summary: "Rename a paste buffer. Nested below 3.4, a missing name renames the most recent buffer.",
+    summary: "Rename a paste buffer. Before 3.4, a missing name renames the most recent buffer.",
     since: since::NAMED_BUFFER_IDENTITY,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
@@ -151,7 +100,7 @@ pub(crate) const BUFFER_RENAME: Capability = Capability {
 pub(crate) const LAYOUT_WITHOUT_CHECKSUM: Capability = Capability {
     id: "layout-without-checksum",
     name: "Layouts without a checksum",
-    summary: "Apply a layout string or a named layout that tmux validates before use. Nested, an invalid string without a checksum ends the server on 3.3 and 3.3a.",
+    summary: "Apply a layout string or a named layout that tmux validates before use. An invalid string without a checksum ends the server on tmux 3.3 and 3.3a.",
     since: ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL),
     handling: Handling::Refuse,
     error: "libtmux_core.driver.Error.InvalidLayout",
@@ -250,7 +199,7 @@ pub(crate) const PANE_BORDER_STYLE_PER_PANE: Capability = Capability {
 pub(crate) const CLIPBOARD_QUERY: Capability = Capability {
     id: "clipboard-query",
     name: "Clipboard query",
-    summary: "Ask an attached client's terminal for its clipboard with refresh-client -l. Nested below 3.6a, the server exits when the client leaves or does not answer.",
+    summary: "Ask an attached client's terminal for its clipboard with refresh-client -l. Before 3.6a, the server exits when the client leaves or does not answer.",
     since: since::CLIPBOARD_QUERY,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
@@ -276,7 +225,7 @@ pub(crate) const CAPABILITIES: &[&Capability] = &[
 pub(crate) const BREAK_PANE_MISNAMES_WINDOWS: Workaround = Workaround {
     id: "break-pane-misnames-windows",
     name: "break-pane window naming",
-    summary: "break-pane gets the new window wrong on exactly tmux 3.7; libtmux refuses it. Nested without -n, it ends the server there; name it with -n or use 3.7a.",
+    summary: "On tmux 3.7, break-pane can misname the new window or end the server without -n. libtmux refuses break-pane on that release.",
     broken_in: BREAK_BROKEN,
     fixed_in: BREAK_FIXED,
     apis: &[
@@ -289,7 +238,7 @@ pub(crate) const BREAK_PANE_MISNAMES_WINDOWS: Workaround = Workaround {
 pub(crate) const SPLIT_WINDOW_PERCENT_SIZE: Workaround = Workaround {
     id: "split-window-percent-size",
     name: "split-window -p",
-    summary: "split-window -p is broken on tmux 3.4; use -l N%. Nested, tmux reports an error and nothing changes.",
+    summary: "On tmux 3.4, split-window -p reports an error without splitting the pane. Use -l N%.",
     broken_in: ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL),
     fixed_in: ReleaseVersion::new(3, 5, ReleaseSuffix::FINAL),
     apis: COMMAND_PATHS,
@@ -299,7 +248,7 @@ pub(crate) const SPLIT_WINDOW_PERCENT_SIZE: Workaround = Workaround {
 pub(crate) const NAME_SEPARATORS_REJECTED: Workaround = Workaround {
     id: "name-separators-rejected",
     name: "Colon and dot in names",
-    summary: "tmux 3.7 rejects ':' and '.' in session and window names and creates nothing. Nested, tmux reports an error and nothing changes.",
+    summary: "Names containing ':' or '.' cause tmux 3.7 to refuse session or window creation.",
     broken_in: BREAK_BROKEN,
     fixed_in: BREAK_FIXED,
     apis: &[

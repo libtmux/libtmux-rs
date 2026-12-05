@@ -34,6 +34,10 @@ pub use libtmux_core::{
     WindowLinkSnapshot, WindowPlacement, WindowSnapshot, WindowTarget, escape_format, options,
     since,
 };
+pub use libtmux_core::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
+};
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};
 

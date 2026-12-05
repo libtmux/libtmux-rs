@@ -974,6 +974,61 @@ impl OrdinaryVersionProbe {
         .into()
     }
 
+    /// Request one marked release report from the native command inventory.
+    #[doc(hidden)]
+    pub fn query_command(&self) -> crate::Command {
+        crate::Command::new("list-commands")
+            .arg("-F")
+            .arg(format!("{}#{{version}}", self.marker))
+            .arg("list-commands")
+    }
+
+    /// Decode a marked native command inventory reply.
+    ///
+    /// # Errors
+    /// Rejects malformed reports, unrelated failures and releases below the
+    /// supported floor. A control reply must match the acquired version.
+    #[doc(hidden)]
+    pub fn decode_query(
+        &self,
+        result: &crate::driver::CommandResult,
+        socket: &std::path::Path,
+        connected: Option<&TmuxVersion>,
+    ) -> Result<Option<TmuxVersion>, crate::driver::Error> {
+        use crate::driver::Error;
+
+        let stdout = result.stdout();
+        let stderr = result.stderr();
+        if !result.success() || !stderr.is_empty() {
+            if connected.is_none()
+                && crate::Error::absent_socket(socket, result.exit_code(), stdout, stderr, false)
+                    .is_some()
+            {
+                return Ok(None);
+            }
+            return Err(Error::version_probe_failed(
+                result.request_id(),
+                result.command().clone(),
+                result.exit_code(),
+                result.signal(),
+            ));
+        }
+
+        let report = stdout
+            .strip_prefix(self.marker.as_bytes())
+            .ok_or_else(|| Error::from_invalid_version_output(stdout.len()))?;
+        let mut canonical = b"tmux ".to_vec();
+        canonical.extend_from_slice(report);
+        let version = TmuxVersion::parse_report(&canonical, stdout.len())?;
+        version.ensure_supported()?;
+        if connected.is_some_and(|checked| checked != &version) {
+            return Err(Error::control_mode(std::io::Error::other(
+                "capability reply differs from the acquired daemon version",
+            )));
+        }
+        Ok(Some(version))
+    }
+
     /// Qualify a daemon report or distinguish an explicitly absent endpoint.
     ///
     /// `Ok(None)` means only a recognised cold-endpoint diagnostic. A driver
@@ -1159,6 +1214,51 @@ pub mod since {
 mod grammar_tests {
     use super::VersionError;
     use super::{MAX_REPORTED_TOKEN, ReleaseVersion, TmuxVersion};
+
+    #[test]
+    fn native_version_query_accepts_a_single_marked_report() {
+        use super::OrdinaryVersionProbe;
+        use crate::CreationNonce;
+        use crate::driver::{CommandResult, ProcessStatus, RequestId};
+
+        let probe = OrdinaryVersionProbe::new(CreationNonce::from_bytes([1; 16]));
+        let socket = std::path::Path::new("/socket");
+        let reply = |stdout: Vec<u8>| {
+            CommandResult::new(
+                RequestId::new(1),
+                probe.query_command().summary(),
+                ProcessStatus::from_block_outcome(true),
+                stdout,
+                Vec::new(),
+            )
+        };
+        let marked = format!("{}3.8\n", probe.marker);
+        assert_eq!(
+            probe
+                .decode_query(&reply(marked.clone().into_bytes()), socket, None)
+                .expect("marked version report"),
+            Some(parsed("3.8").expect("valid release"))
+        );
+        for stdout in [
+            format!("{}3.8", probe.marker),
+            format!("unrelated\n{marked}"),
+            format!("{marked}{marked}"),
+            format!("{}unknown\n", probe.marker),
+            "3.8\n".to_owned(),
+        ] {
+            assert!(
+                probe
+                    .decode_query(&reply(stdout.into_bytes()), socket, None)
+                    .is_err()
+            );
+        }
+        let checked = parsed("3.7").expect("valid release");
+        assert!(
+            probe
+                .decode_query(&reply(marked.into_bytes()), socket, Some(&checked))
+                .is_err()
+        );
+    }
 
     fn parsed(raw: &str) -> Result<TmuxVersion, VersionError> {
         TmuxVersion::parse_output(format!("tmux {raw}\n").as_bytes())

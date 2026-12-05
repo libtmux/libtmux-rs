@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 666/666 (100%). Full declared coverage
+All-feature Tokio declarations covered: 674/674 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,18 +21,18 @@ need individual positive mappings.
 
 | Package | Public records |
 | --- | ---: |
-| `libtmux-core` | 2960 |
-| `libtmux-blocking` | 737 |
-| `libtmux-tokio` | 666 |
-| `libtmux` | 75 |
+| `libtmux-core` | 3046 |
+| `libtmux-blocking` | 745 |
+| `libtmux-tokio` | 674 |
+| `libtmux` | 82 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
 | declaration-difference | 6 |
-| matching | 397 |
+| matching | 404 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
-| runtime-async-only | 261 |
+| runtime-async-only | 262 |
 
 Raw missing paths can represent different runtime interfaces or additional
 native entry points. The reviewed comparison below retains every raw declaration
@@ -40,9 +40,9 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 397 | 141 |
+| matching | 404 | 141 |
 | native-addition | 73 | 29 |
-| runtime-async-only | 261 | 261 |
+| runtime-async-only | 262 | 262 |
 | verified-adapter | 8 | 6 |
 
 ## Object and workflow methods
@@ -55,7 +55,7 @@ obligations.
 
 | Owner | Blocking calls | Tokio calls | Same names | Shared core calls |
 | --- | ---: | ---: | ---: | ---: |
-| `Server` | 125 | 113 | 113 | 0 |
+| `Server` | 126 | 114 | 114 | 0 |
 | `Session` | 51 | 51 | 51 | 0 |
 | `Window` | 58 | 58 | 58 | 0 |
 | `Pane` | 77 | 77 | 77 | 0 |
@@ -86,7 +86,7 @@ counts that surface once.
 | plans | 484 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |
-| shared-and-other-types | 1121 | 49 | 0 | 0 | 0 |
+| shared-and-other-types | 1207 | 56 | 0 | 0 | 0 |
 | snapshots-and-identities | 180 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 
@@ -144,20 +144,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 666 | 737 | 0 | 0 |
-| `control-mode` | 535 | 606 | 0 | 0 |
-| `control-plan` | 557 | 628 | 0 | 0 |
-| `default` | 520 | 558 | 0 | 0 |
-| `derive` | 521 | 559 | 0 | 0 |
-| `full` | 595 | 666 | 0 | 0 |
-| `no-default` | 483 | 521 | 0 | 0 |
-| `plan` | 504 | 542 | 0 | 0 |
-| `query` | 520 | 558 | 0 | 0 |
-| `schema` | 483 | 521 | 0 | 0 |
-| `serde` | 483 | 521 | 0 | 0 |
-| `test-support` | 553 | 591 | 0 | 0 |
-| `tracing` | 483 | 521 | 0 | 0 |
-| `unstable-fuzzing` | 572 | 643 | 0 | 0 |
+| `all` | 674 | 745 | 0 | 0 |
+| `control-mode` | 543 | 614 | 0 | 0 |
+| `control-plan` | 565 | 636 | 0 | 0 |
+| `default` | 528 | 566 | 0 | 0 |
+| `derive` | 529 | 567 | 0 | 0 |
+| `full` | 603 | 674 | 0 | 0 |
+| `no-default` | 491 | 529 | 0 | 0 |
+| `plan` | 512 | 550 | 0 | 0 |
+| `query` | 528 | 566 | 0 | 0 |
+| `schema` | 491 | 529 | 0 | 0 |
+| `serde` | 491 | 529 | 0 | 0 |
+| `test-support` | 561 | 599 | 0 | 0 |
+| `tracing` | 491 | 529 | 0 | 0 |
+| `unstable-fuzzing` | 580 | 651 | 0 | 0 |
 
 ## Feature routing and proof limits
 
