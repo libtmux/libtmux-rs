@@ -1,30 +1,34 @@
 #![doc = include_str!("../README.md")]
 //!
-//! ## Query iterators
-//!
-//! Listings hand back an ordered `Vec<T>` that the caller owns. Borrow it with
-//! `.iter()`, use [`Iterator::filter`] for an inline closure, and
-//! [`query::QueryIteratorExt::matching`] for a portable expression or a named
-//! [`query::Matcher`]. Exact cardinality inspects at most two items.
-//!
-//! `matching` and `matching_owned` are this trait's own; `exactly_one` and
-//! `one_or_none` deliberately overlap with `itertools::Itertools`, which has
-//! `exactly_one` and `at_most_one`. The overlap is kept rather than renamed
-//! around: the names are the obvious ones, and the shapes differ where it
-//! matters. [`query::ExactlyOneError`] is a plain `NoItems`/`MultipleItems`
-//! enum that is `Eq` and cheap to match, where itertools' error owns the
-//! iterator so it can replay it. With both traits imported a call is
-//! ambiguous, which is a compile error naming both candidates rather than a
-//! silent choice; universal function call syntax picks one:
-//!
-//! ```
-//! use libtmux_tokio::query::QueryIteratorExt;
-//!
-//! let values = vec![1];
-//! let item = QueryIteratorExt::exactly_one(values.iter());
-//! assert_eq!(item, Ok(&1));
-//! ```
-//!
+#![cfg_attr(
+    feature = "query",
+    doc = "
+## Query iterators
+
+Listings hand back an ordered `Vec<T>` that the caller owns. Borrow it with
+`.iter()`, use [`Iterator::filter`] for an inline closure, and
+[`query::QueryIteratorExt::matching`] for a portable expression or a named
+[`query::Matcher`]. Exact cardinality inspects at most two items.
+
+`matching` and `matching_owned` are this trait's own; `exactly_one` and
+`one_or_none` deliberately overlap with `itertools::Itertools`, which has
+`exactly_one` and `at_most_one`. The overlap is kept rather than renamed
+around: the names are the obvious ones, and the shapes differ where it
+matters. [`query::ExactlyOneError`] is a plain `NoItems`/`MultipleItems`
+enum that is `Eq` and cheap to match, where itertools' error owns the
+iterator so it can replay it. With both traits imported a call is
+ambiguous, which is a compile error naming both candidates rather than a
+silent choice; universal function call syntax picks one:
+
+```
+use libtmux_tokio::query::QueryIteratorExt;
+
+let values = vec![1];
+let item = QueryIteratorExt::exactly_one(values.iter());
+assert_eq!(item, Ok(&1));
+```
+"
+)]
 //! ## Finding what is already there
 //!
 //! Naming an object is cheaper than listing and scanning for it:
@@ -166,110 +170,114 @@
 //! `just examples` runs every one of them against a server it owns and fails
 //! if any leaves a socket behind.
 //!
-//! ## Filtering the hierarchy
-//!
-//! [`Session`], [`Window`], [`Pane`], and [`Client`] carry generated field
-//! handles, so an expression names the same type a listing returns:
-//!
-//! ```
-//! use libtmux_tokio::query::Filterable as _;
-//!
-//! let fields = libtmux_tokio::Session::filter_fields();
-//! let expression = fields.session_name.starts_with("build");
-//! let sessions: Vec<libtmux_tokio::Session> = Vec::new();
-//! assert_eq!(sessions.iter().count(), 0);
-//! # let _ = expression;
-//! ```
-//!
-//! Field types decide which operations exist, so a mismatched comparison is a
-//! compile error rather than a predicate that is always false:
-//!
-//! ```compile_fail
-//! use libtmux_tokio::query::Filterable as _;
-//!
-//! let fields = libtmux_tokio::Session::filter_fields();
-//! // `session_name` is text, so it has no integer comparison.
-//! let _ = fields.session_name.eq(3_u32);
-//! ```
-//!
-//! ```compile_fail
-//! use libtmux_tokio::query::Filterable as _;
-//!
-//! let fields = libtmux_tokio::Session::filter_fields();
-//! // `session_windows` is an integer, so it has no substring operation.
-//! let _ = fields.session_windows.contains("3");
-//! ```
-//!
-//! A question about what a session *contains* needs a value that holds its
-//! windows. [`Server::hierarchy`] returns one, and [`SessionTree`] and
-//! [`WindowTree`] carry relations for it:
-//!
-//! ```no_run
-//! # async fn contained(server: &libtmux_tokio::Server) -> Result<(), libtmux_tokio::Error> {
-//! use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
-//! use libtmux_tokio::{SessionTree, WindowTree};
-//!
-//! let sessions = SessionTree::filter_fields();
-//! let windows = WindowTree::filter_fields();
-//!
-//! // The session's own fields sit beside the relation, not behind it.
-//! let building = sessions
-//!     .session
-//!     .session_name
-//!     .starts_with("build")
-//!     .and(sessions.windows.any(windows.window.window_name.eq("editor")));
-//!
-//! for branch in server.hierarchy().await?.iter().matching(&building) {
-//!     println!("{}", branch.session);
-//! }
-//! # Ok(())
-//! # }
-//! ```
-//!
-//! Use `matching_owned` to move selected items out of their collection:
-//!
-//! ```
-//! use libtmux_tokio::query::QueryIteratorExt;
-//!
-//! let values = vec![1, 2, 3];
-//! let selected = values
-//!     .into_iter()
-//!     .matching_owned(|candidate: &i32| *candidate > 1)
-//!     .collect::<Vec<_>>();
-//! assert_eq!(selected, [2, 3]);
-//! ```
-//!
-//! `matching` still needs a borrowed iterator; `into_iter()` does not satisfy
-//! it:
-//!
-//! ```compile_fail,E0271
-//! use libtmux_tokio::query::QueryIteratorExt;
-//!
-//! let values = vec![1, 2, 3];
-//! let _ = values.into_iter().matching(|candidate: &i32| *candidate > 1);
-//! ```
-//!
-//! Borrowed results cannot outlive their collection:
-//!
-//! ```compile_fail,E0597
-//! use libtmux_tokio::query::QueryIteratorExt;
-//!
-//! let selected = {
-//!     let values = vec![String::from("only")];
-//!     values.iter().exactly_one().unwrap()
-//! };
-//! println!("{selected}");
-//! ```
-//!
-//! Consuming a collection transfers ownership:
-//!
-//! ```compile_fail,E0382
-//! use libtmux_tokio::query::QueryIteratorExt;
-//!
-//! let values = vec![String::from("only")];
-//! let selected = values.into_iter().one_or_none().unwrap();
-//! println!("{values:?} {selected:?}");
-//! ```
+#![cfg_attr(
+    feature = "query",
+    doc = r#"
+## Filtering the hierarchy
+
+[`Session`], [`Window`], [`Pane`], and [`Client`] carry generated field
+handles, so an expression names the same type a listing returns:
+
+```
+use libtmux_tokio::query::Filterable as _;
+
+let fields = libtmux_tokio::Session::filter_fields();
+let expression = fields.session_name.starts_with("build");
+let sessions: Vec<libtmux_tokio::Session> = Vec::new();
+assert_eq!(sessions.iter().count(), 0);
+# let _ = expression;
+```
+
+Field types decide which operations exist, so a mismatched comparison is a
+compile error rather than a predicate that is always false:
+
+```compile_fail
+use libtmux_tokio::query::Filterable as _;
+
+let fields = libtmux_tokio::Session::filter_fields();
+// `session_name` is text, so it has no integer comparison.
+let _ = fields.session_name.eq(3_u32);
+```
+
+```compile_fail
+use libtmux_tokio::query::Filterable as _;
+
+let fields = libtmux_tokio::Session::filter_fields();
+// `session_windows` is an integer, so it has no substring operation.
+let _ = fields.session_windows.contains("3");
+```
+
+A question about what a session *contains* needs a value that holds its
+windows. [`Server::hierarchy`] returns one, and [`SessionTree`] and
+[`WindowTree`] carry relations for it:
+
+```no_run
+# async fn contained(server: &libtmux_tokio::Server) -> Result<(), libtmux_tokio::Error> {
+use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
+use libtmux_tokio::{SessionTree, WindowTree};
+
+let sessions = SessionTree::filter_fields();
+let windows = WindowTree::filter_fields();
+
+// The session's own fields sit beside the relation, not behind it.
+let building = sessions
+    .session
+    .session_name
+    .starts_with("build")
+    .and(sessions.windows.any(windows.window.window_name.eq("editor")));
+
+for branch in server.hierarchy().await?.iter().matching(&building) {
+    println!("{}", branch.session);
+}
+# Ok(())
+# }
+```
+
+Use `matching_owned` to move selected items out of their collection:
+
+```
+use libtmux_tokio::query::QueryIteratorExt;
+
+let values = vec![1, 2, 3];
+let selected = values
+    .into_iter()
+    .matching_owned(|candidate: &i32| *candidate > 1)
+    .collect::<Vec<_>>();
+assert_eq!(selected, [2, 3]);
+```
+
+`matching` still needs a borrowed iterator; `into_iter()` does not satisfy
+it:
+
+```compile_fail,E0271
+use libtmux_tokio::query::QueryIteratorExt;
+
+let values = vec![1, 2, 3];
+let _ = values.into_iter().matching(|candidate: &i32| *candidate > 1);
+```
+
+Borrowed results cannot outlive their collection:
+
+```compile_fail,E0597
+use libtmux_tokio::query::QueryIteratorExt;
+
+let selected = {
+    let values = vec![String::from("only")];
+    values.iter().exactly_one().unwrap()
+};
+println!("{selected}");
+```
+
+Consuming a collection transfers ownership:
+
+```compile_fail,E0382
+use libtmux_tokio::query::QueryIteratorExt;
+
+let values = vec![String::from("only")];
+let selected = values.into_iter().one_or_none().unwrap();
+println!("{values:?} {selected:?}");
+```"#
+)]
 #![cfg_attr(
     feature = "control-mode",
     doc = r#"

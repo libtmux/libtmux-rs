@@ -464,85 +464,84 @@ To follow a pane as it writes, use [`Pane::stream_output`].
 
 ## Filtering
 
-### [`Filterable::filter_fields`]: a comparison that means nothing does not compile
+These programs use the `query` feature, which is enabled by default. To run
+with default features disabled, use these dependencies in a Cargo project
+beside a `libtmux-rs` checkout that provides `Server::private`. The published
+`0.2.0-alpha.1` crate predates that method.
 
-[Typed field handles] build an expression without accepting an untyped field
-name or value, so a comparison that has no meaning for a field does not
-compile:
+```toml
+[dependencies]
+libtmux-tokio = { path = "../libtmux-rs/crates/libtmux-tokio", default-features = false, features = ["query"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```
 
-```rust
+Both programs own a private tmux daemon. They call `PrivateServer::shutdown`
+after the query to stop the daemon and remove its socket directory.
+`Error::after_cleanup` keeps errors from both the query and shutdown.
+
+### Select active panes with [`Filterable::filter_fields`]
+
+[Typed field handles] let you combine a pane's width and active state.
+This predicate matches active panes at least 80 columns wide.
+
+```rust,ignore,standalone_crate
 use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux_tokio::{NewSession, Pane, Server};
+use libtmux_tokio::{Error, NewSession, Pane, Server};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let name = format!("libtmux-query-{}", std::process::id());
-    let server = Server::builder().socket_name(name.as_str()).build()?;
-    server
-        .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
-            async |session| {
-                let fields = Pane::filter_fields();
-                let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
-                let panes = session.panes().await?;
-                assert_eq!(panes.iter().matching(&active).count(), 1);
-                Ok::<_, Box<dyn std::error::Error>>(())
-            },
-        )
-        .await?;
-    server.shutdown().await?;
-    Ok(())
+async fn main() -> Result<(), Error> {
+    let private = Server::private().await?;
+    let server = private.server();
+    let result = async {
+        let receipt = server
+            .new_session(NewSession::new("query").size(120, 40).command("exec /bin/sh"))
+            .await?;
+        let session = server.inspect_session(&receipt).await?;
+        let fields = Pane::filter_fields();
+        let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
+        let panes = session.panes().await?;
+        assert_eq!(panes.iter().matching(&active).count(), 1);
+        Ok(())
+    }
+    .await;
+    Error::after_cleanup(result, private.shutdown().await)
 }
 ```
 
 ### [`SessionTree`] and [`WindowTree`]: ask what a session contains
 
 A question about what a session *contains* needs the shape that holds its
-windows, so [`SessionTree`] and [`WindowTree`] carry relations:
+windows. `SessionTree` and `WindowTree` let you query those relations.
 
-```rust
+```rust,ignore,standalone_crate
 use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux_tokio::{NewSession, Server, SessionTree, WindowTree};
+use libtmux_tokio::{Error, Server, SessionTree, WindowTree};
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let name = format!("libtmux-relations-{}", std::process::id());
-    let server = Server::builder().socket_name(name.as_str()).build()?;
-    server
-        .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
-            async |session| {
-                session.new_window("build").await?;
-                server
-                    .with_session(
-                        NewSession::new(format!("libtmux-idle-{}", std::process::id())),
-                        async |idle| {
-                            let sessions = SessionTree::filter_fields();
-                            let windows = WindowTree::filter_fields();
-                            let has_build =
-                                sessions.windows.any(windows.window.window_name.eq("build"));
-                            let tree = server.hierarchy().await?;
-                            let matched: Vec<_> = tree
-                                .iter()
-                                .matching(&has_build)
-                                .map(|branch| branch.session.id().clone())
-                                .collect();
-                            assert!(matched.contains(session.id()));
-                            assert!(!matched.contains(idle.id()));
-                            Ok::<_, libtmux_tokio::Error>(())
-                        },
-                    )
-                    .await?;
-                Ok::<_, Box<dyn std::error::Error>>(())
-            },
-        )
-        .await?;
-    server.shutdown().await?;
-    Ok(())
+async fn main() -> Result<(), Error> {
+    let private = Server::private().await?;
+    let server = private.server();
+    let result = async {
+        let receipt = server.new_session("relations").await?;
+        let session = server.inspect_session(&receipt).await?;
+        session.new_window("build").await?;
+        let idle = server.new_session("idle").await?;
+
+        let sessions = SessionTree::filter_fields();
+        let windows = WindowTree::filter_fields();
+        let has_build = sessions.windows.any(windows.window.window_name.eq("build"));
+        let tree = server.hierarchy().await?;
+        let matched: Vec<_> = tree
+            .iter()
+            .matching(&has_build)
+            .map(|branch| branch.session.id().clone())
+            .collect();
+        assert!(matched.contains(session.id()));
+        assert!(!matched.contains(&idle.session()));
+        Ok(())
+    }
+    .await;
+    Error::after_cleanup(result, private.shutdown().await)
 }
 ```
 

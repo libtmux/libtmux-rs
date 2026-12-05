@@ -18,7 +18,7 @@ test *args:
 # behind a feature it does not declare is invisible to every gate -- which is
 # how two of them survived, one since the tree was imported.
 #
-# Minimal core and facade builds, then each client's default features with its
+# Minimal library builds, then each client's default features with its
 # fixture, cover the configurations a contributor uses. A doctest needing the
 # fixture enables `test-support`; other optional features remain off.
 #
@@ -26,7 +26,9 @@ test *args:
 [group: 'test']
 doctest:
     cargo test --locked --workspace --doc --all-features
-    cargo test --locked --package libtmux-core --package libtmux-blocking --package libtmux --doc --no-default-features
+    # The Tokio README query programs run in standalone doctest crates.
+    cargo test --locked --package libtmux-tokio --doc --all-features -- --ignored
+    cargo test --locked --package libtmux-core --package libtmux-blocking --package libtmux-tokio --package libtmux --doc --no-default-features
     cargo test --locked --package libtmux-tokio --doc --features test-support
     cargo test --locked --package libtmux --doc --features test-support
 
