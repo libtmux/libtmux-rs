@@ -8,7 +8,13 @@ use yaml_rust2::{Yaml, YamlEmitter, YamlLoader};
 use super::{CliError, Result};
 
 pub(super) fn read(path: &Path) -> Result<Value> {
-    parse(&fs::read_to_string(path)?)
+    parse_file(path).map_err(|error| error.in_file(path))
+}
+
+pub(super) fn parse_file(path: &Path) -> Result<Value> {
+    fs::read_to_string(path)
+        .map_err(CliError::from)
+        .and_then(|source| parse(&source))
 }
 
 pub(super) fn parse(source: &str) -> Result<Value> {

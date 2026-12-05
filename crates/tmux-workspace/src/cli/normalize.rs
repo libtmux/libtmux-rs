@@ -230,6 +230,10 @@ fn commands(values: Vec<Value>, pane: &Value, suppress: bool) -> Result<Vec<Type
 }
 
 pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
+    parse_workspace(value, path).map_err(|error| error.in_file(path))
+}
+
+fn parse_workspace(value: &Value, path: &Path) -> Result<Workspace> {
     keys(
         value,
         &[

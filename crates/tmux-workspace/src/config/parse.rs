@@ -94,8 +94,10 @@ impl Workspace {
     ///
     /// # Errors
     ///
-    /// Returns [`ConfigError::Read`] when the file cannot be read, and
-    /// otherwise what [`Self::from_yaml`] returns.
+    /// Returns [`ConfigError::Read`] if the file cannot be read or its directory
+    /// cannot be resolved. A parse or validation error returns [`ConfigError::File`]
+    /// with the supplied path. Its [source](std::error::Error::source) is the
+    /// [`ConfigError`] that [`Self::from_yaml`] would return.
     ///
     /// # Examples
     ///
@@ -121,7 +123,8 @@ impl Workspace {
     ///
     /// # Errors
     ///
-    /// What [`Self::from_file`] returns, and also an unrecognized key.
+    /// Returns the same file errors as [`Self::from_file`]. An unrecognized
+    /// key produces [`ConfigError::File`] with [`ConfigError::Invalid`] as its source.
     pub fn from_file_strict(path: impl AsRef<Path>) -> Result<Self, ConfigError> {
         Self::read_file(path, Strictness::Strict)
     }
@@ -137,7 +140,10 @@ impl Workspace {
             .map_err(read)?
             .parent()
             .map(Path::to_path_buf);
-        Self::parse(&source, directory.as_deref(), strictness)
+        Self::parse(&source, directory.as_deref(), strictness).map_err(|source| ConfigError::File {
+            path: path.to_owned(),
+            source: Box::new(source),
+        })
     }
 
     fn parse(

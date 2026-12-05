@@ -18,6 +18,7 @@ mod progress;
 mod search;
 
 use std::io::{self, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use output::{Mode, Reporter};
@@ -87,6 +88,11 @@ impl CliError {
             retained_state: None,
         }
     }
+    fn in_file(mut self, path: &Path) -> Self {
+        self.message = format!("{}: {}", path.display(), self.message);
+        self
+    }
+
     fn invalid(message: impl Into<String>) -> Self {
         Self::new("invalid_workspace", message)
     }

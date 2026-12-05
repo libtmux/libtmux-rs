@@ -21,11 +21,10 @@ use std::time::Duration;
 /// let invalid = Workspace::from_yaml("session_name: []\nwindows: []\n");
 /// assert!(matches!(invalid, Err(ConfigError::Invalid { .. })));
 /// ```
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 #[non_exhaustive]
 pub enum ConfigError {
     /// The workspace file could not be read.
-    #[error("cannot read workspace file {}", path.display())]
     Read {
         /// The file that was asked for.
         path: PathBuf,
@@ -33,8 +32,15 @@ pub enum ConfigError {
         source: std::io::Error,
     },
 
+    /// A file was read but its contents could not be parsed as a workspace.
+    File {
+        /// The workspace file supplied by the caller.
+        path: PathBuf,
+        /// The YAML or workspace validation error with its original location.
+        source: Box<ConfigError>,
+    },
+
     /// The document was not valid YAML.
-    #[error("workspace configuration is not valid YAML at line {line}, column {column}: {reason}")]
     Yaml {
         /// The line the parser stopped on, counting from 1.
         line: usize,
@@ -45,14 +51,12 @@ pub enum ConfigError {
     },
 
     /// The document was empty, or held more than one workspace.
-    #[error("expected exactly one workspace document, found {found}")]
     DocumentCount {
         /// How many documents the file held.
         found: usize,
     },
 
     /// A required key was absent or the wrong shape.
-    #[error("workspace configuration is invalid at line {line}, column {column}: {path} {reason}")]
     Invalid {
         /// Where, as a key path such as `windows[0].panes[1]`.
         path: String,
@@ -64,6 +68,45 @@ pub enum ConfigError {
         /// What was wrong, in terms of the configuration's own vocabulary.
         reason: String,
     },
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Read { path, .. } => write!(f, "cannot read workspace file {}", path.display()),
+            Self::File { path, source } => write!(f, "{}: {source}", path.display()),
+            Self::Yaml {
+                line,
+                column,
+                reason,
+            } => write!(
+                f,
+                "workspace configuration is not valid YAML at line {line}, column {column}: {reason}"
+            ),
+            Self::DocumentCount { found } => {
+                write!(f, "expected exactly one workspace document, found {found}")
+            }
+            Self::Invalid {
+                path,
+                line,
+                column,
+                reason,
+            } => write!(
+                f,
+                "workspace configuration is invalid at line {line}, column {column}: {path} {reason}"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Read { source, .. } => Some(source),
+            Self::File { source, .. } => Some(source.as_ref()),
+            Self::Yaml { .. } | Self::DocumentCount { .. } | Self::Invalid { .. } => None,
+        }
+    }
 }
 
 impl From<yaml_rust2::ScanError> for ConfigError {

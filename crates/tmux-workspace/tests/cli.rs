@@ -2,8 +2,11 @@
 #![cfg(feature = "cli")]
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+use std::error::Error as _;
 use std::path::Path;
 use std::process::{Command, Output};
+
+use tmux_workspace::{ConfigError, Workspace};
 
 mod support;
 
@@ -2665,6 +2668,37 @@ fn discovery_and_search_use_workspace_fields_and_case_modes() {
         assert_eq!(value.as_array().unwrap().len(), 1, "{args:?}: {value}");
         assert!(value[0]["matched_fields"].is_array());
     }
+}
+
+#[test]
+fn discovery_masks_the_home_path_for_malformed_workspaces() {
+    let directory = tempfile::tempdir().unwrap();
+    let configs = directory.path().join(".tmuxp");
+    std::fs::create_dir(&configs).unwrap();
+    std::fs::write(configs.join("broken.yaml"), "session_name: [unterminated\n").unwrap();
+
+    for flag in ["--json", "--ndjson"] {
+        let output = at(&["ls", flag], directory.path());
+        assert!(output.status.success(), "{flag}: {output:?}");
+        let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let record = if flag == "--json" {
+            &value["workspaces"][0]
+        } else {
+            &value
+        };
+        assert_eq!(record["path"], "~/.tmuxp/broken.yaml");
+        let message = record["error"].as_str().unwrap();
+        assert!(message.contains("line"), "{flag}: {message}");
+        assert!(
+            !message.contains(directory.path().to_str().unwrap()),
+            "{flag}: {message}"
+        );
+    }
+
+    let output = at(&["search", "--json", "name:broken"], directory.path());
+    assert!(output.status.success(), "{output:?}");
+    let results: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(results, serde_json::json!([]));
 }
 
 #[tokio::test]
@@ -5484,4 +5518,61 @@ async fn the_attach_handoff_never_starts_a_missing_daemon() {
     assert!(!attached);
     assert!(!output.status.success(), "{output:?}");
     assert!(!started, "handoff started a daemon and sourced its config");
+}
+#[test]
+fn malformed_yaml_identifies_the_file_in_library_and_cli_errors() {
+    std::fs::create_dir_all("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let path = directory.path().join("bad-workspace.yaml");
+    let yaml = "session_name: [unterminated\n";
+    std::fs::write(&path, yaml).unwrap();
+    let error = Workspace::from_file(&path).unwrap_err();
+    assert!(matches!(&error, ConfigError::File { path: file, .. } if file == &path));
+    let cause = error
+        .source()
+        .and_then(|cause| cause.downcast_ref::<ConfigError>())
+        .expect("the configuration file exposes its parse error");
+    assert!(matches!(cause, ConfigError::Yaml { .. }));
+    assert_eq!(
+        cause.to_string(),
+        Workspace::from_yaml(yaml).unwrap_err().to_string()
+    );
+    let output = cli(&["load", "--json", "-d", path.to_str().unwrap()]);
+    assert!(!output.status.success());
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for message in [error.to_string(), text] {
+        assert!(message.contains(path.to_str().unwrap()), "{message}");
+        assert!(message.contains("line"), "{message}");
+    }
+}
+#[test]
+fn invalid_panes_name_the_workspace_file() {
+    std::fs::create_dir_all("/tmp/libtmux-rs-test").unwrap();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let path = directory.path().join("second-workspace.yaml");
+    let yaml = "session_name: broken\nwindows: [{panes: true}]\n";
+    std::fs::write(&path, yaml).unwrap();
+    let error = Workspace::from_file_strict(&path).unwrap_err();
+    assert!(matches!(&error, ConfigError::File { path: file, .. } if file == &path));
+    let cause = error
+        .source()
+        .and_then(|cause| cause.downcast_ref::<ConfigError>())
+        .expect("the configuration file exposes its parse error");
+    assert!(matches!(cause, ConfigError::Invalid { path, .. } if path == "windows[0].panes"));
+    let answer = cli(&["load", "--json", "-d", path.to_str().unwrap()]);
+    assert!(!answer.status.success());
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&answer.stdout),
+        String::from_utf8_lossy(&answer.stderr)
+    );
+    assert!(
+        text.contains("invalid_workspace") && text.contains("panes"),
+        "{text}"
+    );
+    assert!(text.contains(path.to_str().unwrap()), "{text}");
 }

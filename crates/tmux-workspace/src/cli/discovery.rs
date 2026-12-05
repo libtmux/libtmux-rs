@@ -229,7 +229,7 @@ pub(super) fn paths() -> Result<Vec<(PathBuf, &'static str)>> {
 pub(super) fn records(full: bool) -> Result<Vec<Value>> {
     paths()?.into_iter().map(|(path, source)| {
         let metadata = path.metadata()?;
-        let parsed = document::read(&path);
+        let parsed = document::parse_file(&path);
         let mut record = json!({
             "name":path.file_stem().unwrap_or_default().to_string_lossy(),
             "path":masked(&path), "format": if path.extension().is_some_and(|ext| ext == "json") {"json"} else {"yaml"},
