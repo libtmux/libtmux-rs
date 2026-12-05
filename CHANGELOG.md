@@ -32,6 +32,12 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- Pane waits in the blocking and Tokio clients retry a confirmation
+  when tmux closes its client during shutdown. They return
+  `PaneWait::Dead` after the endpoint confirms the daemon has gone.
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
