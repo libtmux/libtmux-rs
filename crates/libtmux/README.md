@@ -219,7 +219,8 @@ selects only `blocking` and `tokio`; the reader needs no test fixture feature.
 Enable `control-mode` with the blocking or Tokio client. On tmux 3.7 and
 newer, `server.with_routed_control(session.key(), …)` attaches to that
 session for the callback. It waits for the connection to close on return,
-so you can remove the session through the original server.
+so you can kill the session through the original server. Use
+`ControlMode::attach` directly when an event stream must outlive the callback.
 The [scoped control example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/scoped_control.rs)
 reads the build session and window IDs through the same attached client.
 The original server still owns its ordinary client.
