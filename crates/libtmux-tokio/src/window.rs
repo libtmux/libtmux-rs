@@ -1183,6 +1183,19 @@ impl Window {
     ///
     /// Returns the same errors as [`Window::link_to`], including refusal
     /// when another window occupies the requested index.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{Session, Window};
+    ///
+    /// # async fn example(build: &Window, review: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// build.link_to_detached(review, Some(4)).await?;
+    /// let shared = review.window_at(4).await?.ok_or("missing build link")?;
+    /// assert_eq!(shared.id(), build.id());
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn link_to_detached(
         &self,
         session: &Session,

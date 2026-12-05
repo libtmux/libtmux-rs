@@ -1111,6 +1111,19 @@ impl Window {
     ///
     /// Returns the same errors as [`Window::link_to`], including refusal
     /// when another window occupies the requested index.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_blocking::{Session, Window};
+    ///
+    /// # fn example(build: &Window, review: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// build.link_to_detached(review, Some(4))?;
+    /// let shared = review.window_at(4)?.ok_or("missing build link")?;
+    /// assert_eq!(shared.id(), build.id());
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn link_to_detached(&self, session: &Session, index: Option<i32>) -> Result<(), Error> {
         self.link_with(session, index, Command::new("link-window").arg("-d"))
     }
