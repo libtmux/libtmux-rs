@@ -654,6 +654,11 @@ $ claude mcp add tmux \
   [Release candidates][tmux-rc] are not supported.
 - **A refusal on two releases.** [`run_shell`] refuses on tmux 3.3a and 3.4,
   which drop the command's output.
+- **Retained pane exit status.** Ubuntu's tmux `3.4-1ubuntu0.2`, linked with
+  `libutempter`, can report `pane_dead=1` while `pane_dead_status` is empty
+  and `pane-died` is still pending. Both can arrive when another child exits.
+  Use tmux 3.6 or a build with the [upstream fix][tmux-pane-exit] when a
+  deadline depends on either signal.
 - **Linux, including WSL.** macOS is best-effort.
 - **Unix only.** Native Windows is unsupported, because tmux does not run
   there.
@@ -689,6 +694,7 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [mcp-connect]: https://libtmux.org/en/rs/latest/mcp/guides/connect-client/
 [mcp-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/README.md
 [tmux-support]: https://libtmux.org/en/tmux/guides/tmux-support/
+[tmux-pane-exit]: https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5
 [tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
 
 [Typed field handles]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
