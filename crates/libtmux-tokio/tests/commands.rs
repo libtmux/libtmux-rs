@@ -20,7 +20,7 @@ async fn a_listed_buffer_name_passes_back_unchanged() {
     // neither may split or alter a name.
     let mut expected = vec![libtmux_tokio::TmuxText::from("a=b c")];
     server
-        .set_buffer(Some("a=b c"), "framed")
+        .set_buffer(Some(b"a=b c"), "framed")
         .await
         .expect("buffer is stored");
     // tmux before 3.7 stores a newline in a name; 3.7 refuses one.
@@ -86,7 +86,7 @@ async fn buffers_hold_exact_bytes_and_report_absence() {
 
     // A buffer holds bytes, including ones no string type would keep.
     server
-        .set_buffer(Some("payload"), "line one\nline two\ttabbed")
+        .set_buffer(Some(b"payload"), "line one\nline two\ttabbed")
         .await
         .expect("buffer is stored");
 
@@ -119,7 +119,7 @@ async fn flag_shaped_buffer_data_and_channels_stay_literal() {
     let server = guard.server();
 
     server
-        .set_buffer(Some("-literal-buffer"), "-literal-payload")
+        .set_buffer(Some(b"-literal-buffer"), "-literal-payload")
         .await
         .expect("flag-shaped buffer data stays literal");
     assert_eq!(
@@ -1130,10 +1130,10 @@ async fn a_buffer_pastes_into_a_pane() {
     let pane = session.panes().await.expect("panes").remove(0);
 
     server
-        .set_buffer(Some("greeting"), "printf 'pasted-here\n'")
+        .set_buffer(Some(b"greeting"), "printf 'pasted-here\n'")
         .await
         .expect("the buffer is set");
-    pane.paste_buffer(Some("greeting"))
+    pane.paste_buffer(Some(b"greeting"))
         .await
         .expect("the buffer pastes");
     pane.send_key_names(["Enter"]).await.expect("enter");

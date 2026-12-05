@@ -35,7 +35,10 @@ async fn snapshot_and_buffer_formats_keep_native_dollars_and_backslashes() {
         .unwrap();
     assert!(response.success(), "{response:?}");
     let name = "buffer-$FIELD";
-    server.set_buffer(Some(name), "payload").await.unwrap();
+    server
+        .set_buffer(Some(name.as_bytes()), "payload")
+        .await
+        .unwrap();
     let expected_names = vec![TmuxText::from(name)];
 
     let tokio_window = server.windows().await.unwrap().remove(0);

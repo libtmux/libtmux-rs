@@ -130,7 +130,7 @@ async fn flag_shaped_buffer_target(batch: bool) {
     let server = guard.server();
     server.new_session("keeper").await.expect("session");
     server
-        .set_buffer(Some("sentinel"), "retained")
+        .set_buffer(Some(b"sentinel"), "retained")
         .await
         .expect("sentinel buffer");
     let rename = Command::new("set-buffer")
@@ -427,7 +427,7 @@ async fn real_tmux_compat_optional_named_buffer_operations_refuse_before_collate
     let server = guard.server();
     server.new_session("keeper").await.expect("basic creation");
     server
-        .set_buffer(Some("sentinel"), "retained")
+        .set_buffer(Some(b"sentinel"), "retained")
         .await
         .expect("ordinary named creation works");
     for name in ["delete-buffer", "deleteb", "del", "delete-"] {
@@ -490,7 +490,7 @@ async fn real_tmux_compat_optional_named_buffer_operations_refuse_before_collate
     );
     assert!(matches!(result, Err(Error::UnsupportedCapability { .. })));
     server
-        .set_buffer(Some("literal"), "-n")
+        .set_buffer(Some(b"literal"), "-n")
         .await
         .expect("payload is not parsed as flags");
     guard.shutdown().await.expect("fixture closes");
@@ -589,7 +589,7 @@ async fn real_tmux_compat_optional_named_paste_and_delete_is_safe_on_3_3a() {
         "retained-name"
     );
     server
-        .set_buffer(Some("sentinel"), "retained")
+        .set_buffer(Some(b"sentinel"), "retained")
         .await
         .expect("sentinel");
     let missing = server
@@ -644,7 +644,7 @@ async fn real_tmux_compat_optional_named_buffers_work_on_3_4() {
     let server = guard.server();
     server.new_session("keeper").await.expect("session");
     server
-        .set_buffer(Some("sentinel"), "retained")
+        .set_buffer(Some(b"sentinel"), "retained")
         .await
         .expect("buffer");
     let missing = server

@@ -1680,14 +1680,14 @@ async fn a_buffer_larger_than_an_argument_round_trips_through_files() {
 
     assert!(
         server
-            .set_buffer(Some("big"), os_string_from_bytes(&payload))
+            .set_buffer(Some(b"big"), os_string_from_bytes(&payload))
             .await
             .is_err(),
         "a 200 KiB argument does not fit on a command line",
     );
 
     server
-        .load_buffer(Some("big"), &source)
+        .load_buffer(Some(b"big"), &source)
         .await
         .expect("tmux reads the file");
     // Compared by shape rather than by value: a failed `assert_eq!` on the
@@ -1701,7 +1701,7 @@ async fn a_buffer_larger_than_an_argument_round_trips_through_files() {
     );
 
     server
-        .save_buffer(Some("big"), &written)
+        .save_buffer(Some(b"big"), &written)
         .await
         .expect("tmux writes the file");
     let read_back = fs::read(&written).expect("the output is readable");
@@ -1765,11 +1765,11 @@ async fn save_buffer_creates_its_file_owner_only_under_the_usual_umask() {
     let path = scratch.path().join("out");
 
     server
-        .set_buffer(Some("secret"), "made-up-text")
+        .set_buffer(Some(b"secret"), "made-up-text")
         .await
         .expect("the buffer is set");
     server
-        .save_buffer(Some("secret"), &path)
+        .save_buffer(Some(b"secret"), &path)
         .await
         .expect("tmux writes the file");
 
@@ -1795,11 +1795,11 @@ async fn save_buffer_keeps_the_mode_of_a_file_that_exists() {
         fs::write(&path, b"old contents that are longer").expect("the file is written");
         fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("the mode is set");
         server
-            .set_buffer(Some("kept"), "new")
+            .set_buffer(Some(b"kept"), "new")
             .await
             .expect("the buffer is set");
         server
-            .save_buffer(Some("kept"), &path)
+            .save_buffer(Some(b"kept"), &path)
             .await
             .expect("tmux writes the file");
 
@@ -1825,14 +1825,14 @@ async fn a_failed_save_buffer_removes_the_file_it_made_and_keeps_one_that_existe
     fs::write(&existing, b"kept").expect("the file is written");
 
     assert!(
-        server.save_buffer(Some("missing"), &made).await.is_err(),
+        server.save_buffer(Some(b"missing"), &made).await.is_err(),
         "no buffer has that name",
     );
     assert!(!made.exists(), "the file the call made is removed");
 
     assert!(
         server
-            .save_buffer(Some("missing"), &existing)
+            .save_buffer(Some(b"missing"), &existing)
             .await
             .is_err(),
         "no buffer has that name",

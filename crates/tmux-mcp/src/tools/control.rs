@@ -738,7 +738,7 @@ impl TmuxTools {
             &tracked_keys,
         );
 
-        let pasted = plan.target.paste_buffer(Some(&buffer)).await;
+        let pasted = plan.target.paste_buffer(Some(buffer.as_bytes())).await;
         if pasted.is_ok() {
             self.echoes.commit(echo_update);
         } else {

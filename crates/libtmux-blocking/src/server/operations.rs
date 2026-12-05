@@ -48,15 +48,16 @@ impl Server {
     /// Store data in a tmux paste buffer.
     ///
     /// Passing `None` for the name lets tmux choose one, matching
-    /// `set-buffer` without `-b`. The data is marked sensitive.
+    /// `set-buffer` without `-b`. A name is the exact bytes returned by
+    /// [`Self::buffer_names`]. The data is marked sensitive.
     ///
     /// # Errors
     ///
     /// Returns an error when tmux rejects the buffer name or data.
-    pub fn set_buffer(&self, name: Option<&str>, data: impl Into<OsString>) -> Result<(), Error> {
+    pub fn set_buffer(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), Error> {
         let mut command = Command::new("set-buffer");
         if let Some(name) = name {
-            command = command.arg("-b").arg(OsString::from(name));
+            command = command.arg("-b").arg(OsString::from_vec(name.to_vec()));
         }
         command = command.arg("--");
 
@@ -71,24 +72,18 @@ impl Server {
     /// tmux sees it. tmux opens the file itself here, so size is the file
     /// system's problem rather than the command line's.
     ///
-    /// `path` is tmux's to resolve, and tmux reads it as the user running the
+    /// A name is the exact bytes returned by [`Self::buffer_names`]. `path`
+    /// is tmux's to resolve, and tmux reads it as the user running the
     /// server, which is not necessarily this process.
     ///
     /// # Errors
     ///
     /// Returns an error when tmux cannot read the path.
-    pub fn load_buffer(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), Error> {
-        let mut command = Command::new("load-buffer");
-        if let Some(name) = name {
-            command = command.arg("-b").arg(OsString::from(name));
-        }
-
+    pub fn load_buffer(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), Error> {
         listing::mutate(
             &self.core,
             "load-buffer",
-            command
-                .arg("--")
-                .arg(path.as_ref().as_os_str().to_os_string()),
+            load_buffer_command(name).arg(path.as_ref().as_os_str().to_os_string()),
         )
     }
 
@@ -97,7 +92,8 @@ impl Server {
     /// The counterpart to [`Self::load_buffer`], and the same reasoning: the
     /// bytes never cross a command line, so a buffer larger than an argument
     /// can hold still round-trips. tmux writes as the user running the
-    /// server.
+    /// server. A name is the exact bytes returned by [`Self::buffer_names`].
+    /// Passing `None` saves the most recent buffer.
     ///
     /// A buffer can hold a pane's text, a command line or a secret, and tmux
     /// creates a missing file with the mode its own umask leaves, `0644` under
@@ -118,12 +114,12 @@ impl Server {
     ///
     /// Returns an error when the buffer is missing or tmux cannot write the
     /// path.
-    pub fn save_buffer(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), Error> {
+    pub fn save_buffer(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), Error> {
         let path = path.as_ref();
         let created = create_private_file(path);
         let mut command = Command::new("save-buffer");
         if let Some(name) = name {
-            command = command.arg("-b").arg(OsString::from(name));
+            command = command.arg("-b").arg(OsString::from_vec(name.to_vec()));
         }
 
         let outcome = listing::mutate(
@@ -173,7 +169,8 @@ impl Server {
     /// A name is [`TmuxText`] because whoever made the buffer chose it: tmux
     /// before 3.7 stores any bytes, a newline included. Each name is read
     /// framed, so one holding a newline or `=` is one name, and
-    /// [`Self::buffer`] and [`Self::delete_buffer`] take it back unchanged.
+    /// the read, paste and mutation methods take it back unchanged. On releases
+    /// that require UTF-8 names, tmux refuses invalid UTF-8.
     /// A configured `after-list-buffers` hook shares the listing's stdout.
     /// Its output can be decoded as an additional name if it has the same row format.
     ///
@@ -656,6 +653,14 @@ impl Server {
     pub fn start(&self) -> Result<(), Error> {
         listing::mutate(&self.core, "start-server", Command::new("start-server"))
     }
+}
+
+fn load_buffer_command(name: Option<&[u8]>) -> Command {
+    let mut command = Command::new("load-buffer");
+    if let Some(name) = name {
+        command = command.arg("-b").arg(OsString::from_vec(name.to_vec()));
+    }
+    command.arg("--")
 }
 
 /// Create `path` with mode `0600` unless something is already there, and say

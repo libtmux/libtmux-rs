@@ -118,7 +118,7 @@ function libtmux_blocking::Pane::kill: fn(self) -> Result<(), libtmux_blocking::
 function libtmux_blocking::Pane::left: fn(&self) -> i32
 function libtmux_blocking::Pane::option_names: fn(&self) -> Result<Vec<String>, libtmux_blocking::Error>
 function libtmux_blocking::Pane::options: fn(&self) -> Result<BTreeMap<String, libtmux_blocking::OptionValue>, libtmux_blocking::Error>
-function libtmux_blocking::Pane::paste_buffer: fn(&self, name: Option<&str>) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Pane::paste_buffer: fn(&self, name: Option<&[u8]>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Pane::pid: fn(&self) -> Option<u32>
 function libtmux_blocking::Pane::pipe: fn(&self, command: Option<impl Into<OsString>>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Pane::refresh: fn(&mut self) -> Result<&mut Self, libtmux_blocking::Error>
@@ -209,7 +209,7 @@ function libtmux_blocking::Server::kill: fn(&self) -> Result<(), libtmux_blockin
 function libtmux_blocking::Server::kill_created_pane: fn(&self, receipt: &libtmux_blocking::CreatedPane) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::kill_created_session: fn(&self, receipt: &libtmux_blocking::CreatedSession) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::kill_created_window: fn(&self, receipt: &libtmux_blocking::CreatedWindow) -> Result<(), libtmux_blocking::Error>
-function libtmux_blocking::Server::load_buffer: fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Server::load_buffer: fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::lock_all: fn(&self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::lock_channel: fn(&self, channel: &str) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::new: fn() -> Result<Self, libtmux_blocking::Error>
@@ -231,12 +231,12 @@ function libtmux_blocking::Server::resolved_tmux_executable: fn(&self) -> Option
 function libtmux_blocking::Server::revoke_access: fn(&self, user: &str) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::run_plan: fn(&self, plan: &Plan, planner: Planner) -> Result<libtmux_blocking::plan::PlanResult, libtmux_blocking::Error>
 function libtmux_blocking::Server::run_shell: fn(&self, command: impl Into<OsString>) -> Result<Vec<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
-function libtmux_blocking::Server::save_buffer: fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Server::save_buffer: fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::session: fn(&self, name: impl AsRef<[u8]>) -> Result<Option<libtmux_blocking::Session>, libtmux_blocking::Error>
 function libtmux_blocking::Server::session_by_id: fn(&self, id: &libtmux_blocking::SessionId) -> Result<Option<libtmux_blocking::Session>, libtmux_blocking::Error>
 function libtmux_blocking::Server::sessions: fn(&self) -> Result<Vec<libtmux_blocking::Session>, libtmux_blocking::Error>
 function libtmux_blocking::Server::set_array_option: fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
-function libtmux_blocking::Server::set_buffer: fn(&self, name: Option<&str>, data: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
+function libtmux_blocking::Server::set_buffer: fn(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::set_environment: fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::set_global_option: fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::set_global_window_option: fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>

@@ -42,7 +42,7 @@ async fn paste_staging_refuses_3_3a_while_basic_tools_remain_available() {
     prompt_ready(server, pane.id().as_ref()).await;
     let tools = bare_tools(server);
     server
-        .set_buffer(Some("sentinel"), "retained")
+        .set_buffer(Some(b"sentinel"), "retained")
         .await
         .expect("ordinary buffer creation");
     let before = server.buffer_names().await.expect("buffer names");

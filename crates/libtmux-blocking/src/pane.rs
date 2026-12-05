@@ -7,6 +7,7 @@ pub use libtmux_core::{CaptureOptions, CapturedLine, PaneWait};
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::hash::{Hash, Hasher};
+use std::os::unix::ffi::OsStringExt as _;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -1129,17 +1130,18 @@ impl Pane {
 
     /// Paste a buffer's contents into the pane.
     ///
-    /// Passing `None` pastes the most recent buffer.
+    /// Passing `None` pastes the most recent buffer. Pass a listed name as
+    /// `Some(name.as_bytes())`, using [`crate::Server::buffer_names`].
     ///
     /// # Errors
     ///
     /// Returns an error when no such buffer exists.
-    pub fn paste_buffer(&self, name: Option<&str>) -> Result<(), Error> {
+    pub fn paste_buffer(&self, name: Option<&[u8]>) -> Result<(), Error> {
         let mut command = Command::new("paste-buffer")
             .arg("-t")
             .arg(self.id().to_string());
         if let Some(name) = name {
-            command = command.arg("-b").arg(OsString::from(name));
+            command = command.arg("-b").arg(OsString::from_vec(name.to_vec()));
         }
 
         listing::mutate(&self.core, "paste-buffer", command)

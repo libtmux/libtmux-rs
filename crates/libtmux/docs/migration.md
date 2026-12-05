@@ -58,6 +58,13 @@ by an `after-capture-pane` hook. If the viewport changes between the two
 commands, the capture can return a read error and discard the bytes.
 [Pane capture and polling waits](contracts.md#pane-capture-and-polling-waits)
 
+## Paste buffers
+
+The optional names accepted by `set_buffer`, `load_buffer`, `save_buffer`
+and `paste_buffer` are byte slices. Pass a literal as `Some(b"clip")`
+and a name from `buffer_names` as `Some(name.as_bytes())`.
+Passing `None` retains the command's native default.
+
 ## Request limits
 
 | Configuration | Timeout per request | Stdout limit | Stderr limit |

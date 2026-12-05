@@ -111,7 +111,7 @@ function libtmux_tokio::Pane::kill: async fn(self) -> Result<(), libtmux_tokio::
 function libtmux_tokio::Pane::left: fn(&self) -> i32
 function libtmux_tokio::Pane::option_names: async fn(&self) -> Result<Vec<String>, libtmux_tokio::Error>
 function libtmux_tokio::Pane::options: async fn(&self) -> Result<BTreeMap<String, libtmux_tokio::OptionValue>, libtmux_tokio::Error>
-function libtmux_tokio::Pane::paste_buffer: async fn(&self, name: Option<&str>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Pane::paste_buffer: async fn(&self, name: Option<&[u8]>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Pane::pid: fn(&self) -> Option<u32>
 function libtmux_tokio::Pane::pipe: async fn(&self, command: Option<impl Into<OsString>>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Pane::refresh: async fn(&mut self) -> Result<&mut Self, libtmux_tokio::Error>
@@ -198,7 +198,7 @@ function libtmux_tokio::Server::kill: async fn(&self) -> Result<(), libtmux_toki
 function libtmux_tokio::Server::kill_created_pane: async fn(&self, receipt: &libtmux_tokio::CreatedPane) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::kill_created_session: async fn(&self, receipt: &libtmux_tokio::CreatedSession) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::kill_created_window: async fn(&self, receipt: &libtmux_tokio::CreatedWindow) -> Result<(), libtmux_tokio::Error>
-function libtmux_tokio::Server::load_buffer: async fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Server::load_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::lock_all: async fn(&self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::lock_channel: async fn(&self, channel: &str) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::new: fn() -> Result<Self, libtmux_tokio::Error>
@@ -217,12 +217,12 @@ function libtmux_tokio::Server::resolved_tmux_executable: fn(&self) -> Option<Pa
 function libtmux_tokio::Server::revoke_access: async fn(&self, user: &str) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::run_plan: async fn(&self, plan: &Plan, planner: Planner) -> Result<libtmux_tokio::plan::PlanResult, libtmux_tokio::Error>
 function libtmux_tokio::Server::run_shell: async fn(&self, command: impl Into<OsString>) -> Result<Vec<libtmux_tokio::TmuxText>, libtmux_tokio::Error>
-function libtmux_tokio::Server::save_buffer: async fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Server::save_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::session: async fn(&self, name: impl AsRef<[u8]>) -> Result<Option<libtmux_tokio::Session>, libtmux_tokio::Error>
 function libtmux_tokio::Server::session_by_id: async fn(&self, id: &libtmux_tokio::SessionId) -> Result<Option<libtmux_tokio::Session>, libtmux_tokio::Error>
 function libtmux_tokio::Server::sessions: async fn(&self) -> Result<Vec<libtmux_tokio::Session>, libtmux_tokio::Error>
 function libtmux_tokio::Server::set_array_option: async fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
-function libtmux_tokio::Server::set_buffer: async fn(&self, name: Option<&str>, data: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Server::set_buffer: async fn(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::set_environment: async fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::set_global_option: async fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::set_global_window_option: async fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>

@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "2390a9a742de0155f7e79e6d79edc9c517a968741222547f07655b5e8efacc01"
+    "sha256": "9d2319466d378af9379509e43ecc168d761d4de3f507a8641788e9af7b6ceb38"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -7532,12 +7532,12 @@
           "tokio_output": "Result<BTreeMap<String, libtmux_tokio::OptionValue>, libtmux_tokio::Error>"
         },
         {
-          "blocking": "function libtmux_blocking::Pane::paste_buffer: fn(&self, name: Option<&str>) -> Result<(), libtmux_blocking::Error>",
+          "blocking": "function libtmux_blocking::Pane::paste_buffer: fn(&self, name: Option<&[u8]>) -> Result<(), libtmux_blocking::Error>",
           "blocking_output": "Result<(), libtmux_blocking::Error>",
           "key": "function Pane::paste_buffer",
           "raw_surface_status": "runtime-async-only",
           "status": "runtime-async-only",
-          "tokio": "function libtmux_tokio::Pane::paste_buffer: async fn(&self, name: Option<&str>) -> Result<(), libtmux_tokio::Error>",
+          "tokio": "function libtmux_tokio::Pane::paste_buffer: async fn(&self, name: Option<&[u8]>) -> Result<(), libtmux_tokio::Error>",
           "tokio_output": "Result<(), libtmux_tokio::Error>"
         },
         {
@@ -11388,12 +11388,12 @@
           "tokio_output": "Result<(), libtmux_tokio::Error>"
         },
         {
-          "blocking": "function libtmux_blocking::Server::load_buffer: fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>",
+          "blocking": "function libtmux_blocking::Server::load_buffer: fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>",
           "blocking_output": "Result<(), libtmux_blocking::Error>",
           "key": "function Server::load_buffer",
           "raw_surface_status": "runtime-async-only",
           "status": "runtime-async-only",
-          "tokio": "function libtmux_tokio::Server::load_buffer: async fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>",
+          "tokio": "function libtmux_tokio::Server::load_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>",
           "tokio_output": "Result<(), libtmux_tokio::Error>"
         },
         {
@@ -11568,12 +11568,12 @@
           "tokio_output": "Result<Vec<libtmux_tokio::TmuxText>, libtmux_tokio::Error>"
         },
         {
-          "blocking": "function libtmux_blocking::Server::save_buffer: fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>",
+          "blocking": "function libtmux_blocking::Server::save_buffer: fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_blocking::Error>",
           "blocking_output": "Result<(), libtmux_blocking::Error>",
           "key": "function Server::save_buffer",
           "raw_surface_status": "runtime-async-only",
           "status": "runtime-async-only",
-          "tokio": "function libtmux_tokio::Server::save_buffer: async fn(&self, name: Option<&str>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>",
+          "tokio": "function libtmux_tokio::Server::save_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>",
           "tokio_output": "Result<(), libtmux_tokio::Error>"
         },
         {
@@ -11613,12 +11613,12 @@
           "tokio_output": "Result<(), libtmux_tokio::Error>"
         },
         {
-          "blocking": "function libtmux_blocking::Server::set_buffer: fn(&self, name: Option<&str>, data: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>",
+          "blocking": "function libtmux_blocking::Server::set_buffer: fn(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>",
           "blocking_output": "Result<(), libtmux_blocking::Error>",
           "key": "function Server::set_buffer",
           "raw_surface_status": "runtime-async-only",
           "status": "runtime-async-only",
-          "tokio": "function libtmux_tokio::Server::set_buffer: async fn(&self, name: Option<&str>, data: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>",
+          "tokio": "function libtmux_tokio::Server::set_buffer: async fn(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>",
           "tokio_output": "Result<(), libtmux_tokio::Error>"
         },
         {
@@ -14730,7 +14730,7 @@
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
       "records": 730,
-      "sha256": "5f7dfa9fa5d894ae06e8ddd21d78443e94061e90087c81f316c4e6ab9f40ae4d"
+      "sha256": "4a147316c320c8abf2188a99883f005205c14fc1f3c20c9e8b9863c490ae0abd"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -14740,7 +14740,7 @@
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
       "records": 659,
-      "sha256": "344872a2f1a60faacfddf161fe511e9dfe192c33430d67c3f5801c0a0c80ea28"
+      "sha256": "e83dbf40430f27f4e842b3edc1282bd35d19601aee629ca3c7773d087eac866a"
     }
   },
   "mapping_policy": {
