@@ -532,8 +532,7 @@ impl Pane {
     /// // before the shell's first prompt would otherwise print `$ tick`.
     /// pane.send_line("echo; for n in 1 2 3; do echo tick; done").await?;
     ///
-    /// // The echoed command contains `tick`; only the output is a line equal
-    /// // to it.
+    /// // The shell echoes the command. Count only lines equal to `tick`.
     /// let ticked = pane
     ///     .wait_until(Duration::from_secs(10), |lines| {
     ///         lines.iter().filter(|line| **line == "tick").count() == 3

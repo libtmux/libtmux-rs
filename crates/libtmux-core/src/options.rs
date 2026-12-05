@@ -95,9 +95,7 @@ const LATE_SCOPES: &[(&str, OptionScope, crate::ReleaseVersion)] = &[
 /// assert_eq!(schema.scopes(), [OptionScope::Session]);
 /// assert!(schema.accepts(OptionScope::Session));
 ///
-/// // An option tmux does not have has no schema, which catches a typo before
-/// // it
-/// // reaches the server.
+/// // A misspelled option has no schema, so it can be refused locally.
 /// assert!(option_schema("history-limits").is_none());
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

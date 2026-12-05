@@ -265,8 +265,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///             .into_iter()
 ///             .next()
 ///             .ok_or("session has no pane")?;
-///         // Print on a new row even when the first shell prompt arrives after
-///         // the input.
+///         // Start on a fresh row even if the first prompt arrives late.
 ///         pane.send_line("printf '\\n%s\\n' rea''dy").await?;
 ///         assert_eq!(
 ///             pane.wait_for_text("ready", Duration::from_secs(5)).await?,

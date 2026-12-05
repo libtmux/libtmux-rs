@@ -20,9 +20,7 @@ use crate::{DispatchLimits, Error, OutputLimits, ServerConfigurationErrorKind};
 /// use libtmux_tokio::{DispatchLimits, OutputLimits, Server};
 /// use std::time::Duration;
 ///
-/// // Naming a socket and a budget is the whole of the configuration;
-/// // everything
-/// // else is per-command.
+/// // The builder sets a socket and defaults shared by commands.
 /// let server = Server::builder()
 ///     .socket_name("builder-example")
 ///     .default_timeout(Duration::from_secs(5))

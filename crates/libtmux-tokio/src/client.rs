@@ -566,8 +566,7 @@ impl Client {
     ///
     /// let fields = Client::filter_fields();
     /// for client in server.clients().await? {
-    ///     // The key table a client is in: `prefix` right after the prefix
-    ///     // key.
+    ///     // Pressing the prefix key switches the client to `prefix`.
     ///     if let Some(table) = client.get(fields.client_key_table)
     ///         .available() {
     ///         println!("{client}: {}", table.to_string_lossy());

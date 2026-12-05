@@ -190,8 +190,7 @@ use crate::{Command, CommandResult, ObjectError as Error, ObjectKind, TmuxArg};
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     |session| {
-///         // The name reads the stored snapshot; listing windows contacts
-///         // tmux.
+///         // The name comes from the snapshot. The listing contacts tmux.
 ///         assert!(session.name().as_bytes().starts_with(b"rustdoc-session-"));
 ///         assert_eq!(session.windows()?.len(), 1);
 ///         Ok::<_, Box<dyn std::error::Error>>(())
@@ -816,8 +815,7 @@ impl Session {
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
-    /// // The new session is detached, so this succeeds with no clients to
-    /// // detach.
+    /// // Detaching succeeds when the session has no attached clients.
     /// session.detach_clients()?;
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
