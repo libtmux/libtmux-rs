@@ -24,6 +24,33 @@ METADATA = json.dumps(
 )
 VERSION_URL = "https://crates.io/api/v1/crates/tmux-mcp/0.2.0-alpha.1"
 CHECKSUM = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+REPOSITORY = "libtmux/libtmux-rs"
+ACTIONS_ENDPOINT = f"repos/{REPOSITORY}/actions"
+HEAD = "1234567890abcdef1234567890abcdef12345678"
+TRUNK_RUN = {
+    "id": 304,
+    "run_attempt": 2,
+    "event": "push",
+    "head_branch": "master",
+    "head_sha": HEAD,
+    "head_repository": {"full_name": REPOSITORY},
+    "path": ".github/workflows/ci.yml@master",
+    "status": "in_progress",
+    "conclusion": None,
+}
+CHECK_STEP = {"name": "Run just check", "status": "completed", "conclusion": "success"}
+CHECK_JOB = {
+    "name": "just check",
+    "status": "completed",
+    "conclusion": "success",
+    "steps": [CHECK_STEP],
+}
+RUNS_QUERY = [
+    "gh",
+    "api",
+    f"{ACTIONS_ENDPOINT}/workflows/ci.yml/runs?event=push&branch=master&head_sha={HEAD}&per_page=100",
+]
+JOBS_QUERY = ["gh", "api", f"{ACTIONS_ENDPOINT}/runs/304/attempts/2/jobs?per_page=100"]
 
 
 class Recorder:
@@ -104,6 +131,93 @@ def test_target_writes_nothing_for_a_refused_tag(
 def test_a_cargo_failure_is_not_a_pass(capsys: pytest.CaptureFixture[str]) -> None:
     assert release_crate.main(["target", "libtmux@v0.1.0"], {}, Recorder(metadata_status=101)) == 1
     assert "cargo metadata failed" in capsys.readouterr().err
+
+
+class CIRecorder:
+    """Report the checked-out commit and return controlled replies to both API reads."""
+
+    def __init__(self, runs: object, jobs: object, *, head: str = HEAD) -> None:
+        self.commands: list[list[str]] = []
+        self.runs = runs
+        self.jobs = jobs
+        self.head = head
+
+    def __call__(self, command: list[str], **options: object) -> subprocess.CompletedProcess[str]:
+        self.commands.append(command)
+        if command == ["git", "rev-parse", "HEAD"]:
+            return subprocess.CompletedProcess(command, 0, self.head + "\n", "")
+        assert options.get("timeout") == 15
+        assert command in (RUNS_QUERY, JOBS_QUERY)
+        payload = self.runs if command == RUNS_QUERY else self.jobs
+        if isinstance(payload, Exception):
+            raise payload
+        if payload is None:
+            return subprocess.CompletedProcess(command, 1, "", "API not available")
+        return subprocess.CompletedProcess(command, 0, json.dumps(payload), "")
+
+
+def test_reuses_only_the_exact_trunk_job_even_while_other_jobs_are_running(
+    tmp_path: pathlib.Path,
+) -> None:
+    output = tmp_path / "output"
+    recorder = CIRecorder({"workflow_runs": [TRUNK_RUN]}, {"jobs": [CHECK_JOB]})
+    status = release_crate.main(
+        ["trunk-ci"], {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_OUTPUT": str(output)}, recorder
+    )
+    assert status == 0
+    assert output.read_text(encoding="utf-8") == "reused=true\n"
+    assert recorder.commands == [["git", "rev-parse", "HEAD"], RUNS_QUERY, JOBS_QUERY]
+
+
+@pytest.mark.parametrize(
+    "runs",
+    [
+        None,
+        subprocess.TimeoutExpired("gh", 15),
+        [],
+        {"workflow_runs": []},
+        {"workflow_runs": [TRUNK_RUN | {"head_sha": "0" * 40}]},
+        {"workflow_runs": [TRUNK_RUN | {"event": "workflow_dispatch"}]},
+        {"workflow_runs": [TRUNK_RUN | {"head_branch": "feature"}]},
+        {"workflow_runs": [TRUNK_RUN | {"head_repository": {"full_name": "other/libtmux-rs"}}]},
+        {"workflow_runs": [TRUNK_RUN | {"path": ".github/workflows/release.yml@master"}]},
+        {"workflow_runs": [TRUNK_RUN | {"run_attempt": 0}]},
+    ],
+)
+def test_missing_trunk_evidence_leaves_the_full_gate_enabled(
+    runs: object,
+    tmp_path: pathlib.Path,
+) -> None:
+    output = tmp_path / "output"
+    recorder = CIRecorder(runs, {"jobs": [CHECK_JOB]})
+    status = release_crate.main(
+        ["trunk-ci"], {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_OUTPUT": str(output)}, recorder
+    )
+    assert status == 0
+    assert output.read_text(encoding="utf-8") == "reused=false\n"
+    assert recorder.commands == [["git", "rev-parse", "HEAD"], RUNS_QUERY]
+
+
+@pytest.mark.parametrize(
+    "jobs",
+    [
+        None,
+        {"jobs": [CHECK_JOB | {"name": "required"}]},
+        {"jobs": [CHECK_JOB | {"status": "in_progress"}]},
+        {"jobs": [CHECK_JOB | {"conclusion": "failure"}]},
+        {"jobs": [CHECK_JOB | {"steps": [CHECK_STEP | {"name": "Build"}]}]},
+        {"jobs": [CHECK_JOB | {"steps": [CHECK_STEP | {"conclusion": "skipped"}]}]},
+    ],
+)
+def test_the_job_and_the_actual_check_must_both_pass(jobs: object, tmp_path: pathlib.Path) -> None:
+    output = tmp_path / "output"
+    recorder = CIRecorder({"workflow_runs": [TRUNK_RUN]}, jobs)
+    status = release_crate.main(
+        ["trunk-ci"], {"GITHUB_REPOSITORY": REPOSITORY, "GITHUB_OUTPUT": str(output)}, recorder
+    )
+    assert status == 0
+    assert output.read_text(encoding="utf-8") == "reused=false\n"
+    assert recorder.commands[-1] == JOBS_QUERY
 
 
 class RegistryResponse(io.BytesIO):

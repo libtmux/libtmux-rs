@@ -6,6 +6,7 @@
 """Verify a release tag and its dependencies, then attach the packaged crate.
 
     release_crate.py prerequisites TAG
+    release_crate.py trunk-ci
     release_crate.py target TAG
     release_crate.py registry TAG
     release_crate.py attach TAG PACKAGE VERSION CRATE_FILE
@@ -19,6 +20,9 @@ carry would otherwise publish whatever the manifest says.
 
 `prerequisites` checks the exact versions of the tagged crate's direct
 workspace dependencies on crates.io before any build.
+
+`trunk-ci` writes `reused=true` when the checked-out commit already passed
+`just check` in a push to master. An unavailable check writes `reused=false`.
 
 `registry` checks the staged archive against any existing crates.io entry for
 the tagged version. It writes `published=true` if the SHA-256 checksums match,
@@ -157,6 +161,83 @@ def check_prerequisites(target: Target, metadata: str) -> None:
             )
 
 
+def records(value: object) -> list[dict[str, object]]:
+    if not isinstance(value, list):
+        return []
+    return [entry for entry in value if isinstance(entry, dict)]
+
+
+def actions_records(run: Run, endpoint: str, field: str) -> list[dict[str, object]]:
+    try:
+        result = run(
+            ["gh", "api", endpoint], capture_output=True, text=True, check=False, timeout=15
+        )
+        if result.returncode != 0:
+            return []
+        payload = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    return records(payload.get(field)) if isinstance(payload, dict) else []
+
+
+def completed_success(record: dict[str, object]) -> bool:
+    return record.get("status") == "completed" and record.get("conclusion") == "success"
+
+
+def trunk_ci_passed(repository: str, run: Run) -> bool:
+    """Check the canonical CI job for this checkout, independent of other lanes."""
+    if not repository:
+        return False
+    try:
+        checkout = run(
+            ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False, timeout=15
+        )
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    commit = checkout.stdout.strip()
+    if checkout.returncode != 0 or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        return False
+
+    actions = f"repos/{repository}/actions"
+    runs = actions_records(
+        run,
+        f"{actions}/workflows/ci.yml/runs?event=push&branch=master&head_sha={commit}&per_page=100",
+        "workflow_runs",
+    )
+    for entry in runs:
+        source = entry.get("head_repository")
+        path = entry.get("path")
+        run_id, attempt = entry.get("id"), entry.get("run_attempt")
+        if (
+            entry.get("event") != "push"
+            or entry.get("head_branch") != "master"
+            or entry.get("head_sha") != commit
+            or not isinstance(source, dict)
+            or source.get("full_name") != repository
+            or not isinstance(path, str)
+            or path.partition("@")[0] != ".github/workflows/ci.yml"
+            or type(run_id) is not int
+            or run_id < 1
+            or type(attempt) is not int
+            or attempt < 1
+        ):
+            continue
+        jobs = actions_records(
+            run, f"{actions}/runs/{run_id}/attempts/{attempt}/jobs?per_page=100", "jobs"
+        )
+        for job in jobs:
+            if (
+                job.get("name") == "just check"
+                and completed_success(job)
+                and any(
+                    step.get("name") == "Run just check" and completed_success(step)
+                    for step in records(job.get("steps"))
+                )
+            ):
+                return True
+    return False
+
+
 def registry_checksum(target: Target) -> str | None:
     """Fetch the checksum for the exact version from crates.io."""
     name = quote(target.package, safe="")
@@ -241,8 +322,20 @@ def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
     return run(command, check=False).returncode
 
 
+def write_outputs(lines: str, environ: Mapping[str, str]) -> None:
+    destination = environ.get("GITHUB_OUTPUT")
+    if destination:
+        with open(destination, "a", encoding="utf-8") as output:
+            output.write(lines)
+    sys.stdout.write(lines)
+
+
 def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.run) -> int:
     try:
+        if list(argv) == ["trunk-ci"]:
+            reused = trunk_ci_passed(environ.get("GITHUB_REPOSITORY", ""), run)
+            write_outputs(f"reused={str(reused).lower()}\n", environ)
+            return 0
         if len(argv) == 2 and argv[0] in {"prerequisites", "target", "registry"}:
             target, metadata = resolve(argv[1], run)
             if argv[0] == "prerequisites":
@@ -253,11 +346,7 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
             else:
                 published = "true" if registry_matches(target) else "false"
                 lines = f"published={published}\n"
-            destination = environ.get("GITHUB_OUTPUT")
-            if destination:
-                with open(destination, "a", encoding="utf-8") as output:
-                    output.write(lines)
-            sys.stdout.write(lines)
+            write_outputs(lines, environ)
             return 0
         if len(argv) == 5 and argv[0] == "attach":
             return attach(argv[1:], environ, run)
@@ -266,6 +355,7 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
         return 1
     sys.stderr.write(
         "usage: release_crate.py prerequisites TAG\n"
+        "       release_crate.py trunk-ci\n"
         "       release_crate.py target TAG\n"
         "       release_crate.py registry TAG\n"
         "       release_crate.py attach TAG PACKAGE VERSION CRATE_FILE\n"

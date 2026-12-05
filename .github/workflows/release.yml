@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v7
 
@@ -39,15 +40,24 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: uv run scripts/release-crate/release_crate.py prerequisites "$TAG"
 
+      - name: Look for a passing trunk check
+        id: trunk-ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run scripts/release-crate/release_crate.py trunk-ci
+
       - name: Install tmux
+        if: steps.trunk-ci.outputs.reused != 'true'
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
           args: install --yes --no-install-recommends tmux
 
       - run: tmux -V
+        if: steps.trunk-ci.outputs.reused != 'true'
 
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        if: steps.trunk-ci.outputs.reused != 'true'
         with:
           components: clippy, rustfmt
           build-warnings: ""
@@ -55,6 +65,7 @@ jobs:
 
       # `just msrv` reaches for these by exact name through `rustup run`.
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        if: steps.trunk-ci.outputs.reused != 'true'
         with:
           toolchain: "1.85.0,1.88.0"
           override: false
@@ -62,10 +73,12 @@ jobs:
           build-warnings: ""
 
       - uses: taiki-e/install-action@v2
+        if: steps.trunk-ci.outputs.reused != 'true'
         with:
           tool: just,cargo-hack,cargo-deny
 
       - run: just check
+        if: steps.trunk-ci.outputs.reused != 'true'
 
   publish:
     name: crates.io

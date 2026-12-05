@@ -1,9 +1,8 @@
 # release-crate
 
 Verifies a release tag and attaches the packaged crate to its GitHub release.
-The `verify` job checks dependencies before running `just check`. The
-`publish` job packages and uploads the crate.
-[`Release` workflow](../../.github/workflows/release.yml)
+The `verify` job checks dependencies and CI before `publish` packages and
+uploads the crate. [`Release` workflow](../../.github/workflows/release.yml)
 
 A release tag names one crate, `<crate>@v<version>`.
 
@@ -11,6 +10,11 @@ A release tag names one crate, `<crate>@v<version>`.
 workspace dependency is absent from crates.io at the version in the checkout.
 It includes normal and build dependencies, including optional and target-specific
 ones. Publish any missing dependency before retrying the dependent's tag.
+
+`trunk-ci` writes `reused=true` to `$GITHUB_OUTPUT` when `just check` finished
+successfully on the exact checked-out commit in CI for a push to `master`.
+The release runs its own `just check` whenever it cannot confirm that result.
+The lookup needs `gh`, `GH_TOKEN` with `actions: read`, and `GITHUB_REPOSITORY`.
 
 `target` splits the tag at its last `@v` and exits 1 unless the workspace has a
 member of that name at that version, so a tag naming a version the manifest

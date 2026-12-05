@@ -180,7 +180,8 @@ jobs:
         with:
           tool: just,cargo-hack,cargo-deny,uv
 
-      - run: just check
+      - name: Run just check
+        run: just check
 
   # A semver gate applies from 0.1.0 on, and none runs here yet. Through the
   # alphas `cargo-semver-checks` skipped every lint on a prerelease-to-

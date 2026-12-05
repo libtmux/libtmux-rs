@@ -723,8 +723,10 @@ Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
 
 The workflow checks the tag against the manifest and requires the exact
 versions of the crate's direct workspace dependencies to be on crates.io
-before any build. It runs `just check` on the release checkout, then packages,
-attests, and publishes the crate and attaches the `.crate` to a GitHub release.
+before any build. It reuses a successful `just check` from a push to `master`
+at the tagged commit. When that result is unavailable, it runs `just check`
+on the release checkout. It then packages, attests, and publishes the crate
+and attaches the `.crate` to a GitHub release.
 
 For `tmux-workspace` and `tmux-mcp` it then builds the command for Linux
 (musl, x86_64 and aarch64) and macOS (arm64 and x86_64), attests the archives

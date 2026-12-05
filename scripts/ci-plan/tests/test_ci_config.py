@@ -124,8 +124,27 @@ def test_a_dispatch_takes_the_documented_inputs() -> None:
 
 def test_a_release_does_not_wait_on_the_narrowed_lanes() -> None:
     release = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
-    assert "ci.yml" not in release
     assert "ci-matrix" not in release
+
+
+def test_a_release_checks_dependencies_before_running_or_reusing_just_check() -> None:
+    jobs = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))["jobs"]
+    verification = jobs["verify"]
+    assert verification["permissions"] == {"contents": "read", "actions": "read"}
+    steps = verification["steps"]
+    reuse = next(index for index, step in enumerate(steps) if step.get("id") == "trunk-ci")
+    assert 'release_crate.py prerequisites "$TAG"' in steps[reuse - 1]["run"]
+    assert "release_crate.py trunk-ci" in steps[reuse]["run"]
+    assert steps[reuse]["env"] == {"GH_TOKEN": "${{ github.token }}"}
+    assert steps[-1]["run"] == "just check"
+    assert all(
+        step.get("if") == "steps.trunk-ci.outputs.reused != 'true'" for step in steps[reuse + 1 :]
+    )
+    assert jobs["publish"]["needs"] == "verify"
+
+    check = yaml.safe_load(CI)["jobs"]["check"]
+    assert check["name"] == "just check"
+    assert {"name": "Run just check", "run": "just check"} in check["steps"]
 
 
 def test_a_dispatch_adds_its_run_id_to_the_group() -> None:
