@@ -521,6 +521,21 @@ impl Session {
     /// Returns an error when tmux refuses the read, the option belongs to a
     /// different scope, or the reply cannot be decoded as one scalar value.
     /// Use an indexed read or the hooks API for arrays.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_blocking::{ResolvedOption, Session};
+    ///
+    /// # fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// match session.effective_option("@build-label")? {
+    ///     Some(ResolvedOption::Local(_)) => println!("set on this session"),
+    ///     Some(ResolvedOption::Inherited(_)) => println!("set globally"),
+    ///     None => println!("unset"),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn effective_option(&self, name: &str) -> Result<Option<ResolvedOption>, Error> {
         let target = self.id().to_string();
         options::effective(&self.core, &target, name)
