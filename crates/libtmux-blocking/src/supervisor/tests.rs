@@ -1007,6 +1007,35 @@ fn clones_share_admission_and_release_a_completed_slot() {
 }
 
 #[test]
+fn an_elapsed_budget_preserves_stdout_already_in_the_pipe() {
+    use std::os::unix::process::CommandExt as _;
+    use std::process::Stdio;
+
+    let fixture = fixture::Fixture::new();
+    let child = fixture
+        .child("import os,pathlib,time; os.write(1,b'already written'); pathlib.Path('wrote').write_text('1'); time.sleep(30)")
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("writer starts");
+    let mut child = super::OwnedChild::new(child);
+    fixture.wait_for("wrote");
+    let mut stdout = Vec::new();
+    let result = super::drain(
+        &mut child,
+        &options(Duration::ZERO, 4096),
+        &mut stdout,
+        &mut Vec::new(),
+        super::StdioMode::Collect,
+        None,
+    );
+    child.finish().expect("writer reaped");
+    assert!(matches!(result, Err(Error::Deadline)));
+    assert_eq!(stdout, b"already written");
+}
+
+#[test]
 fn interrupted_creation_retains_only_a_complete_typed_receipt() {
     let fixture = fixture::Fixture::new();
     let socket = fixture.path("socket");
