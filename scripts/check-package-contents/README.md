@@ -8,6 +8,8 @@ It fails when:
   runner for it to assert;
 - a shipped document tells a reader to depend on a version other than the one
   in this tree, or a relative link in one points at a file that does not ship;
+- a prerelease dependency example omits the exact pin, or its Cargo install
+  command omits `--locked` and can resolve dependencies above the Rust floor;
 - `libtmux` carries macro source, `libtmux-macros` depends on `libtmux`, or
   `libtmux` without its default features depends on an optional crate.
 

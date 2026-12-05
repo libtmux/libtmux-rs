@@ -32,6 +32,94 @@ def test_a_document_naming_the_current_version_passes(tmp_path: Path) -> None:
     assert check.check_versions(tmp_path, "libtmux", listing, VERSIONS) == []
 
 
+@pytest.mark.parametrize(
+    ("instruction", "valid"),
+    [
+        ("cargo add libtmux-tokio", False),
+        ("cargo add libtmux-tokio@0.2.0-alpha.1", False),
+        ("cargo add libtmux-tokio@=0.2.0-alpha.1", True),
+        ('cargo add "libtmux-tokio@0.2.0-alpha.1"', False),
+        ("cargo add 'libtmux-tokio@=0.2.0-alpha.1'", True),
+        ("cargo add tempfile@3 libtmux-core@0.2.0-alpha.1", False),
+        ('libtmux-tokio = { version = "0.2.0-alpha.1" }', False),
+        ('libtmux-tokio = { version = "=0.2.0-alpha.1" }', True),
+        ("cargo install tmux-mcp --version =0.2.0-alpha.1", False),
+        ("cargo install tmux-mcp --version =0.2.0-alpha.1 --locked", True),
+        ("cargo +1.88.0 install --locked tmux-mcp --version=0.2.0-alpha.1", True),
+        ('cargo +1.88.0 install "tmux-mcp" --version "=0.2.0-alpha.1"', False),
+        ('cargo install --locked "tmux-mcp" --version "=0.2.0-alpha.1"', True),
+        ("cargo install --root ./bin tmux-mcp --version=0.2.0-alpha.1", False),
+        ("cargo binstall tmux-mcp --version 0.2.0-alpha.1", True),
+    ],
+)
+def test_a_reader_gets_the_documented_prerelease(
+    tmp_path: Path, instruction: str, valid: bool
+) -> None:
+    listing = tree(tmp_path, {"README.md": instruction})
+    versions = dict.fromkeys(VERSIONS, "0.2.0-alpha.1")
+    problems = check.check_versions(tmp_path, "libtmux", listing, versions)
+    assert (problems == []) == valid, problems
+
+
+@pytest.mark.parametrize(
+    "declaration",
+    [
+        "[dependencies]\nlibtmux = 'PIN'",
+        '[dependencies]\n"libtmux" = "PIN"',
+        "[dependencies]\nlibtmux = { version = 'PIN', features = ['plan'] }",
+        "[dev-dependencies]\nreader = { version = 'PIN', package = 'libtmux' }",
+        "[build-dependencies.libtmux]\nversion = 'PIN'",
+        "[workspace.dependencies]\nlibtmux = 'PIN'",
+        "[target.'cfg(unix)'.dependencies]\nlibtmux = 'PIN'",
+    ],
+)
+def test_toml_dependency_forms_obey_the_same_prerelease_rule(
+    tmp_path: Path, declaration: str
+) -> None:
+    versions = VERSIONS | {"libtmux": "0.2.0-alpha.1"}
+    for requirement in ("=0.2.0-alpha.1", "0.2.0-alpha.1"):
+        manifest = declaration.replace("PIN", requirement)
+        listing = tree(tmp_path, {"README.md": f"Build the reader.\n\n```toml\n{manifest}\n```\n"})
+        problems = check.check_versions(tmp_path, "libtmux", listing, versions)
+        expected = (
+            []
+            if requirement.startswith("=")
+            else [
+                "libtmux ships README.md, which needs an exact requirement for libtmux: =0.2.0-alpha.1"
+            ]
+        )
+        assert problems == expected
+
+
+def test_prose_and_shell_values_are_not_toml_dependencies(tmp_path: Path) -> None:
+    readme = (
+        'The string libtmux = "example" is data.\n\n'
+        '```bash\nlibtmux="example"\ncargo add libtmux@0.1.1\n```\n\n'
+        '```toml\n[package.metadata]\nlibtmux = "example"\n'
+        '# libtmux = "also data"\n```\n'
+    )
+    listing = tree(tmp_path, {"README.md": readme})
+    assert check.check_versions(tmp_path, "libtmux", listing, VERSIONS) == [
+        "libtmux ships README.md, which tells the reader to depend on libtmux 0.1.1, not 0.1.2"
+    ]
+
+
+def test_path_only_and_workspace_dependencies_do_not_name_a_release(tmp_path: Path) -> None:
+    readme = (
+        "```toml\n[dependencies]\nlibtmux = { path = '../libtmux' }\n"
+        "libtmux-tokio = { workspace = true }\n```\n"
+    )
+    listing = tree(tmp_path, {"README.md": readme})
+    versions = dict.fromkeys(VERSIONS, "0.2.0-alpha.1")
+    assert check.check_versions(tmp_path, "libtmux", listing, versions) == []
+
+
+def test_invalid_toml_reports_the_document_and_grammar(tmp_path: Path) -> None:
+    listing = tree(tmp_path, {"README.md": "```toml\n[dependencies]\nlibtmux = {\n```\n"})
+    (problem,) = check.check_versions(tmp_path, "libtmux", listing, VERSIONS)
+    assert problem.startswith("libtmux ships README.md with an invalid TOML example")
+
+
 def test_a_stale_version_names_the_document_and_the_crate(tmp_path: Path) -> None:
     listing = tree(tmp_path, {"README.md": "cargo add libtmux@0.1.1\n"})
     (problem,) = check.check_versions(tmp_path, "libtmux", listing, VERSIONS)

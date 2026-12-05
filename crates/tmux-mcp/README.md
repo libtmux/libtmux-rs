@@ -59,7 +59,7 @@ a newer tmux:
 A tool the daemon cannot serve returns an `unsupported_version` refusal.
 
 ```console
-$ cargo install tmux-mcp --version 0.2.0-alpha.1
+$ cargo install tmux-mcp --version =0.2.0-alpha.1 --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a

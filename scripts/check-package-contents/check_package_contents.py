@@ -33,11 +33,14 @@ import glob
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Mapping, Sequence
+import tomllib
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -139,36 +142,110 @@ REQUIRED = {
     ],
 }
 
-CRATE_NAME = r"\b(" + "|".join(re.escape(name) for name in CRATES) + r")\b"
-MANIFEST_LINE = re.compile(CRATE_NAME + r'\s*=\s*(?:\{[^}]*version\s*=\s*)?"([^"]+)"')
-CARGO_ADD = re.compile(r"cargo add " + CRATE_NAME + r"@([0-9A-Za-z.+-]+)")
-CARGO_INSTALL = re.compile(
-    r"cargo b?install " + CRATE_NAME + r"[^\n]*?--version[ =]([0-9A-Za-z.+-]+)"
-)
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+CARGO_COMMAND = re.compile(r"\bcargo (?:\+[\w.-]+ )?(add|b?install) ([^\n`;&|]+)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 JOINED_LINES = re.compile(r"\\\n\s*")
 SANDBOX_TEST = re.compile(r"^tests/sandbox_", re.MULTILINE)
 
 
-def documented_versions(text: str) -> list[tuple[str, str]]:
-    """Every `(crate, version)` a document tells a reader to depend on.
+class ReaderDependency(NamedTuple):
+    crate: str
+    requirement: str
+    installer: str = ""
+    locked: bool = False
 
-    A manifest line, `cargo add crate@version`, and `cargo [b]install crate
-    --version version` count, the last read across `\\` continuations because an
-    install command is the one most often split over lines.
 
-    >>> documented_versions('libtmux = "0.1.2"\\ncargo add tmux-mcp@0.2.0')
-    [('libtmux', '0.1.2'), ('tmux-mcp', '0.2.0')]
-    >>> documented_versions('cargo install tmux-workspace \\\\\\n  --version 0.1.2')
-    [('tmux-workspace', '0.1.2')]
-    >>> documented_versions('libtmux = { version = "0.1.1", features = ["plan"] }')
-    [('libtmux', '0.1.1')]
-    """
-    text = JOINED_LINES.sub(" ", text)
-    found: list[tuple[str, str]] = []
-    for pattern in (MANIFEST_LINE, CARGO_ADD, CARGO_INSTALL):
-        found.extend((match[1], match[2]) for match in pattern.finditer(text))
-    return found
+def documented_manifests(text: str) -> Iterator[Mapping[str, object]]:
+    """Read a manifest fragment or TOML examples in Markdown and rustdoc."""
+    try:
+        manifest = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        pass
+    else:
+        yield manifest
+        return
+
+    lines = iter(text.splitlines())
+    for line in lines:
+        opening = FENCE.fullmatch(line)
+        if opening is None:
+            continue
+        marker = opening[1]
+        language = opening[2].strip().split(maxsplit=1)
+        body = []
+        for line in lines:
+            closing = FENCE.fullmatch(line)
+            if closing and closing[1].startswith(marker) and not closing[2].strip():
+                break
+            body.append(line)
+        if language and language[0] != "toml":
+            continue
+        try:
+            yield tomllib.loads("\n".join(body))
+        except tomllib.TOMLDecodeError:
+            if language:
+                raise
+
+
+def dependency_tables(manifest: Mapping[str, object]) -> Iterator[Mapping[str, object]]:
+    """Give bare snippets and Cargo dependency tables the same treatment."""
+    yield manifest
+    scopes = [manifest]
+    targets = manifest.get("target")
+    if isinstance(targets, dict):
+        scopes.extend(scope for scope in targets.values() if isinstance(scope, dict))
+    for scope in scopes:
+        for key in ("dependencies", "dev-dependencies", "build-dependencies"):
+            table = scope.get(key)
+            if isinstance(table, dict):
+                yield table
+    workspace = manifest.get("workspace")
+    if isinstance(workspace, dict) and isinstance(table := workspace.get("dependencies"), dict):
+        yield table
+
+
+def documented_versions(text: str) -> Iterator[ReaderDependency]:
+    """Read the requirement a reader gives Cargo, including its exact-pin operator."""
+    for manifest in documented_manifests(text):
+        for table in dependency_tables(manifest):
+            for key, entry in table.items():
+                if isinstance(entry, dict):
+                    crate, version = entry.get("package", key), entry.get("version")
+                else:
+                    crate, version = key, entry
+                if isinstance(crate, str) and crate in CRATES and isinstance(version, str):
+                    yield ReaderDependency(crate, version)
+    for command, options in CARGO_COMMAND.findall(JOINED_LINES.sub(" ", text)):
+        arguments = iter(shlex.split(options))
+        packages: list[tuple[str, str]] = []
+        version = ""
+        locked = False
+        for argument in arguments:
+            flag, equals, value = argument.partition("=")
+            if flag == "--version":
+                version = value if equals else next(arguments, "")
+            elif argument == "--locked":
+                locked = True
+            elif flag in {
+                "--features",
+                "--root",
+                "--path",
+                "--registry",
+                "--rename",
+                "-p",
+                "--package",
+            }:
+                if not equals:
+                    next(arguments, None)
+            else:
+                crate, _, requirement = argument.partition("@")
+                if crate in CRATES:
+                    packages.append((crate, requirement))
+        for crate, requirement in packages:
+            yield ReaderDependency(
+                crate, version or requirement, "" if command == "add" else command, locked
+            )
 
 
 def check_versions(
@@ -192,12 +269,34 @@ def check_versions(
                 for line in map(str.lstrip, content.splitlines())
                 if line.startswith(("///", "//!"))
             )
-        for crate, found in documented_versions(content):
-            if found != versions[crate]:
+        try:
+            references = list(documented_versions(content))
+        except tomllib.TOMLDecodeError as error:
+            problems.append(f"{name} ships {doc} with an invalid TOML example ({error})")
+            continue
+        except ValueError as error:
+            problems.append(f"{name} ships {doc} with an invalid Cargo command ({error})")
+            continue
+        for reference in references:
+            crate, requirement, installer, locked = reference
+            expected = versions[crate]
+            if not requirement and (path.name == "CHANGELOG.md" or "-" not in expected):
+                continue
+            location = f"{name} ships {doc}, which"
+            if requirement.removeprefix("=") != expected:
                 problems.append(
-                    f"{name} ships {doc}, which tells the reader to depend on "
-                    f"{crate} {found}, not {versions[crate]}"
+                    f"{location} tells the reader to depend on "
+                    f"{crate} {requirement or '(unversioned)'}, not {expected}"
                 )
+            elif "-" in expected:
+                if not installer and requirement != "=" + expected:
+                    problems.append(
+                        f"{location} needs an exact requirement for {crate}: ={expected}"
+                    )
+                elif installer == "install" and not locked:
+                    problems.append(
+                        f"{location} needs --locked to install {crate} on its Rust floor"
+                    )
     return problems
 
 
@@ -358,7 +457,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return status
     listings = {crate: package_listing(crate) for crate in CRATES}
     versions = crate_versions()
-    problems: list[str] = []
+    problems = check_versions(ROOT, "libtmux-rs", ["README.md"], versions)
     for crate, directory in CRATES.items():
         root = ROOT / directory
         listing = listings[crate]

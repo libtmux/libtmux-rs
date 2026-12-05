@@ -69,7 +69,7 @@ the client and a Tokio runtime to your project's `Cargo.toml`.
 
 ```toml
 [dependencies]
-libtmux-tokio = "0.2.0-alpha.1"
+libtmux-tokio = "=0.2.0-alpha.1"
 tokio = { version = "1", features = ["rt", "time"] }
 ```
 
@@ -109,7 +109,7 @@ Enable Tokio's entrypoint macro for the complete programs below:
 
 ```toml
 [dependencies]
-libtmux-tokio = "0.2.0-alpha.1"
+libtmux-tokio = "=0.2.0-alpha.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -841,7 +841,7 @@ crate's own suite uses. Enable the feature in your development dependencies.
 
 ```toml
 [dev-dependencies]
-libtmux-tokio = { version = "0.2.0-alpha.1", features = ["test-support"] }
+libtmux-tokio = { version = "=0.2.0-alpha.1", features = ["test-support"] }
 ```
 
 Each guard owns a tmux child on a private socket with an empty config, so tests
@@ -972,7 +972,7 @@ running sessions back into them, and imports tmuxinator and teamocil projects.
 [docs.rs][workspace-docsrs] · [Guide][workspace-guide]
 
 ```console
-$ cargo install tmux-workspace --version 0.2.0-alpha.1 --locked
+$ cargo install tmux-workspace --version =0.2.0-alpha.1 --locked
 ```
 
 Build the session a workspace file describes, and attach to it:
@@ -996,7 +996,7 @@ changes state names what it changes.
 [Connect a client][mcp-connect] · [Guide][mcp-guide]
 
 ```console
-$ cargo install tmux-mcp --version 0.2.0-alpha.1
+$ cargo install tmux-mcp --version =0.2.0-alpha.1 --locked
 ```
 
 Register it with Claude Code. [The guide][mcp-guide] covers the other clients:

@@ -166,7 +166,7 @@ def test_workspace_readers_use_the_dependencies_declared_on_their_page(
     package = tomllib.loads((project / "Cargo.toml").read_text())
     declared = package["dependencies"]
     workspace = tomllib.loads((clients.ROOT / "Cargo.toml").read_text())
-    version = workspace["workspace"]["package"]["version"]
+    version = "=" + workspace["workspace"]["package"]["version"]
     assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | (
         {"tokio"} if uses_runtime else set()
     )

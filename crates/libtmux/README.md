@@ -37,7 +37,7 @@ domain types available on their own.
 Add `libtmux` to use the default blocking client.
 
 ```console
-$ cargo add libtmux@0.2.0-alpha.1
+$ cargo add libtmux@=0.2.0-alpha.1
 ```
 
 Save this as `src/main.rs`. The test waits for the greeter to ask for a
@@ -286,7 +286,7 @@ daemon for each fixture.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.2.0-alpha.1", features = ["test-support"] }
+libtmux = { version = "=0.2.0-alpha.1", features = ["test-support"] }
 ```
 
 Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.
