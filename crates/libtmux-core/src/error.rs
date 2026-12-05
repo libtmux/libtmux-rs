@@ -261,6 +261,15 @@ pub enum Error {
     /// Cleanup has not been confirmed after an earlier request failure.
     #[error("{0}; child cleanup has not been confirmed")]
     CleanupPending(Box<Error>),
+    /// Starting or cleaning up an owned private tmux server failed.
+    #[error("could not {operation} the private tmux server: {source}")]
+    PrivateServerIo {
+        /// Which phase of the owned server's lifecycle failed.
+        operation: &'static str,
+        /// The operating-system or worker failure.
+        #[source]
+        source: std::io::Error,
+    },
     /// The OS refused to start the tmux client.
     #[error("could not start the tmux client")]
     Spawn(#[source] std::io::Error),
@@ -481,6 +490,7 @@ impl Error {
             | Self::Deadline
             | Self::OutputLimit { .. }
             | Self::Cancelled
+            | Self::PrivateServerIo { .. }
             | Self::LostReply(_) => Effect::Unknown,
         }
     }

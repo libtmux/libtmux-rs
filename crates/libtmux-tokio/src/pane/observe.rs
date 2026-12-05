@@ -561,41 +561,55 @@ impl Pane {
     }
 
     async fn ended_after_failed_look(&self, deadline: Instant) -> Result<bool, Error> {
-        let Ok(nonce) = crate::internal::operation::nonce() else {
-            return Ok(false);
-        };
-        let probe = libtmux_core::OrdinaryPaneProbe::new(self.id().clone(), nonce);
-        let (result, late) = self
-            .core
-            .execute_guarded_observation(
-                probe.arguments(),
-                Command::new("run-shell").summary(),
-                crate::internal::operation::OperationContext::observation(Some(deadline)),
-            )
-            .await?;
-        if crate::CommandResult::server_gone_for_observation(
-            self.key().server_identity().socket_path(),
-            "pane wait",
-            &result,
-            late,
-        )
-        .is_some()
-        {
-            return Ok(true);
+        let socket = self.key().server_identity().socket_path();
+        while Instant::now() < deadline {
+            let Ok(nonce) = crate::internal::operation::nonce() else {
+                return Ok(false);
+            };
+            let probe = libtmux_core::OrdinaryPaneProbe::new(self.id().clone(), nonce);
+            let (result, late) = self
+                .core
+                .execute_guarded_observation(
+                    probe.arguments(),
+                    Command::new("run-shell").summary(),
+                    crate::internal::operation::OperationContext::observation(Some(deadline)),
+                )
+                .await?;
+            if crate::CommandResult::server_gone_for_observation(socket, "pane wait", &result, late)
+                .is_some()
+            {
+                return Ok(true);
+            }
+            // During shutdown tmux can close a newly accepted client before
+            // it reports the selected socket. A later probe can confirm absence.
+            if !late
+                && result.exit_code() == Some(1)
+                && result.stdout().is_empty()
+                && result.stderr() == b"server exited unexpectedly\n"
+            {
+                if deadline.saturating_duration_since(Instant::now()) <= POLL_INTERVAL {
+                    break;
+                }
+                sleep(POLL_INTERVAL).await;
+                continue;
+            }
+            return Ok(
+                match probe.decode(
+                    socket,
+                    result.exit_code(),
+                    result.stdout(),
+                    result.stderr(),
+                    late,
+                ) {
+                    Ok(observed) => observed.key() != self.key(),
+                    Err(libtmux_core::Error::PaneNotFound(_) | libtmux_core::Error::StalePane) => {
+                        true
+                    }
+                    Err(_) => false,
+                },
+            );
         }
-        Ok(
-            match probe.decode(
-                self.key().server_identity().socket_path(),
-                result.exit_code(),
-                result.stdout(),
-                result.stderr(),
-                late,
-            ) {
-                Ok(observed) => observed.key() != self.key(),
-                Err(libtmux_core::Error::PaneNotFound(_) | libtmux_core::Error::StalePane) => true,
-                Err(_) => false,
-            },
-        )
+        Ok(false)
     }
 
     /// The shared loop: look, decide, sleep, repeat until the deadline.

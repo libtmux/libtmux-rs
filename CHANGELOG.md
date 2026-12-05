@@ -26,9 +26,15 @@ version to avoid one.
 
 ### Added
 
+- `Server::spawn_program` and `Server::run_program` own a detached terminal
+  program on tmux 3.8. Both clients accept literal executable arguments
+  and report the child's exit status or signal with its final visible
+  screen. The owner can send input, resize and confirm cleanup. (#244)
 - `PaneProgram` supplies executable and argument boundaries for session,
   window and pane creation, respawn and shared plans. Empty arguments
-  remain distinct. (#162)
+  remain distinct. (#244)
+- `Server::private` starts an owned foreground tmux daemon on a temporary
+  socket in the blocking and Tokio clients. (#166)
 
 ### Changed
 
@@ -37,6 +43,12 @@ version to avoid one.
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+
+### Fixed
+
+- Pane waits in the blocking and Tokio clients retry a confirmation
+  when tmux closes its client during shutdown. They return
+  `PaneWait::Dead` after the endpoint confirms the daemon has gone.
 
 ## 0.2.0-alpha.1 - 2026-11-29
 

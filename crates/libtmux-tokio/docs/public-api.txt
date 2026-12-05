@@ -152,6 +152,8 @@ function libtmux_tokio::Pane::width: fn(&self) -> u32
 function libtmux_tokio::Pane::window: async fn(&self) -> Result<Option<libtmux_tokio::Window>, libtmux_tokio::Error>
 function libtmux_tokio::Pane::window_id: const fn(&self) -> &libtmux_tokio::WindowId
 function libtmux_tokio::Pane::window_index: const fn(&self) -> i32
+function libtmux_tokio::PrivateServer::server: const fn(&self) -> &libtmux_tokio::Server
+function libtmux_tokio::PrivateServer::shutdown: async fn(self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Program::cleanup: async fn(&mut self) -> Result<(), libtmux_tokio::ProgramError>
 function libtmux_tokio::Program::pane_key: const fn(&self) -> &libtmux_tokio::PaneKey
 function libtmux_tokio::Program::resize: async fn(&self, columns: u32, rows: u32) -> Result<(), libtmux_tokio::ProgramError>
@@ -220,6 +222,7 @@ function libtmux_tokio::Server::over_control_mode: async fn(&self, sender: &libt
 function libtmux_tokio::Server::owns_control_client: fn(&self, pid: u32) -> bool
 function libtmux_tokio::Server::pane_by_id: async fn(&self, id: &libtmux_tokio::PaneId) -> Result<Option<libtmux_tokio::Pane>, libtmux_tokio::Error>
 function libtmux_tokio::Server::panes: async fn(&self) -> Result<Vec<libtmux_tokio::Pane>, libtmux_tokio::Error>
+function libtmux_tokio::Server::private: async fn() -> Result<libtmux_tokio::PrivateServer, libtmux_tokio::Error>
 function libtmux_tokio::Server::prompt_history: async fn(&self, kind: libtmux_tokio::PromptKind) -> Result<Vec<libtmux_tokio::TmuxText>, libtmux_tokio::Error>
 function libtmux_tokio::Server::require_generation: async fn(&self, expected: libtmux_tokio::ServerGeneration) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::resolved_tmux_executable: fn(&self) -> Option<PathBuf>
@@ -482,6 +485,7 @@ impl Debug for libtmux_tokio::Client
 impl Debug for libtmux_tokio::KeyBinding
 impl Debug for libtmux_tokio::MenuItem
 impl Debug for libtmux_tokio::Pane
+impl Debug for libtmux_tokio::PrivateServer
 impl Debug for libtmux_tokio::Program
 impl Debug for libtmux_tokio::ProgramError
 impl Debug for libtmux_tokio::ProgramFailure
@@ -613,6 +617,7 @@ struct libtmux_tokio::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux_tokio::PaneId = libtmux_core::target::PaneId
 struct libtmux_tokio::PaneProgram = libtmux_core::pane_program::PaneProgram
 struct libtmux_tokio::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
+struct libtmux_tokio::PrivateServer
 struct libtmux_tokio::Program
 struct libtmux_tokio::ProgramCompletion = libtmux_core::managed_program::ProgramCompletion
 struct libtmux_tokio::ProgramFailure

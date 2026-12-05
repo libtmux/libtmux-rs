@@ -27,6 +27,7 @@ const MODULES: &[&str] = &[
     "program_terminal.rs",
     "server/capture.rs",
     "server/inspect.rs",
+    "server/private.rs",
     "plan/run.rs",
     "server/interactive.rs",
     "layout.rs",

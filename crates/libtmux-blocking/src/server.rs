@@ -1,4 +1,7 @@
+mod private;
 pub(crate) mod program;
+pub use private::PrivateServer;
+
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

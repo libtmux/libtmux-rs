@@ -45,6 +45,7 @@ mod limits;
 mod pane;
 #[cfg(feature = "plan")]
 pub mod plan;
+mod private_runtime;
 mod program_runtime;
 mod program_terminal;
 /// Typed predicates over tmux listings and snapshots.
@@ -100,6 +101,7 @@ pub use libtmux_core::{formats::__fuzz_format_rows, layout::__fuzz_layout};
 pub use limits::ControlClientLimits;
 pub use limits::{DispatchLimits, OutputLimits};
 pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
+pub use server::PrivateServer;
 pub use server::program::{Program, ProgramError, ProgramFailure, ProgramRun};
 pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
