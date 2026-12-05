@@ -32,6 +32,11 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- Ranged pane capture reports `CaptureRangeChanged` when scrolling changes
+  the observed history extent before tmux takes the capture. (#204)
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
