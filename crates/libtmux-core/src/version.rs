@@ -1000,7 +1000,10 @@ impl OrdinaryVersionProbe {
             return Err(failed());
         }
         let reason = stderr.trim_ascii();
-        if cold_diagnostic(reason) {
+        if !reason.contains(&b'\n')
+            && !reason.contains(&b'\r')
+            && crate::error::cold_endpoint_diagnostic(reason).is_some()
+        {
             return Ok(None);
         }
         if let Some(error) = unsupported_probe(reason) {
@@ -1031,28 +1034,6 @@ pub(crate) fn unsupported_probe(reason: &[u8]) -> Option<VersionError> {
     .then(|| VersionError::UnsupportedTmuxVersion {
         found: TmuxVersion::older_than_probe(),
         minimum: TmuxVersion::MIN_SUPPORTED,
-    })
-}
-
-fn cold_diagnostic(reason: &[u8]) -> bool {
-    if reason.contains(&b'\n') || reason.contains(&b'\r') {
-        return false;
-    }
-    if let Some(path) = reason.strip_prefix(b"no server running on ") {
-        return !path.is_empty();
-    }
-    let Some(rest) = reason.strip_prefix(b"error connecting to ") else {
-        return false;
-    };
-    [
-        b" (No such file or directory)".as_slice(),
-        b" (Connection refused)",
-        b" (Socket operation on non-socket)",
-    ]
-    .iter()
-    .any(|suffix| {
-        rest.strip_suffix(*suffix)
-            .is_some_and(|path| !path.is_empty())
     })
 }
 
