@@ -16,7 +16,10 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Fixed
+
+- Interactive `tmux-workspace load` preserves the exit status of a
+  `before_script` that finishes while the CLI checks for a job stop.
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
