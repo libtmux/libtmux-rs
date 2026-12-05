@@ -38,6 +38,10 @@ version to avoid one.
 
 ### Changed
 
+- The Tokio capability examples use a private daemon that is reaped on
+  success, failure and panic.
+  The example gate checks window renames, moves, layouts, and a native
+  window-rename notification on tmux 3.7 or newer. (#131)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
