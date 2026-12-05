@@ -47,6 +47,7 @@ Cargo commands.
 - For building, testing, the gates a change must pass, the language floor,
   dependencies, releases, or opening a pull request, follow
   [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md).
+- Design, planning, and pull request review decisions: [REVIEW.md](REVIEW.md).
 
 Each is the single home for its subject. Where a rule appears to be stated
 twice, the file named above governs.
