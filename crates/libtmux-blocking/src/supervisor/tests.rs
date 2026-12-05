@@ -959,15 +959,19 @@ fn successful_completion_stops_descendants_before_reaping_the_leader() {
 #[cfg(target_os = "linux")]
 #[test]
 fn pipe_setup_failure_after_spawn_reclaims_the_process() {
-    let fixture = fixture::Fixture::new();
-    let command = fixture.child(fixture::PARKED);
+    let (spawned, receiver) = std::sync::mpsc::channel();
     let children = Children {
-        reject_pipe_setup: Some(fixture.path("pid")),
+        reject_pipe_setup: Some(spawned),
         ..Children::default()
     };
+    let mut command = Command::new("sleep");
+    command.arg("30");
     let result = children.dispatch(command, options(Duration::from_secs(3), 4096), None);
     assert!(matches!(result, Err(Error::LostReply(_))), "{result:?}");
-    fixture.assert_reaped("pid");
+    let pid = receiver
+        .try_recv()
+        .expect("pipe setup received a spawned child");
+    fixture::assert_pid_reaped(pid);
 }
 
 #[test]

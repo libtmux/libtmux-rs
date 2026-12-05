@@ -2,8 +2,6 @@ use std::fs::File;
 use std::io::{self, ErrorKind, Read};
 use std::os::fd::OwnedFd;
 use std::os::unix::process::CommandExt as _;
-#[cfg(test)]
-use std::path::Path;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
 #[cfg(feature = "control-mode")]
@@ -43,7 +41,7 @@ pub(super) struct Children {
     #[cfg(feature = "control-mode")]
     persistent_limits: ControlClientLimits,
     #[cfg(test)]
-    pub(super) reject_pipe_setup: Option<PathBuf>,
+    pub(super) reject_pipe_setup: Option<mpsc::Sender<u32>>,
     #[cfg(test)]
     cleanup_gate: Option<Arc<tests::CleanupGate>>,
 }
@@ -407,7 +405,7 @@ impl Children {
                     permit,
                     &tx,
                     #[cfg(test)]
-                    (reject_pipe_setup.as_deref(), cleanup_gate),
+                    (reject_pipe_setup.as_ref(), cleanup_gate),
                 );
             })
             .map_err(Error::Spawn)?;
@@ -476,7 +474,7 @@ fn supervise(
     stdio_mode: StdioMode,
     permit: OrdinaryPermit,
     tx: &mpsc::Sender<Event<(Output, bool)>>,
-    #[cfg(test)] hooks: (Option<&Path>, Option<Arc<tests::CleanupGate>>),
+    #[cfg(test)] hooks: (Option<&mpsc::Sender<u32>>, Option<Arc<tests::CleanupGate>>),
 ) {
     if let Err(error) = check_before_spawn(options) {
         drop(permit);
@@ -774,21 +772,21 @@ fn drain(
     stdout: &mut Vec<u8>,
     stderr: &mut Vec<u8>,
     stdio_mode: StdioMode,
-    #[cfg(test)] reject_pipe_setup: Option<&Path>,
+    #[cfg(test)] reject_pipe_setup: Option<&mpsc::Sender<u32>>,
 ) -> Result<(), Error> {
-    #[cfg(test)]
-    if let Some(pid_file) = reject_pipe_setup {
-        while !pid_file.exists() && !options.is_late() {
-            std::thread::sleep(POLL_INTERVAL);
-        }
-        return Err(Error::LostReply(io::Error::other(
-            "injected pipe setup failure",
-        )));
-    }
     let process = child
         .child
         .as_mut()
         .ok_or_else(|| Error::LostReply(io::Error::other("subprocess is unavailable")))?;
+    #[cfg(test)]
+    if let Some(spawned) = reject_pipe_setup {
+        spawned
+            .send(process.id())
+            .expect("test receives the child PID");
+        return Err(Error::LostReply(io::Error::other(
+            "injected pipe setup failure",
+        )));
+    }
     let missing_pipe =
         || Error::LostReply(io::Error::other("subprocess output pipe is unavailable"));
     let mut out = match stdio_mode {
