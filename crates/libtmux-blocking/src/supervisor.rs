@@ -802,13 +802,16 @@ fn drain(
     };
     let mut err = Pipe::new(process.stderr.take().ok_or_else(missing_pipe)?, "stderr")?;
     loop {
+        // tmux can publish a complete creation receipt while this thread is
+        // waiting to run. Collect the available prefix before reporting a stop.
+        let read = out.read_ready(options.stream_budget("stdout"), stdout);
         if options.is_cancelled() {
             return Err(Error::Cancelled);
         }
         if options.is_late() {
             return Err(Error::Deadline);
         }
-        out.read_ready(options.stream_budget("stdout"), stdout)?;
+        read?;
         err.read_ready(options.stream_budget("stderr"), stderr)?;
         if out.reader.is_none()
             && err.reader.is_none()
