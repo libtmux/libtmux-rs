@@ -115,17 +115,10 @@ impl NewWindow {
     }
 
     /// Leave the new window, and so its pane, active.
-    ///
-    /// A focused creation is what makes the `{marked}` fold available: the
-    /// register the fold marks is the active pane.
     #[must_use]
     pub const fn focus(mut self) -> Self {
         self.focus = true;
         self
-    }
-
-    pub(crate) const fn focuses(&self) -> bool {
-        self.focus
     }
 
     /// Name the window.

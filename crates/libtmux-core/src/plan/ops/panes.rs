@@ -278,17 +278,10 @@ impl SplitWindow {
     }
 
     /// Leave the new pane focused.
-    ///
-    /// A focused split is what makes the `{marked}` fold available: the
-    /// register the fold marks is the active pane.
     #[must_use]
     pub const fn focus(mut self) -> Self {
         self.focus = true;
         self
-    }
-
-    pub(crate) const fn focuses(&self) -> bool {
-        self.focus
     }
 
     /// Borrow the shared request options after recording the plan target.

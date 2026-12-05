@@ -607,28 +607,8 @@ impl Execution<'_> {
         bound: &HashMap<(usize, Part), OsString>,
         projection: Option<&str>,
     ) -> Result<Vec<Command>, Error> {
-        // In a marked fold the decorations address a pane that has no id yet,
-        // so they resolve to tmux's `{marked}` register instead of to a bound
-        // value. Which slot part names that pane is the creating operation's
-        // answer, and it is the same one the planner folded on: `Created` for
-        // a split, the created window's `FirstPane` for a new window.
-        let marked = step
-            .is_marked()
-            .then(|| step.indices()[0])
-            .and_then(|index| {
-                self.steps()
-                    .get(index)
-                    .and_then(Op::focused_pane)
-                    .map(|part| (index, part))
-            });
-        let resolve = |slot: usize, part: Part| -> Option<OsString> {
-            if marked == Some((slot, part)) {
-                return Some(OsString::from("{marked}"));
-            }
-            bound.get(&(slot, part)).cloned()
-        };
-
-        let mut commands = Vec::with_capacity(step.len() + 2);
+        let resolve = |slot: usize, part: Part| bound.get(&(slot, part)).cloned();
+        let mut commands = Vec::with_capacity(step.len());
         for (position, index) in step.indices().iter().enumerate() {
             let op = &self.steps()[*index];
             let rendered = if position == 0 {
@@ -649,14 +629,6 @@ impl Execution<'_> {
                 )
             })?;
             commands.push(command);
-            // Mark the new pane straight after creating it, so the
-            // decorations that follow have a register to address.
-            if step.is_marked() && position == 0 {
-                commands.push(Command::new("select-pane").arg("-m"));
-            }
-        }
-        if step.is_marked() {
-            commands.push(Command::new("select-pane").arg("-M"));
         }
         Ok(commands)
     }

@@ -35,15 +35,13 @@
 //!
 //! let window = "@1".parse::<WindowId>()?;
 //! let mut plan = Plan::new();
-//! // A focused split can share its invocation with what decorates it; a
-//! // detached one cannot, because the fold marks whichever pane is active.
+//! // The split supplies the pane ID used by each following input.
 //! let pane = plan.add(SplitWindow::new(window).focus());
 //! plan.add(SendKeys::new(pane).text("cargo test").enter());
 //!
-//! // Two operations, but not necessarily two tmux processes.
-//! assert_eq!(plan.len(), 2);
-//! assert_eq!(Planner::Sequential.steps(&plan).len(), 2);
-//! assert_eq!(Planner::Marked.steps(&plan).len(), 1);
+//! plan.add(SendKeys::new(pane).text("echo ready").enter());
+//! assert_eq!(Planner::Sequential.steps(&plan).len(), 3);
+//! assert_eq!(Planner::Folding.steps(&plan).len(), 2);
 //! # Ok::<(), libtmux_core::IdParseError>(())
 //! ```
 
@@ -968,22 +966,6 @@ impl Op {
         // one that creates an object, because the id it prints is read back by
         // position.
         !self.effects().reads_output && self.effects().creates.is_none()
-    }
-
-    /// Which of this operation's created objects is the pane it left active.
-    ///
-    /// `None` when it creates nothing, or creates without taking focus. The
-    /// `{marked}` fold marks the *active* pane, so an operation that does not
-    /// leave its own pane active cannot be folded with what decorates it: the
-    /// mark would land on whichever pane was already there.
-    #[doc(hidden)]
-    #[must_use]
-    pub const fn focused_pane(&self) -> Option<Part> {
-        match self {
-            Self::SplitWindow(op) if op.focuses() => Some(Part::Created),
-            Self::NewWindow(op) if op.focuses() => Some(Part::FirstPane),
-            _ => None,
-        }
     }
 
     /// Whether this step's own recorded arguments cannot render as one tmux
