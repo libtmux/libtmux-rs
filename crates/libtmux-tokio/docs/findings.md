@@ -957,7 +957,7 @@ an optimisation above it.
 both paths:
 
 ```console
-$ cargo bench --features test-support,control-mode --bench waits
+$ cargo bench -p libtmux-tokio --features test-support,control-mode --bench waits
 ```
 
 Latency is one capture round trip, not a fraction of the poll interval, because
@@ -966,23 +966,11 @@ polled and 3.0ms streamed, measured from dispatching the key that produces the
 text. A doorbell removes the round trip, which is under three milliseconds here:
 real, and too small for a caller to notice.
 
-A flood shows the poll interval. With `seq 1 20000` in a pane and a wait for a
-marker printed after its last line, polling takes 132ms and the stream 21ms.
-Polling costs one capture per `POLL_INTERVAL` whatever the pane is doing, so a
-flood does not slow it, but the interval is 120ms and anything finishing inside
-one is rounded up to it.
-
-Ten times the flood closes the gap. At 200,000 lines polling holds [151, 184]ms
-and the stream [118, 260]ms: medians within 4% of each other, with polling's
-spread 33ms wide against the stream's 142ms. The stream wakes per notification,
-where polling looks once per interval however much arrived in between, so
-polling needs none of the coalescing the Swift port adds for that four-fold
-spread.
-
-The doorbell stays unbuilt, and the feature cost decides that more than the
-clock does. The clock says a doorbell would help: under three milliseconds on a
-marker, six times faster on a moderate flood, and nothing once the flood is
-large enough. A default build still could not use it.
+The flood lanes print 20,000 or 200,000 lines with `seq`. When `seq`
+succeeds, the shell assembles the completion marker with `printf`. Earlier
+commands contained the whole marker, so a wait could finish on the terminal's
+echo. Comparing the two paths under load requires samples with the corrected
+command.
 
 ## A just-forked pane is named `tmux` by `automatic-rename`
 

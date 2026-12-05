@@ -1,7 +1,7 @@
 //! What waiting on a pane costs, measured against real tmux.
 //!
 //! ```console
-//! $ cargo bench --features test-support,control-mode --bench waits
+//! $ cargo bench -p libtmux-tokio --features test-support,control-mode --bench waits
 //! ```
 //!
 //! Two lanes answer the same question, so the gap between them is a number
@@ -119,8 +119,13 @@ async fn streamed(pane: &Pane, output: &mut PaneOutput) -> Duration {
 /// the echo: waiting for `200000` would match the `seq 1 200000` tmux echoes
 /// before the shell has printed anything at all.
 fn flood(lines: u64) -> (String, String) {
-    let (_, needle) = dispatch();
-    (format!("seq 1 {lines}; printf '%s\\n' {needle}"), needle)
+    let (print_marker, needle) = dispatch();
+    let command = format!("seq 1 {lines} && {print_marker}");
+    assert!(
+        !command.contains(&needle),
+        "echoing the command would satisfy the flood wait"
+    );
+    (command, needle)
 }
 
 /// Print `lines` lines and poll until the marker after the last of them.
