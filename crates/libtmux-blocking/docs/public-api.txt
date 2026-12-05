@@ -486,6 +486,7 @@ function libtmux_blocking::test::TestServerBuilder::tmux_executable: fn(self, ex
 function libtmux_blocking::test::TestServerError::kind: const fn(&self) -> libtmux_blocking::test::TestServerErrorKind
 function libtmux_blocking::test::TestServerError::stage: fn(&self) -> Option<&str>
 function libtmux_blocking::test::install_executable: fn(path: &std::path::Path, script: &str) -> std::io::Result<()>
+function libtmux_blocking::test::install_executable_bytes: fn(path: &std::path::Path, script: &[u8]) -> std::io::Result<()>
 function libtmux_blocking::test::reap_abandoned_servers: fn(older_than: std::time::Duration) -> Result<Vec<std::path::PathBuf>, libtmux_blocking::test::TestServerError>
 function libtmux_blocking::test::retry_until: fn(within: std::time::Duration, condition: impl FnMut() -> bool) -> Result<(), libtmux_blocking::test::RetryTimeout>
 function libtmux_blocking::test::scaled: fn(base: std::time::Duration) -> std::time::Duration

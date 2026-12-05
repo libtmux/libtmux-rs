@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 674/674 (100%). Full declared coverage
+All-feature Tokio declarations covered: 675/675 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -22,14 +22,14 @@ need individual positive mappings.
 | Package | Public records |
 | --- | ---: |
 | `libtmux-core` | 3049 |
-| `libtmux-blocking` | 745 |
-| `libtmux-tokio` | 674 |
+| `libtmux-blocking` | 746 |
+| `libtmux-tokio` | 675 |
 | `libtmux` | 82 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
 | declaration-difference | 6 |
-| matching | 404 |
+| matching | 405 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
 | runtime-async-only | 262 |
@@ -40,7 +40,7 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 404 | 141 |
+| matching | 405 | 142 |
 | native-addition | 73 | 29 |
 | runtime-async-only | 262 | 262 |
 | verified-adapter | 8 | 6 |
@@ -144,7 +144,7 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 674 | 745 | 0 | 0 |
+| `all` | 675 | 746 | 0 | 0 |
 | `control-mode` | 543 | 614 | 0 | 0 |
 | `control-plan` | 565 | 636 | 0 | 0 |
 | `default` | 528 | 566 | 0 | 0 |
@@ -155,7 +155,7 @@ combination or runtime behaviour.
 | `query` | 528 | 566 | 0 | 0 |
 | `schema` | 491 | 529 | 0 | 0 |
 | `serde` | 491 | 529 | 0 | 0 |
-| `test-support` | 561 | 599 | 0 | 0 |
+| `test-support` | 562 | 600 | 0 | 0 |
 | `tracing` | 491 | 529 | 0 | 0 |
 | `unstable-fuzzing` | 580 | 651 | 0 | 0 |
 

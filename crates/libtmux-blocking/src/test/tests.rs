@@ -547,6 +547,43 @@ fn a_busy_executable_is_waited_for_not_reported() {
 }
 
 #[test]
+fn installed_executable_accepts_coercible_text() -> std::io::Result<()> {
+    fs::create_dir_all(super::FIXTURE_ROOT)?;
+    let directory = tempfile::tempdir_in(super::FIXTURE_ROOT)?;
+    let executable = directory.path().join("tool");
+    let script = "#!/bin/sh\nexit 0\n";
+    let boxed = Box::<str>::from(script);
+    let shared = std::sync::Arc::<str>::from(script);
+    let borrowed = std::borrow::Cow::Borrowed(script);
+
+    super::install_executable(&executable, &boxed)?;
+    super::install_executable(&executable, &shared)?;
+    super::install_executable(&executable, &borrowed)
+}
+
+#[test]
+fn installed_executable_preserves_script_bytes() -> std::io::Result<()> {
+    fs::create_dir_all(super::FIXTURE_ROOT)?;
+    let directory = tempfile::tempdir_in(super::FIXTURE_ROOT)?;
+    let executable = directory.path().join("tool");
+    let shebang = b"#!/bin/sh\n";
+    let body = b"printf '%s' 'caf\xc3\xa9-\xff\n'\nexit 73";
+    let script = [shebang.as_slice(), body.as_slice()].concat();
+
+    super::install_executable_bytes(&executable, &script)?;
+
+    let installed = fs::read(&executable)?;
+    assert!(installed.starts_with(shebang));
+    assert!(installed.ends_with(body));
+    let output = ProcessCommand::new(&executable)
+        .env_remove("LIBTMUX_EXECUTABLE_READY")
+        .output()?;
+    assert_eq!(output.status.code(), Some(73));
+    assert_eq!(output.stdout, b"caf\xc3\xa9-\xff\n");
+    Ok(())
+}
+
+#[test]
 fn executable_selection_preserves_nonblank_os_strings() {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt as _;

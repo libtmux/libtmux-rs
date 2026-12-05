@@ -32,7 +32,7 @@ fn one_shot_control_stdin_stays_open_without_supplying_bytes() {
     let _writer = std::fs::File::create(&executable).unwrap();
     crate::executable_fixture::install(
         &executable,
-        r#"#!/bin/sh
+        br#"#!/bin/sh
 exec python3 -c '
 import os
 
@@ -208,7 +208,7 @@ fn stalled_native_server(fixture: &fixture::Fixture, timeout: Duration) -> Serve
     let executable = fixture.path("tmux-stalled");
     crate::executable_fixture::install(
         &executable,
-        "#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
+        b"#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
         Duration::from_secs(5),
     )
     .expect("stalled tmux fixture is executable");

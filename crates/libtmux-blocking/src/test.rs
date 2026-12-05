@@ -1074,7 +1074,7 @@ pub fn unique_name(prefix: &str) -> String {
 ///
 /// `script` must start with a `#!` line. The line inserted after it exits 0
 /// when `LIBTMUX_EXECUTABLE_READY` is set, so the readiness run does none of
-/// the script's work.
+/// the script's work. Use [`install_executable_bytes`] for non-UTF-8 scripts.
 ///
 /// # Errors
 ///
@@ -1098,6 +1098,34 @@ pub fn unique_name(prefix: &str) -> String {
 /// # Ok::<(), std::io::Error>(())
 /// ```
 pub fn install_executable(path: &Path, script: &str) -> std::io::Result<()> {
+    install_executable_bytes(path, script.as_bytes())
+}
+
+/// Install a fixture script from bytes and confirm that it can run.
+///
+/// The script must start with a `#!` line. The installer preserves its bytes
+/// around the readiness guard described by [`install_executable`].
+///
+/// # Errors
+///
+/// Returns the same errors as [`install_executable`].
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_blocking::test::{install_executable_bytes, unique_name};
+///
+/// # let directory = std::env::temp_dir().join(unique_name("install-bytes"));
+/// # std::fs::create_dir(&directory)?;
+/// let path = directory.join("tool");
+/// let script = b"#!/bin/sh\nprintf '%s' 'raw-\xff'\n";
+/// install_executable_bytes(&path, script)?;
+/// let output = std::process::Command::new(&path).output()?;
+/// assert_eq!(output.stdout, b"raw-\xff");
+/// # std::fs::remove_dir_all(&directory)?;
+/// # Ok::<(), std::io::Error>(())
+/// ```
+pub fn install_executable_bytes(path: &Path, script: &[u8]) -> std::io::Result<()> {
     crate::executable_fixture::install(path, script, scaled(Duration::from_secs(5)))
 }
 

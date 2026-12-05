@@ -452,6 +452,7 @@
       ],
       "test": [
         "install_executable",
+        "install_executable_bytes",
         "reap_abandoned_servers",
         "retry_until",
         "scaled",
@@ -905,6 +906,7 @@
       ],
       "test": [
         "install_executable",
+        "install_executable_bytes",
         "reap_abandoned_servers",
         "retry_until",
         "scaled",
@@ -958,7 +960,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "aff1bb61ab7a4f9bc35341b4b3edd99af4a8267041a38bd34af2244367e2ab0f"
+    "sha256": "65efb91decf3a96e09ff8df8faaaeed53196872b5aa138be30d9b2c649e16689"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -968,12 +970,12 @@
   },
   "coverage": {
     "libtmux": 82,
-    "libtmux-blocking": 745,
+    "libtmux-blocking": 746,
     "libtmux-core": 3049,
-    "libtmux-tokio": 674
+    "libtmux-tokio": 675
   },
   "declared_function_counts": {
-    "matching": 141,
+    "matching": 142,
     "native-addition": 29,
     "runtime-async-only": 262,
     "verified-adapter": 6
@@ -1212,7 +1214,7 @@
     }
   },
   "driver_status_counts": {
-    "matching": 404,
+    "matching": 405,
     "native-addition": 73,
     "runtime-async-only": 262,
     "verified-adapter": 8
@@ -14697,6 +14699,15 @@
           "tokio_output": "std::io::Result<()>"
         },
         {
+          "blocking": "function libtmux_blocking::test::install_executable_bytes: fn(path: &std::path::Path, script: &[u8]) -> std::io::Result<()>",
+          "blocking_output": "std::io::Result<()>",
+          "key": "function test::install_executable_bytes",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "function libtmux_tokio::test::install_executable_bytes: fn(path: &std::path::Path, script: &[u8]) -> std::io::Result<()>",
+          "tokio_output": "std::io::Result<()>"
+        },
+        {
           "blocking": "function libtmux_blocking::test::reap_abandoned_servers: fn(older_than: std::time::Duration) -> Result<Vec<std::path::PathBuf>, libtmux_blocking::test::TestServerError>",
           "blocking_output": "Result<Vec<std::path::PathBuf>, libtmux_blocking::test::TestServerError>",
           "key": "function test::reap_abandoned_servers",
@@ -15081,8 +15092,8 @@
     },
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
-      "records": 745,
-      "sha256": "e11c6f6ecebea783868fa455e8c341a8902de6657e272c9c01079ea6b1610987"
+      "records": 746,
+      "sha256": "41467f1ff9f02a20fb6a83dbc2ed2fd71c3b50b07f3b77c5abcbb7c29ee91309"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -15091,8 +15102,8 @@
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
-      "records": 674,
-      "sha256": "6fd77b8b944e843d9ebecdd46d13a858f207c64aa96a5f1c5c9613a86b78e6a2"
+      "records": 675,
+      "sha256": "102e42d05d1f069e2b4bc284dc47dbc306c569965559a04da7c71c727507e5b7"
     }
   },
   "mapping_policy": {
@@ -15103,10 +15114,10 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 745,
+      "blocking_records": 746,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 674,
+      "tokio_records": 675,
       "uncovered": []
     },
     {
@@ -15191,10 +15202,10 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 599,
+      "blocking_records": 600,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 561,
+      "tokio_records": 562,
       "uncovered": []
     },
     {
@@ -15216,7 +15227,7 @@
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 6,
-    "matching": 404,
+    "matching": 405,
     "missing-blocking": 2,
     "missing-tokio": 73,
     "runtime-async-only": 262
@@ -15347,9 +15358,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 674,
+    "covered_records": 675,
     "native_additions": 73,
-    "source_records": 674,
+    "source_records": 675,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

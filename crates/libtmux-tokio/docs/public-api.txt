@@ -452,6 +452,7 @@ function libtmux_tokio::test::TestServerBuilder::tmux_executable: fn(self, execu
 function libtmux_tokio::test::TestServerError::kind: const fn(&self) -> libtmux_tokio::test::TestServerErrorKind
 function libtmux_tokio::test::TestServerError::stage: fn(&self) -> Option<&str>
 function libtmux_tokio::test::install_executable: fn(path: &std::path::Path, script: &str) -> std::io::Result<()>
+function libtmux_tokio::test::install_executable_bytes: fn(path: &std::path::Path, script: &[u8]) -> std::io::Result<()>
 function libtmux_tokio::test::reap_abandoned_servers: fn(older_than: std::time::Duration) -> Result<Vec<std::path::PathBuf>, libtmux_tokio::test::TestServerError>
 function libtmux_tokio::test::retry_until: async fn(within: std::time::Duration, condition: impl AsyncFnMut() -> bool) -> Result<(), libtmux_tokio::test::RetryTimeout>
 function libtmux_tokio::test::scaled: fn(base: std::time::Duration) -> std::time::Duration
