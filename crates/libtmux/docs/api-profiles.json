@@ -573,7 +573,7 @@
   "scope": "Exact declared coverage in the captured Cargo feature profiles; runtime behaviour is separate.",
   "source_inputs": {
     "Cargo.lock": "d56a5528674aab25ac1d3260f1ae0f6bd0fe9e23ee5cdd3ccffea4fb7c76ce93",
-    "Cargo.toml": "0c3b116cbccedd5c69a9bc32bfa6c2b5edfc0fee73508bce0eaa5e8afebe3f4a",
+    "Cargo.toml": "354eace53326085251c0efebfedf459cdd8784b3e4720ba956794bc65f38f551",
     "crates/libtmux-blocking/Cargo.toml": "43e2ff1b469d43f7e862ecd54365873e4f393eb162c3326e623fd6b4a78c4b7d",
     "crates/libtmux-blocking/src/client.rs": "329ab60e507ea9f076127859e88b79327bb72a3ea96e1bef5fe818315522cf94",
     "crates/libtmux-blocking/src/control.rs": "ba750a1b87e622fb89b7d7665deaa1002fe1d064ac0e131eece5d5cb3246a558",
@@ -799,7 +799,7 @@
     "crates/libtmux-tokio/src/window/link.rs": "6b547d05d88332235e94fb3bb663db926a8a43b9fe6157da99fee3bd09dd88a9",
     "crates/libtmux-tokio/src/window/navigation.rs": "7fb07906edaaf899c7b61709a9e13193b23fa7eaa75b58e3cf1e6d4902ef304f",
     "crates/libtmux-tokio/src/window/settings.rs": "2416f35359852578972c77b009214feb5e629ddd44458d5f849bb29e2b7a9f34",
-    "crates/libtmux/Cargo.toml": "dfa5ce2157e86a63f7c2039523501be8c69c8a81ff4b6b727fa016851d0de2a8",
+    "crates/libtmux/Cargo.toml": "8ecd69bc2a4fac3c55d93249ac60b06274b52e0c5aac5d11b3ab297036edab5d",
     "crates/libtmux/src/lib.rs": "9655524831e12f5975527ce60212f705604752a235c09d80355d3702a3d9b62d",
     "rust-toolchain.toml": "89dd81041d6394b380dd18a73c2a41c5361e4dc8c4f57e636b8f42d360e3d40b",
     "scripts/public-api/public_api.py": "41bc5afa1278a1501fd0c9e5f03f3424f3c9a1476cae23421e94647d8982423a"

@@ -776,6 +776,10 @@ def consume(
             cargo.tree(project), staged, expect_tokio=lane in {"tokio", "mixed"}
         )
         reader_features = check_reader_features(cargo.features(project))
+        if lane in {"blocking", "facade-workflow"}:
+            selected_query = "query" in reader_features["libtmux-blocking"]
+            if selected_query != (lane == "blocking"):
+                raise ValueError(f"{lane} resolved unexpected blocking query features")
         cargo.run(project, "build", "--locked", "--quiet")
         binary = cargo.target / f"debug/reader-{lane}"
         if lane == "core":
