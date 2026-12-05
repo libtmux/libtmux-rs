@@ -1115,12 +1115,39 @@ fn raw_requests_report_the_command_and_whether_it_was_submitted() {
         "{error:?}"
     );
 
-    let server = stalled_native_server(&fixture, Duration::from_millis(90));
-    for (name, before) in [("list-sessions", true), ("-V", false)] {
-        let error = server.cmd(crate::Command::new(name)).unwrap_err();
-        assert!(
-            matches!(error, crate::Error::Timeout { before_dispatch, .. } if before_dispatch == before),
-            "{error:?}"
-        );
+    let mut server = stalled_native_server(&fixture, Duration::from_millis(90));
+    let gate = Arc::new(CleanupGate::default());
+    let release = ReleaseCleanup(gate.clone());
+    for (name, expected_before_dispatch, hold_cleanup) in [
+        ("list-sessions", true, false),
+        ("-V", false, false),
+        ("-V", false, true),
+    ] {
+        if hold_cleanup {
+            Arc::make_mut(&mut server.core).children.cleanup_gate = Some(gate.clone());
+        }
+        let request = crate::Command::new(name);
+        let expected = request.summary();
+        let error = server.cmd(request).unwrap_err();
+        if hold_cleanup {
+            gate.wait_for_owner();
+        }
+        let primary = match &error {
+            crate::Error::OperationCleanupPending { source } => source.as_ref(),
+            error if !hold_cleanup => error,
+            _ => panic!("cleanup is held: {error:?}"),
+        };
+        let crate::Error::Timeout {
+            command,
+            before_dispatch,
+            ..
+        } = primary
+        else {
+            panic!("{error:?}");
+        };
+        assert_eq!(command, &expected);
+        assert_eq!(*before_dispatch, expected_before_dispatch);
     }
+    drop(release);
+    server.shutdown().unwrap();
 }
