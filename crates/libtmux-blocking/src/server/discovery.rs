@@ -431,10 +431,7 @@ pub struct WindowTree {
 /// let sessions = SessionTree::filter_fields();
 /// let windows = WindowTree::filter_fields();
 ///
-/// // The session's own fields sit beside the relation rather than behind it,
-/// // so
-/// // a question about the session and a question about what it contains
-/// // compose.
+/// // Combine session fields with conditions on their windows.
 /// let building = sessions
 ///     .session
 ///     .session_name

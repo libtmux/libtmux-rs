@@ -215,12 +215,8 @@ impl Server {
     ///     Some(OptionValue::Flag(true))
     /// );
     ///
-    /// // `status` also reads `on`, and is *not* a flag: tmux accepts `on`,
-    /// // `off`,
-    /// // and `2` through `5`. Inferring the type from the value would call
-    /// // this a
-    /// // boolean and then fail on a value that is not one, which is why the
-    /// // schema is generated from tmux's own option table instead.
+    /// // `status` accepts `off`, `on`, and `2` through `5`. The tmux option
+    /// // table gives its type even when the current value looks boolean.
     /// let status = server
     ///     .typed_global_option("status")
     ///     .await?

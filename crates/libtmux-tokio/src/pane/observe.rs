@@ -451,9 +451,9 @@ impl Pane {
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let pane = session.panes().await?.remove(0);
-    /// let settled = pane
-    ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
-    ///     .await?;
+    /// let quiet_for = Duration::from_millis(300);
+    /// let timeout = Duration::from_secs(10);
+    /// let settled = pane.wait_for_quiet(quiet_for, timeout).await?;
     /// assert_eq!(settled, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # }).await?;
@@ -531,8 +531,7 @@ impl Pane {
     /// // before the shell's first prompt would otherwise print `$ tick`.
     /// pane.send_line("echo; for n in 1 2 3; do echo tick; done").await?;
     ///
-    /// // The echoed command contains `tick`; only the output is a line equal
-    /// // to it.
+    /// // The shell echoes the command. Count only lines equal to `tick`.
     /// let ticked = pane
     ///     .wait_until(Duration::from_secs(10), |lines| {
     ///         lines.iter().filter(|line| **line == "tick").count() == 3

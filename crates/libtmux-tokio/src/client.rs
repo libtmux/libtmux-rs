@@ -319,9 +319,9 @@ impl Client {
     /// # let version = server.capabilities().await?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
     /// # if eligible {
-    /// let control =
-    ///     libtmux_tokio::control::ControlMode::attach(server, session.id())
-    ///         .await?;
+    /// use libtmux_tokio::control::ControlMode;
+    ///
+    /// let control = ControlMode::attach(server, session.id()).await?;
     /// let client = server.clients().await?.into_iter()
     ///     .find(|client| server.owns_control_client(client.pid()))
     ///         .ok_or("client disappeared")?;
@@ -566,8 +566,7 @@ impl Client {
     ///
     /// let fields = Client::filter_fields();
     /// for client in server.clients().await? {
-    ///     // The key table a client is in: `prefix` right after the prefix
-    ///     // key.
+    ///     // Pressing the prefix key switches the client to `prefix`.
     ///     if let Some(table) = client.get(fields.client_key_table)
     ///         .available() {
     ///         println!("{client}: {}", table.to_string_lossy());
