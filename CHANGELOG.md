@@ -32,6 +32,12 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- `libtmux-tokio::Server::shutdown` waits for `with_session` cleanup after
+  cancellation and reports `Error::ScopedCleanupFailed` if cleanup of an
+  abandoned scope fails. (#205)
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
