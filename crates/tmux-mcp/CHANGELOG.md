@@ -20,7 +20,13 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-mcp`.
+### Changed
+
+- **Breaking.** `prompts/list` and `completion/complete` return JSON-RPC
+  error `-32601` in builds using the workspace lockfile. Clients that probed
+  these methods should first read the capabilities in the `initialize` reply.
+  [PR #192](https://github.com/libtmux/libtmux-rs/pull/192) ·
+  [rmcp protocol change](https://github.com/modelcontextprotocol/rust-sdk/pull/1446)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
