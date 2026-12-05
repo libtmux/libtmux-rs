@@ -207,7 +207,8 @@ held and `fork` failing with `No space left on device` in an unrelated build.
 Run one suite against an installed tmux by naming its executable:
 
 ```console
-$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux cargo test -p libtmux-blocking --all-features
+$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux \
+    cargo test -p libtmux-blocking --all-features
 ```
 
 The test harness reads `LIBTMUX_TEST_TMUX` first. An empty or
@@ -390,7 +391,7 @@ $ just check
 That runs, in order: `fmt-check`, `scripts`, `native-api-check`, `clippy`,
 `test`, `swap-test`,
 `doctest`, `doctest-sandbox`,
-`api-examples`, `examples`, `example-tables`, `fixture-root`,
+`api-examples`, `examples`, `example-tables`, `example-width`, `fixture-root`,
 `docs`, `doc-blocks`, `doc-contents`, `changelogs`, `doctests-run`,
 `format-coverage-check`, `features`, `deny`, `msrv`, `package`.
 Clippy runs with `-D warnings`, `docs` with `RUSTDOCFLAGS='-D warnings'`, and
@@ -478,6 +479,11 @@ unknown targets, hidden source helpers and incomplete file boundaries.
 the manifest check alone does not establish native execution.
 
 The gates worth explaining:
+
+**Fit example code to the rendered width.** `just example-width` checks
+published examples, Rust doc comments, and Markdown code blocks for lines
+over 80 columns. Wrap the code or document an exact exception in
+[`example-width.toml`](example-width.toml).
 
 **Run the feature that an example teaches.** A feature guard inside a doctest
 can remove its body in a minimal build. The pinned Cargo toolchain passes the

@@ -352,6 +352,11 @@ doc-blocks:
 example-tables:
     uv run scripts/check-example-tables/check_example_tables.py crates/libtmux-tokio/README.md
 
+# Check the width of code readers copy
+[group: 'docs']
+example-width:
+    uv run scripts/check-example-width/check_example_width.py
+
 # A Contents list is a copy of a document's headings, and a copy drifts: a
 # renamed section leaves the list rendering a link to an anchor that is gone.
 #
@@ -417,7 +422,7 @@ option-schema path:
 
 # Run every gate CI runs
 [group: 'check']
-check: fmt-check scripts native-api-check clippy test swap-test doctest doctest-sandbox api-examples examples example-tables fixture-root docs doc-blocks doc-contents changelogs doctests-run format-coverage-check features deny msrv package
+check: fmt-check scripts native-api-check clippy test swap-test doctest doctest-sandbox api-examples examples example-tables example-width fixture-root docs doc-blocks doc-contents changelogs doctests-run format-coverage-check features deny msrv package
 
 [private]
 _entr-warn:
