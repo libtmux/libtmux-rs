@@ -8,7 +8,8 @@ use std::time::Instant;
 
 use libtmux_core::driver::{ProcessStatus, RequestId, feature_policy};
 use libtmux_core::{
-    Command, CommandChain, EngineCapabilities, ObjectKey, ServerGeneration, TmuxVersion,
+    Command, CommandChain, EngineCapabilities, ObjectKey, OrdinaryGenerationProbe,
+    ServerGeneration, TmuxVersion,
 };
 
 use crate::{ActiveRequest, CommandResult, ObjectError, supervisor};
@@ -267,14 +268,26 @@ impl Core {
         if let Some(result) = self.execute_control(&chain, &options, id, summary.clone())? {
             return Ok(result);
         }
-        let mut prefix = Vec::new();
-        if let Some(generation) = self.generation {
-            prefix.push("-N".into());
-            generation.queue_guard().extend_argv(&mut prefix);
-            prefix.push(";".into());
+        let (args, _) = chain.into_argv(&[]);
+        let args = version.fence_ordinary_argv(args);
+        let Some(expected) = self.generation else {
+            return self.collect_command(id, summary, args, options);
+        };
+        let nonce = crate::fresh_nonce(&options)
+            .map_err(|error| self.command_error(id, &summary, error, true))?;
+        let probe = OrdinaryGenerationProbe::new(nonce);
+        let mut guarded = vec!["-N".into()];
+        probe.mismatch_probe(expected).extend_argv(&mut guarded);
+        guarded.push(";".into());
+        expected.queue_guard().extend_argv(&mut guarded);
+        guarded.push(";".into());
+        guarded.extend(args);
+        let result = self.collect_command(id, summary, guarded, options)?;
+        if let Some(found) = probe.refused_generation(expected, result.exit_code(), result.stderr())
+        {
+            return Err(ObjectError::ServerGenerationChanged { expected, found });
         }
-        let (args, _) = chain.into_argv(&prefix);
-        self.collect_command(id, summary, version.fence_ordinary_argv(args), options)
+        Ok(result)
     }
 
     fn command_error(

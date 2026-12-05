@@ -1846,6 +1846,16 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
         .unwrap();
     assert_eq!(old_session.key(), &first.session_key());
     assert_eq!(old_pane.key(), first.pane());
+    let old_window = old_session.active_window().await.unwrap().unwrap();
+    let hook = ["set-hook", "-g", "after-list-panes", "if-shell -F 1 '}'"].map(OsStr::new);
+    assert!(native(&binary, guard.socket_path(), &hook).status.success());
+    let refused = old_pane.refreshed().await;
+    let unset = ["set-hook", "-gu", "after-list-panes"].map(OsStr::new);
+    assert!(
+        native(&binary, guard.socket_path(), &unset)
+            .status
+            .success()
+    );
 
     assert!(
         native(&binary, guard.socket_path(), &[OsStr::new("kill-server")])
@@ -1853,6 +1863,7 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
             .success()
     );
     wait_until_gone(&binary, guard.socket_path());
+    let absent = old_pane.refreshed().await;
     let start = ["new-session", "-d", "-s", "replacement", "sleep 30"].map(OsStr::new);
     assert!(
         native(&binary, guard.socket_path(), &start)
@@ -1874,6 +1885,10 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
     assert_eq!(old_pane.id(), pane.id());
     assert_ne!(old_session, current);
     assert_ne!(old_pane, pane);
+    let stale = old_pane.refreshed().await;
+    let stale_session = old_session.refreshed().await;
+    let stale_window = old_window.refreshed().await;
+    let refreshed = pane.refreshed().await;
 
     let window = current.active_window().await.unwrap().unwrap();
     assert!(matches!(
@@ -1888,6 +1903,32 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
     current.kill().await.unwrap();
     server.shutdown().await.unwrap();
     guard.shutdown().await.unwrap();
+    assert!(matches!(
+        refused,
+        Err(Error::CommandFailed {
+            command: "list-panes",
+            ..
+        })
+    ));
+    assert_eq!(
+        absent.unwrap_err().kind(),
+        libtmux_tokio::ErrorKind::ServerGone
+    );
+    for (listing, error) in [
+        ("panes", stale.unwrap_err()),
+        ("sessions", stale_session.unwrap_err()),
+        ("windows", stale_window.unwrap_err()),
+    ] {
+        assert!(
+            matches!(
+                &error,
+                Error::ServerGenerationChanged { expected, found }
+                    if *expected == old_pane.key().generation() && *found == pane.key().generation()
+            ),
+            "{listing}: {error:?}"
+        );
+    }
+    assert_eq!(refreshed.unwrap().key(), pane.key());
 }
 
 #[tokio::test]

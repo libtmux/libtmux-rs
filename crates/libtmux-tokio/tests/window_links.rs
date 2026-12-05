@@ -202,10 +202,9 @@ async fn reused_ids_from_another_generation_never_become_link_operands() {
     let fresh = active(&after).await.link();
     assert_eq!(stale.window().id(), fresh.window().id());
     assert_eq!(stale.snapshot().session(), fresh.snapshot().session());
-    assert_ne!(
-        stale.snapshot().window().generation(),
-        fresh.snapshot().window().generation()
-    );
+    let old_generation = stale.snapshot().window().generation();
+    let replacement_generation = fresh.snapshot().window().generation();
+    assert_ne!(old_generation, replacement_generation);
     assert!(matches!(
         stale.move_to(&after, 7).await.unwrap_err(),
         Error::ServerGenerationChanged { .. }
@@ -220,10 +219,11 @@ async fn reused_ids_from_another_generation_never_become_link_operands() {
         .unwrap();
     intruder.link().select().await.unwrap();
     let refused = stale.select().await.unwrap_err();
-    assert!(
-        !refused.is_object_gone(),
-        "an ID reused by another daemon is not a vanished window"
-    );
+    let Error::ServerGenerationChanged { expected, found } = refused else {
+        panic!("stale selection must report both daemon generations: {refused:?}");
+    };
+    assert_eq!(expected, old_generation);
+    assert_eq!(found, replacement_generation);
     assert_eq!(active(&after).await.id(), intruder.id());
     server.shutdown().await.unwrap();
     old.shutdown().await.unwrap();

@@ -139,20 +139,51 @@ pub(crate) fn dispatch(
         } else {
             // A challenged persistent client cannot reconnect to a replacement.
             #[cfg(feature = "control-mode")]
-            let request = if executor.renders_control_line() {
-                request
-            } else {
-                request.fence_ordinary_version(&version)
-            };
+            let ordinary = !executor.renders_control_line();
             #[cfg(not(feature = "control-mode"))]
-            let request = request.fence_ordinary_version(&version);
-            executor
+            let ordinary = true;
+            let generation_probe = if ordinary {
+                request
+                    .expected_generation()
+                    .map(|expected| {
+                        crate::internal::operation::nonce()
+                            .map(libtmux_core::OrdinaryGenerationProbe::new)
+                            .map(|probe| (expected, probe))
+                    })
+                    .transpose()
+                    .map_err(crate::internal::operation::OperationContext::before_dispatch)?
+            } else {
+                None
+            };
+            let request = if let Some((expected, probe)) = &generation_probe {
+                request.prepend_ordinary_generation_probe(*expected, probe)
+            } else {
+                request
+            };
+            let request = if ordinary {
+                request.fence_ordinary_version(&version)
+            } else {
+                request
+            };
+            let result = executor
                 .execute_until(
                     request,
                     if unbounded { None } else { deadline },
                     configuration.timeout(),
                 )
-                .await?
+                .await?;
+            if let Some((expected, probe)) = &generation_probe {
+                if let Some(found) =
+                    probe.refused_generation(*expected, result.exit_code(), result.stderr())
+                {
+                    versions.forget(&version);
+                    return Err(Error::ServerGenerationChanged {
+                        expected: *expected,
+                        found,
+                    });
+                }
+            }
+            result
         };
         if !result.success() && result.stderr().trim_ascii() == b"syntax error" {
             // The ordinary guard has no private response block. Invalidating

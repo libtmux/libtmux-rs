@@ -639,8 +639,9 @@ impl Pane {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::ObjectGone`] when the pane no longer exists, or a
-    /// listing error when tmux could not be read.
+    /// Returns [`Error::ObjectGone`] when the pane no longer exists,
+    /// [`Error::ServerGenerationChanged`] if the daemon was replaced,
+    /// or a listing error when tmux could not be read.
     pub async fn refresh(&mut self) -> Result<&mut Self, Error> {
         let target = self.id().to_string();
         let projection = listing::panes(&self.core, listing::Scope::Target(&target), None)
@@ -657,8 +658,7 @@ impl Pane {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::ObjectGone`] when the pane no longer exists, or a
-    /// listing error when tmux could not be read.
+    /// Returns the same errors as [`Self::refresh`].
     pub async fn refreshed(&self) -> Result<Self, Error> {
         let mut refreshed = self.clone();
         refreshed.refresh().await?;

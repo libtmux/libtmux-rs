@@ -1067,13 +1067,62 @@ fn parked_limit_counts_a_kept_signal_and_late_lock_grants_are_released()
 #[test]
 fn bound_ordinary_requests_refuse_a_replacement_daemon() {
     let fixture = Fixture::new();
+    let original = fixture.server.new_session("original-session").unwrap();
+    let old_session = fixture.server.inspect_session(&original).unwrap();
+    let old_window = old_session.active_window().unwrap().unwrap();
+    let old_pane = fixture
+        .server
+        .pane_by_id(&original.pane().id())
+        .unwrap()
+        .unwrap();
+    fixture.checked(["set-hook", "-g", "after-list-panes", "if-shell -F 1 '}'"]);
+    let refused = old_pane.refreshed();
+    fixture.checked(["set-hook", "-gu", "after-list-panes"]);
+    assert!(matches!(
+        refused,
+        Err(crate::ObjectError::CommandFailed {
+            command: "list-panes",
+            ..
+        })
+    ));
     let old = fixture
         .server
         .bound_to(fixture.server.generation().unwrap())
         .unwrap();
     fixture.stop();
+    let absent = old_pane.refreshed();
     fixture.start();
     let current = fixture.server.new_session("replacement-session").unwrap();
+    let pane = fixture
+        .server
+        .pane_by_id(&current.pane().id())
+        .unwrap()
+        .unwrap();
+    assert_eq!(old_pane.id(), pane.id());
+    let stale = old_pane.refreshed();
+    assert_eq!(absent.unwrap_err().kind(), crate::ErrorKind::ServerGone);
+    assert!(
+        matches!(
+            &stale,
+            Err(crate::ObjectError::ServerGenerationChanged { expected, found })
+                if *expected == old_pane.key().generation() && *found == pane.key().generation()
+        ),
+        "{stale:?}"
+    );
+    assert_eq!(pane.refreshed().unwrap().key(), pane.key());
+    for (listing, error) in [
+        ("sessions", old_session.refreshed().unwrap_err()),
+        ("windows", old_window.refreshed().unwrap_err()),
+    ] {
+        assert!(
+            matches!(
+                &error,
+                crate::ObjectError::ServerGenerationChanged { expected, found }
+                    if *expected == old_pane.key().generation() && *found == pane.key().generation()
+            ),
+            "{listing}: {error:?}"
+        );
+    }
     let results = [
         (
             "observation",

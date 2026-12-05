@@ -25,6 +25,7 @@ pub(crate) struct CommandRequest {
     argv: Vec<OsString>,
     client_flags_end: usize,
     logical_subcommand_index: usize,
+    generation: Option<crate::ServerGeneration>,
     keep_stdin_open: bool,
     /// The same logical command rendered for a control-mode connection.
     ///
@@ -112,9 +113,31 @@ impl CommandRequest {
 
     pub(crate) fn for_generation(self, generation: Option<crate::ServerGeneration>) -> Self {
         match generation {
-            Some(generation) => self.live_only().prepend_guard(&generation.queue_guard()),
+            Some(generation) => {
+                let mut guarded = self.live_only().prepend_guard(&generation.queue_guard());
+                guarded.generation = Some(generation);
+                guarded
+            }
             None => self,
         }
+    }
+
+    pub(crate) fn expected_generation(&self) -> Option<crate::ServerGeneration> {
+        self.generation
+    }
+
+    pub(crate) fn prepend_ordinary_generation_probe(
+        mut self,
+        expected: crate::ServerGeneration,
+        probe: &libtmux_core::OrdinaryGenerationProbe,
+    ) -> Self {
+        let mut prefix = Vec::new();
+        probe.mismatch_probe(expected).extend_argv(&mut prefix);
+        prefix.push(OsString::from(SEPARATOR_TOKEN));
+        self.logical_subcommand_index += prefix.len();
+        self.argv
+            .splice(self.client_flags_end..self.client_flags_end, prefix);
+        self
     }
 
     fn prepend_guard(mut self, guard: &Command) -> Self {
@@ -175,6 +198,7 @@ impl CommandRequest {
             argv,
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
+            generation: None,
             keep_stdin_open: false,
             #[cfg(feature = "control-mode")]
             control_line: None,
@@ -209,6 +233,7 @@ impl CommandRequest {
             argv,
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
+            generation: None,
             keep_stdin_open,
             #[cfg(feature = "control-mode")]
             control_line: None,
@@ -246,6 +271,7 @@ impl CommandRequest {
             argv,
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
+            generation: None,
             keep_stdin_open: false,
             #[cfg(feature = "control-mode")]
             control_line: None,

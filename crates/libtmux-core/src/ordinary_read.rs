@@ -43,14 +43,42 @@ impl OrdinaryGenerationProbe {
     /// Encode a non-starting client for an already-running daemon.
     #[must_use]
     pub fn arguments(&self) -> Vec<OsString> {
-        [
-            "-N",
-            "run-shell",
-            "-C",
-            &format!("{}#{{pid}},#{{start_time}}", self.marker),
-        ]
-        .map(OsString::from)
-        .into()
+        ["-N", "run-shell", "-C", &self.report_format()]
+            .map(OsString::from)
+            .into()
+    }
+
+    fn report_format(&self) -> String {
+        format!("{}#{{pid}},#{{start_time}}", self.marker)
+    }
+
+    /// Report the live generation on mismatch, before the ordinary queue guard.
+    #[doc(hidden)]
+    pub fn mismatch_probe(&self, expected: crate::ServerGeneration) -> crate::Command {
+        expected.guard_with_refusal(format!("run-shell -C '{}'", self.report_format()))
+    }
+
+    /// Decode a mismatch probe followed by the ordinary queue guard's refusal.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn refused_generation(
+        &self,
+        expected: crate::ServerGeneration,
+        status: Option<i32>,
+        stderr: &[u8],
+    ) -> Option<crate::ServerGeneration> {
+        if status != Some(1) {
+            return None;
+        }
+        let mut lines = stderr.split_inclusive(|byte| *byte == b'\n');
+        let report = lines.next()?;
+        // The diagnostic callback reports the generation but does not stop
+        // the outer queue. The ordinary guard must also have refused.
+        if lines.next()? != b"syntax error\n" {
+            return None;
+        }
+        self.diagnostic_generation(report)
+            .filter(|found| *found != expected)
     }
 
     /// Read exactly one matching diagnostic with two decimal fields.
@@ -73,16 +101,15 @@ impl OrdinaryGenerationProbe {
         if status != Some(1) || !stdout.is_empty() {
             return Err(Error::FramedRead);
         }
-        let (pid, started) = probe_report(stderr, &self.marker)
-            .and_then(|report| report.split_once(','))
-            .ok_or(Error::InvalidKey)?;
-        let pid = parse_number::<u32>(pid)
-            .filter(|pid| *pid > 0)
-            .ok_or(Error::InvalidKey)?;
+        self.diagnostic_generation(stderr).ok_or(Error::InvalidKey)
+    }
+
+    fn diagnostic_generation(&self, stderr: &[u8]) -> Option<crate::ServerGeneration> {
+        let (pid, started) = probe_report(stderr, &self.marker)?.split_once(',')?;
+        let pid = parse_number::<u32>(pid).filter(|pid| *pid > 0)?;
         let started = parse_number::<i64>(started)
-            .filter(|seconds| crate::snapshot::unix_time(*seconds).is_some())
-            .ok_or(Error::InvalidKey)?;
-        Ok(crate::ServerGeneration::from_raw(pid, started))
+            .filter(|seconds| crate::snapshot::unix_time(*seconds).is_some())?;
+        Some(crate::ServerGeneration::from_raw(pid, started))
     }
 }
 

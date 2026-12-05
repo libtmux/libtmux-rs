@@ -359,6 +359,10 @@ impl ServerGeneration {
     /// Run the client with `-N` so an absent daemon stays absent. The refusal
     /// branch is invalid tmux syntax and stops the remaining commands.
     pub fn queue_guard(self) -> crate::Command {
+        self.guard_with_refusal("}")
+    }
+
+    pub(crate) fn guard_with_refusal(self, refusal: impl Into<OsString>) -> crate::Command {
         crate::Command::new("if-shell")
             .arg("-F")
             .arg(format!(
@@ -366,7 +370,7 @@ impl ServerGeneration {
                 self.pid, self.start_time
             ))
             .arg("")
-            .arg("}")
+            .arg(refusal)
     }
 
     /// Restore a generation decoded from a tmux identity reply.
