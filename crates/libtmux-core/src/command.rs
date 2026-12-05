@@ -325,6 +325,14 @@ impl Command {
         )
     }
 
+    #[cfg(feature = "plan")]
+    pub(crate) fn redacted_summary(&self) -> CommandSummary {
+        CommandSummary::from_parts(
+            escape_diagnostic(&self.subcommand.value),
+            vec![SummaryArgument::Sensitive; self.arguments.len()],
+        )
+    }
+
     /// Append this command's lowered argv tokens to `argv`.
     ///
     /// Every token passes through [`crate::argv_operand`], so no argument a

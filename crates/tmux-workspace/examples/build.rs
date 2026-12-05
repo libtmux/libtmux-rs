@@ -8,6 +8,7 @@
 //! $ cargo run --example build
 //! ```
 
+use libtmux_tokio::plan::Planner;
 use libtmux_tokio::{Error, Server};
 use tmux_workspace::{Workspace, WorkspaceBuilder, freeze};
 
@@ -31,17 +32,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     let builder = WorkspaceBuilder::new(&server);
 
-    // Every step the build will take, before any of them runs. A step whose
-    // target is created by an earlier one has no id to show until then.
     let plan = builder.plan(&workspace);
     println!("{} steps", plan.len());
-    for (step, rendered) in plan.steps().iter().zip(plan.preview()) {
-        match rendered {
-            Some(command) => println!("  {}", command.summary()),
-            None => println!(
-                "  {} on an object an earlier step creates",
-                step.kind().name()
-            ),
+    for invocation in plan.preview_with(Planner::Marked)? {
+        println!(
+            "  {:?} {:?}",
+            invocation.step().indices(),
+            invocation.reason()
+        );
+        for operation in invocation.operations() {
+            match operation.summary() {
+                Some(command) => println!("    {command}"),
+                None => println!("    {}", operation.kind().name()),
+            }
+            for dependency in operation.dependencies() {
+                println!(
+                    "      uses {:?} {:?} from step {}",
+                    dependency.part(),
+                    dependency.scope(),
+                    dependency.source_step()
+                );
+            }
         }
     }
 

@@ -108,11 +108,12 @@ plan's steps, build, and freeze the result back to YAML.
 
 ## See what it would do first
 
-`plan` returns the work without doing any of it, so a caller can print it,
-count it, or decide against it. This program needs no runtime or daemon:
+`plan` returns the recorded operations. `preview_with` groups them for the
+selected planner and shows the earlier steps that supply unresolved targets.
+The preview omits argument values and needs no runtime or daemon.
 
 ```rust
-use libtmux_tokio::Server;
+use libtmux_tokio::{Server, plan::Planner};
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -126,13 +127,14 @@ windows:
     )?;
     let server = Server::new()?;
     let plan = WorkspaceBuilder::new(&server).plan(&workspace);
-    let commands: Vec<_> = plan
-        .preview()
-        .into_iter()
-        .flatten()
-        .map(|command| command.summary().to_string())
-        .collect();
-    assert!(commands[0].contains("new-session"));
+    let invocations = plan.preview_with(Planner::Marked)?;
+    assert_eq!(invocations[0].operations()[0].kind().name(), "new-session");
+    let uses_session = invocations
+        .iter()
+        .flat_map(|invocation| invocation.operations())
+        .flat_map(|operation| operation.dependencies())
+        .any(|dependency| dependency.source_step() == 0);
+    assert!(uses_session);
     Ok(())
 }
 ```

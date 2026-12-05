@@ -58,13 +58,18 @@ by an `after-capture-pane` hook. If the viewport changes between the two
 commands, the capture can return a read error and discard the bytes.
 [Pane capture and polling waits](contracts.md#pane-capture-and-polling-waits)
 
-## Plan receipts
+## Plan receipts and previews
 
 Both native results expose a shared `PlanReport` through `result.report()`.
 Read a receipt with `result.report().created(slot)`, passing the slot from
 `Plan::add`. For an interrupted run, `error.plan_report()` gives the completed
 prefix and accepts the same slots. A skipped or foreign slot has no receipt.
 The index-based `created(step)` accessor still returns the raw ID.
+
+`plan.preview_with(planner)` shows the chosen invocation groups and the
+earlier slot and receipt part each dependent operation needs. It runs
+offline and omits argument values. Use `preview()` when you need to render
+the operations whose targets are already concrete.
 
 ## Request limits
 

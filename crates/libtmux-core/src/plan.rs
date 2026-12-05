@@ -56,6 +56,7 @@ use crate::{Command, PaneId, SessionId, WindowId};
 
 mod ops;
 mod planner;
+mod preview;
 mod report;
 #[cfg(feature = "serde")]
 mod wire;
@@ -65,6 +66,7 @@ pub use ops::{
     SelectPane, SelectWindow, SendKeys, SetEnvironment, SetOption, SplitTarget, SplitWindow,
 };
 pub use planner::{Planner, Step, StepReason};
+pub use preview::{InvocationPreview, OperationPreview, SlotDependency};
 pub use report::{Attribution, OperationReport, OperationValue, Outcome, PlanReport, SlotReceipt};
 
 /// What an operation does to tmux state.
@@ -395,10 +397,28 @@ pub struct Slot<T> {
 /// `new-session` prints a session, its first window, and that window's first
 /// pane from one command, so all three are addressable without a second round
 /// trip.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::plan::{NewSession, Part, Plan, Planner, SelectPane, SelectWindow};
+///
+/// let mut plan = Plan::new();
+/// let session = plan.add(NewSession::new("work"));
+/// plan.add(SelectWindow::new(session.window()));
+/// plan.add(SelectPane::new(session.pane()));
+/// let preview = plan.preview_with(Planner::Sequential)?;
+/// let parts: Vec<_> = preview.iter()
+///     .flat_map(|invocation| invocation.operations())
+///     .flat_map(|operation| operation.dependencies())
+///     .map(|dependency| dependency.part())
+///     .collect();
+/// assert_eq!(parts, [Part::FirstWindow, Part::FirstPane]);
+/// # Ok::<(), libtmux_core::plan::PlanValidationError>(())
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[doc(hidden)]
 pub enum Part {
     /// The object the operation is named for.
     Created,
@@ -1298,12 +1318,50 @@ impl Plan {
     ///
     /// An operation whose target is an object no earlier step has created yet
     /// renders as `None`: it needs an id that only exists once the plan runs.
+    /// [`Self::preview_with`] shows that dependency and its invocation group.
     #[must_use]
     pub fn preview(&self) -> Vec<Option<Command>> {
         self.steps
             .iter()
             .map(|op| op.render(&|_, _| None))
             .collect()
+    }
+
+    /// Describe each planned invocation without dispatching or retaining arguments.
+    ///
+    /// A target drawn from an earlier operation appears as a slot dependency.
+    /// Operations with concrete targets carry a [`crate::CommandSummary`].
+    /// The chosen planner supplies the groups and their reasons.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an invalid dependency before constructing the preview.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::plan::{NewSession, NewWindow, Part, Plan, Planner, Scope};
+    ///
+    /// let mut plan = Plan::new();
+    /// let session = plan.add(NewSession::new("work"));
+    /// plan.add(NewWindow::new(session).name("editor"));
+    /// let preview = plan.preview_with(Planner::Sequential)?;
+    /// let dependency = &preview[1].operations()[0].dependencies()[0];
+    /// assert_eq!(dependency.source_step(), session.step());
+    /// assert_eq!(dependency.part(), Part::Created);
+    /// assert_eq!(dependency.scope(), Scope::Session);
+    /// # Ok::<(), libtmux_core::plan::PlanValidationError>(())
+    /// ```
+    pub fn preview_with(
+        &self,
+        planner: Planner,
+    ) -> Result<Vec<InvocationPreview>, PlanValidationError> {
+        self.validate()?;
+        Ok(planner
+            .explain(self)
+            .into_iter()
+            .map(|(step, reason)| InvocationPreview::new(self, step, reason))
+            .collect())
     }
 }
 
