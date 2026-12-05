@@ -4966,6 +4966,104 @@ async fn reusing_a_session_without_the_document_s_windows_is_a_mismatch() {
     guard.shutdown().await.unwrap();
 }
 
+#[tokio::test]
+async fn workspace_reuse_matches_indexes_before_names_and_unnamed_windows() {
+    use libtmux_tokio::{Command, NewSession, NewWindowOptions};
+    use serde_json::{Value, json};
+
+    let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
+    let session = guard.session(NewSession::new("desk")).await.unwrap();
+    let mut front = session.active_window().await.unwrap().unwrap();
+    front.rename("weather").await.unwrap();
+    let front_index = front.index();
+    let outbound_index = front_index + 2;
+    session
+        .new_window(NewWindowOptions::new("outbound").index(outbound_index))
+        .await
+        .unwrap();
+    session
+        .new_window(NewWindowOptions::new("spare").index(outbound_index + 2))
+        .await
+        .unwrap();
+    let state = || {
+        guard.server().cmd(
+            Command::new("list-panes")
+                .arg("-s")
+                .arg("-t")
+                .arg(session.id().to_string())
+                .arg("-F")
+                .arg("#{window_index}|#{window_name}|#{pane_id}|#{pane_pid}"),
+        )
+    };
+    let before = state().await.unwrap().stdout().to_vec();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let file = directory.path().join("plan.json");
+    let socket = guard.socket_path().to_str().unwrap();
+    let cases = [
+        (
+            json!([{"window_name":"outbound","window_index":front_index}]),
+            Some(format!("window \"outbound\" at index {front_index}")),
+        ),
+        (
+            json!([{"window_index":front_index + 1}]),
+            Some(format!("a window at index {}", front_index + 1)),
+        ),
+        (
+            json!([
+                {"window_name":"outbound"},
+                {"window_index":outbound_index}
+            ]),
+            Some("window \"outbound\"".to_owned()),
+        ),
+        (
+            json!([
+                {},
+                {"window_name":"weather"},
+                {"window_name":"outbound","window_index":outbound_index}
+            ]),
+            None,
+        ),
+        (
+            json!([{"window_index":outbound_index},{"window_name":"weather"}]),
+            None,
+        ),
+        (json!([{"window_name":"outbound"}]), None),
+    ];
+    let outputs: Vec<_> = cases
+        .iter()
+        .map(|(windows, _)| {
+            let plan = json!({"session_name":"desk","windows":windows});
+            std::fs::write(&file, plan.to_string()).unwrap();
+            let arguments = ["--json", "load", "-d", "-S", socket, "plan.json"];
+            at(&arguments, directory.path())
+        })
+        .collect();
+    let actual: Vec<_> = outputs.iter().map(|output| output.status.code()).collect();
+    let expected: Vec<_> = cases
+        .iter()
+        .map(|(_, miss)| Some(i32::from(miss.is_some())))
+        .collect();
+    assert_eq!(actual, expected, "{outputs:?}");
+    for ((_, miss), result) in cases.iter().zip(outputs) {
+        if let Some(miss) = miss {
+            let diagnostic: Value = serde_json::from_slice(&result.stderr).unwrap();
+            let retained = &diagnostic["retained_state"];
+            assert_eq!(diagnostic["code"], "session_mismatch", "{diagnostic}");
+            assert_eq!(retained["status"], "error", "{diagnostic}");
+            assert_eq!(retained["results"][0]["reused"], false, "{diagnostic}");
+            assert!(
+                diagnostic["message"].as_str().unwrap().contains(miss),
+                "{diagnostic}"
+            );
+        } else {
+            let summary: Value = serde_json::from_slice(&result.stdout).unwrap();
+            assert_eq!(summary["results"][0]["reused"], true, "{summary}");
+        }
+    }
+    assert_eq!(state().await.unwrap().stdout(), before);
+    guard.shutdown().await.unwrap();
+}
+
 /// Every machine code a refusal reports is one a consumer can switch on: the
 /// ten conditions the envelope defines, plus the interruption record, which
 /// is its own contract. A layout name that is not a layout is a defect in the

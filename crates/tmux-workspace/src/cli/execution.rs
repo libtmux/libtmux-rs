@@ -665,17 +665,19 @@ async fn load_one(
     // is `session_mismatch`, not `session_not_found`: it is right there, so a
     // consumer branching on "go find it" would look forever. Nothing was
     // built or changed, so this reports `error`, never `partial`.
-    if reused && !workspace.bridge && !declined {
-        let missing = missing_windows(&session, workspace).await?;
-        if let Some(first) = missing.first() {
-            return Err(CliError::new(
-                "session_mismatch",
-                format!(
-                    "session {:?} is already running without {first}; nothing was changed",
-                    workspace.name
-                ),
-            ));
+    if reused && !workspace.bridge {
+        if !declined {
+            if let Some(missing) = missing_window(&session, workspace).await? {
+                return Err(CliError::new(
+                    "session_mismatch",
+                    format!(
+                        "session {:?} is already running without {missing}; nothing was changed",
+                        workspace.name
+                    ),
+                ));
+            }
         }
+        effects.stage = REUSED;
     }
     let mut result = effects.value();
     result["input"] = input["input"].clone();
@@ -842,7 +844,7 @@ async fn build(
     if !append && server.is_alive().await {
         if let Some(session) = server.session(&workspace.name).await? {
             effects.session = Some(session.clone());
-            effects.stage = REUSED;
+            effects.stage = "reuse-validation";
             return Ok((session, true));
         }
     }
@@ -914,36 +916,40 @@ async fn build(
     Ok((session, false))
 }
 
-/// Which of the document's windows the session does not hold, named the way
-/// the document names them. Matched as a multiset so duplicate and unnamed
-/// window entries each consume one window rather than all matching the same
-/// one.
-async fn missing_windows(
+/// Find the first requested window that the running session does not hold.
+///
+/// An indexed request can use only its placement. Reserve those placements
+/// before matching by name, then use any remaining windows for unnamed rows.
+async fn missing_window(
     session: &Session,
     workspace: &normalize::Workspace,
-) -> Result<Vec<String>> {
-    let mut present = session
-        .windows()
-        .await?
-        .iter()
-        .map(|window| window.name().to_string_lossy().into_owned())
-        .collect::<Vec<_>>();
-    let mut missing = Vec::new();
-    for (index, window) in workspace.windows.iter().enumerate() {
-        let found = match &window.name {
-            Some(name) => present.iter().position(|held| held == name),
-            None => (!present.is_empty()).then_some(0),
-        };
+) -> Result<Option<String>> {
+    let mut present = session.windows().await?;
+    let mut requested: Vec<_> = workspace.windows.iter().enumerate().collect();
+    requested.sort_by_key(|(_, window)| (window.index.is_none(), window.name.is_none()));
+    let mut missing = None;
+    for (position, window) in requested {
+        let found = present.iter().position(|live| {
+            window.index.is_none_or(|index| live.index() == index)
+                && window
+                    .name
+                    .as_ref()
+                    .is_none_or(|name| live.name().as_bytes() == name.as_bytes())
+        });
         if let Some(found) = found {
-            present.remove(found);
-        } else {
-            missing.push(window.name.clone().map_or_else(
-                || format!("a {} window", ordinal(index + 1)),
-                |name| format!("window {name:?}"),
-            ));
+            present.swap_remove(found);
+        } else if missing.is_none_or(|(first, _)| position < first) {
+            missing = Some((position, window));
         }
     }
-    Ok(missing)
+    Ok(
+        missing.map(|(position, window)| match (&window.name, window.index) {
+            (Some(name), Some(index)) => format!("window {name:?} at index {index}"),
+            (Some(name), None) => format!("window {name:?}"),
+            (None, Some(index)) => format!("a window at index {index}"),
+            (None, None) => format!("a {} window", ordinal(position + 1)),
+        }),
+    )
 }
 
 fn ordinal(position: usize) -> String {

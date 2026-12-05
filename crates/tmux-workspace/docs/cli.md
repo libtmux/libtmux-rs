@@ -98,9 +98,11 @@ when stdout is one, and `COLUMNS`/`LINES` override the terminal.
 `TMUXP_DETECT_TERMINAL_SIZE` set to anything but `1` passes no size at all.
 
 A load that cannot finish removes what it created -- the session, the windows
-it built, the bootstrap window -- and reports `error`. A load that reuses a
-session missing something the document asks for reports `session_mismatch`.
-An append that fails names the windows it kept.
+it built, the bootstrap window -- and reports `error`. To reuse a running
+session, each window in the document needs a distinct existing placement
+that matches its specified name and index. A missing placement reports
+`session_mismatch` before the existing session changes. An append that fails
+names the windows it kept.
 
 ## Documents
 
