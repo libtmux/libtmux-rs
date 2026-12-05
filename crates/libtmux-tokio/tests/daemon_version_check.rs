@@ -1148,29 +1148,52 @@ async fn a_fence_failure_does_not_start_a_diagnostic_reprobe() {
 
 #[tokio::test]
 async fn real_tmux_compat_replacement_between_probe_and_dispatch_refuses_effects() {
+    use std::os::unix::fs::symlink;
+
     let Some(old) = optional_binary("LIBTMUX_TEST_UNSUPPORTED_TMUX") else {
         return;
     };
     let current = current_binary();
-    let guard = TestServer::builder()
+    let original = TestServer::builder()
         .tmux_executable(&current)
         .start()
         .await
         .expect("supported daemon starts");
+    let replacement = TestServer::builder()
+        .tmux_executable(&old)
+        .start()
+        .await
+        .expect("old daemon starts");
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("wrapper directory");
-    let socket = shell_quote(guard.socket_path().as_os_str());
+    let active = directory.path().join("s");
+    let next = directory.path().join("next");
+    let attempts = directory.path().join("attempts");
+    symlink(original.socket_path(), &active).expect("original endpoint");
+    symlink(replacement.socket_path(), &next).expect("replacement endpoint");
+
+    // Switch to the already-live old daemon only after the probe.
     let executable = wrapper(
         directory.path(),
         &format!(
-            "case \"$*\" in *set-buffer*) {} -S {socket} kill-server; {} -S {socket} -f /dev/null new-session -d -s replacement 'sleep 30';; esac\nexec {} \"$@\"",
-            shell_quote(current.as_os_str()),
-            shell_quote(old.as_os_str()),
-            shell_quote(current.as_os_str())
+            r#"for arg do
+  if [ "$arg" = set-buffer ]; then
+    printf 'dispatch\n' >> {attempts} || exit $?
+    if [ -L {next} ]; then
+      mv -f {next} {active} || exit $?
+    fi
+    break
+  fi
+done
+exec {current} "$@""#,
+            attempts = shell_quote(attempts.as_os_str()),
+            next = shell_quote(next.as_os_str()),
+            active = shell_quote(active.as_os_str()),
+            current = shell_quote(current.as_os_str()),
         ),
     );
     let server = Server::builder()
-        .socket_path(guard.socket_path())
+        .socket_path(&active)
         .tmux_executable(executable)
         .build()
         .expect("client configured");
@@ -1182,12 +1205,32 @@ async fn real_tmux_compat_replacement_between_probe_and_dispatch_refuses_effects
                 .arg("payload"),
         )
         .await;
-    let buffers = native(&old, guard.socket_path(), &[OsStr::new("list-buffers")]);
+    assert_eq!(
+        std::fs::read_link(&active).expect("active endpoint"),
+        replacement.socket_path(),
+        "the first dispatch switched sockets"
+    );
     let repeated = server
         .cmd(Command::new("set-buffer").arg("must-not-write-either"))
         .await;
-    let cleanup = native(&old, guard.socket_path(), &[OsStr::new("kill-server")]);
-    assert!(cleanup.status.success(), "replacement is stopped");
+    let buffers = native(
+        &old,
+        replacement.socket_path(),
+        &[OsStr::new("list-buffers")],
+    );
+    assert!(
+        buffers.status.success(),
+        "replacement responds: {buffers:?}"
+    );
+    assert!(
+        buffers.stdout.is_empty(),
+        "replacement received a buffer effect: {buffers:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(attempts).expect("dispatch log"),
+        "dispatch\n",
+        "only the first write reached the executable"
+    );
     assert_unsupported(
         &repeated.expect_err("a fence refusal invalidates the old cached version"),
         "3.2a",
@@ -1195,12 +1238,12 @@ async fn real_tmux_compat_replacement_between_probe_and_dispatch_refuses_effects
     let result = result.expect("the guard returns its native failure without replay claims");
     assert!(!result.success());
     assert_eq!(result.stderr().trim_ascii(), b"syntax error");
-    assert!(
-        buffers.stdout.is_empty(),
-        "replacement received no buffer effect"
-    );
     server.shutdown().await.expect("client shuts down");
-    guard.shutdown().await.expect("fixture shuts down");
+    replacement
+        .shutdown()
+        .await
+        .expect("replacement shuts down");
+    original.shutdown().await.expect("original shuts down");
 }
 
 async fn assert_undated_master_refused(cold: bool) {
