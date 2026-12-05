@@ -7,7 +7,8 @@ apply here, and its `uv`, `pytest` and `ruff` conventions apply only to the
 support scripts under `scripts/`.
 
 For how the prose reads — README, changelog, release notes, commit messages,
-rustdoc, and source comments — see [`WRITING.md`](WRITING.md).
+rustdoc, and source comments — see [`WRITING.md`](WRITING.md). For crate
+ownership, boundaries, and review decisions, see [`REVIEW.md`](../REVIEW.md).
 
 ## Getting set up
 
@@ -176,6 +177,31 @@ ordinary operations use public clients and scoped cleanup.
 
 A passing gate is evidence only once it has been shown capable of failing.
 Pair a new test with a deliberate break that proves it bites.
+
+For bug fixes and behavioural changes (against `origin/master`, or
+`<pre_fix_head>` when fixing a defect introduced earlier in the same pull
+request), temporarily restore modified non-test Rust sources and remove newly
+added production sources while keeping `tests/` and `*_tests.rs` files intact:
+
+```console
+$ mapfile -t mod_rs < <( \
+    git diff --name-only -M --diff-filter=MDR origin/master..HEAD \
+      | rg '^crates/.*\.rs$' \
+      | rg -v '(^|/)tests/|(^|/)([^/]*_)?tests\.rs$' \
+  ) && \
+  mapfile -t add_rs < <( \
+    git diff --name-only -M --diff-filter=A origin/master..HEAD \
+      | rg '^crates/.*\.rs$' \
+      | rg -v '(^|/)tests/|(^|/)([^/]*_)?tests\.rs$' \
+  ) && \
+  test $(( ${#mod_rs[@]} + ${#add_rs[@]} )) -gt 0 && \
+  { [ "${#mod_rs[@]}" -eq 0 ] || \
+    git restore --source=origin/master --worktree -- "${mod_rs[@]}"; } && \
+  { [ "${#add_rs[@]}" -eq 0 ] || rm -f -- "${add_rs[@]}"; } && \
+  ! cargo test --locked --workspace --tests --all-features && \
+  git restore --source=HEAD --worktree -- "${mod_rs[@]}" "${add_rs[@]}" && \
+  cargo test --locked --workspace --all-targets --all-features
+```
 
 ### The fixture root
 
@@ -671,9 +697,10 @@ Commit format is in [`WRITING.md`](WRITING.md).
 
 ## Review
 
-The diff of `public-api.txt` is the review artefact for an API change, and the
-changelog entry is the review artefact for a behavioral one. A reviewer reads
-both before the implementation.
+Check changes against [`REVIEW.md`](../REVIEW.md) before opening or reviewing a
+pull request. The diff of `public-api.txt` is the review artefact for an API
+change, and the changelog entry is the review artefact for a behavioral one. A
+reviewer reads both before the implementation.
 
 Two questions a reviewer is expected to ask: has this test been shown to fail,
 and does the comment that came with it survive the gates in
