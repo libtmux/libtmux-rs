@@ -34,6 +34,9 @@ version to avoid one.
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+- Crate releases check the package changelog for the tagged version before
+  publishing and use those notes for the release body. Retrying attachment
+  with a checksum-matched archive preserves existing release notes. (#98)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
