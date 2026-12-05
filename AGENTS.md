@@ -68,12 +68,12 @@ twice, the file named above governs.
 
 ## Rust typing and error handling
 
-Express contracts in idiomatic static Rust types while matching observable
-`libtmux/central` tmux semantics. Accept borrowed slices (`&str`, `&[u8]`) or
-narrow domain identifiers at input boundaries, and cross raw tmux byte
-boundaries with `TmuxText` rather than assuming valid UTF-8. Mark enums and
-field-carrying snapshots owned by tmux `#[non_exhaustive]`, and keep handle
-fields private behind accessors.
+Express contracts in idiomatic static Rust types while matching the observable
+tmux semantics the ports document at [libtmux.org](https://libtmux.org). Accept
+borrowed slices (`&str`, `&[u8]`) or narrow domain identifiers at input
+boundaries, and cross raw tmux byte boundaries with `TmuxText` rather than
+assuming valid UTF-8. Mark enums and field-carrying snapshots owned by tmux
+`#[non_exhaustive]`, and keep handle fields private behind accessors.
 
 Return `Result<T, Error>` from fallible operations so callers can branch on
 `Error::kind` and `Error::is_object_gone`; do not collapse failed listings into
