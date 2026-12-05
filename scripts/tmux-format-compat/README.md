@@ -21,6 +21,10 @@ build. The `compat` CI job takes its lanes from `scripts/ci-plan`. The shared
 binary only, so it does not keep these commit pins, and the `format-catalog`
 lane needs the source tree.
 
+The 3.8 lane also builds 3.3a. It checks discovery with different client and
+daemon versions, checks mutation admission after socket replacement, and
+compares the MCP report with the native decisions.
+
 `just compat` runs it. It is slow, builds every lane it is given and needs
 Linux, a `C.UTF-8` locale and `uv`.
 
