@@ -32,6 +32,11 @@ version to avoid one.
 - `PaneProgram` supplies executable and argument boundaries for session,
   window and pane creation, respawn and shared plans. Empty arguments
   remain distinct. (#162, #275)
+- `Session::effective_option` reports whether a scalar value is local or
+  inherited, preserving literal text bytes and empty local strings in
+  both clients. `Session::typed_option` returns `None` for empty indexed
+  slots. The palette example restores local overrides and inheritance.
+  (#240, #246)
 
 ### Changed
 
