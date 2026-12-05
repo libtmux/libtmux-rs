@@ -17,9 +17,11 @@ checks the tag is annotated, peels to that commit and that the installed
 binary reports the lane's version. A lane the manifest does not hold, named in
 `LIBTMUX_COMPAT_LANES`, is resolved to a commit and built as a development
 build. The `compat` CI job takes its lanes from `scripts/ci-plan`.
-[libtmux/setup-tmux](https://github.com/libtmux/setup-tmux) pins releases by
-archive SHA-256 and installs binaries only, so it does not keep these tag commit
-pins, and the `format-catalog` lane needs the source tree.
+The bridge uses [libtmux/setup-tmux](https://github.com/libtmux/setup-tmux)
+to install its minimum daemon. For a Git build the action reports the resolved
+commit and the installed binary path. The compatibility harness checks each
+annotated tag against the manifest and uses the checked-out source tree for
+the `format-catalog` lane.
 
 `just compat` runs it. It is slow, builds every lane it is given and needs
 Linux, a `C.UTF-8` locale and `uv`.
