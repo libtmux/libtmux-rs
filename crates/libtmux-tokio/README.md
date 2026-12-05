@@ -83,11 +83,18 @@ use std::io::{self, Write};
 use libtmux_tokio::{Error, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute socket path")?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
     let sessions = runtime.block_on(async {
         let server = Server::builder().socket_path(socket).build()?;
-        Error::after_cleanup(server.sessions().await, server.shutdown().await)
+        Error::after_cleanup(
+            server.sessions().await,
+            server.shutdown().await,
+        )
     })?;
     let mut stdout = io::stdout().lock();
     for session in sessions {
@@ -124,12 +131,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-create-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(format!(
+                "libtmux-create-{}",
+                std::process::id()
+            ))
+            .size(120, 40)
+            .command("exec /bin/sh"),
             async |session| {
                 let window = session.new_window("editor").await?;
-                let pane = window.active_pane().await?.ok_or("window has no pane")?;
+                let pane = window
+                    .active_pane()
+                    .await?
+                    .ok_or("window has no pane")?;
                 pane.send_line("echo built").await?;
                 assert_eq!(session.windows().await?.len(), 2);
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -418,32 +431,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(name).size(120, 40).command("exec /bin/sh"),
             async |session| {
                 let version = server.daemon_version().await?;
-                if !version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION) {
+                if !version.has_behavior(
+                    &libtmux_tokio::since::CONTROL_ACQUISITION,
+                ) {
                     return Ok(());
                 }
                 let (commands, mut events) =
-                    ControlMode::attach(&server, session.id()).await?.split();
+                    ControlMode::attach(&server, session.id())
+                        .await?
+                        .split();
                 commands
-                    .subscribe("windows", &Subscription::Session, "#{session_windows}")
+                    .subscribe(
+                        "windows",
+                        &Subscription::Session,
+                        "#{session_windows}",
+                    )
                     .await?;
 
                 let mut observed = false;
                 while let Some(event) = events.next_event().await {
-                    if let Event::SubscriptionChanged { name, value, .. } = event? {
+                    if let Event::SubscriptionChanged {
+                        name, value, ..
+                    } = event?
+                    {
                         assert_eq!(name.as_bytes(), b"windows");
                         assert_eq!(value.as_bytes(), b"1");
-                        println!("{} = {}", name.to_string_lossy(), value.to_string_lossy());
+                        println!(
+                            "{} = {}",
+                            name.to_string_lossy(),
+                            value.to_string_lossy()
+                        );
                         observed = true;
                         break;
                     }
                 }
 
-                assert!(observed, "the subscription ended before its first report");
+                assert!(
+                    observed,
+                    "the subscription ended before its first report"
+                );
                 commands.unsubscribe("windows").await?;
                 events.shutdown().await?;
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -480,12 +509,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(name).size(120, 40).command("exec /bin/sh"),
             async |session| {
                 let fields = Pane::filter_fields();
-                let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
+                let active = fields
+                    .pane_width
+                    .gte(80)
+                    .and(fields.pane_active.eq(true));
                 let panes = session.panes().await?;
                 assert_eq!(panes.iter().matching(&active).count(), 1);
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -512,19 +542,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(name).size(120, 40).command("exec /bin/sh"),
             async |session| {
                 session.new_window("build").await?;
                 server
                     .with_session(
-                        NewSession::new(format!("libtmux-idle-{}", std::process::id())),
+                        NewSession::new(format!(
+                            "libtmux-idle-{}",
+                            std::process::id()
+                        )),
                         async |idle| {
                             let sessions = SessionTree::filter_fields();
                             let windows = WindowTree::filter_fields();
-                            let has_build =
-                                sessions.windows.any(windows.window.window_name.eq("build"));
+                            let has_build = sessions.windows.any(
+                                windows.window.window_name.eq("build"),
+                            );
                             let tree = server.hierarchy().await?;
                             let matched: Vec<_> = tree
                                 .iter()
@@ -574,14 +606,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(name).size(120, 40).command("exec /bin/sh"),
             async |session| {
                 match session.windows().await {
                     Ok(windows) => println!("{} windows", windows.len()),
-                    Err(error) if error.is_object_gone() => println!("gone"),
-                    Err(error) if error.is_transient() => println!("retry: {error}"),
+                    Err(error) if error.is_object_gone() => {
+                        println!("gone")
+                    }
+                    Err(error) if error.is_transient() => {
+                        println!("retry: {error}")
+                    }
                     Err(error) => return Err(error.into()),
                 }
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -668,19 +702,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(name).size(120, 40).command("exec /bin/sh"),
             async |session| {
                 let version = server.daemon_version().await?;
-                if !version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION) {
+                if !version.has_behavior(
+                    &libtmux_tokio::since::CONTROL_ACQUISITION,
+                ) {
                     return Ok(());
                 }
-                let (commands, events) = ControlMode::attach(&server, session.id()).await?.split();
+                let (commands, events) =
+                    ControlMode::attach(&server, session.id())
+                        .await?
+                        .split();
                 let routed = server.over_control_mode(&commands).await?;
                 let window = session.new_window("routed").await?;
-                let pane = window.active_pane().await?.ok_or("window has no pane")?;
-                let pane = routed.pane_by_id(pane.id()).await?.ok_or("pane has gone")?;
+                let pane = window
+                    .active_pane()
+                    .await?
+                    .ok_or("window has no pane")?;
+                let pane = routed
+                    .pane_by_id(pane.id())
+                    .await?
+                    .ok_or("pane has gone")?;
                 pane.send_line("echo hello").await?;
                 events.shutdown().await?;
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -774,9 +817,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
         .with_session(
-            NewSession::new(name)
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(name).size(120, 40).command("exec /bin/sh"),
             async |session| {
                 let pane = session
                     .panes()
@@ -796,9 +837,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     return Err(error.into());
                 }
                 let version = server
-                    .cmd(Command::new("display-message").arg("-p").arg("#{version}"))
+                    .cmd(
+                        Command::new("display-message")
+                            .arg("-p")
+                            .arg("#{version}"),
+                    )
                     .await?;
-                if let Some(error) = version.refusal_for("display-message") {
+                if let Some(error) = version.refusal_for("display-message")
+                {
                     return Err(error.into());
                 }
                 assert!(!version.stdout().is_empty());

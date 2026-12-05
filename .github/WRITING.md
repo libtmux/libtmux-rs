@@ -117,7 +117,9 @@ shows. Hide the setup with `#` so the example stays short and still compiles:
 
 ```rust
 /// ```no_run
-/// # async fn example(server: &libtmux_tokio::Server) -> Result<(), libtmux_tokio::Error> {
+/// # async fn example(
+/// #     server: &libtmux_tokio::Server,
+/// # ) -> Result<(), libtmux_tokio::Error> {
 /// use libtmux_tokio::AccessMode;
 ///
 /// server.grant_access("observer", AccessMode::ReadOnly).await?;
@@ -231,6 +233,45 @@ the message exists so a person can act on it.
 
 Defaults belong in the help text, next to the flag, not in prose a reader has
 to hunt through.
+
+## Examples
+
+Keep example code within 80 columns so it fits the rendered code block.
+`just example-width` counts tabs at four-column stops and includes the
+indent and doc-comment marker when it measures a Rust doc comment.
+It checks the example programs as well as the code in Markdown and rustdoc.
+For rustdoc, the gate reads physical source lines within a single doc
+comment block or literal `doc` attribute.
+
+- Bind a subexpression or import a type by name when an expression grows
+  too wide. Break a call at its outermost parentheses or put each call in
+  a chain on its own line.
+- Put a comment above the code it explains. Continue a `console` command
+  with the shell's continuation character.
+- In Rust fences, start setup lines the reader does not need with `# `.
+  Tag sample output `text`. An untagged Markdown fence counts as code.
+- Preserve tmux formats, escape sequences, copied output, and region
+  markers. If a line must stay wide, record the exact line and reason in
+  [`example-width.toml`](example-width.toml).
+
+Each `examples/rustfmt.toml` copies the root formatter settings with
+`max_width = 80`. `just fmt` applies those settings to the programs.
+Wrap code by hand in Markdown and doc comments. Run `just doctest` for
+doctests and `just example-tables` for the output tables they document.
+
+This call exceeds 80 columns.
+
+```rust
+let control = libtmux_tokio::control::ControlMode::attach(server, session.id()).await?;
+```
+
+Importing the type leaves room for the arguments.
+
+```rust
+use libtmux_tokio::control::ControlMode;
+
+let control = ControlMode::attach(server, session.id()).await?;
+```
 
 ## Markdown and directives
 

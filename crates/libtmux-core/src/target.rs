@@ -576,8 +576,7 @@ impl From<SessionName> for OsString {
 /// ```
 /// use libtmux_core::{SessionName, SessionNameError};
 ///
-/// // tmux splits a target on `:` and `.`, so a name holding either would not be
-/// // addressable by name afterwards.
+/// // A `:` or `.` would make tmux split the name when parsing a target.
 /// assert!(matches!(
 ///     SessionName::new("build:release"),
 ///     Err(SessionNameError::Separator { separator: ':' }),

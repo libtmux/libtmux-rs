@@ -63,13 +63,15 @@ both are available.
 Record the compact evidence from physical captures:
 
 ```console
-$ uv run scripts/api-parity/api_parity.py --record-profiles /absolute/path/captures.json
+$ uv run scripts/api-parity/api_parity.py \
+    --record-profiles /absolute/path/captures.json
 ```
 
 Replay and check without writing:
 
 ```console
-$ uv run scripts/api-parity/api_parity.py --check-profiles /absolute/path/captures.json
+$ uv run scripts/api-parity/api_parity.py \
+    --check-profiles /absolute/path/captures.json
 ```
 
 The recorder re-extracts each public ledger from its paired rustdoc file,

@@ -108,7 +108,10 @@ impl Window {
     /// # let name = format!("doc-window-focus-direction-{}", std::process::id());
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// let window = session.active_window().await?.expect("a session has a window");
+    /// let window = session
+    ///     .active_window()
+    ///     .await?
+    ///     .expect("a session has a window");
     ///
     /// // Splitting leaves focus where it was, so the top pane is still active.
     /// let lower = window.split(SplitDirection::Below).await?;

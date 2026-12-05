@@ -1,8 +1,7 @@
 //! One workload, every execution mode, side by side.
 //!
-//! The same plan runs up to five ways. What changes is the price and what the run
-//! can prove; what does not change is the tmux state it leaves or the query
-//! that reads it back. Run it with:
+//! The same plan runs up to five ways. The command count and the proof
+//! depend on how it runs. Each mode leaves the same tmux state to query.
 //!
 //! ```console
 //! $ cargo run --example matrix \
@@ -22,7 +21,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use libtmux_tokio::plan::{
-    Attribution, NewSession, NewWindow, Outcome, Plan, Planner, SelectPane, SendKeys, SetOption,
+    Attribution, NewSession, NewWindow, Outcome, Plan, Planner, SelectPane,
+    SendKeys, SetOption,
 };
 use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux_tokio::{Server, Session};
@@ -63,10 +63,16 @@ impl Witness {
         )
         .expect("the example owns its directory");
         let witness = Self { directory };
-        let script = b"#!/bin/sh\nprintf 'start\\n' >> \"${0%/*}/started.log\"\nexec tmux \"$@\"\n";
-        std::fs::write(witness.executable(), script).expect("the wrapper is written");
-        std::fs::set_permissions(witness.executable(), std::fs::Permissions::from_mode(0o755))
-            .expect("the wrapper is executable");
+        let script = b"#!/bin/sh\n\
+            printf 'start\\n' >> \"${0%/*}/started.log\"\n\
+            exec tmux \"$@\"\n";
+        std::fs::write(witness.executable(), script)
+            .expect("the wrapper is written");
+        std::fs::set_permissions(
+            witness.executable(),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("the wrapper is executable");
         std::fs::write(witness.log(), "").expect("the log starts empty");
         witness
     }
@@ -142,7 +148,10 @@ async fn query(server: &Server, session: &str) -> Result<String, ExampleError> {
 }
 
 /// How each outcome column is summarised.
-fn fidelity(outcomes: impl IntoIterator<Item = Outcome>, attribution: Attribution) -> &'static str {
+fn fidelity(
+    outcomes: impl IntoIterator<Item = Outcome>,
+    attribution: Attribution,
+) -> &'static str {
     if outcomes
         .into_iter()
         .any(|outcome| outcome == Outcome::Unknown)
@@ -204,8 +213,8 @@ async fn run_subprocess(
 enum Connection {
     /// `ControlSender::run_plan` runs a plan on the attached daemon.
     Streaming,
-    /// `Server::run_plan` on a handle from `Server::over_control_mode`, the route
-    /// the whole typed API can take.
+    /// `Server::run_plan` through `Server::over_control_mode`, a route the
+    /// whole typed API can take.
     Routed,
 }
 
@@ -218,13 +227,16 @@ async fn run_control_mode(
 ) -> Result<Row, ExampleError> {
     // Counted from here, so the connection's own process is in the row.
     let before = witness.started()?;
-    let control = libtmux_tokio::control::ControlMode::attach(server, host.id()).await?;
+    let control =
+        libtmux_tokio::control::ControlMode::attach(server, host.id()).await?;
     let (sender, events) = control.split();
 
     let plan = workload(name);
     let started = Instant::now();
     let (mode, result) = match connection {
-        Connection::Streaming => ("control-mode/streaming", sender.run_plan(&plan).await),
+        Connection::Streaming => {
+            ("control-mode/streaming", sender.run_plan(&plan).await)
+        }
         Connection::Routed => {
             let routed = server.over_control_mode(&sender).await?;
             (
@@ -257,7 +269,10 @@ async fn run_control_mode(
     Ok(row)
 }
 
-async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError> {
+async fn compare(
+    witness: &Witness,
+    server: &Server,
+) -> Result<(), ExampleError> {
     let receipt = server.new_session("matrix-host").await?;
     let host = server.inspect_session(&receipt).await?;
     let mut rows = vec![
@@ -296,7 +311,10 @@ async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError>
                 (Connection::Streaming, "control"),
                 (Connection::Routed, "routed"),
             ] {
-                rows.push(run_control_mode(witness, server, &host, connection, name).await?);
+                rows.push(
+                    run_control_mode(witness, server, &host, connection, name)
+                        .await?,
+                );
             }
         } else {
             println!(
@@ -324,7 +342,8 @@ async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError>
         );
     }
 
-    let queries: Vec<&str> = rows.iter().map(|row| row.query.as_str()).collect();
+    let queries: Vec<&str> =
+        rows.iter().map(|row| row.query.as_str()).collect();
     println!();
     println!(
         "every mode built the same thing: {}",
@@ -347,7 +366,9 @@ async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError>
 /// Above, every mode succeeded and the folded rows read `merged` -- a shared
 /// verdict that happened to be good news. This runs the same two operations
 /// with a target tmux will refuse, so the difference is visible.
-async fn what_a_fold_costs_when_something_fails(server: &Server) -> Result<(), ExampleError> {
+async fn what_a_fold_costs_when_something_fails(
+    server: &Server,
+) -> Result<(), ExampleError> {
     let absent: libtmux_tokio::PaneId = "%999".parse().expect("a pane id");
 
     println!("the same failure, dispatched two ways:");
@@ -368,7 +389,9 @@ async fn what_a_fold_costs_when_something_fails(server: &Server) -> Result<(), E
                 .collect::<Vec<_>>(),
         );
     }
-    println!("  Sequential names the failing operation; Folding cannot, because tmux");
+    println!(
+        "  Sequential names the failing operation; Folding cannot, because tmux"
+    );
     println!("  reports one status for the group whichever member failed.");
 
     Ok(())
@@ -380,13 +403,18 @@ async fn main() -> Result<(), ExampleError> {
     let server = witness.server()?;
     let comparison = compare(&witness, &server).await;
     let killed = server.kill().await;
-    let cleanup = libtmux_tokio::Error::after_cleanup(killed, server.shutdown().await);
+    let cleanup =
+        libtmux_tokio::Error::after_cleanup(killed, server.shutdown().await);
     if let Err(error) = cleanup {
         let path = witness.directory.keep();
         let operation = comparison
             .err()
             .map_or_else(String::new, |e| format!("comparison: {e}; "));
-        return Err(format!("{operation}cleanup: {error}; inspect {}", path.display()).into());
+        return Err(format!(
+            "{operation}cleanup: {error}; inspect {}",
+            path.display()
+        )
+        .into());
     }
     witness.directory.close()?;
     comparison

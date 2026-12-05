@@ -39,7 +39,11 @@ use crate::{Command, ObjectError as Error, ObjectKind};
 ///         .command("exec /bin/sh"),
 ///     |session| {
 ///         for client in server.clients()? {
-///             println!("{} on {}", client.name().to_string_lossy(), client.tty().to_string_lossy());
+///             println!(
+///                 "{} on {}",
+///                 client.name().to_string_lossy(),
+///                 client.tty().to_string_lossy()
+///             );
 ///         }
 ///         assert_eq!(session.attached_client_count(), 0);
 ///         Ok::<_, Box<dyn std::error::Error>>(())
@@ -147,8 +151,7 @@ impl Client {
     /// ```no_run
     /// # fn watchers(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
     /// let others = server
-    ///     .clients()
-    ///     ?
+    ///     .clients()?
     ///     .into_iter()
     ///     .filter(|client| !client.is_own())
     ///     .count();
@@ -283,8 +286,8 @@ impl Client {
     /// snapshot comes back with the id rather than needing a listing after it.
     ///
     /// ```console
-    /// $ cargo test --package libtmux-tokio --all-features --test command_budget \
-    ///     asking_a_client
+    /// $ cargo test --package libtmux-tokio --all-features \
+    ///     --test command_budget asking_a_client
     /// ```
     ///
     /// # Errors
@@ -306,11 +309,15 @@ impl Client {
     /// # let version = server.capabilities()?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_blocking::since::CONTROL_ACQUISITION);
     /// # if eligible {
-    /// let control = libtmux_blocking::control::ControlMode::attach(server, session.id())?;
-    /// let client = server.clients()?.into_iter()
-    ///     .find(|client| server.owns_control_client(client.pid())).ok_or("client disappeared")?;
+    /// use libtmux_blocking::control::ControlMode;
     ///
-    /// let attached = client.attached_session()?.expect("it is attached");
+    /// let control = ControlMode::attach(server, session.id())?;
+    /// let client = server.clients()?.into_iter()
+    ///     .find(|client| server.owns_control_client(client.pid()))
+    ///         .ok_or("client disappeared")?;
+    ///
+    /// let attached =
+    ///     client.attached_session()?.expect("it is attached");
     /// assert_eq!(attached.id(), session.id());
     /// control.shutdown()?;
     /// # }
@@ -539,8 +546,9 @@ impl Client {
     ///
     /// let fields = Client::filter_fields();
     /// for client in server.clients()? {
-    ///     // The key table a client is in: `prefix` right after the prefix key.
-    ///     if let Some(table) = client.get(fields.client_key_table).available() {
+    ///     // Pressing the prefix key switches the client to `prefix`.
+    ///     if let Some(table) = client.get(fields.client_key_table)
+    ///         .available() {
     ///         println!("{client}: {}", table.to_string_lossy());
     ///     }
     /// }

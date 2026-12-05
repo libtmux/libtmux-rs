@@ -2,8 +2,8 @@
 
 use serde_json::{from_value, json, to_value};
 use tmux_mcp::{
-    Environment, EnvironmentEntry, EnvironmentState, Hook, Hooks, OptionArgs, OptionValue,
-    ShowEnvironmentArgs, ShowHooksArgs,
+    Environment, EnvironmentEntry, EnvironmentState, Hook, Hooks, OptionArgs,
+    OptionValue, ShowEnvironmentArgs, ShowHooksArgs,
 };
 
 fn main() -> serde_json::Result<()> {
@@ -51,6 +51,8 @@ fn main() -> serde_json::Result<()> {
         value: Some("2000".to_owned()),
     };
     assert_eq!(to_value(option)?["value"], "2000");
-    println!("wire environment: withheld values and removed names remain distinct");
+    println!(
+        "wire environment: withheld values and removed names remain distinct"
+    );
     Ok(())
 }

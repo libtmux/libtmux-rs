@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use libtmux::blocking::{PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{
+    CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -16,13 +18,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .size(120, 40)
             .command("exec sleep 30"),
         |session| -> Result<(), Error> {
-            let window = session
-                .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
-            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
-            let pane = window.split(
-                SplitPane::new(SplitDirection::Right)
-                    .command("printf 'typed pane ready\\n'; exec sleep 30"),
+            let window = session.new_window(
+                NewWindow::new("literal#{window_id}").command("exec sleep 30"),
             )?;
+            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+            let pane =
+                window
+                    .split(SplitPane::new(SplitDirection::Right).command(
+                        "printf 'typed pane ready\\n'; exec sleep 30",
+                    ))?;
             assert_eq!(
                 pane.wait_for_text("typed pane ready", Duration::from_secs(5))?,
                 PaneWait::Arrived

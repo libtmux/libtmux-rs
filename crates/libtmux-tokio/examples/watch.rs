@@ -44,9 +44,14 @@ async fn watch(
         let mut seen = 0;
         while let Some(event) = events.next_event().await {
             match event? {
-                Event::WindowAdded { window } => println!("  <- window {window} appeared"),
+                Event::WindowAdded { window } => {
+                    println!("  <- window {window} appeared");
+                }
                 Event::WindowRenamed { window, name } => {
-                    println!("  <- window {window} is now {}", name.to_string_lossy());
+                    println!(
+                        "  <- window {window} is now {}",
+                        name.to_string_lossy()
+                    );
                 }
                 Event::Exit { .. } => break,
                 _ => continue,
@@ -69,7 +74,9 @@ async fn watch(
             .arg("-t")
             .arg(format!("{}:=built", session.id()))
             .arg("renamed");
-        for (name, command) in [("new-window", create), ("rename-window", rename)] {
+        for (name, command) in
+            [("new-window", create), ("rename-window", rename)]
+        {
             println!("  -> {name}");
             if !commands.send(command).await?.succeeded() {
                 return Err::<(), Box<dyn std::error::Error>>(
@@ -89,14 +96,16 @@ async fn watch(
     match (outcome, events.shutdown().await) {
         (Ok((seen, ())), Ok(())) => {
             println!(
-                "{seen} events arrived while those commands were being sent, on the same socket"
+                "{seen} events arrived while those commands were being sent, \
+                 on the same socket"
             );
             Ok(())
         }
         (Err(error), Ok(())) => Err(error),
         (Ok(_), Err(error)) => Err(error.into()),
         (Err(error), Err(cleanup)) => {
-            Err(format!("{error}. Control shutdown also failed: {cleanup}").into())
+            Err(format!("{error}. Control shutdown also failed: {cleanup}")
+                .into())
         }
     }
 }

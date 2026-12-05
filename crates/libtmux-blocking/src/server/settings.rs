@@ -199,13 +199,16 @@ impl Server {
     ///
     /// // `mouse` is a flag, so it is written and read back as one.
     /// server.set_typed_global_option("mouse", true)?;
-    /// assert_eq!(server.typed_global_option("mouse")?, Some(OptionValue::Flag(true)));
+    /// assert_eq!(
+    ///     server.typed_global_option("mouse")?,
+    ///     Some(OptionValue::Flag(true))
+    /// );
     ///
-    /// // `status` also reads `on`, and is *not* a flag: tmux accepts `on`, `off`,
-    /// // and `2` through `5`. Inferring the type from the value would call this a
-    /// // boolean and then fail on a value that is not one, which is why the
-    /// // schema is generated from tmux's own option table instead.
-    /// let status = server.typed_global_option("status")?.expect("status is set");
+    /// // `status` accepts `off`, `on`, and `2` through `5`. The tmux option
+    /// // table gives its type even when the current value looks boolean.
+    /// let status = server
+    ///     .typed_global_option("status")?
+    ///     .expect("status is set");
     /// assert!(matches!(status, OptionValue::Text(_)));
     ///
     /// // A word tmux's table does not list for a choice is refused unsent.
@@ -214,7 +217,8 @@ impl Server {
     ///     .expect_err("not a position tmux has");
     /// assert!(matches!(
     ///     refused,
-    ///     Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice { .. }, .. },
+    ///     Error::OptionValueRefused { reason: OptionValueRefusal::NotAChoice {
+    ///         .. }, .. },
     /// ));
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -372,8 +376,10 @@ impl Server {
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // Written far apart on purpose: nothing renumbers, so the gap stays.
-    /// server.set_array_option("command-alias", 30, "thirty=display -p 30")?;
-    /// server.set_array_option("command-alias", 35, "five=display -p 35")?;
+    /// server
+    ///     .set_array_option("command-alias", 30, "thirty=display -p 30")?;
+    /// server
+    ///     .set_array_option("command-alias", 35, "five=display -p 35")?;
     ///
     /// let aliases = server.array_option("command-alias")?;
     /// assert_eq!(aliases.get(31), None, "the gap is tmux's, and it is kept");
@@ -551,10 +557,11 @@ impl Server {
     /// entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
     ///
     /// server
-    ///     .set_hooks("alert-bell", &IndexedHooks::from(entries), ReplaceMode::Replace)
-    ///     ?;
+    ///     .set_hooks("alert-bell", &IndexedHooks::from(entries),
+    ///         ReplaceMode::Replace)?;
     ///
-    /// let written = server.hook("alert-bell")?.expect("the hook is set");
+    /// let written =
+    ///     server.hook("alert-bell")?.expect("the hook is set");
     /// assert_eq!(written.len(), 2);
     /// assert!(written.get(1).is_none(), "the gap is kept");
     ///

@@ -28,11 +28,17 @@ use crate::TmuxText;
 /// use libtmux_core::options::{OptionKind, option_schema};
 ///
 /// // `mouse` is a real flag: on or off.
-/// assert_eq!(option_schema("mouse").map(OptionSchema::kind), Some(OptionKind::Flag));
+/// assert_eq!(
+///     option_schema("mouse").map(OptionSchema::kind),
+///     Some(OptionKind::Flag)
+/// );
 ///
 /// // `status` looks like one and is not: it also accepts a count of status
 /// // lines, so reading it as a boolean discards those values.
-/// assert_eq!(option_schema("status").map(OptionSchema::kind), Some(OptionKind::Choice));
+/// assert_eq!(
+///     option_schema("status").map(OptionSchema::kind),
+///     Some(OptionKind::Choice)
+/// );
 /// # use libtmux_core::options::OptionSchema;
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -87,8 +93,7 @@ const LATE_SCOPES: &[(&str, OptionScope, crate::ReleaseVersion)] = &[
 /// assert_eq!(schema.scopes(), [OptionScope::Session]);
 /// assert!(schema.accepts(OptionScope::Session));
 ///
-/// // An option tmux does not have has no schema, which catches a typo before it
-/// // reaches the server.
+/// // A misspelled option has no schema, so it can be refused locally.
 /// assert!(option_schema("history-limits").is_none());
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -168,8 +173,11 @@ impl OptionSchema {
     /// use libtmux_core::{OptionScope, since};
     /// use libtmux_core::options::option_schema;
     ///
-    /// assert!(option_schema("pane-border-style").is_some_and(|schema|
-    ///     schema.required_version(OptionScope::Pane) == Some(since::PANE_BORDER_STYLE_PER_PANE)));
+    /// assert!(
+    ///     option_schema("pane-border-style").is_some_and(|schema| schema
+    ///         .required_version(OptionScope::Pane)
+    ///         == Some(since::PANE_BORDER_STYLE_PER_PANE))
+    /// );
     /// ```
     #[must_use]
     pub fn required_version(&self, scope: OptionScope) -> Option<crate::ReleaseVersion> {
@@ -192,7 +200,8 @@ impl OptionSchema {
     /// let keys = option_schema("mode-keys").expect("a documented option");
     /// assert_eq!(keys.choices(), ["emacs", "vi"]);
     ///
-    /// let limit = option_schema("history-limit").expect("a documented option");
+    /// let limit =
+    ///     option_schema("history-limit").expect("a documented option");
     /// assert!(limit.choices().is_empty());
     /// ```
     #[must_use]
@@ -274,14 +283,22 @@ impl OptionSchema {
 ///
 /// fn advise(refusal: &OptionValueRefusal) -> String {
 ///     match refusal {
-///         OptionValueRefusal::WrongKind { expected } => format!("pass a {expected:?}"),
-///         OptionValueRefusal::NotAChoice { choices } => format!("pick one of {choices:?}"),
-///         OptionValueRefusal::OutOfRange { range } => format!("stay within {range:?}"),
+///         OptionValueRefusal::WrongKind { expected } => {
+///             format!("pass a {expected:?}")
+///         }
+///         OptionValueRefusal::NotAChoice { choices } => {
+///             format!("pick one of {choices:?}")
+///         }
+///         OptionValueRefusal::OutOfRange { range } => {
+///             format!("stay within {range:?}")
+///         }
 ///         _ => "check the value".to_owned(),
 ///     }
 /// }
 ///
-/// let refusal = OptionValueRefusal::WrongKind { expected: OptionKind::Flag };
+/// let refusal = OptionValueRefusal::WrongKind {
+///     expected: OptionKind::Flag,
+/// };
 /// assert_eq!(advise(&refusal), "pass a Flag");
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -354,10 +371,22 @@ impl fmt::Display for OptionValueRefusal {
 ///
 /// // `status` looks like a flag but accepts on, off, and 2 through 5, so
 /// // tmux declares it a choice. The schema records that rather than guessing.
-/// assert_eq!(option_schema("status").map(|o| o.kind()), Some(OptionKind::Choice));
-/// assert_eq!(option_schema("mouse").map(|o| o.kind()), Some(OptionKind::Flag));
-/// assert_eq!(option_schema("history-limit").map(|o| o.kind()), Some(OptionKind::Number));
-/// assert_eq!(option_schema("after-new-window[0]").map(|o| o.kind()), Some(OptionKind::Command));
+/// assert_eq!(
+///     option_schema("status").map(|o| o.kind()),
+///     Some(OptionKind::Choice)
+/// );
+/// assert_eq!(
+///     option_schema("mouse").map(|o| o.kind()),
+///     Some(OptionKind::Flag)
+/// );
+/// assert_eq!(
+///     option_schema("history-limit").map(|o| o.kind()),
+///     Some(OptionKind::Number)
+/// );
+/// assert_eq!(
+///     option_schema("after-new-window[0]").map(|o| o.kind()),
+///     Some(OptionKind::Command)
+/// );
 /// assert_eq!(option_schema("@mine"), None);
 /// ```
 #[must_use]
@@ -410,8 +439,14 @@ pub fn option_schema(name: &str) -> Option<&'static OptionSchema> {
 /// use libtmux_core::TmuxText;
 /// use libtmux_core::options::{OptionValue, option_schema};
 ///
-/// assert!(option_schema("mouse").is_some_and(|schema| schema.check(&true.into()).is_ok()));
-/// assert_eq!(OptionValue::decode("mouse", TmuxText::from("on")), OptionValue::Flag(true));
+/// assert!(
+///     option_schema("mouse")
+///         .is_some_and(|schema| schema.check(&true.into()).is_ok())
+/// );
+/// assert_eq!(
+///     OptionValue::decode("mouse", TmuxText::from("on")),
+///     OptionValue::Flag(true)
+/// );
 /// let status = OptionValue::decode("status", TmuxText::from("on"));
 /// assert_eq!(TmuxText::from(status).as_bytes(), b"on");
 /// ```

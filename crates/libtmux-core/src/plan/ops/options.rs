@@ -186,9 +186,15 @@ operation!(
 /// use libtmux_core::plan::{Plan, SetEnvironment};
 ///
 /// let mut plan = Plan::new();
-/// plan.add(SetEnvironment::new("$0".parse::<SessionId>()?, "TOKEN", "private-value"));
+/// plan.add(SetEnvironment::new(
+///     "$0".parse::<SessionId>()?,
+///     "TOKEN",
+///     "private-value",
+/// ));
 /// let commands = plan.preview();
-/// let command = commands[0].as_ref().ok_or("the explicit target should render")?;
+/// let command = commands[0]
+///     .as_ref()
+///     .ok_or("the explicit target should render")?;
 /// assert!(!command.summary().to_string().contains("private-value"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

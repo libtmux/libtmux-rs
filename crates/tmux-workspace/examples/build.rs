@@ -27,7 +27,8 @@ windows:
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut workspace = Workspace::from_yaml(WORKSPACE)?;
-    workspace.session_name = format!("workspace-example-{}", std::process::id());
+    workspace.session_name =
+        format!("workspace-example-{}", std::process::id());
     let server = Server::new()?;
     let builder = WorkspaceBuilder::new(&server);
 
@@ -50,7 +51,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         for window in session.windows().await? {
             let panes = window.panes().await?.len();
             let noun = if panes == 1 { "pane" } else { "panes" };
-            println!("built {}: {panes} {noun}", window.name().to_string_lossy());
+            println!(
+                "built {}: {panes} {noun}",
+                window.name().to_string_lossy()
+            );
         }
         println!("{}", freeze(&session).await?.to_yaml());
         Ok::<_, Error>(())

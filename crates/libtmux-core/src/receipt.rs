@@ -562,7 +562,8 @@ impl ObservePane {
 /// use std::path::Path;
 ///
 /// let socket = Path::new("/example/socket");
-/// let receipt = NewSession::new("work").decode(socket, b"123 456 %7 $8 @9\n")?;
+/// let receipt =
+///     NewSession::new("work").decode(socket, b"123 456 %7 $8 @9\n")?;
 /// let arguments = Capture::arguments(socket, receipt.pane())?;
 /// assert!(arguments.iter().any(|argument| argument == "capture-pane"));
 /// # Ok::<(), libtmux_core::Error>(())
@@ -604,7 +605,8 @@ impl Capture {
     /// use std::path::Path;
     ///
     /// let socket = Path::new("/example/socket");
-    /// let receipt = NewSession::new("work").decode(socket, b"123 456 %7 $8 @9\n")?;
+    /// let receipt =
+    ///     NewSession::new("work").decode(socket, b"123 456 %7 $8 @9\n")?;
     /// let arguments = Capture::arguments_with_dead(socket, receipt.pane())?;
     /// assert!(arguments.iter().any(|word| word == "#{pane_dead}"));
     /// assert!(arguments.iter().any(|word| word == "capture-pane"));
