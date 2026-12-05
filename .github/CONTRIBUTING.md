@@ -184,24 +184,35 @@ request), temporarily restore modified non-test Rust sources and remove newly
 added production sources while keeping `tests/` and `*_tests.rs` files intact:
 
 ```console
-$ mapfile -t mod_rs < <( \
-    git diff --name-only -M --diff-filter=MDR origin/master..HEAD \
-      | rg '^crates/.*\.rs$' \
-      | rg -v '(^|/)tests/|(^|/)([^/]*_)?tests\.rs$' \
-  ) && \
-  mapfile -t add_rs < <( \
-    git diff --name-only -M --diff-filter=A origin/master..HEAD \
-      | rg '^crates/.*\.rs$' \
-      | rg -v '(^|/)tests/|(^|/)([^/]*_)?tests\.rs$' \
-  ) && \
-  test $(( ${#mod_rs[@]} + ${#add_rs[@]} )) -gt 0 && \
-  { [ "${#mod_rs[@]}" -eq 0 ] || \
-    git restore --source=origin/master --worktree -- "${mod_rs[@]}"; } && \
-  { [ "${#add_rs[@]}" -eq 0 ] || rm -f -- "${add_rs[@]}"; } && \
-  ! cargo test --locked --workspace --tests --all-features && \
-  git restore --source=HEAD --worktree -- "${mod_rs[@]}" "${add_rs[@]}" && \
-  cargo test --locked --workspace --all-targets --all-features
+$ : "${BITE_TEST:?set BITE_TEST to the regression test}" && \
+  wt=$(mktemp -d) && \
+  git worktree add --quiet --detach "$wt" HEAD && \
+  ( cd "$wt" && \
+    base=${BITE_BASE:-origin/master} && \
+    git diff --name-only --no-renames "$base" HEAD | \
+    grep -E '^crates/.*\.rs$' | \
+    grep -Ev '(^|/)tests/|(^|/)([^/]*_)?tests\.rs$' \
+      > bite.files && \
+    git restore --source="$base" --worktree \
+      --pathspec-from-file=bite.files && \
+    { { cargo test --locked --workspace --tests \
+          --all-features "$BITE_TEST"; } 2>&1 | \
+      tee bite.log; \
+      grep -E '^test .* \.\.\. FAILED' bite.log | \
+        grep -F -- "$BITE_TEST"; } ); \
+  bite=$?; \
+  git worktree remove --force "$wt"; \
+  test "$bite" -eq 0
 ```
+
+This runs in a disposable `git worktree` at `HEAD`, so the checkout and any
+uncommitted edit stay untouched; commit the change first. Set `BITE_TEST` to
+the test function's name. `BITE_BASE` defaults to `origin/master`; set it to
+the pre-fix commit when the defect was introduced earlier in the same pull
+request. The command succeeds only when the runner reports that test as failed,
+and it prints the failure line. A missing runner, a build error or an import
+error prints no such line, so it is not a bite. Check that the printed failure
+is the assertion that describes the defect.
 
 ### The fixture root
 
