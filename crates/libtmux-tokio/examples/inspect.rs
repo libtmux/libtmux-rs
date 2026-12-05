@@ -10,6 +10,9 @@
 
 use libtmux_tokio::{Server, TmuxText};
 
+#[path = "common/arena.rs"]
+mod arena;
+
 fn show(value: &TmuxText) -> String {
     value.to_string_lossy().into_owned()
 }
@@ -21,10 +24,10 @@ fn show_optional(value: Option<&TmuxText>) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Inside a pane, `$TMUX` names the server this process belongs to.
-    // Outside one, fall back to the default socket.
-    let server = Server::from_env().or_else(|_| Server::new())?;
+    arena::run_reader("rust-inspect", inspect).await
+}
 
+async fn inspect(server: &Server) -> Result<(), Box<dyn std::error::Error>> {
     if !server.is_alive().await {
         println!("no tmux server at {}", server.socket_path().display());
         return Ok(());
@@ -62,6 +65,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    server.shutdown().await?;
     Ok(())
 }
