@@ -240,6 +240,8 @@ Keep example code within 80 columns so it fits the rendered code block.
 `just example-width` counts tabs at four-column stops and includes the
 indent and doc-comment marker when it measures a Rust doc comment.
 It checks the example programs as well as the code in Markdown and rustdoc.
+For rustdoc, the gate reads physical source lines within a single doc
+comment block or literal `doc` attribute.
 
 - Bind a subexpression or import a type by name when an expression grows
   too wide. Break a call at its outermost parentheses or put each call in

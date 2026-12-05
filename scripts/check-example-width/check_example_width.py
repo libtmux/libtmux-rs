@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import itertools
 import re
 import subprocess
 import sys
@@ -20,18 +19,30 @@ WIDTH = 80
 CONFIG = Path(".github/example-width.toml")
 FENCE = re.compile(r"^\s*(?P<mark>`{3,}|~{3,})\s*(?P<info>[^`\s].*?)?\s*$")
 QUOTE = re.compile(r"^ {0,3}>[ \t]?")
-LINE_DOC = re.compile(r"(?m)^\s*//(?:/(?!/)|!) ?(?P<body>[^\n]*)$")
-RAW_DOC = re.compile(r'\bdoc\s*=\s*r(?P<hashes>\#*)"(?P<body>.*?)"(?P=hashes)', re.DOTALL)
+LINE_DOC = re.compile(r"^\s*//(?:/(?!/)|!) ?(?P<body>[^\n]*)$")
 RUST_TOKENS = re.compile(
-    r'\b(?:b|c)?r(?P<hashes>\#*)"[\s\S]*?"(?P=hashes)'
-    r'|"(?:\\[\s\S]|[^"\\])*"'
+    r'\b(?:b|c)?r(?P<hashes>\#*)"(?P<raw>.*?)"(?P=hashes)'
+    r'|"(?P<cooked>(?:\\.|[^"\\])*)"'
     r"|'(?:\\.|[^'\\])'"
-    r"|//[^\n]*|(?P<block>/\*(?P<doc>!|\*(?![*/]))?)"
+    r"|(?P<line_comment>//[^\n]*)|(?P<block>/\*(?P<block_doc>!|\*(?![*/]))?)"
+    r"|(?P<attribute>\#\s*!?\s*\[)"
+    r"|(?P<doc_token>\b(?:doc|cfg_attr)\b|=)|(?P<bracket>[\[\]])",
+    re.DOTALL,
 )
 BLOCK_EDGE = re.compile(r"/\*|\*/")
 DOC_STAR = re.compile(r"^[ \t]*\*(?:[ \t]|$)")
 LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])[ \t]+")
-RUST = {"rust", "no_run", "ignore", "compile_fail", "should_panic", "edition2024"}
+RUST = {
+    "rust",
+    "no_run",
+    "ignore",
+    "compile_fail",
+    "should_panic",
+    "edition2015",
+    "edition2018",
+    "edition2021",
+    "edition2024",
+}
 CONSOLES = {"console", "shell-session", "pycon"}
 PROMPTS = ("$ ", "PS> ", ">>> ", "... ")
 URL = re.compile(r"(?:(?:\#|//[!/]?|-|\*|>)\s*)?<?[a-z][a-z0-9+.-]*://[^\s>]+>?$")
@@ -154,12 +165,52 @@ def markdown_lines(source: str) -> Iterator[tuple[int, str]]:
         yield number, lines[number - 1]
 
 
-def block_docs(source: str) -> Iterator[tuple[int, list[str]]]:
-    """Find outer and inner Rust block docs, skipping strings and ordinary comments."""
+def rust_docs(source: str) -> Iterator[Iterable[tuple[int, str]]]:
+    """Find source lines in Rust doc comments and literal doc attributes."""
     position = 0
+    attribute_depth = 0
+    expected = ""
+    comments: list[tuple[int, str]] = []
     while token := RUST_TOKENS.search(source, position):
+        if expected and source[position : token.start()].strip():
+            expected = ""
         position = token.end()
+        if comment := LINE_DOC.fullmatch(token[0]):
+            number = source.count("\n", 0, token.start()) + 1
+            if comments and number != comments[-1][0] + 1:
+                yield comments
+                comments = []
+            comments.append((number, comment["body"]))
+            continue
+        if comments:
+            yield comments
+            comments = []
         if token["block"] is None:
+            if token["line_comment"] is not None:
+                continue
+            if token["attribute"]:
+                expected = "attribute"
+                continue
+            if expected == "attribute":
+                name = token["doc_token"]
+                if name in {"doc", "cfg_attr"}:
+                    attribute_depth += 1
+                expected = "=" if name == "doc" else ""
+                continue
+            if attribute_depth and token["bracket"]:
+                attribute_depth += 1 if token["bracket"] == "[" else -1
+            elif attribute_depth and token["doc_token"] == "doc":
+                expected = "="
+                continue
+            elif expected == "=" and token["doc_token"] == "=":
+                expected = "literal"
+                continue
+            elif expected == "literal":
+                group = "raw" if token["raw"] is not None else "cooked"
+                if token[group] is not None:
+                    start = source.count("\n", 0, token.start(group)) + 1
+                    yield enumerate(token[group].splitlines(), start)
+            expected = ""
             continue
         depth = 1
         for edge in BLOCK_EDGE.finditer(source, position):
@@ -169,39 +220,22 @@ def block_docs(source: str) -> Iterator[tuple[int, list[str]]]:
                 break
         else:
             return
-        if token["doc"] is None:
+        if token["block_doc"] is None:
             continue
         start = source.count("\n", 0, token.end()) + 1
         lines = source[token.end() : edge.start()].splitlines()
         if all(not line.strip() or DOC_STAR.match(line) for line in lines[1:]):
             lines = [DOC_STAR.sub("", line) for line in lines]
-        yield start, lines
+        yield enumerate(lines, start)
+    if comments:
+        yield comments
 
 
 def rustdoc_lines(source: str) -> Iterator[tuple[int, str]]:
     lines = source.splitlines()
-    visible_numbers: set[int] = set()
-    comments = (
-        (number, match["body"])
-        for number, line in enumerate(lines, 1)
-        if (match := LINE_DOC.fullmatch(line)) is not None
-    )
-    for _, block in itertools.groupby(
-        enumerate(comments), key=lambda entry: entry[1][0] - entry[0]
-    ):
-        visible_numbers.update(
-            number for number, _ in code_lines((line for _, line in block), rustdoc=True)
-        )
-    for start, block_lines in block_docs(source):
-        visible_numbers.update(
-            number for number, _ in code_lines(enumerate(block_lines, start), rustdoc=True)
-        )
-    for match in RAW_DOC.finditer(source):
-        start = source.count("\n", 0, match.start("body")) + 1
-        visible_numbers.update(
-            number
-            for number, _ in code_lines(enumerate(match["body"].splitlines(), start), rustdoc=True)
-        )
+    visible_numbers = {
+        number for block in rust_docs(source) for number, _ in code_lines(block, rustdoc=True)
+    }
     for number in sorted(visible_numbers):
         yield number, lines[number - 1]
 
