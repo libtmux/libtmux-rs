@@ -16,7 +16,10 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Fixed
+
+- `tmux-workspace freeze` and `Workspace::to_yaml` preserve literal dollar
+  expressions in names, paths and option values when reloaded. ([libtmux/libtmux-java#222](https://github.com/libtmux/libtmux-java/issues/222))
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
