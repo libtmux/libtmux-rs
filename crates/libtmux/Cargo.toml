@@ -65,6 +65,10 @@ required-features = ["blocking", "plan"]
 name = "owned_program"
 required-features = ["tokio"]
 
+[[example]]
+name = "run_application"
+required-features = ["tokio"]
+
 [package.metadata.docs.rs]
 all-features = true
 rustdoc-args = ["--cfg", "docsrs"]

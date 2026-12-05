@@ -811,7 +811,7 @@
     "crates/libtmux-tokio/src/window/link.rs": "6b547d05d88332235e94fb3bb663db926a8a43b9fe6157da99fee3bd09dd88a9",
     "crates/libtmux-tokio/src/window/navigation.rs": "7fb07906edaaf899c7b61709a9e13193b23fa7eaa75b58e3cf1e6d4902ef304f",
     "crates/libtmux-tokio/src/window/settings.rs": "2416f35359852578972c77b009214feb5e629ddd44458d5f849bb29e2b7a9f34",
-    "crates/libtmux/Cargo.toml": "2054a99c5be7fff0cbb80a9378da62391bb2c9899d107496a5677fb8a11bbe7c",
+    "crates/libtmux/Cargo.toml": "50bf5a422b1b64a11e245b50dc87915fe55c2d3e571465e6b2810f141c2e7ea5",
     "crates/libtmux/src/lib.rs": "a9d0431a48386e88d60cef756b8989047c567112e8a06cca6b3b69a6a6ceb8bc",
     "rust-toolchain.toml": "89dd81041d6394b380dd18a73c2a41c5361e4dc8c4f57e636b8f42d360e3d40b",
     "scripts/public-api/public_api.py": "41bc5afa1278a1501fd0c9e5f03f3424f3c9a1476cae23421e94647d8982423a"

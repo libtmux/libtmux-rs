@@ -162,6 +162,13 @@ confinement, and detached descendants may survive a terminal hangup.
 
 [owned-program-example]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/owned_program.rs
 
+`run_application.rs` starts its own private server on tmux 3.8 or newer
+and verifies a program's exit status and final screen.
+
+```console
+$ cargo run --locked -p libtmux --features tokio --example run_application
+```
+
 ## Describe a session
 
 `NewSession` describes what to create. Constructing it performs no I/O.

@@ -54,6 +54,7 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
 # pane does and is handed this script's server by name, and `socket` for one
 # that takes the fixture socket as a command-line argument. `copied` runs the example binary retained at build time.
+# `tmux-3.8` sets the floor for examples that own a terminal program.
 # `line` requires the expected text to match a complete output line.
 #
 # The column before it is what the example must print, and it answers two
@@ -93,6 +94,7 @@ libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied line
 libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
 libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
 libtmux | owned_program | tokio | | | owned program | socket copied
+libtmux | run_application | tokio | | | run: exit 7, last λ | tmux-3.8 line
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
@@ -203,14 +205,15 @@ def workspace_examples() -> list[str]:
 VERSION = re.compile(r"(next-)?([0-9]+)\.([0-9]+)([a-z]|-rc[0-9]*)?")
 
 
-def control_qualified(version: str) -> bool:
-    """Whether a daemon ranks at or above 3.7 final, as `since::CONTROL_ACQUISITION` says.
+def version_qualified(version: str, floor: tuple[int, int]) -> bool:
+    """Whether a daemon ranks at or above the example's minimum numbered release.
 
-    That is `3.7` and later numbered releases, plus a development build of a
+    For a floor of `3.7`, that is `3.7` and later numbered releases, plus a development build of a
     later minor, such as `next-3.9`. `next-3.7` and 3.7 release candidates rank
     below 3.7 final.
 
-    >>> [control_qualified(v) for v in ("3.8", "3.7", "3.7b", "3.7-rc1", "next-3.7", "next-3.9", "3.6b")]
+    >>> versions = ("3.8", "3.7", "3.7b", "3.7-rc1", "next-3.7", "next-3.9", "3.6b")
+    >>> [version_qualified(v, (3, 7)) for v in versions]
     [True, True, True, False, False, True, False]
     """
     match = VERSION.fullmatch(version.strip())
@@ -218,8 +221,8 @@ def control_qualified(version: str) -> bool:
         return False
     development, major, minor, suffix = match.groups()
     release = (int(major), int(minor))
-    return release > (3, 7) or (
-        release == (3, 7) and not development and not (suffix or "").startswith("-rc")
+    return release > floor or (
+        release == floor and not development and not (suffix or "").startswith("-rc")
     )
 
 
@@ -485,7 +488,7 @@ def main() -> int:
     failures: list[str] = []
     try:
         fixture.start()
-        qualified = control_qualified(fixture.version)
+        qualified = version_qualified(fixture.version, (3, 7))
 
         # Built before any of them runs, so the run phase is the example's own
         # cost. A driven example measures how long its server takes to answer,
@@ -520,6 +523,9 @@ def main() -> int:
             print(f"\n=== example {row.crate}/{row.example}")
             if row.needs_word("control") and not qualified:
                 print("positive control example requires a daemon ranking at or above tmux 3.7")
+                continue
+            if row.needs_word("tmux-3.8") and not version_qualified(fixture.version, (3, 8)):
+                print("the program example requires tmux 3.8 or newer")
                 continue
             out = run_dir / f"{row.crate}.{row.example}.out"
             if row.driver:

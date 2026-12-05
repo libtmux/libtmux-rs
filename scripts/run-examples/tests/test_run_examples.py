@@ -56,7 +56,18 @@ def test_the_table_names_every_example_the_workspace_ships() -> None:
     ],
 )
 def test_control_examples_need_tmux_3_7_or_later(version: str, qualified: bool) -> None:
-    assert run_examples.control_qualified(version) is qualified
+    assert run_examples.version_qualified(version, (3, 7)) is qualified
+
+
+def test_the_standalone_owned_program_needs_tmux_3_8() -> None:
+    rows = run_examples.parse_table(run_examples.TABLE)
+    program = next(row for row in rows if row.key == "libtmux|run_application")
+    assert program.needs_word("tmux-3.8")
+    assert program.needs_word("line")
+    assert program.expect == "run: exit 7, last λ"
+    assert not run_examples.version_qualified("3.7c", (3, 8))
+    assert not run_examples.version_qualified("3.8-rc1", (3, 8))
+    assert run_examples.version_qualified("3.8", (3, 8))
 
 
 def test_only_a_pane_example_is_handed_the_fixture_server(tmp_path: Path) -> None:
