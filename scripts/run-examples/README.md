@@ -34,13 +34,16 @@ selection.
 An arena run that succeeds exits zero and appends one
 `LIBTMUX_ARENA_EVIDENCE=` line to its usual output. Its JSON has schema
 `1` and contains `artifact`, `challenge`, `server_pid` and `socket_path`.
-The examples read the live challenge from `@libtmux_arena_challenge`.
-An incomplete contract, unreachable server or missing challenge exits
-nonzero with a diagnostic on stderr. The supervisor owns daemon cleanup.
+The client verifies the live socket and reads the daemon PID and
+`@libtmux_arena_challenge` before listing objects. It checks the generation
+again before emitting evidence. An incomplete loan, an unexpected daemon or
+a failed read exits nonzero with a diagnostic on stderr. The supervisor owns
+daemon cleanup.
 
-`just examples` runs both modes for each reader and tests that withholding
-the socket fails even when `$TMUX` names a live server. `just check` runs
-the same gate in CI.
+`just examples` runs both modes for each reader. It withholds the loan's
+socket while `$TMUX` names a live decoy and checks that a client redirected
+to the decoy also fails. A daemon hook makes an otherwise valid loan refuse
+the listing. `just check` runs the same gate in CI.
 
 ```console
 $ uv run scripts/run-examples/run_examples.py
