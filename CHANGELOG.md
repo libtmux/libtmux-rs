@@ -32,6 +32,12 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- `Server::buffer_names`, pane and window listings, and text option reads
+  preserve the original bytes from tmux 3.4 in both native clients, including
+  literal dollars and backslashes. ([libtmux/libtmux-java#222](https://github.com/libtmux/libtmux-java/issues/222))
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
