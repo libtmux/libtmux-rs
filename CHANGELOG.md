@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `libtmux-core` and the driver-free `libtmux` facade build for
+  `wasm32-unknown-unknown` with IDs, snapshots and wire decoders available
+  for offline use. (#236)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
