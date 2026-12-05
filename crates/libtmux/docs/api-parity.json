@@ -600,6 +600,7 @@
         "access_rules",
         "append_array_option",
         "array_option",
+        "at",
         "attached_sessions",
         "bind_key",
         "buffer",
@@ -946,7 +947,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "9a555f3802476c8975b8fbee896f407c5dd9a84c2a80b381bca50bff8601b70e"
+    "sha256": "62537fafd5f9eb8ea02492775762b55dbae5294f87d42623d87bde70f7184228"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -957,12 +958,12 @@
   "coverage": {
     "libtmux": 74,
     "libtmux-blocking": 730,
-    "libtmux-core": 2936,
-    "libtmux-tokio": 659
+    "libtmux-core": 2941,
+    "libtmux-tokio": 660
   },
   "declared_function_counts": {
-    "matching": 141,
-    "native-addition": 29,
+    "matching": 142,
+    "native-addition": 28,
     "runtime-async-only": 257,
     "verified-adapter": 5
   },
@@ -1182,8 +1183,8 @@
     }
   },
   "driver_status_counts": {
-    "matching": 395,
-    "native-addition": 73,
+    "matching": 396,
+    "native-addition": 72,
     "runtime-async-only": 257,
     "verified-adapter": 7
   },
@@ -1485,7 +1486,7 @@
         ]
       },
       "manifest": "crates/libtmux-blocking/Cargo.toml",
-      "manifest_sha256": "43e2ff1b469d43f7e862ecd54365873e4f393eb162c3326e623fd6b4a78c4b7d",
+      "manifest_sha256": "418b5623c5a6979853ff01a6795422eda5ce3581e2d43b03bc6d8759715276bd",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -1572,6 +1573,16 @@
           "attribute": "#[cfg(feature = \"test-support\")]",
           "following": "pub(crate) fn prevent_server_start(mut self) -> Self {",
           "source": "crates/libtmux-blocking/src/internal/configuration.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "use std::ffi::OsString;",
+          "source": "crates/libtmux-blocking/src/internal/configuration_native.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "use std::path::PathBuf;",
+          "source": "crates/libtmux-blocking/src/internal/configuration_native.rs"
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
@@ -3956,7 +3967,7 @@
         ]
       },
       "manifest": "crates/libtmux-tokio/Cargo.toml",
-      "manifest_sha256": "e6e9269ed36f697322ceb63e207b1de7c7f2afb9ec552cbb90938385f4fc2618",
+      "manifest_sha256": "886c79c51c66e5a1837e5b7ca7313733375b87977125cf4f1adbe7e26ff96ebe",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -5763,13 +5774,13 @@
           "tokio_output": null
         },
         {
-          "blocking": "function libtmux_blocking::Server::at: fn(socket: impl AsRef<Path>) -> Result<Self, std::io::Error>",
-          "blocking_output": "Result<Self, std::io::Error>",
+          "blocking": "function libtmux_blocking::Server::at: fn(socket: impl AsRef<Path>) -> Result<Self, libtmux_blocking::Error>",
+          "blocking_output": "Result<Self, libtmux_blocking::Error>",
           "key": "function Server::at",
-          "raw_surface_status": "missing-tokio",
-          "status": "native-addition",
-          "tokio": null,
-          "tokio_output": null
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "function libtmux_tokio::Server::at: fn(socket: impl AsRef<Path>) -> Result<Self, libtmux_tokio::Error>",
+          "tokio_output": "Result<Self, libtmux_tokio::Error>"
         },
         {
           "blocking": "function libtmux_blocking::Server::builder: fn() -> libtmux_blocking::ServerBuilder",
@@ -9456,6 +9467,7 @@
         "impl Display for libtmux_core::VersionError",
         "impl Display for libtmux_core::driver::Error",
         "impl Display for libtmux_core::driver::ListingDecodeError",
+        "impl Display for libtmux_core::driver::ServerConfigurationErrorKind",
         "impl Display for libtmux_core::supervision::CleanupErrors",
         "impl Eq for libtmux_core::CreatedSession",
         "impl Eq for libtmux_core::Effect",
@@ -9656,6 +9668,8 @@
         "struct_field libtmux_core::driver::ScopeError::Operation::0: E",
         "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: libtmux_core::driver::Error",
         "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::operation: E",
+        "struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::bytes: usize",
+        "struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::limit: usize",
         "struct_field libtmux_core::supervision::CleanupErrors::kill: Option<std::io::Error>",
         "struct_field libtmux_core::supervision::CleanupErrors::reap: Option<std::io::Error>",
         "variant libtmux_core::Effect::Created",
@@ -9778,6 +9792,8 @@
         "variant libtmux_core::driver::ServerConfigurationErrorKind::InvalidSocketPath",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::MalformedTmuxVariable",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::NotInsideTmux",
+        "variant libtmux_core::driver::ServerConfigurationErrorKind::RelativeSocketPath",
+        "variant libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::SocketRootUnavailable",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::WorkingDirectoryUnavailable",
         "variant libtmux_core::formats::row::FormatCodecErrorKind::DanglingEscape",
@@ -14730,17 +14746,17 @@
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
       "records": 730,
-      "sha256": "5f7dfa9fa5d894ae06e8ddd21d78443e94061e90087c81f316c4e6ab9f40ae4d"
+      "sha256": "156db7410d253de8e3d36ffc870f0a85de11fbd04dae3d4c70c1408551a55574"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 2936,
-      "sha256": "7918953def48d233be3c6a07ead563a201f884d331883585b857aaecec1d2e80"
+      "records": 2941,
+      "sha256": "4fdf5e5abd6892bbbcd4a491830fcb1cf3be9122e5ef08c548106cbdc25ba3eb"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
-      "records": 659,
-      "sha256": "344872a2f1a60faacfddf161fe511e9dfe192c33430d67c3f5801c0a0c80ea28"
+      "records": 660,
+      "sha256": "b972e7f314b380a3cc783b2dcd553b86df4d6060198ecc3247eb1913f0c4ad17"
     }
   },
   "mapping_policy": {
@@ -14754,7 +14770,7 @@
       "blocking_records": 730,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 659,
+      "tokio_records": 660,
       "uncovered": []
     },
     {
@@ -14762,7 +14778,7 @@
       "blocking_records": 599,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 528,
+      "tokio_records": 529,
       "uncovered": []
     },
     {
@@ -14770,7 +14786,7 @@
       "blocking_records": 621,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 550,
+      "tokio_records": 551,
       "uncovered": []
     },
     {
@@ -14778,7 +14794,7 @@
       "blocking_records": 552,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 514,
+      "tokio_records": 515,
       "uncovered": []
     },
     {
@@ -14786,7 +14802,7 @@
       "blocking_records": 553,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 515,
+      "tokio_records": 516,
       "uncovered": []
     },
     {
@@ -14794,7 +14810,7 @@
       "blocking_records": 659,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 588,
+      "tokio_records": 589,
       "uncovered": []
     },
     {
@@ -14802,7 +14818,7 @@
       "blocking_records": 515,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
@@ -14810,7 +14826,7 @@
       "blocking_records": 536,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 498,
+      "tokio_records": 499,
       "uncovered": []
     },
     {
@@ -14818,7 +14834,7 @@
       "blocking_records": 552,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 514,
+      "tokio_records": 515,
       "uncovered": []
     },
     {
@@ -14826,7 +14842,7 @@
       "blocking_records": 515,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
@@ -14834,7 +14850,7 @@
       "blocking_records": 515,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
@@ -14842,7 +14858,7 @@
       "blocking_records": 585,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 547,
+      "tokio_records": 548,
       "uncovered": []
     },
     {
@@ -14850,7 +14866,7 @@
       "blocking_records": 515,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
@@ -14858,15 +14874,15 @@
       "blocking_records": 636,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 565,
+      "tokio_records": 566,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 5,
-    "matching": 395,
+    "matching": 396,
     "missing-blocking": 2,
-    "missing-tokio": 73,
+    "missing-tokio": 72,
     "runtime-async-only": 257
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
@@ -14987,9 +15003,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 659,
-    "native_additions": 73,
-    "source_records": 659,
+    "covered_records": 660,
+    "native_additions": 72,
+    "source_records": 660,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

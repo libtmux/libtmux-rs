@@ -16,6 +16,15 @@ pub(crate) mod endpoint_resolution {
 
     use super::{OsStr, OsStrExt, Path, PathBuf, ServerIdentity};
 
+    // tmux copies the pathname to sun_path with strlcpy, including its NUL.
+    const SOCKET_PATH_LIMIT: usize = sun_path_len(|address| &address.sun_path) - 1;
+
+    const fn sun_path_len<const LEN: usize>(
+        _: fn(&libc::sockaddr_un) -> &[libc::c_char; LEN],
+    ) -> usize {
+        LEN
+    }
+
     #[derive(Clone, Copy)]
     enum FallbackSocketRoot<'a> {
         SystemTmp,
@@ -83,6 +92,8 @@ pub(crate) mod endpoint_resolution {
         EmptySocketPath,
         #[error("tmux socket path contains a NUL byte")]
         SocketPathContainsNul,
+        #[error("tmux socket path is {bytes} bytes and exceeds the {limit}-byte limit")]
+        SocketPathTooLong { bytes: usize, limit: usize },
         #[error("working directory is not absolute")]
         RelativeWorkingDirectory,
         #[error("socket path and socket name are mutually exclusive")]
@@ -182,6 +193,13 @@ pub(crate) mod endpoint_resolution {
         }
         if let Some(path) = explicit_path {
             let identity = capture_endpoint(path, inputs.cwd)?;
+            let bytes = identity.socket_path().as_os_str().as_bytes().len();
+            if bytes > SOCKET_PATH_LIMIT {
+                return Err(IdentityError::SocketPathTooLong {
+                    bytes,
+                    limit: SOCKET_PATH_LIMIT,
+                });
+            }
             return Ok(ResolvedEndpoint {
                 selector: ResolvedSocketSelector::Path {
                     path: identity.socket_path().to_path_buf(),

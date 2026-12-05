@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::os::unix::ffi::OsStringExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -182,6 +182,8 @@ impl ServerBuilder {
     /// Relative paths are joined to the working directory captured by
     /// [`ServerBuilder::build`]. Naming a socket here leaves
     /// `LIBTMUX_SOCKET_PATH` and `LIBTMUX_SOCKET` unread.
+    /// The resolved path can use up to 107 bytes on Linux and 103 on macOS.
+    /// Construction reports the byte count and limit for an overlong path.
     ///
     /// # Examples
     ///
@@ -358,6 +360,40 @@ impl Server {
     /// ```
     pub fn new() -> Result<Self, Error> {
         Self::builder().build()
+    }
+
+    /// Construct a handle that passes an absolute socket path to tmux as `-S`.
+    ///
+    /// Each request has a five-second timeout and needs an available dispatch
+    /// slot. Construction performs no tmux command.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidServerConfiguration`] when the socket path is
+    /// relative, contains a NUL byte, or exceeds the platform's byte limit.
+    /// The same error covers a working directory that cannot be captured.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_blocking::Server;
+    ///
+    /// let server = Server::at("/tmp/libtmux-rs-test/example.sock")?;
+    /// assert_eq!(server.default_timeout(), std::time::Duration::from_secs(5));
+    /// # Ok::<(), libtmux_blocking::Error>(())
+    /// ```
+    pub fn at(socket: impl AsRef<Path>) -> Result<Self, Error> {
+        let socket = socket.as_ref();
+        if !socket.is_absolute() {
+            return Err(Error::invalid_server_configuration(
+                ServerConfigurationErrorKind::RelativeSocketPath,
+            ));
+        }
+        Self::builder()
+            .socket_path(socket)
+            .default_timeout(Duration::from_secs(5))
+            .dispatch_limits(DispatchLimits::default().acquire_timeout(Some(Duration::ZERO)))
+            .build()
     }
 
     /// Start a consuming server builder.

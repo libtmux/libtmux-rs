@@ -308,25 +308,70 @@ fn builder_rejects_conflicting_selectors_and_invalid_colors_before_execution() {
 }
 
 #[test]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn explicit_socket_path_must_fit_platform_bytes() {
+    let max = if cfg!(target_os = "macos") { 103 } else { 107 };
+    let mut bytes = b"/tmp/libtmux-rs-test/private-socket-".to_vec();
+    bytes.extend_from_slice("é".as_bytes());
+    bytes.push(0xff);
+    bytes.resize(max, b'x');
+    let path = OsString::from_vec(bytes.clone());
+    let server = Server::builder().socket_path(&path).build().unwrap();
+    assert_eq!(server.socket_path().as_os_str(), path);
+
+    bytes.push(b'x');
+    let error = Server::builder()
+        .socket_path(OsString::from_vec(bytes))
+        .tmux_executable("/nonexistent/tmux")
+        .build()
+        .expect_err("an overlong path is refused before launch");
+    assert_configuration_error(
+        &error,
+        ServerConfigurationErrorKind::SocketPathTooLong {
+            bytes: max + 1,
+            limit: max,
+        },
+        &["private-socket"],
+    );
+    let message = error.to_string();
+    assert!(message.contains(&(max + 1).to_string()), "{message}");
+    assert!(message.contains(&max.to_string()), "{message}");
+
+    let cwd = std::env::current_dir().unwrap();
+    let relative = "x".repeat((max + 1).saturating_sub(cwd.as_os_str().len()).max(1));
+    let bytes = cwd.join(&relative).as_os_str().len();
+    let error = Server::builder()
+        .socket_path(relative)
+        .build()
+        .expect_err("a relative socket is checked after resolving it");
+    assert_configuration_error(
+        &error,
+        ServerConfigurationErrorKind::SocketPathTooLong { bytes, limit: max },
+        &[],
+    );
+}
+
+#[test]
 fn default_named_and_explicit_socket_selection_are_distinct() {
-    // A default handle reads both socket variables, so a run that has either
-    // exported checks a child that has not.
-    if std::env::var_os("LIBTMUX_SOCKET").is_some()
-        || std::env::var_os("LIBTMUX_SOCKET_PATH").is_some()
-    {
+    const CHILD_CWD: &str = "LIBTMUX_RS_SERVER_COMMAND_SOCKET_SELECTION_CWD";
+    let Some(child_cwd) = std::env::var_os(CHILD_CWD) else {
+        fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
+        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
         let status = process::Command::new(std::env::current_exe().expect("test executable"))
             .args([
                 "--exact",
                 "default_named_and_explicit_socket_selection_are_distinct",
                 "--nocapture",
             ])
+            .current_dir(directory.path())
+            .env(CHILD_CWD, directory.path())
             .env_remove("LIBTMUX_SOCKET")
             .env_remove("LIBTMUX_SOCKET_PATH")
             .status()
             .expect("child starts");
         assert!(status.success());
         return;
-    }
+    };
     let default = Server::new().expect("default server configuration");
     let named = Server::builder()
         .socket_name("libtmux-task-seven")
@@ -340,7 +385,10 @@ fn default_named_and_explicit_socket_selection_are_distinct() {
     assert_eq!(default.socket_name(), None);
     assert!(default.socket_path().is_absolute());
     assert_eq!(named.socket_name(), Some(OsStr::new("libtmux-task-seven")));
-    assert!(explicit.socket_path().is_absolute());
+    let expected = fs::canonicalize(child_cwd)
+        .expect("fixture directory resolves")
+        .join("relative.sock");
+    assert_eq!(explicit.socket_path(), expected);
     assert_ne!(named, explicit);
 }
 

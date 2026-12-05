@@ -7,7 +7,6 @@
 #![doc = include_str!("../README.md")]
 
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
 use std::process::Output;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -118,7 +117,7 @@ mod executable_fixture;
 mod internal;
 mod mutations;
 mod server;
-use internal::core::{Core, CoreConfiguration};
+use internal::core::Core;
 mod supervisor;
 #[cfg(feature = "test-support")]
 pub mod test;
@@ -297,7 +296,7 @@ impl ActiveRequest {
 ///
 /// let server = Server::at("/tmp/libtmux-rs-dev/example/socket")?;
 /// # let _ = server;
-/// # Ok::<_, std::io::Error>(())
+/// # Ok::<_, libtmux_blocking::Error>(())
 /// ```
 #[derive(Clone)]
 pub struct Server {
@@ -305,24 +304,6 @@ pub struct Server {
 }
 
 impl Server {
-    /// Bind the client to an absolute socket without connecting to it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an invalid-input error for a relative socket path.
-    pub fn at(socket: impl AsRef<Path>) -> Result<Self, std::io::Error> {
-        let socket = socket.as_ref();
-        if !socket.is_absolute() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "expected an absolute tmux socket path",
-            ));
-        }
-        Ok(Self {
-            core: Arc::new(Core::new(CoreConfiguration::explicit(socket.to_owned())?)),
-        })
-    }
-
     /// Choose the tmux client executable for subsequent requests.
     #[must_use]
     pub fn with_executable(mut self, executable: impl Into<OsString>) -> Self {
@@ -771,7 +752,13 @@ mod tests {
     #[test]
     fn relative_socket_cannot_select_an_ambient_server() {
         let error = Server::at("relative/socket").expect_err("relative socket is refused");
-        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(matches!(
+            error,
+            Error::InvalidServerConfiguration {
+                kind: ServerConfigurationErrorKind::RelativeSocketPath,
+                ..
+            }
+        ));
     }
 
     #[test]

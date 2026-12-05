@@ -46,6 +46,15 @@ pub enum ServerConfigurationErrorKind {
     InvalidSocketName,
     /// An explicit socket path was empty or contained a NUL byte.
     InvalidSocketPath,
+    /// `Server::at` requires an absolute socket path.
+    RelativeSocketPath,
+    /// The resolved pathname exceeds the platform's tmux socket limit.
+    SocketPathTooLong {
+        /// The pathname length in bytes.
+        bytes: usize,
+        /// The maximum pathname length, excluding the NUL terminator.
+        limit: usize,
+    },
     /// A config path was empty or contained a NUL byte.
     InvalidConfigPath,
     /// The requested color override was not 256 colors.
@@ -67,6 +76,19 @@ pub enum ServerConfigurationErrorKind {
     /// tmux writes `socket,pid,session`. An empty value, or one with no
     /// socket before the first comma, means something rewrote it.
     MalformedTmuxVariable,
+}
+
+impl fmt::Display for ServerConfigurationErrorKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::RelativeSocketPath => formatter.write_str("tmux socket path must be absolute"),
+            Self::SocketPathTooLong { bytes, limit } => write!(
+                formatter,
+                "tmux socket path is {bytes} bytes and exceeds the {limit}-byte limit"
+            ),
+            other => write!(formatter, "{other:?}"),
+        }
+    }
 }
 
 /// Why a control-mode connection failed.
@@ -414,7 +436,7 @@ pub enum Error {
 
     /// A server builder value was invalid.
     #[non_exhaustive]
-    #[error("invalid server configuration ({kind:?})")]
+    #[error("invalid server configuration ({kind})")]
     InvalidServerConfiguration {
         /// The path-free failure category.
         kind: ServerConfigurationErrorKind,

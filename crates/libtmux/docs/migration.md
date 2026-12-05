@@ -63,8 +63,13 @@ commands, the capture can return a read error and discard the bytes.
 | Configuration | Timeout per request | Stdout limit | Stderr limit |
 | --- | ---: | ---: | ---: |
 | Blocking or Tokio `Server::builder()` | 30 seconds | 32 MiB | 1 MiB |
-| Blocking `Server::at(socket)` | 5 seconds | 32 MiB | 1 MiB |
+| Blocking or Tokio `Server::at(socket)` | 5 seconds | 32 MiB | 1 MiB |
 | Blocking `RequestOptions::default()` passed to a `_with` method | 5 seconds | 1 MiB | 1 MiB |
+
+Both `Server::at` constructors take an absolute socket path and return
+`libtmux::Error`. Builders also accept relative paths and resolve them
+against the working directory captured when they are built. Both forms
+check the resolved socket path against the platform's byte limit.
 
 Both builders accept `default_timeout` and `output_limits`. Explicit blocking
 request options apply to one call. Set `bytes_per_stream` to override both

@@ -148,6 +148,7 @@ tracing = ["dep:tracing"]
 [dependencies]
 getrandom = "0.3"
 futures-core = { version = "0.3", optional = true }
+libc.workspace = true
 libtmux-core.workspace = true
 rustix = { version = "1.1.4", features = ["process"] }
 schemars = { workspace = true, optional = true }

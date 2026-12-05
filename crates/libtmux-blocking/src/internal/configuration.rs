@@ -371,6 +371,12 @@ fn map_identity_error(error: &IdentityError) -> ServerConfigurationErrorKind {
         IdentityError::EmptySocketPath | IdentityError::SocketPathContainsNul => {
             ServerConfigurationErrorKind::InvalidSocketPath
         }
+        IdentityError::SocketPathTooLong { bytes, limit } => {
+            ServerConfigurationErrorKind::SocketPathTooLong {
+                bytes: *bytes,
+                limit: *limit,
+            }
+        }
         IdentityError::RelativeWorkingDirectory => {
             ServerConfigurationErrorKind::WorkingDirectoryUnavailable
         }

@@ -1329,6 +1329,7 @@ impl Display for libtmux_core::control::Subscription
 impl Display for libtmux_core::driver::Error
 impl Display for libtmux_core::driver::ListingDecodeError
 impl Display for libtmux_core::driver::ObjectKind
+impl Display for libtmux_core::driver::ServerConfigurationErrorKind
 impl Display for libtmux_core::driver::ServerGoneKind
 impl Display for libtmux_core::options::OptionValueRefusal
 impl Display for libtmux_core::plan::PlanValidationError
@@ -2439,6 +2440,8 @@ struct_field libtmux_core::driver::ScopeError::Creation::0: libtmux_core::driver
 struct_field libtmux_core::driver::ScopeError::Operation::0: E
 struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: libtmux_core::driver::Error
 struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::operation: E
+struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::bytes: usize
+struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::limit: usize
 struct_field libtmux_core::options::OptionValue::Flag::0: bool
 struct_field libtmux_core::options::OptionValue::Number::0: i64
 struct_field libtmux_core::options::OptionValue::Text::0: libtmux_core::TmuxText
@@ -2756,6 +2759,8 @@ variant libtmux_core::driver::ServerConfigurationErrorKind::InvalidSocketName
 variant libtmux_core::driver::ServerConfigurationErrorKind::InvalidSocketPath
 variant libtmux_core::driver::ServerConfigurationErrorKind::MalformedTmuxVariable
 variant libtmux_core::driver::ServerConfigurationErrorKind::NotInsideTmux
+variant libtmux_core::driver::ServerConfigurationErrorKind::RelativeSocketPath
+variant libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong
 variant libtmux_core::driver::ServerConfigurationErrorKind::SocketRootUnavailable
 variant libtmux_core::driver::ServerConfigurationErrorKind::WorkingDirectoryUnavailable
 variant libtmux_core::driver::ServerGoneKind::Lost

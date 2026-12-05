@@ -86,7 +86,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let sessions = runtime.block_on(async {
-        let server = Server::builder().socket_path(socket).build()?;
+        let server = Server::at(socket)?;
         Error::after_cleanup(server.sessions().await, server.shutdown().await)
     })?;
     let mut stdout = io::stdout().lock();
@@ -101,6 +101,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <!-- /tokio-example -->
 
 Run `cargo run -- /absolute/path/to/socket` with an endpoint you already use.
+`Server::at` gives each request five seconds and requires an available
+dispatch slot. Use the builder to choose another timeout.
 The program creates no daemon or session and needs no `test-support` feature.
 
 ### Create a session

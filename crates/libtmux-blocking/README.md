@@ -32,7 +32,8 @@ native pipes and deadlines. Its normal dependency graph contains no Tokio.
 The default `query` feature lets you [filter panes and session trees](#filter-panes-and-session-trees)
 with typed fields.
 
-[`Server::at`] gives each request five seconds. The builder gives it 30 seconds.
+[`Server::at`] gives each request five seconds and requires an available
+dispatch slot. The builder's default timeout is 30 seconds.
 Both collect up to 32 MiB of stdout and one MiB of stderr. Explicit
 [`RequestOptions`] passed to methods such as [`Server::capture_with`] default
 to five seconds and one MiB per stream.

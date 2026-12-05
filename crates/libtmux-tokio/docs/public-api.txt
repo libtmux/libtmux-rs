@@ -152,6 +152,7 @@ function libtmux_tokio::Pane::window_index: const fn(&self) -> i32
 function libtmux_tokio::Server::access_rules: async fn(&self) -> Result<Vec<libtmux_tokio::AccessRule>, libtmux_tokio::Error>
 function libtmux_tokio::Server::append_array_option: async fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::array_option: async fn(&self, name: &str) -> Result<libtmux_tokio::SparseValues<libtmux_tokio::TmuxText>, libtmux_tokio::Error>
+function libtmux_tokio::Server::at: fn(socket: impl AsRef<Path>) -> Result<Self, libtmux_tokio::Error>
 function libtmux_tokio::Server::attached_sessions: async fn(&self) -> Result<Vec<libtmux_tokio::Session>, libtmux_tokio::Error>
 function libtmux_tokio::Server::bind_key: async fn(&self, table: &str, key: &str, command: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::buffer: async fn(&self, name: impl AsRef<[u8]>) -> Result<Option<Vec<u8>>, libtmux_tokio::Error>

@@ -159,7 +159,7 @@ function libtmux_blocking::Pane::window_index: const fn(&self) -> i32
 function libtmux_blocking::Server::access_rules: fn(&self) -> Result<Vec<libtmux_blocking::AccessRule>, libtmux_blocking::Error>
 function libtmux_blocking::Server::append_array_option: fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::array_option: fn(&self, name: &str) -> Result<libtmux_blocking::SparseValues<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
-function libtmux_blocking::Server::at: fn(socket: impl AsRef<Path>) -> Result<Self, std::io::Error>
+function libtmux_blocking::Server::at: fn(socket: impl AsRef<Path>) -> Result<Self, libtmux_blocking::Error>
 function libtmux_blocking::Server::attached_sessions: fn(&self) -> Result<Vec<libtmux_blocking::Session>, libtmux_blocking::Error>
 function libtmux_blocking::Server::bind_key: fn(&self, table: &str, key: &str, command: impl Into<OsString>) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::Server::buffer: fn(&self, name: impl AsRef<[u8]>) -> Result<Option<Vec<u8>>, libtmux_blocking::Error>

@@ -40,9 +40,10 @@ Add `libtmux` to use the default blocking client.
 $ cargo add libtmux@0.2.0-alpha.1
 ```
 
-[`blocking::Server::at`][server-at] binds the client to your socket. Save this
-as `src/main.rs`; it creates a detached session, reads its panes and
-kills the session. The reader code and its normal dependencies need no Tokio.
+[`blocking::Server::at`][server-at] and `tokio::Server::at` take an absolute
+socket path and return the facade's `Error`. Save this as `src/main.rs` to
+create a detached session, read its panes and kill it. The reader code and
+its normal dependencies need no Tokio.
 
 [server-at]: https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-at/
 
