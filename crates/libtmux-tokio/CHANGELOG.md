@@ -7,7 +7,11 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
-No entries for `libtmux-tokio`.
+### Fixed
+
+- The README's filtering programs use a private tmux daemon and clean up its
+  socket. Tokio documentation tests cover builds with and without the `query`
+  feature. (#166)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
