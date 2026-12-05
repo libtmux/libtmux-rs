@@ -16,10 +16,13 @@ use libtmux_tokio::{NewWindowOptions, Server};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let pid = std::process::id();
+    let server = Server::builder()
+        .socket_name(format!("libtmux-recover-{pid}"))
+        .config_file("/dev/null")
+        .build()?;
     println!("server on {}", server.socket_path().display());
 
-    let pid = std::process::id();
     server
         .with_session(format!("libtmux-home-{pid}"), async |home| {
             server
@@ -67,33 +70,28 @@ async fn recover(
         ),
     }
 
-    // A link is not an object, and this is the distinction that costs people.
-    // One window, linked into two sessions: dropping one link leaves the
-    // window running in the other, so "the link is gone" must not read as
-    // "the window is gone" or a caller discards a handle that still works.
     let shared = home.new_window(NewWindowOptions::new("shared")).await?;
-    shared.link_to(elsewhere, None).await?;
+    shared.link_to(elsewhere, Some(7)).await?;
+    shared.link_to(elsewhere, Some(8)).await?;
 
-    let links = server.windows().await?;
-    let count = links.iter().filter(|w| w.id() == shared.id()).count();
-    println!("  {} is linked {count} times", shared.id());
-
-    let from_home = elsewhere
-        .windows()
+    let links: Vec<_> = server
+        .window_links()
         .await?
         .into_iter()
-        .find(|w| w.id() == shared.id())
-        .ok_or("the shared window is linked here")?;
-    // Kept deliberately: `unlink` consumes the handle, and the second attempt
-    // is the one with something to say.
-    let same_link = from_home.clone();
-    from_home.link().unlink().await?;
+        .filter(|link| link.snapshot().window() == shared.key())
+        .collect();
+    println!("  {} is linked {} times", shared.id(), links.len());
 
-    // Unlinking the same link twice: the second attempt fails, and what it
-    // says decides whether the caller should stop. The window is still
-    // running under the other session's link, so an error that read as "gone"
-    // here would tell a caller to discard a handle that still works.
-    match same_link.link().unlink().await {
+    let withdrawn = links
+        .into_iter()
+        .find(|link| link.snapshot().session() == elsewhere.id() && link.snapshot().index() == 7)
+        .ok_or("the destination has no link at index 7")?;
+    let saved = withdrawn.clone();
+    withdrawn.unlink().await?;
+    println!("  withdrew {}", saved.snapshot().target());
+
+    // The saved placement has gone while the window and its panes survive.
+    match saved.unlink().await {
         Ok(()) => println!("  unlinked the same link twice, which would be a bug"),
         Err(error) => {
             println!("  second unlink says: {error}");
@@ -103,8 +101,28 @@ async fn recover(
         }
     }
 
-    let alive = server.window_by_id(shared.id()).await?.is_some();
-    println!("  and the window is still alive: {alive}");
+    let remaining: Vec<_> = server
+        .window_links()
+        .await?
+        .into_iter()
+        .filter(|link| link.snapshot().window() == shared.key())
+        .collect();
+    println!(
+        "  {} is linked {} times after unlink",
+        shared.id(),
+        remaining.len()
+    );
+    for link in remaining {
+        println!(
+            "    {} still links to {}",
+            link.snapshot().target(),
+            shared.id()
+        );
+    }
+
+    let panes = shared.panes().await?;
+    let pane_ids: Vec<_> = panes.iter().map(|pane| pane.id().to_string()).collect();
+    println!("  panes in {}: {}", shared.id(), pane_ids.join(", "));
 
     Ok(())
 }

@@ -597,8 +597,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 Against a healthy server the interesting arms do not run.
-[`examples/recover.rs`][example-recover] makes each failure happen, including
-the costly one: a link is gone and its window is still running.
+[`examples/recover.rs`][example-recover] compares `Server::window_links()`
+before and after unlinking one index. The surviving links still reach the
+same window and panes.
 [The contract][contract-errors] has the details.
 
 ## Choosing how commands reach tmux
