@@ -26,6 +26,9 @@ version to avoid one.
 
 ### Changed
 
+- `just example-width` checks example programs, Markdown code blocks, and
+  Rust examples in a doc comment or a literal `doc` attribute.
+  [PR #50](https://github.com/libtmux/libtmux-rs/pull/50)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
