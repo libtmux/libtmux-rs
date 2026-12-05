@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use criterion::{BenchmarkId, Criterion, criterion_main};
 use libtmux_tokio::control::PaneOutput;
 use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Pane, PaneWait};
+use libtmux_tokio::{ControlLimits, Pane, PaneWait};
 
 /// How long a wait is given before it is called a failure rather than a
 /// measurement. Generous: a sample that times out is a broken bench, not a
@@ -97,7 +97,7 @@ async fn polled(pane: &Pane) -> Duration {
 /// The marker is what makes this a flood measurement rather than a race with
 /// the echo: waiting for `200000` would match the `seq 1 200000` tmux echoes
 /// before the shell has printed anything at all.
-fn flood(lines: u64) -> (String, String) {
+fn flood(lines: usize) -> (String, String) {
     let (print_marker, needle) = dispatch();
     let command = format!("seq 1 {lines} && {print_marker}");
     assert!(
@@ -108,7 +108,7 @@ fn flood(lines: u64) -> (String, String) {
 }
 
 /// Print `lines` lines and poll until the marker after the last of them.
-async fn flooded(pane: &Pane, lines: u64) -> Duration {
+async fn flooded(pane: &Pane, lines: usize) -> Duration {
     let (command, needle) = flood(lines);
 
     let started = Instant::now();
@@ -192,7 +192,7 @@ fn waits(criterion: &mut Criterion) {
             bench
                 .to_async(&runtime)
                 .iter_custom(|iterations| async move {
-                    let mut output = subscribe(pane).await;
+                    let mut output = subscribe(pane, ControlLimits::default()).await;
                     let mut total = Duration::ZERO;
                     for _ in 0..iterations {
                         total += bounded_sample(streamed(pane, &mut output, dispatch())).await;
@@ -211,7 +211,7 @@ fn waits(criterion: &mut Criterion) {
         .sample_size(10)
         .measurement_time(Duration::from_secs(30));
 
-    for lines in [20_000_u64, 200_000] {
+    for lines in [20_000_usize, 200_000] {
         group.bench_with_input(BenchmarkId::new("polled", lines), &lines, |bench, lines| {
             let lines = *lines;
             bench
@@ -234,7 +234,7 @@ fn waits(criterion: &mut Criterion) {
                     bench
                         .to_async(&runtime)
                         .iter_custom(move |iterations| async move {
-                            let mut output = subscribe(pane).await;
+                            let mut output = subscribe(pane, flood_limits(lines)).await;
                             let mut total = Duration::ZERO;
                             for _ in 0..iterations {
                                 total +=
@@ -255,9 +255,22 @@ fn waits(criterion: &mut Criterion) {
         .expect("tmux fixture shuts down");
 }
 
+/// Retain one complete flood even if tmux splits its output into single bytes.
+fn flood_limits(lines: usize) -> ControlLimits {
+    // Each decimal line ends in CRLF. Allow another KiB for the echoed
+    // command, marker, prompt and session notices.
+    let payload = lines * (lines.to_string().len() + 2) + 1024;
+    // A one-byte %output record includes a pane ID and up to four escape bytes.
+    ControlLimits::default()
+        .max_events(payload)
+        .max_event_bytes(payload * 32)
+}
+
 /// Open a doorbell on the pane for the batch about to be timed.
-async fn subscribe(pane: &Pane) -> PaneOutput {
-    pane.stream_output().await.expect("a control connection")
+async fn subscribe(pane: &Pane, limits: ControlLimits) -> PaneOutput {
+    pane.stream_output_with_limits(limits)
+        .await
+        .expect("a control connection")
 }
 
 /// Close it, so no lane runs beside a subscription nobody is draining.

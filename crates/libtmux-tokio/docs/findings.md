@@ -971,6 +971,11 @@ processes the input. The sample ends when tmux has acknowledged the command
 and the reader has seen its marker. A gap in the output invalidates the sample.
 Both streaming benchmarks stop after 20 seconds if either is still pending.
 
+The single-marker sample uses the default queue limits. The flood
+subscription allows one notice per possible output byte and 32 wire
+bytes per notice. At 200,000 lines the limits are 1,601,024 notices and
+about 49 MiB of wire data. The queue allocates space as notices arrive.
+
 Earlier flood samples could finish on the terminal's echo of the typed
 command while `seq` was still running. Use the benchmark above to compare
 the two waits on the tmux release and machine under study.
