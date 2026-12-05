@@ -7,7 +7,8 @@ apply here, and its `uv`, `pytest` and `ruff` conventions apply only to the
 support scripts under `scripts/`.
 
 For how the prose reads — README, changelog, release notes, commit messages,
-rustdoc, and source comments — see [`WRITING.md`](WRITING.md).
+rustdoc, and source comments — see [`WRITING.md`](WRITING.md). For crate
+ownership, boundaries, and review decisions, see [`REVIEW.md`](../REVIEW.md).
 
 ## Getting set up
 
@@ -176,6 +177,42 @@ ordinary operations use public clients and scoped cleanup.
 
 A passing gate is evidence only once it has been shown capable of failing.
 Pair a new test with a deliberate break that proves it bites.
+
+For bug fixes and behavioural changes (against `origin/master`, or
+`<pre_fix_head>` when fixing a defect introduced earlier in the same pull
+request), temporarily restore modified non-test Rust sources and remove newly
+added production sources while keeping `tests/` and `*_tests.rs` files intact:
+
+```console
+$ : "${BITE_TEST:?set BITE_TEST to the regression test}" && \
+  wt=$(mktemp -d) && \
+  git worktree add --quiet --detach "$wt" HEAD && \
+  ( cd "$wt" && \
+    base=${BITE_BASE:-origin/master} && \
+    git diff --name-only --no-renames "$base" HEAD | \
+    grep -E '^crates/.*\.rs$' | \
+    grep -Ev '(^|/)tests/|(^|/)([^/]*_)?tests\.rs$' \
+      > bite.files && \
+    git restore --source="$base" --worktree \
+      --pathspec-from-file=bite.files && \
+    { { cargo test --locked --workspace --tests \
+          --all-features "$BITE_TEST"; } 2>&1 | \
+      tee bite.log; \
+      grep -E '^test .* \.\.\. FAILED' bite.log | \
+        grep -F -- "$BITE_TEST"; } ); \
+  bite=$?; \
+  git worktree remove --force "$wt"; \
+  test "$bite" -eq 0
+```
+
+This runs in a disposable `git worktree` at `HEAD`, so the checkout and any
+uncommitted edit stay untouched; commit the change first. Set `BITE_TEST` to
+the test function's name. `BITE_BASE` defaults to `origin/master`; set it to
+the pre-fix commit when the defect was introduced earlier in the same pull
+request. The command succeeds only when the runner reports that test as failed,
+and it prints the failure line. A missing runner, a build error or an import
+error prints no such line, so it is not a bite. Check that the printed failure
+is the assertion that describes the defect.
 
 ### The fixture root
 
@@ -671,9 +708,10 @@ Commit format is in [`WRITING.md`](WRITING.md).
 
 ## Review
 
-The diff of `public-api.txt` is the review artefact for an API change, and the
-changelog entry is the review artefact for a behavioral one. A reviewer reads
-both before the implementation.
+Check changes against [`REVIEW.md`](../REVIEW.md) before opening or reviewing a
+pull request. The diff of `public-api.txt` is the review artefact for an API
+change, and the changelog entry is the review artefact for a behavioral one. A
+reviewer reads both before the implementation.
 
 Two questions a reviewer is expected to ask: has this test been shown to fail,
 and does the comment that came with it survive the gates in

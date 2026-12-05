@@ -47,6 +47,7 @@ Cargo commands.
 - For building, testing, the gates a change must pass, the language floor,
   dependencies, releases, or opening a pull request, follow
   [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md).
+- Design, planning, and pull request review decisions: [REVIEW.md](REVIEW.md).
 
 Each is the single home for its subject. Where a rule appears to be stated
 twice, the file named above governs.
@@ -65,22 +66,22 @@ twice, the file named above governs.
   libtmux runs on a developer's machine, and a socket collision reads as a bug
   in whatever ran next.
 
-## Python typing
+## Rust typing and error handling
 
-Give callers the most precise signature that covers supported behavior. Use
-`object` for a parameter only when every value is valid or when the function
-accepts unknown input for validation. Narrow unknown values before using them.
-Reserve `Any` for an inherently dynamic interface where Python cannot express
-the input contract. Explain the reason there and keep unchecked values out of
-the rest of the API.
+Express contracts in idiomatic static Rust types while matching the observable
+tmux semantics the ports document at [libtmux.org](https://libtmux.org). Accept
+borrowed slices (`&str`, `&[u8]`) or narrow domain identifiers at input
+boundaries, and cross raw tmux byte boundaries with `TmuxText` rather than
+assuming valid UTF-8. Mark enums and field-carrying snapshots owned by tmux
+`#[non_exhaustive]`, and keep handle fields private behind accessors.
 
-Before weakening a type, inspect real callers and try a precise alternative.
-A union can describe known alternatives, a protocol can name the operations a
-caller must provide, and a type parameter can preserve the relationship between
-an input and its result. Try both a supported call and a plausible misuse with
-ty. Check what downstream callers infer, whether the error is understandable,
-and whether existing valid calls still work. Never widen a type, cast a value,
-or suppress a diagnostic solely to make the checker pass.
+Return `Result<T, Error>` from fallible operations so callers can branch on
+`Error::kind` and `Error::is_object_gone`; do not collapse failed listings into
+empty collections. Workspace lints forbid `unsafe_code` and deny `.unwrap()`,
+`.expect()`, and `panic!` outside tests; do not discard fallible results with
+`let _ =` on wire, byte, or subprocess paths. Fix `rustc`, `clippy`, and
+`rustdoc` diagnostics at their cause rather than widening types or adding
+`#[allow(...)]` suppressions.
 
 ## References
 
