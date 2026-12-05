@@ -253,7 +253,8 @@ impl Session {
     /// let pane = session.panes()?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
-    /// let found = Session::from_env_value(server, Some(pane.id().as_ref()))?;
+    /// let found =
+    ///     Session::from_env_value(server, Some(pane.id().as_ref()))?;
     ///
     /// assert_eq!(found.expect("the session exists").id(), session.id());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -410,7 +411,9 @@ impl Session {
     /// session.new_window("build")?;
     ///
     /// let fields = libtmux_blocking::Window::filter_fields();
-    /// let found = session.search_windows(&fields.window_name.eq("build"))?;
+    /// let found = session
+    ///     .search_windows(&fields.window_name.eq("build"))
+    ///     ?;
     /// assert_eq!(found.len(), 1);
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())

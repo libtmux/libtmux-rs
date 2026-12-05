@@ -153,7 +153,9 @@ impl Pane {
     /// let everything = pane.capture_with(CaptureOptions::history())?;
     /// assert!(everything.len() >= visible.len());
     ///
-    /// let last_ten = pane.capture_with(CaptureOptions::visible().start(-10))?;
+    /// let last_ten = pane
+    ///     .capture_with(CaptureOptions::visible().start(-10))
+    ///     ?;
     /// assert!(last_ten.len() >= visible.len());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;

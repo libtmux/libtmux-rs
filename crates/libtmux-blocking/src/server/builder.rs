@@ -417,11 +417,12 @@ impl Server {
     ///
     /// ```
     /// # use std::ffi::OsString;
-    /// let outside =
-    ///     libtmux_blocking::Server::from_env_value(None::<OsString>);
+    /// use libtmux_blocking::Server;
+    ///
+    /// let outside = Server::from_env_value(None::<OsString>);
     /// assert!(outside.is_err(), "a process outside tmux has no TMUX value");
     ///
-    /// let inside = libtmux_blocking::Server::from_env_value(Some(
+    /// let inside = Server::from_env_value(Some(
     ///     "/tmp/tmux-1000/default,7,$0",
     /// ))?;
     /// assert_eq!(

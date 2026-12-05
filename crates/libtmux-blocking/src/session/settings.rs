@@ -246,7 +246,8 @@ impl Session {
     ///         ReplaceMode::Replace)
     ///     ?;
     ///
-    /// let written = session.hook("alert-bell")?.expect("the hook is set");
+    /// let written =
+    ///     session.hook("alert-bell")?.expect("the hook is set");
     /// assert_eq!(written.len(), 2);
     /// assert!(written.get(1).is_none(), "the gap is kept");
     ///

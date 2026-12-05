@@ -260,7 +260,8 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///         .command("exec /bin/sh"),
 ///     |session| {
 ///         let pane = session
-///             .panes()?
+///             .panes()
+///             ?
 ///             .into_iter()
 ///             .next()
 ///             .ok_or("session has no pane")?;
@@ -272,7 +273,8 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///             PaneWait::Arrived
 ///         );
 ///         assert!(
-///             pane.capture()?
+///             pane.capture()
+///                 ?
 ///                 .iter()
 ///                 .any(|line| line.as_bytes() == b"ready")
 ///         );
@@ -364,7 +366,8 @@ impl Pane {
     /// let expected = session.panes()?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
-    /// let found = Pane::from_env_value(server, Some(expected.id().as_ref()))?;
+    /// let found =
+    ///     Pane::from_env_value(server, Some(expected.id().as_ref()))?;
     ///
     /// assert_eq!(found.expect("the pane exists").id(), expected.id());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -520,7 +523,9 @@ impl Pane {
     ///
     /// // Splitting below leaves the original touching the top and not the
     /// // bottom, and the new one the other way round.
-    /// let lower = window.split(SplitOptions::new(SplitDirection::Below))?;
+    /// let lower = window
+    ///     .split(SplitOptions::new(SplitDirection::Below))
+    ///     ?;
     /// let upper = window
     ///     .panes()
     ///     ?
@@ -782,7 +787,8 @@ impl Pane {
     /// let pane = session.panes()?.remove(0);
     /// pane.split(
     ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
-    /// )?;
+    /// )
+    /// ?;
     ///
     /// let mut pane = pane.refreshed()?;
     /// let before = pane.height();
@@ -836,7 +842,8 @@ impl Pane {
     /// let pane = session.panes()?.remove(0);
     /// pane.split(
     ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
-    /// )?;
+    /// )
+    /// ?;
     ///
     /// let mut pane = pane.refreshed()?;
     /// pane.toggle_zoom()?;

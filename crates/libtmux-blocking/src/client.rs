@@ -34,7 +34,9 @@ use crate::{Command, ObjectError as Error, ObjectKind};
 /// let name = format!("rustdoc-client-{}", std::process::id());
 /// let server = Server::builder().socket_name(name.as_str()).build()?;
 /// server.with_session(
-///     NewSession::new(name).size(120, 40).command("exec /bin/sh"),
+///     NewSession::new(name)
+///         .size(120, 40)
+///         .command("exec /bin/sh"),
 ///     |session| {
 ///         for client in server.clients()? {
 ///             println!(
@@ -308,15 +310,15 @@ impl Client {
     /// # let version = server.capabilities()?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_blocking::since::CONTROL_ACQUISITION);
     /// # if eligible {
-    /// let control = libtmux_blocking::control::ControlMode::attach(
-    ///     server,
-    ///     session.id(),
-    /// )?;
+    /// let control =
+    ///     libtmux_blocking::control::ControlMode::attach(server, session.id())
+    ///         ?;
     /// let client = server.clients()?.into_iter()
     ///     .find(|client| server.owns_control_client(client.pid()))
     ///         .ok_or("client disappeared")?;
     ///
-    /// let attached = client.attached_session()?.expect("it is attached");
+    /// let attached =
+    ///     client.attached_session()?.expect("it is attached");
     /// assert_eq!(attached.id(), session.id());
     /// control.shutdown()?;
     /// # }

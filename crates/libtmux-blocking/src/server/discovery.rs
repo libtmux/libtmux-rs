@@ -403,7 +403,10 @@ pub struct SessionTree {
 /// # let name = format!("doc-server-window-tree-{}", std::process::id());
 /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
-/// let window = session.active_window()?.expect("a session has a window");
+/// let window = session
+///     .active_window()
+///     ?
+///     .expect("a session has a window");
 /// window.split(SplitDirection::Below)?;
 ///
 /// let tree = server.hierarchy()?;
