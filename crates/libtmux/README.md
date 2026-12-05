@@ -334,8 +334,8 @@ Terminating the process during the preview can leave the palette in place.
 
 Look up a release rule offline or ask either native client for the rules that
 apply to its running daemon. `Server::daemon_capabilities` returns `None` on
-an empty socket. `Server::capabilities` reports the configured executable's
-version.
+an empty socket. On an ordinary handle, `Server::capabilities` reports the
+configured executable's version.
 
 ```rust
 use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
