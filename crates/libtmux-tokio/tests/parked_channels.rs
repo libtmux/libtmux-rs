@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use libtmux_tokio::test::{TestServer, install_executable, retry_until};
+use libtmux_tokio::test::{TestServer, install_executable, retry_until, scaled};
 use libtmux_tokio::{ChannelWait, Command, DispatchLimits, Error, Server};
 
 fn quote(path: &Path) -> String {
@@ -46,9 +46,24 @@ fn client(
     install_executable(
         &executable,
         &format!(
-            "#!/bin/sh\ncase \"$*\" in *'wait-for -- parked-'*|*'wait-for -L -- parked-'*) printf '%s\\n' \"$$\" >> {};; esac\nexec {} \"$@\"\n",
-            quote(&directory.join("pids")),
-            quote(&binary),
+            "#!/bin/sh
+case \"$*\" in
+  *'libtmux-generation:'*)
+    if [ -f {stall} ]; then
+      : > {preflight}
+      exec /bin/sleep 120
+    fi
+    ;;
+  *'wait-for -- parked-'*|*'wait-for -L -- parked-'*)
+    printf '%s\\n' \"$$\" >> {pids}
+    ;;
+esac
+exec {binary} \"$@\"
+",
+            stall = quote(&directory.join("stall-preflight")),
+            preflight = quote(&directory.join("preflight")),
+            pids = quote(&directory.join("pids")),
+            binary = quote(&binary),
         ),
     )
     .expect("native witness wrapper installed");
@@ -56,7 +71,7 @@ fn client(
         .socket_path(guard.socket_path())
         .config_file("/dev/null")
         .tmux_executable(executable)
-        .dispatch_limits(limits.max_in_flight(1))
+        .dispatch_limits(limits)
         .default_timeout(timeout)
         .build()
         .expect("bounded client configured")
@@ -67,35 +82,32 @@ async fn distinct_timed_out_waits_cannot_accumulate_unlimited_native_clients() {
     let guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
-    let server = client(
-        &guard,
-        directory.path(),
-        DispatchLimits::default(),
-        Duration::from_secs(5),
-    );
+    let witness = directory.path().join("pids");
+    let budget = scaled(Duration::from_secs(3));
+    let server = client(&guard, directory.path(), DispatchLimits::default(), budget);
     let limit = DispatchLimits::DEFAULT_PARKED;
+    let mut waiters = tokio::task::JoinSet::new();
     for index in 0..limit {
-        assert_eq!(
+        let server = server.clone();
+        waiters.spawn(async move {
             server
-                .clone()
-                .wait_for_channel(&format!("parked-{index}"), Duration::from_millis(100))
+                .wait_for_channel(&format!("parked-{index}"), budget)
                 .await
-                .expect("a distinct channel is admitted"),
+        });
+    }
+    retry_until(Duration::from_secs(2), async || {
+        pids(&witness).len() >= limit
+    })
+    .await
+    .expect("all native waits start before their callers time out");
+    while let Some(outcome) = waiters.join_next().await {
+        assert_eq!(
+            outcome.expect("waiter joins").expect("channel is admitted"),
             ChannelWait::TimedOut
         );
     }
-    retry_until(Duration::from_secs(2), async || {
-        pids(&directory.path().join("pids")).len() >= limit
-    })
-    .await
-    .expect("the admitted native waits started");
-    let excess = server
-        .wait_for_channel("parked-excess", Duration::from_millis(100))
-        .await;
-    let actual = pids(&directory.path().join("pids"))
-        .into_iter()
-        .filter(|pid| live(*pid))
-        .count();
+    let excess = server.wait_for_channel("parked-excess", budget).await;
+    let actual = pids(&witness).into_iter().filter(|pid| live(*pid)).count();
     server.shutdown().await.expect("all parked clients reaped");
     guard.shutdown().await.expect("private daemon stops");
     assert_eq!(
@@ -103,7 +115,39 @@ async fn distinct_timed_out_waits_cannot_accumulate_unlimited_native_clients() {
         "distinct timed-out waits retain live clients"
     );
     let error = excess.expect_err("an excess distinct channel must be refused before spawn");
+    assert!(matches!(error, Error::ParkedLimitExceeded { limit: actual } if actual == limit));
     assert!(error.is_transient(), "no client was submitted");
+}
+
+#[tokio::test]
+async fn a_preflight_timeout_starts_no_native_waiter() {
+    let guard = TestServer::new().await.expect("private daemon starts");
+    guard.session("keeper").await.expect("private session");
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let server = client(
+        &guard,
+        directory.path(),
+        DispatchLimits::default(),
+        scaled(Duration::from_secs(5)),
+    );
+    std::fs::write(directory.path().join("stall-preflight"), b"").expect("stall generation");
+    let wait = tokio::time::timeout(
+        scaled(Duration::from_secs(3)),
+        server.wait_for_channel("parked-preflight", scaled(Duration::from_secs(1))),
+    )
+    .await;
+    server.shutdown().await.expect("preflight client reaped");
+    guard.shutdown().await.expect("private daemon stops");
+    assert!(
+        directory.path().join("preflight").is_file(),
+        "generation probe reached the stall"
+    );
+    assert_eq!(
+        wait.expect("the wait uses its caller budget")
+            .expect("preflight timeout"),
+        ChannelWait::TimedOut
+    );
+    assert!(pids(&directory.path().join("pids")).is_empty());
 }
 
 fn full(error: &Error) {
@@ -133,7 +177,7 @@ async fn signals_and_joins(left: &Server, right: &Server, directory: &Path) {
     assert!(admitted.iter().all(|pid| live(*pid)));
     full(
         &left
-            .wait_for_channel("parked-excess", Duration::from_millis(50))
+            .wait_for_channel("parked-excess", left.default_timeout())
             .await
             .expect_err("a distinct channel cannot bypass the shared limit"),
     );
@@ -151,7 +195,7 @@ async fn signals_and_joins(left: &Server, right: &Server, directory: &Path) {
         .expect("the signalled client was reaped");
     full(
         &right
-            .wait_for_channel("parked-excess", Duration::from_millis(50))
+            .wait_for_channel("parked-excess", right.default_timeout())
             .await
             .expect_err("a kept signal still occupies its place"),
     );
@@ -202,7 +246,7 @@ async fn cloned_waits_keep_signals_and_leave_a_lane_for_release() {
     let server = client(
         &guard,
         directory.path(),
-        DispatchLimits::default().max_parked(2),
+        DispatchLimits::default().max_parked(2).max_in_flight(1),
         Duration::from_secs(3),
     );
     signals_and_joins(&server, &server.clone(), directory.path()).await;
@@ -231,7 +275,7 @@ async fn control_derived_waits_share_the_native_parked_budget() {
     let server = client(
         &guard,
         directory.path(),
-        DispatchLimits::default().max_parked(2),
+        DispatchLimits::default().max_parked(2).max_in_flight(1),
         Duration::from_secs(3),
     );
     let (sender, events) = ControlMode::attach(&server, session.id())
@@ -256,7 +300,7 @@ async fn a_cancelled_locker_retains_capacity_until_its_deferred_unlock() {
     let server = client(
         &guard,
         directory.path(),
-        DispatchLimits::default().max_parked(2),
+        DispatchLimits::default().max_parked(2).max_in_flight(1),
         Duration::from_secs(3),
     );
     server
@@ -280,7 +324,7 @@ async fn a_cancelled_locker_retains_capacity_until_its_deferred_unlock() {
     );
     full(
         &server
-            .wait_for_channel("parked-excess", Duration::from_millis(50))
+            .wait_for_channel("parked-excess", server.default_timeout())
             .await
             .expect_err("two native clients fill the pool"),
     );
@@ -319,7 +363,7 @@ async fn a_raw_wait_uses_parked_capacity_and_keeps_its_ordinary_deadline() {
     let server = client(
         &guard,
         directory.path(),
-        DispatchLimits::default().max_parked(1),
+        DispatchLimits::default().max_parked(1).max_in_flight(1),
         Duration::from_millis(250),
     );
     let waiting = server.clone();
@@ -372,7 +416,7 @@ async fn fresh_discovery_retires_a_kept_signal_from_the_replaced_daemon() {
     let server = client(
         &guard,
         directory.path(),
-        DispatchLimits::default().max_parked(1),
+        DispatchLimits::default().max_parked(1).max_in_flight(1),
         Duration::from_secs(3),
     );
     let original = server.generation().await.expect("original generation");
@@ -393,7 +437,7 @@ async fn fresh_discovery_retires_a_kept_signal_from_the_replaced_daemon() {
         .expect("signal retained after reaping");
     assert!(matches!(
         server
-            .wait_for_channel("parked-other", Duration::from_millis(50))
+            .wait_for_channel("parked-other", server.default_timeout())
             .await,
         Err(Error::ParkedLimitExceeded { limit: 1 })
     ));
