@@ -16,7 +16,16 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Changed
+
+- **Breaking.** `Workspace::from_file` and `Workspace::from_file_strict`
+  return `ConfigError::File { path, source }` for parse and validation
+  errors. Match the file variant first and match `source.as_ref()` for
+  `ConfigError::Yaml`, `ConfigError::DocumentCount` or
+  `ConfigError::Invalid`.
+  When using `std::error::Error::source`, downcast the cause with
+  `downcast_ref::<ConfigError>()`. `tmux-workspace load` includes the file
+  path alongside the parser's location and reason. (#166)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
