@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `hook_schemas()` lists the hooks and option scopes declared by tmux 3.8.
+  The catalogue includes the four window hooks also present on older
+  supported releases. (#156)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
