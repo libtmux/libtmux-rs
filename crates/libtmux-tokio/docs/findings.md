@@ -960,17 +960,18 @@ both paths:
 $ cargo bench -p libtmux-tokio --features test-support,control-mode --bench waits
 ```
 
-Latency is one capture round trip, not a fraction of the poll interval, because
-the loop looks before it sleeps. A marker printed into a pane answers in 5.7ms
-polled and 3.0ms streamed, measured from dispatching the key that produces the
-text. A doorbell removes the round trip, which is under three milliseconds here:
-real, and too small for a caller to notice.
+In the original single-marker run, polling took 5.7 ms and streaming took
+3.0 ms from dispatch to detection. The polling loop captures immediately,
+then sleeps between captures while it waits for the marker.
 
-The flood lanes print 20,000 or 200,000 lines with `seq`. When `seq`
-succeeds, the shell assembles the completion marker with `printf`. Earlier
-commands contained the whole marker, so a wait could finish on the terminal's
-echo. Comparing the two paths under load requires samples with the corrected
-command.
+The flood cases print 20,000 or 200,000 lines with `seq`. The shell prints
+a unique marker after `seq` succeeds. The polled case captures the pane
+until it finds the marker. The streamed case reads output notifications.
+Both streaming benchmarks stop after 20 seconds if the marker never arrives.
+
+Earlier flood samples could finish on the terminal's echo of the typed
+command while `seq` was still running. Use the benchmark above to compare
+the two waits on the tmux release and machine under study.
 
 ## A just-forked pane is named `tmux` by `automatic-rename`
 
