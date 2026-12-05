@@ -141,9 +141,9 @@ impl TmuxTools {
         Ok(Json(Self::render_windows(&windows)))
     }
 
-    /// List every pane on the server.
+    /// List each physical pane on the server once.
     #[tool(
-        description = "List every pane on the server.",
+        description = "List each pane ID once. Filter returned rows by window_id for panes in one window.",
         title = "List Panes",
         meta = crate::capability_meta!(Inspect, None, [Observe], [TmuxMetadata], true, true, {}; always_load)
     )]
@@ -156,9 +156,8 @@ impl TmuxTools {
     /// Report the whole hierarchy in one call.
     #[tool(
         name = "get_server_info",
-        description = "Report every session with its windows and panes, in one call. \
-                       Prefer this over calling the three listing tools separately: \
-                       it costs tmux four commands rather than one per object.",
+        description = "Report sessions with their windows and panes. A shared window and its panes \
+                       appear at each observed session and index.",
         title = "Describe Server",
         meta = crate::capability_meta!(Inspect, None, [Observe], [TmuxMetadata], true, true, {}; always_load)
     )]
