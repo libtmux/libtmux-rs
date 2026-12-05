@@ -48,6 +48,10 @@ enum Failure {
         errors: CleanupErrors,
     },
     CleanupPending(ControlError),
+    Wrapper {
+        executable: std::path::PathBuf,
+        primary: ControlError,
+    },
 }
 
 impl ControlError {
@@ -61,7 +65,9 @@ impl ControlError {
             Failure::Core(error) => error.effect(),
             Failure::GenerationChanged { .. } => Effect::NotSubmitted,
             Failure::Native { effect, .. } | Failure::Protocol { effect, .. } => *effect,
-            Failure::Cleanup { primary, .. } | Failure::CleanupPending(primary) => primary.effect(),
+            Failure::Cleanup { primary, .. }
+            | Failure::CleanupPending(primary)
+            | Failure::Wrapper { primary, .. } => primary.effect(),
         }
     }
 
@@ -72,7 +78,8 @@ impl ControlError {
             Failure::Protocol { fault, .. } => Some(*fault),
             Failure::Admission(primary)
             | Failure::Cleanup { primary, .. }
-            | Failure::CleanupPending(primary) => primary.fault(),
+            | Failure::CleanupPending(primary)
+            | Failure::Wrapper { primary, .. } => primary.fault(),
             _ => None,
         }
     }
@@ -84,7 +91,8 @@ impl ControlError {
             Failure::Policy(refusal) => Some(*refusal),
             Failure::Admission(primary)
             | Failure::Cleanup { primary, .. }
-            | Failure::CleanupPending(primary) => primary.policy_refusal(),
+            | Failure::CleanupPending(primary)
+            | Failure::Wrapper { primary, .. } => primary.policy_refusal(),
             _ => None,
         }
     }
@@ -105,9 +113,9 @@ impl ControlError {
         match self.0.as_ref() {
             Failure::Cleanup { errors, .. } => Some(errors),
             Failure::Core(error) => core(error),
-            Failure::Admission(primary) | Failure::CleanupPending(primary) => {
-                primary.cleanup_errors()
-            }
+            Failure::Admission(primary)
+            | Failure::CleanupPending(primary)
+            | Failure::Wrapper { primary, .. } => primary.cleanup_errors(),
             _ => None,
         }
     }
@@ -130,9 +138,9 @@ impl ControlError {
         match self.0.as_ref() {
             Failure::CleanupPending(_) => true,
             Failure::Core(error) => core(error),
-            Failure::Admission(primary) | Failure::Cleanup { primary, .. } => {
-                primary.is_cleanup_pending()
-            }
+            Failure::Admission(primary)
+            | Failure::Cleanup { primary, .. }
+            | Failure::Wrapper { primary, .. } => primary.is_cleanup_pending(),
             _ => false,
         }
     }
@@ -186,6 +194,16 @@ impl ControlError {
 
     pub(super) fn pending(self) -> Self {
         Self(Arc::new(Failure::CleanupPending(self)))
+    }
+
+    pub(super) fn with_wrapper(self, path: Option<&std::path::Path>) -> Self {
+        match path {
+            Some(executable) => Self(Arc::new(Failure::Wrapper {
+                executable: executable.to_owned(),
+                primary: self,
+            })),
+            None => self,
+        }
     }
 
     pub(super) fn before_submission(self) -> Self {
@@ -286,6 +304,10 @@ impl From<ControlError> for crate::ObjectError {
             Failure::CleanupPending(primary) => Self::OperationCleanupPending {
                 source: Box::new(primary.clone().into()),
             },
+            Failure::Wrapper {
+                executable,
+                primary,
+            } => Self::from(primary.clone()).with_control_wrapper(executable.clone()),
         }
     }
 }
@@ -293,6 +315,7 @@ impl From<ControlError> for crate::ObjectError {
 impl fmt::Display for ControlError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0.as_ref() {
+            Failure::Wrapper { .. } => crate::ObjectError::from(self.clone()).fmt(formatter),
             Failure::Admission(error) => error.fmt(formatter),
             Failure::Core(error) => error.fmt(formatter),
             Failure::GenerationChanged { expected, found } => {
@@ -326,7 +349,9 @@ impl std::error::Error for ControlError {
             Failure::Policy(refusal) => refusal,
             Failure::Native { source, .. } => source.as_ref(),
             Failure::Protocol { fault, .. } => fault,
-            Failure::Cleanup { primary, .. } | Failure::CleanupPending(primary) => primary,
+            Failure::Cleanup { primary, .. }
+            | Failure::CleanupPending(primary)
+            | Failure::Wrapper { primary, .. } => primary,
         })
     }
 }

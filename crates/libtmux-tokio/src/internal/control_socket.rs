@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::{self, Read as _, Seek as _};
 use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
 use std::os::unix::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::process::LaunchContext;
 
@@ -15,12 +15,17 @@ pub(crate) struct PinnedSocket {
 
 pub(crate) struct PinnedExecutable {
     path: OsString,
+    wrapper: Option<PathBuf>,
     _source: File,
 }
 
 impl PinnedExecutable {
     pub(crate) fn path(&self) -> &std::ffi::OsStr {
         &self.path
+    }
+
+    pub(crate) fn wrapper(&self) -> Option<&Path> {
+        self.wrapper.as_deref()
     }
 }
 
@@ -29,7 +34,7 @@ impl PinnedSocket {
         let path = launch
             .resolved_executable()
             .ok_or_else(|| Error::control_mode(io::ErrorKind::NotFound.into()))?;
-        let mut source = File::open(path).map_err(Error::control_mode)?;
+        let mut source = File::open(&path).map_err(Error::control_mode)?;
         let mut magic = [0; 4];
         let read = source.read(&mut magic).map_err(Error::control_mode)?;
         source.rewind().map_err(Error::control_mode)?;
@@ -38,11 +43,11 @@ impl PinnedSocket {
             use std::os::fd::AsRawFd as _;
             return Ok(PinnedExecutable {
                 path: format!("/proc/self/fd/{}", source.as_raw_fd()).into(),
+                wrapper: None,
                 _source: source,
             });
         }
-        #[cfg(not(target_os = "linux"))]
-        let _ = read;
+        let wrapper = magic[..read].starts_with(b"#!").then_some(path);
         let copy = self.directory.path().join("client");
         {
             use std::os::unix::fs::OpenOptionsExt as _;
@@ -60,6 +65,7 @@ impl PinnedSocket {
         }
         Ok(PinnedExecutable {
             path: copy.into_os_string(),
+            wrapper,
             _source: source,
         })
     }

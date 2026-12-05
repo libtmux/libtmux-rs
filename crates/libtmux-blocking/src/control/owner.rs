@@ -29,7 +29,7 @@ struct Active {
 
 pub(super) fn run(
     mut command: Command,
-    _endpoint: PinnedEndpoint,
+    endpoint: &PinnedEndpoint,
     _permit: Permit,
     shared: &Shared,
     rx: &mpsc::Receiver<Request>,
@@ -58,7 +58,23 @@ pub(super) fn run(
     });
     let mut active = None;
     let result = pipes(&mut child)
-        .and_then(|mut pipes| drive(&mut child, &mut pipes, shared, rx, options, &mut active));
+        .and_then(|mut pipes| drive(&mut child, &mut pipes, shared, rx, options, &mut active))
+        .map_err(|error| {
+            if !shared.lock().ready
+                && matches!(
+                    error.fault(),
+                    Some(
+                        ControlFault::Disconnected
+                            | ControlFault::Closed
+                            | ControlFault::AttachRejected
+                    )
+                )
+            {
+                error.with_wrapper(endpoint.wrapper())
+            } else {
+                error
+            }
+        });
     if let Err(error) = &result {
         shared.lock().terminal = Some(error.clone().pending());
         shared.changed.notify_all();

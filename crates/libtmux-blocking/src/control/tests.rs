@@ -107,7 +107,7 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
     }
     .start()
     .unwrap();
-    let error = qualify_client(&pinned, &options).unwrap_err();
+    let error = qualify_client(&pinned, &options, endpoint.wrapper()).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
     assert!(
         matches!(
@@ -118,7 +118,12 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
         "{error:?}"
     );
     drop(writer);
-    qualify_client(&pinned, &RequestOptions::default().start().unwrap()).unwrap();
+    qualify_client(
+        &pinned,
+        &RequestOptions::default().start().unwrap(),
+        endpoint.wrapper(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -485,6 +490,7 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
         &fixture.server,
         "$0".parse().unwrap(),
         &RequestOptions::default().start().unwrap(),
+        None,
     );
     if identity.is_err() {
         return;

@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "982ccfb101119f870abcfb35f8b7bc487b8b807e34d43d589e65cc3c99d8fae2"
+    "sha256": "98884aff7bf073041276e57be8f63003c3c7e6104f76497a2f68d70146955330"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -957,7 +957,7 @@
   "coverage": {
     "libtmux": 74,
     "libtmux-blocking": 730,
-    "libtmux-core": 2936,
+    "libtmux-core": 2939,
     "libtmux-tokio": 659
   },
   "declared_function_counts": {
@@ -6918,6 +6918,8 @@
         "struct_field libtmux_core::driver::Error::ControlModeFrameTooLarge::frame: &'static str",
         "struct_field libtmux_core::driver::Error::ControlModeFrameTooLarge::limit: usize",
         "struct_field libtmux_core::driver::Error::ControlProtocol::fault: libtmux_core::control::ControlFault",
+        "struct_field libtmux_core::driver::Error::ControlWrapperFailed::executable: std::path::PathBuf",
+        "struct_field libtmux_core::driver::Error::ControlWrapperFailed::source: Box<libtmux_core::driver::Error>",
         "variant libtmux_core::control::ControlCommandRefusal::BlockingCommand",
         "variant libtmux_core::control::ControlCommandRefusal::InvalidSubscriptionName",
         "variant libtmux_core::control::ControlCommandRefusal::UnrepresentableCommand",
@@ -6986,7 +6988,8 @@
         "variant libtmux_core::driver::Error::ControlGap",
         "variant libtmux_core::driver::Error::ControlMode",
         "variant libtmux_core::driver::Error::ControlModeFrameTooLarge",
-        "variant libtmux_core::driver::Error::ControlProtocol"
+        "variant libtmux_core::driver::Error::ControlProtocol",
+        "variant libtmux_core::driver::Error::ControlWrapperFailed"
       ]
     },
     "objects-and-accessors": {
@@ -14734,8 +14737,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 2936,
-      "sha256": "7918953def48d233be3c6a07ead563a201f884d331883585b857aaecec1d2e80"
+      "records": 2939,
+      "sha256": "cd6e1b6cd405675e3ff8635848f058943e6ff0030427477b80273d4ac6aebf5d"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",

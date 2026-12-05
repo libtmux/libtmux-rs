@@ -589,7 +589,12 @@ impl Core {
             .with_output_limits(self.driver.configuration.output_limits())
             .with_dispatch_limits(self.driver.configuration.dispatch_limits());
             let identity = self
-                .control_identity(&native, self.driver.configuration.global_argv(), session)
+                .control_identity(
+                    &native,
+                    self.driver.configuration.global_argv(),
+                    session,
+                    None,
+                )
                 .await?;
             if let Some(expected) = self.expected_generation() {
                 if identity.generation() != expected {
@@ -638,13 +643,24 @@ impl Core {
                 }
             };
             if !binary.success() {
+                if let Some(wrapper) = executable
+                    .wrapper()
+                    .filter(|_| binary.exit_code().is_some())
+                {
+                    return Err(Error::from(libtmux_core::Error::VersionProbeFailed {
+                        status: binary.exit_code(),
+                        diagnostic_len: binary.stdout().len().saturating_add(binary.stderr().len()),
+                        late: false,
+                    })
+                    .with_control_wrapper(wrapper.to_owned()));
+                }
                 return Err(Error::control_mode_closed());
             }
             TmuxVersion::parse_executable_output(executable.path(), binary.stdout())?
                 .ensure_supported()?;
             let mut global_argv = carrier.arguments(self.driver.configuration.global_argv());
             let pinned = self
-                .control_identity(&pinned_native, &global_argv, session)
+                .control_identity(&pinned_native, &global_argv, session, executable.wrapper())
                 .await?;
             if pinned != identity {
                 return Err(Error::control_mode(std::io::Error::other(
@@ -702,6 +718,7 @@ impl Core {
         native: &SubprocessExecutor,
         global: &[OsString],
         session: &SessionId,
+        wrapper: Option<&std::path::Path>,
     ) -> Result<libtmux_core::control::ControlIdentity, Error> {
         let probe =
             libtmux_core::control::ControlProbe::new(session.clone(), super::operation::nonce()?);
@@ -714,7 +731,23 @@ impl Core {
         let result = native.execute(request).await?;
         probe
             .decode_ordinary(result.exit_code(), result.stdout(), result.stderr(), false)
-            .map_err(Error::from)
+            .map_err(|error| {
+                let context = wrapper.filter(|_| {
+                    matches!(
+                        error,
+                        libtmux_core::Error::VersionProbeFailed {
+                            status: Some(_),
+                            late: false,
+                            ..
+                        }
+                    )
+                });
+                let primary = Error::from(error);
+                match context {
+                    Some(wrapper) => primary.with_control_wrapper(wrapper.to_owned()),
+                    None => primary,
+                }
+            })
     }
 
     /// Report whether this process itself spawned the control client with

@@ -463,7 +463,11 @@ impl Connection {
                 read = self.stdout.read(&mut bytes) => read.map_err(Error::control_mode)?,
             };
             if read == 0 {
-                return Err(Error::control_mode_closed());
+                let closed = Error::control_mode_closed();
+                return Err(match self.child.wrapper() {
+                    Some(path) => closed.with_control_wrapper(path.to_owned()),
+                    None => closed,
+                });
             }
             self.shared
                 .tracker()

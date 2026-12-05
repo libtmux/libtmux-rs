@@ -367,6 +367,7 @@ pub(crate) struct PersistentChild {
     request_id: RequestId,
     command: CommandSummary,
     identity: libtmux_core::control::ControlIdentity,
+    wrapper: Option<std::path::PathBuf>,
 }
 
 #[cfg(feature = "control-mode")]
@@ -443,6 +444,7 @@ impl PersistentChild {
                     return Err(primary);
                 }
             };
+            let wrapper = executable.wrapper().map(Path::to_owned);
             child.retain((socket_carrier, executable));
             Ok(Self {
                 process_group,
@@ -453,9 +455,14 @@ impl PersistentChild {
                 request_id: request.request_id(),
                 command: request.summary().clone(),
                 identity,
+                wrapper,
             })
         };
         reservation.start(request, spawn).await
+    }
+
+    pub(crate) fn wrapper(&self) -> Option<&Path> {
+        self.wrapper.as_deref()
     }
 
     pub(crate) fn version(&self) -> &crate::TmuxVersion {

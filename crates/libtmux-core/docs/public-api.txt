@@ -2352,6 +2352,8 @@ struct_field libtmux_core::driver::Error::ControlMode::source: Option<io::Error>
 struct_field libtmux_core::driver::Error::ControlModeFrameTooLarge::frame: &'static str
 struct_field libtmux_core::driver::Error::ControlModeFrameTooLarge::limit: usize
 struct_field libtmux_core::driver::Error::ControlProtocol::fault: libtmux_core::control::ControlFault
+struct_field libtmux_core::driver::Error::ControlWrapperFailed::executable: std::path::PathBuf
+struct_field libtmux_core::driver::Error::ControlWrapperFailed::source: Box<libtmux_core::driver::Error>
 struct_field libtmux_core::driver::Error::CoreOperation::source: std::sync::Arc<libtmux_core::Error>
 struct_field libtmux_core::driver::Error::DecodeListing::detail: libtmux_core::driver::ListingDecodeError
 struct_field libtmux_core::driver::Error::DecodeListing::list_command: &'static str
@@ -2687,6 +2689,7 @@ variant libtmux_core::driver::Error::ControlGap
 variant libtmux_core::driver::Error::ControlMode
 variant libtmux_core::driver::Error::ControlModeFrameTooLarge
 variant libtmux_core::driver::Error::ControlProtocol
+variant libtmux_core::driver::Error::ControlWrapperFailed
 variant libtmux_core::driver::Error::CoreOperation
 variant libtmux_core::driver::Error::DecodeListing
 variant libtmux_core::driver::Error::DuplicateRequest
