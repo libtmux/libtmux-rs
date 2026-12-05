@@ -8,6 +8,8 @@ Notable changes to `libtmux-blocking`.
 
 - `ControlEvents::shutdown` waits for the client PID registration and
   persistent slot to be released before confirming a clean shutdown.
+- Reusing a session creation receipt after cleanup reports
+  `ErrorKind::ObjectGone`. A replacement session keeps running. (#218)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
