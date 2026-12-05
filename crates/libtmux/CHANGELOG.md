@@ -16,7 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `libtmux`.
+### Changed
+
+- **Breaking.** With default features disabled, `blocking` no longer enables
+  query types or pulls in `regex`. Enable both `blocking` and `query` to
+  keep using `libtmux::blocking::query` in that configuration.
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
