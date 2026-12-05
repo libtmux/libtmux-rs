@@ -32,6 +32,12 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- **Breaking.** `Planner::Marked` preserves tmux's pane mark and now runs
+  a creation before commands that use its receipt. Read invocation boundaries
+  from `Planner::steps`, as with `Planner::Folding`. (#210)
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
