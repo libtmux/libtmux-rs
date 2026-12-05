@@ -379,12 +379,15 @@ assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
 
 ## Share a build pane between sessions
 
-A tmux window can appear at different indexes in two sessions. The
+A tmux window can appear at different indexes in two independent sessions. The
 [shared-window example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/shared_window.rs)
 links a build window into a review session, moves that link to the next
 index, then unlinks it. The reviewer stays on their original window. The
 build pane keeps running in the work session after the unlink. The example
 then cleans up both of its sessions.
+
+Session groups share a window list. When a member stays open after a move
+or unlink, its group shares the removal of the old placement.
 
 From a checkout, run it on a private socket:
 

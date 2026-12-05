@@ -53,7 +53,12 @@ impl WindowLink {
     /// Move this observed placement to a free index in the destination session.
     ///
     /// The returned handle contains a fresh snapshot of the destination link.
-    /// Other links to the same window remain in place.
+    /// Members of the destination session group share the new placement.
+    /// If the source session stays open, its group members also lose the old
+    /// placement. Reindexing the only window within its session keeps the
+    /// session open. If a move leaves the source without a window, the
+    /// source closes and its group peers may close. Independent placements
+    /// of the window survive.
     ///
     /// # Errors
     ///
@@ -66,10 +71,10 @@ impl WindowLink {
 
     /// Move this placement to a free index without selecting it in the destination.
     ///
-    /// This is tmux's `move-window -d`. Other sessions retain their links
-    /// to the same window. If the moved link was selected, tmux may select
-    /// another window in the source session. Moving the last window out of a
-    /// session closes that session. The handle follows the moved link.
+    /// This is tmux's `move-window -d`. The handle follows the moved link,
+    /// and session groups follow the rules in [`WindowLink::move_to`]. If
+    /// the moved link was selected, tmux may select another window in the
+    /// source session.
     ///
     /// # Errors
     ///
@@ -156,10 +161,16 @@ impl WindowLink {
 
     /// Remove this placement if it still names the observed window.
     ///
+    /// If the source session stays open, members of its group also lose the
+    /// placement. Unlinking the session's last window closes that session
+    /// and may close other members of its group. Independent placements of
+    /// the window survive.
+    ///
     /// # Errors
     ///
     /// Refuses a replaced daemon, a withdrawn or reindexed link, and removal
-    /// of a window's only link. Other links to the window remain available.
+    /// of a window's last link. Multiple sessions in a group can share that
+    /// last link.
     pub fn unlink(self) -> Result<(), Error> {
         self.dispatch(
             "unlink-window",

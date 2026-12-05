@@ -1115,9 +1115,9 @@ impl Window {
 
     /// Link this window into another session, so both hold the same window.
     ///
-    /// A linked window is one window with two winlinks, not a copy: renaming
-    /// it or splitting it shows up in both sessions. [`WindowLink::unlink`] takes
-    /// one link away again.
+    /// A linked window keeps its identity. Renaming it or splitting a pane
+    /// shows up through every link. Members of the destination session group
+    /// share the new placement. Use [`WindowLink::unlink`] to remove a link.
     ///
     /// `index` places the link at a window index, or appends when `None`.
     ///
@@ -1166,6 +1166,7 @@ impl Window {
     ///
     /// This is tmux's `link-window -d`. Use an explicit index to choose the
     /// placement, or `None` to let tmux choose a free index.
+    /// Members of the destination session group share the new placement.
     ///
     /// # Errors
     ///

@@ -3,17 +3,17 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Command, Error, NewWindowOptions, Window, WindowLink};
+use libtmux_tokio::{Command, Error, NewWindowOptions, Session, Window, WindowLink};
 
 async fn checked(guard: &TestServer, command: Command) {
     assert!(guard.server().cmd(command).await.unwrap().success());
 }
 
-async fn active(session: &libtmux_tokio::Session) -> Window {
+async fn active(session: &Session) -> Window {
     session.active_window().await.unwrap().unwrap()
 }
 
-async fn at(session: &libtmux_tokio::Session, index: i32) -> WindowLink {
+async fn at(session: &Session, index: i32) -> WindowLink {
     session
         .windows()
         .await
@@ -22,6 +22,87 @@ async fn at(session: &libtmux_tokio::Session, index: i32) -> WindowLink {
         .find(|window| window.index() == index)
         .unwrap()
         .link()
+}
+
+async fn grouped_session(guard: &TestServer, name: &str, peer: &str) -> (Session, Session) {
+    let session = guard.session(name).await.unwrap();
+    checked(
+        guard,
+        Command::new("new-session")
+            .arg("-d")
+            .arg("-s")
+            .arg(peer)
+            .arg("-t")
+            .arg(name),
+    )
+    .await;
+    let peer = guard.server().session(peer).await.unwrap().unwrap();
+    (session, peer)
+}
+
+#[tokio::test]
+async fn moving_the_only_window_to_another_index_keeps_its_session() {
+    let guard = TestServer::new().await.unwrap();
+    let session = guard.session("reindex").await.unwrap();
+    let window = active(&session).await;
+    let mut link = window.link();
+
+    link.move_to(&session, 4).await.unwrap();
+    assert!(session.window_at(window.index()).await.unwrap().is_none());
+    assert_eq!(link.snapshot().index(), 4);
+
+    link.move_to_detached(&session, 7).await.unwrap();
+    assert!(session.window_at(4).await.unwrap().is_none());
+    let selected = active(&session).await;
+    assert_eq!(selected.id(), window.id());
+    assert_eq!(selected.index(), 7);
+    assert_eq!(link.snapshot().session(), session.id());
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn grouped_placement_changes_shared_windows_and_preserves_independent_links() {
+    let guard = TestServer::new().await.unwrap();
+    let (work, work_peer) = grouped_session(&guard, "work", "work-peer").await;
+    let (review, review_peer) = grouped_session(&guard, "review", "review-peer").await;
+    let selected = active(&review).await;
+    let build = work
+        .new_window(NewWindowOptions::new("build").index(2))
+        .await
+        .unwrap();
+    let pane = build.active_pane().await.unwrap().unwrap();
+    assert_eq!(at(&work_peer, 2).await.window().id(), build.id());
+
+    build.link_to_detached(&review, Some(7)).await.unwrap();
+    assert_eq!(at(&review_peer, 7).await.window().id(), build.id());
+    build.link().unlink().await.unwrap();
+    assert!(work.window_at(2).await.unwrap().is_none());
+    assert!(work_peer.window_at(2).await.unwrap().is_none());
+    assert_eq!(at(&review, 7).await.window().id(), build.id());
+
+    build.link_to_detached(&work, Some(2)).await.unwrap();
+    let mut link = at(&work, 2).await;
+    link.move_to_detached(&review, 8).await.unwrap();
+    assert!(work.window_at(2).await.unwrap().is_none());
+    assert!(work_peer.window_at(2).await.unwrap().is_none());
+    assert_eq!(link.snapshot().session(), review.id());
+    assert_eq!(link.snapshot().index(), 8);
+    assert_eq!(at(&review_peer, 8).await.window().id(), build.id());
+    assert_eq!(active(&review).await.id(), selected.id());
+
+    let independent = at(&review, 7).await;
+    assert_eq!(independent.window().id(), build.id());
+    assert_eq!(
+        independent
+            .window()
+            .active_pane()
+            .await
+            .unwrap()
+            .unwrap()
+            .key(),
+        pane.key()
+    );
+    guard.shutdown().await.unwrap();
 }
 
 #[tokio::test]

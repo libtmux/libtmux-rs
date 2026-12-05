@@ -1,4 +1,4 @@
-//! Keep one build pane in two sessions while the reviewer stays on their current window.
+//! Share a build pane between independent sessions and keep the review window selected.
 
 use std::error::Error;
 
