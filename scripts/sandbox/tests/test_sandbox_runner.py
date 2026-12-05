@@ -6,7 +6,9 @@ import os
 import signal
 import socket
 import stat
+import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import pytest
@@ -162,6 +164,30 @@ def test_an_interrupt_the_binary_survives_exits_130(tmp_path: Path) -> None:
     code = "import os, signal; os.kill(os.getppid(), signal.SIGINT)"
     assert run(tmp_path, code) == sandbox_runner.INTERRUPTED
     assert sandboxes(tmp_path) == []
+
+
+def test_a_signal_during_cleanup_reaches_the_runner_after_the_sweep(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    interruption = """
+import os
+import signal
+
+assert signal.SIGTERM in signal.pthread_sigmask(signal.SIG_BLOCK, [])
+os.kill(os.getpid(), signal.SIGTERM)
+os.kill(os.getppid(), signal.SIGTERM)
+"""
+
+    def scan(_reference: Path, _roots: Iterable[str]) -> list[str]:
+        subprocess.run([PYTHON, "-c", interruption], check=True)
+        return []
+
+    monkeypatch.setattr(sandbox_runner.sandbox_outside, "started_since", scan)
+    previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, [])
+
+    assert run(tmp_path, "raise SystemExit(0)") == sandbox_runner.INTERRUPTED
+    assert sandboxes(tmp_path) == []
+    assert signal.pthread_sigmask(signal.SIG_BLOCK, []) == previous_mask
 
 
 def test_a_failed_binary_keeps_its_status_when_interrupted(tmp_path: Path) -> None:

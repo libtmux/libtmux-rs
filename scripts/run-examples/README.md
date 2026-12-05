@@ -20,6 +20,12 @@ one crate's `native_workflow` with the other's.
 Before the table, the script runs `inspect` with every variable that selects a
 server aimed at the fixture and requires that it finds none.
 
+Each example run, including the sandbox inspection, has 120 seconds to
+finish after its build. On timeout, the runner gives the example group two
+seconds to handle `SIGTERM` and clean up before killing any survivors.
+Ordinary runs use `tee` to show and record stdout. The runner reports
+progress and errors on stderr.
+
 `just examples` runs it, and so does `just check` in CI.
 
 ```console

@@ -27,14 +27,16 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixture-root"))
 from fixture_root import abandoned
@@ -117,8 +119,10 @@ HANDSHAKE = (
     '{"protocolVersion":"2024-11-05","capabilities":{},'
     '"clientInfo":{"name":"run-examples","version":"0"}}}\n'
 )
-HANDSHAKE_POLLS = 600
-HANDSHAKE_PAUSE = 0.05
+EXAMPLE_SECONDS = 120
+TERMINATE_SECONDS = 2
+HANDSHAKE_SECONDS = 30
+PIPE_POLL_SECONDS = 0.05
 DRIVERS = ("mcp_handshake",)
 
 SANDBOX_FIXTURE_PROBE = "examples (2 windows"
@@ -337,31 +341,119 @@ def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
     return environ
 
 
+def exited(child: subprocess.Popen[bytes]) -> bool:
+    """Observe exit while keeping the child PID available for group cleanup."""
+    return os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT) is not None
+
+
+def run_to_deadline(
+    child: subprocess.Popen[bytes],
+    relay: subprocess.Popen[bytes] | None = None,
+    response: BinaryIO | None = None,
+) -> bool:
+    """Wait for the example and its output relay without reaping either."""
+    started = time.monotonic()
+    deadline = started + EXAMPLE_SECONDS
+    handshake_until = started + HANDSHAKE_SECONDS
+    result_key = b'"result"'
+    previous = b""
+    stdin = child.stdin
+    if stdin is not None:
+        with contextlib.suppress(BrokenPipeError):
+            stdin.write(HANDSHAKE.encode())
+            stdin.flush()
+
+    while True:
+        if exited(child) and (relay is None or exited(relay)):
+            return True
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        if response is not None and stdin is not None and not stdin.closed:
+            chunk = previous + response.read(65536)
+            previous = chunk[-(len(result_key) - 1) :]
+            if result_key in chunk or time.monotonic() >= handshake_until:
+                with contextlib.suppress(BrokenPipeError):
+                    stdin.close()
+        time.sleep(min(remaining, PIPE_POLL_SECONDS))
+
+
+def run_example(
+    name: str,
+    command: Sequence[str],
+    environ: Mapping[str, str],
+    out: Path,
+    *,
+    live: bool = False,
+    drive: bool = False,
+    merge_stderr: bool = False,
+) -> subprocess.Popen[bytes] | None:
+    """Run and reap one example. Report a deadline or failed output relay."""
+    child: subprocess.Popen[bytes] | None = None
+    relay: subprocess.Popen[bytes] | None = None
+    children: list[subprocess.Popen[bytes]] = []
+    completed = False
+    with contextlib.ExitStack() as scope:
+        try:
+            if live:
+                # The relay can stop when stdout stalls. The owner never writes to it.
+                relay = scope.enter_context(
+                    subprocess.Popen(
+                        ["tee", str(out)], stdin=subprocess.PIPE, start_new_session=True
+                    )
+                )
+                children.append(relay)
+                assert relay.stdin is not None
+                destination = relay.stdin
+            else:
+                destination = scope.enter_context(out.open("wb"))
+            child = scope.enter_context(
+                subprocess.Popen(
+                    command,
+                    cwd=ROOT,
+                    start_new_session=True,
+                    env=environ,
+                    stdin=subprocess.PIPE if drive else subprocess.DEVNULL,
+                    stdout=destination,
+                    stderr=subprocess.STDOUT if merge_stderr else None,
+                )
+            )
+            children.append(child)
+            if relay is not None:
+                destination.close()
+            response = scope.enter_context(out.open("rb")) if drive else None
+            completed = run_to_deadline(child, relay, response)
+        finally:
+            if not completed:
+                try:
+                    if child is not None:
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(child.pid, signal.SIGTERM)
+                            # Cargo can exit before its sandbox runner finishes the sweep.
+                            time.sleep(TERMINATE_SECONDS)
+                finally:
+                    for process in reversed(children):
+                        with contextlib.suppress(ProcessLookupError):
+                            os.killpg(process.pid, signal.SIGKILL)
+    if not completed:
+        print(f"{name} exceeded its {EXAMPLE_SECONDS}s deadline", file=sys.stderr)
+        return None
+    if relay is not None and relay.returncode != 0:
+        print(f"{name} could not record stdout", file=sys.stderr)
+        return None
+    return child
+
+
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
     listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
     original = fixture.tmux(*listing) if row.needs_word("copied") else None
-    with (
-        out.open("wb") as log,
-        subprocess.Popen(
-            cargo_run(row, fixture),
-            cwd=ROOT,
-            env=run_environment(row, fixture),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            bufsize=0,
-        ) as child,
-    ):
-        assert child.stdout is not None
-        # Standard output is what the example must print; standard error goes
-        # straight to the terminal.
-        while chunk := child.stdout.read(65536):
-            # Text this script printed earlier comes out before the example's.
-            sys.stdout.flush()
-            sys.stdout.buffer.write(chunk)
-            sys.stdout.buffer.flush()
-            log.write(chunk)
+    child = run_example(
+        row.key, cargo_run(row, fixture), run_environment(row, fixture), out, live=True
+    )
     if original is not None and fixture.tmux(*listing) != original:
         print(f"{row.key} changed the existing sessions or daemon", file=sys.stderr)
+        return False
+    if child is None:
         return False
     return child.returncode == 0
 
@@ -370,28 +462,11 @@ def run_driven(row: Row, fixture: Fixture, out: Path) -> bool:
     """Run an example whose stdin is written by a driver, and only stdout is kept."""
     if row.driver not in DRIVERS:
         raise SystemExit(f"unknown driver for {row.key}: {row.driver}")
-    out.write_bytes(b"")
-    with (
-        out.open("wb") as log,
-        subprocess.Popen(
-            cargo_run(row, fixture),
-            cwd=ROOT,
-            env=run_environment(row, fixture),
-            stdin=subprocess.PIPE,
-            stdout=log,
-        ) as child,
-    ):
-        assert child.stdin is not None
-        # The request is in the pipe before the polling starts.
-        with contextlib.suppress(BrokenPipeError):
-            child.stdin.write(HANDSHAKE.encode())
-            child.stdin.flush()
-        for _ in range(HANDSHAKE_POLLS):
-            if b'"result"' in out.read_bytes():
-                break
-            time.sleep(HANDSHAKE_PAUSE)
-        with contextlib.suppress(BrokenPipeError):
-            child.stdin.close()
+    child = run_example(
+        row.key, cargo_run(row, fixture), run_environment(row, fixture), out, drive=True
+    )
+    if child is None:
+        return False
     return child.returncode == 0
 
 
@@ -411,24 +486,12 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
         LIBTMUX_SOCKET_NAME="not-the-default",
     )
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
-    with probe.open("wb") as log:
-        subprocess.run(
-            [
-                "cargo",
-                "run",
-                "--quiet",
-                "--manifest-path",
-                "crates/libtmux-tokio/Cargo.toml",
-                "--example",
-                "inspect",
-            ],
-            cwd=ROOT,
-            env=environ,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
+    row = Row("libtmux-tokio", "inspect", "", "", "", "", "")
+    child = run_example(
+        "sandbox/inspect", cargo_run(row, fixture), environ, probe, merge_stderr=True
+    )
+    if child is None:
+        return "sandbox/deadline"
     text = probe.read_text(errors="replace")
     if SANDBOX_FIXTURE_PROBE in text:
         print("a variable led an example to the fixture server", file=sys.stderr)
@@ -436,7 +499,7 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
     if not re.search(r"^no tmux server at .*/default$", text, re.MULTILINE):
         print("the example did not look on the sandbox default socket", file=sys.stderr)
         return "sandbox/default"
-    print("no server found on the sandbox default socket")
+    print("no server found on the sandbox default socket", file=sys.stderr)
     return None
 
 
@@ -469,7 +532,7 @@ def main() -> int:
         # Built before any of them runs, so the run phase is the example's own
         # cost. A driven example measures how long its server takes to answer,
         # and a cold build inside that window reads as a server that never did.
-        print(f"building {len(rows)} examples")
+        print(f"building {len(rows)} examples", file=sys.stderr)
         readers = native_reader_keys(rows)
         for row in rows:
             built = subprocess.run(
@@ -490,21 +553,27 @@ def main() -> int:
                 shutil.copy2(executable, copied)
                 fixture.examples[row.key] = copied
 
-        print("\n=== sandbox: variables that name a server are not followed")
+        print("\n=== sandbox: variables that name a server are not followed", file=sys.stderr)
         failure = sandbox_probe(fixture, run_dir / "probe.out")
         if failure:
             failures.append(failure)
 
         for row in rows:
-            print(f"\n=== example {row.crate}/{row.example}")
+            print(f"\n=== example {row.crate}/{row.example}", file=sys.stderr)
             if row.needs_word("control") and not qualified:
-                print("positive control example requires a daemon ranking at or above tmux 3.7")
+                print(
+                    "positive control example requires a daemon ranking at or above tmux 3.7",
+                    file=sys.stderr,
+                )
                 continue
             out = run_dir / f"{row.crate}.{row.example}.out"
             if row.driver:
                 ran = run_driven(row, fixture, out)
                 if ran:
-                    print(f"answered {out.stat().st_size} bytes and shut down cleanly")
+                    print(
+                        f"answered {out.stat().st_size} bytes and shut down cleanly",
+                        file=sys.stderr,
+                    )
             else:
                 ran = run_plain(row, fixture, out)
             if not ran:
@@ -536,7 +605,7 @@ def main() -> int:
         )
         status = 1
     if status == 0:
-        print("\nevery eligible example ran and left nothing behind")
+        print("\nevery eligible example ran and left nothing behind", file=sys.stderr)
     return status
 
 

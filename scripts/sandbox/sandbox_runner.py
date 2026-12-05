@@ -388,9 +388,29 @@ def run(argv: Sequence[str], environ: MutableMapping[str, str]) -> int:
         shutil.rmtree(sandbox, ignore_errors=True)
         raise Refused("cannot write under the private TMUX_TMPDIR")
 
-    # Held until the binary exits, so an interrupt still reaches the sweep below.
     with Interrupts() as interrupts:
         status = run_binary(argv, binary_environment)
+        # The sweep's tmux clients inherit the mask and can finish after a group signal.
+        previous_mask = signal.pthread_sigmask(signal.SIG_BLOCK, HELD)
+        try:
+            status = sweep(parent, reference, environ, fallback_root, caller_tmpdir, status)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, previous_mask)
+    if interrupts.caught and status == 0:
+        return INTERRUPTED
+    return status
+
+
+def sweep(
+    parent: Path,
+    reference: Path,
+    environ: Mapping[str, str],
+    fallback_root: str,
+    caller_tmpdir: str,
+    status: int,
+) -> int:
+    """Check the sandbox's sockets, stop its servers and report what remains."""
+    sandbox = reference.parent
 
     outside = sandbox_outside.started_since(reference, (fallback_root, caller_tmpdir))
     tmux = pick_tmux(environ)
@@ -459,8 +479,6 @@ def run(argv: Sequence[str], environ: MutableMapping[str, str]) -> int:
         say(f"the binary left a tmux server on socket(s):{join(left)}; stopped")
         status = status or LEFT_A_SERVER
 
-    if interrupts.caught and status == 0:
-        status = INTERRUPTED
     return status
 
 
