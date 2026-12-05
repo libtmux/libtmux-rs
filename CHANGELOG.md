@@ -26,6 +26,9 @@ version to avoid one.
 
 ### Changed
 
+- The inspect example reports connection failures. The window-event watch example
+  reports when its tmux release cannot open a control connection. (#223)
+
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
