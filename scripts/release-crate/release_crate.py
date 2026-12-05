@@ -3,8 +3,9 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Resolve a release tag, check the registry, and attach the packaged crate.
+"""Verify a release tag and its dependencies, then attach the packaged crate.
 
+    release_crate.py prerequisites TAG
     release_crate.py target TAG
     release_crate.py registry TAG
     release_crate.py attach TAG PACKAGE VERSION CRATE_FILE
@@ -15,6 +16,9 @@ that version, and appends `package`, `version` and `crate_file`
 (`target/package/<package>-<version>.crate`) to $GITHUB_OUTPUT. A tag is an
 assertion about the tree, and a tag naming a version the manifest does not
 carry would otherwise publish whatever the manifest says.
+
+`prerequisites` checks the exact versions of the tagged crate's direct
+workspace dependencies on crates.io before any build.
 
 `registry` checks the staged archive against any existing crates.io entry for
 the tagged version. It writes `published=true` if the SHA-256 checksums match,
@@ -41,6 +45,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.client import HTTPException
+from pathlib import Path
 from urllib import request
 from urllib.error import HTTPError
 from urllib.parse import quote
@@ -117,10 +122,10 @@ def release_commands(
     ]
 
 
-def resolve(tag: str, run: Run) -> Target:
+def resolve(tag: str, run: Run) -> tuple[Target, str]:
     target = parse_tag(tag)
     result = run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked", "--offline"],
         capture_output=True,
         text=True,
         check=False,
@@ -128,7 +133,28 @@ def resolve(tag: str, run: Run) -> Target:
     if result.returncode != 0:
         raise ReleaseError(f"cargo metadata failed: {result.stderr.strip()}")
     check_manifest(target, result.stdout)
-    return target
+    return target, result.stdout
+
+
+def check_prerequisites(target: Target, metadata: str) -> None:
+    """Require the tagged member's normal and build workspace dependencies to be published."""
+    members = json.loads(metadata)["packages"]
+    by_path = {
+        str(Path(member["manifest_path"]).parent): Target(member["name"], member["version"])
+        for member in members
+    }
+    package = next(member for member in members if member["name"] == target.package)
+    dependencies = {
+        by_path[dependency["path"]]
+        for dependency in package["dependencies"]
+        if dependency.get("kind") != "dev" and dependency.get("path") in by_path
+    }
+    for dependency in sorted(dependencies, key=lambda item: item.package):
+        if registry_checksum(dependency) is None:
+            raise ReleaseError(
+                f"release {dependency.package} {dependency.version} before "
+                f"{target.package} {target.version}"
+            )
 
 
 def registry_checksum(target: Target) -> str | None:
@@ -217,8 +243,11 @@ def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
 
 def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.run) -> int:
     try:
-        if len(argv) == 2 and argv[0] in {"target", "registry"}:
-            target = resolve(argv[1], run)
+        if len(argv) == 2 and argv[0] in {"prerequisites", "target", "registry"}:
+            target, metadata = resolve(argv[1], run)
+            if argv[0] == "prerequisites":
+                check_prerequisites(target, metadata)
+                return 0
             if argv[0] == "target":
                 lines = f"package={target.package}\nversion={target.version}\ncrate_file={target.crate_file}\n"
             else:
@@ -236,7 +265,8 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
         sys.stderr.write(f"::error::release-crate: {error}\n")
         return 1
     sys.stderr.write(
-        "usage: release_crate.py target TAG\n"
+        "usage: release_crate.py prerequisites TAG\n"
+        "       release_crate.py target TAG\n"
         "       release_crate.py registry TAG\n"
         "       release_crate.py attach TAG PACKAGE VERSION CRATE_FILE\n"
     )

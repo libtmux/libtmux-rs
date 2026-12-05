@@ -1,10 +1,16 @@
 # release-crate
 
-Resolves a release tag, checks the registry, and attaches the packaged crate
-to the GitHub release. The `publish` job runs these steps around `cargo package`
-and `cargo publish`. [`Release` workflow](../../.github/workflows/release.yml)
+Verifies a release tag and attaches the packaged crate to its GitHub release.
+The `verify` job checks dependencies before running `just check`. The
+`publish` job packages and uploads the crate.
+[`Release` workflow](../../.github/workflows/release.yml)
 
 A release tag names one crate, `<crate>@v<version>`.
+
+`prerequisites` checks the tag against the manifest and exits 1 if any direct
+workspace dependency is absent from crates.io at the version in the checkout.
+It includes normal and build dependencies, including optional and target-specific
+ones. Publish any missing dependency before retrying the dependent's tag.
 
 `target` splits the tag at its last `@v` and exits 1 unless the workspace has a
 member of that name at that version, so a tag naming a version the manifest

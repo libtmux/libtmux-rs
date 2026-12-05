@@ -721,11 +721,10 @@ Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
    `tmux-workspace` inherits the workspace version, so skipping it leaves it
    pinned to dependencies that are no longer current.
 
-The workflow checks that the version in the tag is the version in the
-manifest, then runs the whole gate on that exact commit, packages the crate,
-attests it, publishes, and attaches the `.crate` to a GitHub release. It runs
-the gate rather than trusting the tag because a crates.io version is
-immutable: it is the one build that cannot be taken back.
+The workflow checks the tag against the manifest and requires the exact
+versions of the crate's direct workspace dependencies to be on crates.io
+before any build. It runs `just check` on the release checkout, then packages,
+attests, and publishes the crate and attaches the `.crate` to a GitHub release.
 
 For `tmux-workspace` and `tmux-mcp` it then builds the command for Linux
 (musl, x86_64 and aarch64) and macOS (arm64 and x86_64), attests the archives

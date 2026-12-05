@@ -30,18 +30,24 @@ class Recorder:
     """Stands in for `subprocess.run`: answers cargo with METADATA and records the rest."""
 
     def __init__(
-        self, view_status: int = 0, metadata_status: int = 0, upload_status: int = 0
+        self,
+        view_status: int = 0,
+        metadata_status: int = 0,
+        upload_status: int = 0,
+        *,
+        metadata: str = METADATA,
     ) -> None:
         self.view_status = view_status
         self.metadata_status = metadata_status
         self.upload_status = upload_status
+        self.metadata = metadata
         self.commands: list[list[str]] = []
 
     def __call__(self, command: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         self.commands.append(command)
         if command[0] == "cargo":
             return subprocess.CompletedProcess(
-                command, self.metadata_status, METADATA, "no manifest"
+                command, self.metadata_status, self.metadata, "no manifest"
             )
         if command[:3] == ["gh", "release", "view"]:
             return subprocess.CompletedProcess(command, self.view_status, "", "")
@@ -113,6 +119,66 @@ def registry_version(**changes: object) -> bytes:
         "yanked": False,
     }
     return json.dumps({"version": version | changes}).encode()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_prerequisites_check_exact_normal_and_build_workspace_versions(
+    missing: bool, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def member(name: str, version: str, **data: object) -> dict[str, object]:
+        return {"name": name, "version": version, "manifest_path": f"/ws/{name}/Cargo.toml", **data}
+
+    def workspace_dep(name: str, kind: str | None, **data: object) -> dict[str, object]:
+        return {"kind": kind, "path": f"/ws/{name}", **data}
+
+    metadata = json.dumps(
+        {
+            "packages": [
+                member(
+                    "app",
+                    "1.0.0",
+                    dependencies=[
+                        workspace_dep("runtime", None, rename="renamed_runtime", optional=True),
+                        workspace_dep("runtime", "build", target="cfg(unix)"),
+                        workspace_dep("builder", "build"),
+                        workspace_dep("fixture", "dev"),
+                        {"name": "fixture", "kind": None, "path": None},
+                    ],
+                ),
+                member("runtime", "2.0.0-alpha.3"),
+                member("builder", "3.0.0"),
+                member("fixture", "4.0.0"),
+            ]
+        }
+    )
+    expected = {
+        "https://crates.io/api/v1/crates/builder/3.0.0": ("builder", "3.0.0"),
+        "https://crates.io/api/v1/crates/runtime/2.0.0-alpha.3": ("runtime", "2.0.0-alpha.3"),
+    }
+    queried: list[str] = []
+
+    def open_registry(query: request.Request, *, timeout: int) -> RegistryResponse:
+        assert timeout > 0
+        queried.append(query.full_url)
+        package, version = expected[query.full_url]
+        if missing and package == "runtime":
+            raise HTTPError(query.full_url, 404, "Not Found", Message(), None)
+        response = RegistryResponse(registry_version(crate=package, num=version))
+        response.url = query.full_url
+        return response
+
+    recorder = Recorder(metadata=metadata)
+    monkeypatch.setattr(request, "urlopen", open_registry)
+    status = release_crate.main(["prerequisites", "app@v1.0.0"], {}, recorder)
+    assert recorder.commands == [
+        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--locked", "--offline"]
+    ]
+    assert sorted(queried) == list(expected)
+    if missing:
+        assert status == 1
+        assert "release runtime 2.0.0-alpha.3 before app 1.0.0" in capsys.readouterr().err
+    else:
+        assert status == 0
 
 
 @pytest.mark.parametrize(

@@ -4,10 +4,8 @@ name: Release
 # version -- `tmux-mcp` moves at its own pace -- so a single workspace-wide tag
 # could not say what was being released.
 #
-# It also orders the work. Publishing `tmux-mcp` before the `libtmux` it
-# requires simply fails, because cargo resolves the dependency from the
-# registry, so the tags have to go out leaves-first and each one waits for the
-# previous to land.
+# Publish dependencies before their dependents. Cargo resolves workspace
+# dependencies from crates.io when it packages a release.
 on:
   push:
     tags: ['*@v*']
@@ -22,9 +20,7 @@ env:
   LC_ALL: C.UTF-8
 
 jobs:
-  # A tag is not evidence. The same gate CI runs has to pass on the exact
-  # commit being published, because a release is the one build nobody can take
-  # back: a crates.io version is immutable.
+  # Publishing requires a successful `just check` on the exact commit.
   verify:
     name: just check
     runs-on: ubuntu-latest
@@ -33,6 +29,15 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: uv
+
+      - name: Check published workspace dependencies
+        env:
+          TAG: ${{ github.ref_name }}
+        run: uv run scripts/release-crate/release_crate.py prerequisites "$TAG"
 
       - name: Install tmux
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
@@ -58,7 +63,7 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: just,cargo-hack,cargo-deny,uv
+          tool: just,cargo-hack,cargo-deny
 
       - run: just check
 
