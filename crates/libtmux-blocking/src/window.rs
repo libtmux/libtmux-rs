@@ -694,6 +694,18 @@ impl Window {
     ///
     /// Returns an error when tmux refuses the restart, including a live
     /// process under [`Respawn::OnlyIfDead`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_blocking::{PaneProgram, Respawn, Window};
+    ///
+    /// # fn example(window: &mut Window) -> Result<(), Box<dyn std::error::Error>> {
+    /// let program = PaneProgram::new("tail")?.args(["-f", "build log"]);
+    /// window.respawn_program(program, Respawn::OnlyIfDead)?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn respawn_program(
         &mut self,
         program: PaneProgram,
