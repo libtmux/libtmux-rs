@@ -82,7 +82,11 @@ if any(a.startswith('libtmux-control-challenge:') for a in sys.argv):
  counter=root/'probes'
  count=int(counter.read_text())+1 if counter.exists() else 1
  counter.write_text(str(count))
- (root/('probe-'+str(count)+'.pid')).write_text(str(os.getpid()))
+ pid=root/('probe-'+str(count)+'.pid')
+ staged=pid.with_suffix('.tmp')
+ # Publish the complete PID before the cancellation test can see it.
+ staged.write_text(str(os.getpid()))
+ staged.replace(pid)
  time.sleep({delay})
 if '-C' in sys.argv and 'attach' in sys.argv: (root/'control-started').touch()
 os.execv(binary,[binary,*sys.argv[1:]])
