@@ -24,6 +24,11 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::private` starts an owned foreground tmux daemon on a temporary
+  socket in the blocking and Tokio clients. (#166)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
