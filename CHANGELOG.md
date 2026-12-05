@@ -32,6 +32,12 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- Control attachment names the original tmux wrapper when its pinned copy
+  fails a startup probe. A wrapper can use absolute paths to its helpers
+  in both execution routes. (#228)
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
