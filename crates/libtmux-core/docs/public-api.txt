@@ -245,6 +245,7 @@ constant libtmux_core::since::JSON_LAYOUTS: libtmux_core::ReleaseVersion
 constant libtmux_core::since::LIST_KEYS_FORMAT: libtmux_core::ReleaseVersion
 constant libtmux_core::since::MIRRORED_LAYOUTS: libtmux_core::ReleaseVersion
 constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion
+constant libtmux_core::since::OWNED_PROGRAM: libtmux_core::ReleaseVersion
 constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion
 enum libtmux_core::Availability<T>
 enum libtmux_core::ChannelWait
@@ -262,6 +263,7 @@ enum libtmux_core::PaneProgressState
 enum libtmux_core::PaneSize
 enum libtmux_core::PaneTarget
 enum libtmux_core::PaneWait
+enum libtmux_core::ProgramExit
 enum libtmux_core::ReplaceMode
 enum libtmux_core::ResizeDirection
 enum libtmux_core::Respawn
@@ -566,6 +568,11 @@ function libtmux_core::PaneSnapshot::scroll_region_lower: const fn(&self) -> &u3
 function libtmux_core::PaneSnapshot::scroll_region_upper: const fn(&self) -> &u32
 function libtmux_core::PaneSnapshot::synchronized_output_flag: const fn(&self) -> libtmux_core::Availability<&bool>
 function libtmux_core::PaneSnapshot::wrap_flag: const fn(&self) -> &bool
+function libtmux_core::ProgramRequest::environment: fn(self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self
+function libtmux_core::ProgramRequest::new: const fn(program: libtmux_core::PaneProgram) -> Self
+function libtmux_core::ProgramRequest::retain: const fn(self, retain: bool) -> Self
+function libtmux_core::ProgramRequest::size: const fn(self, columns: u32, rows: u32) -> Self
+function libtmux_core::ProgramRequest::start_directory: fn(self, directory: impl Into<libtmux_core::TmuxArg>) -> Self
 function libtmux_core::ReleaseSuffix::is_final: const fn(self) -> bool
 function libtmux_core::ReleaseSuffix::is_release_candidate: const fn(self) -> bool
 function libtmux_core::ReleaseSuffix::patch: fn(letter: char) -> Option<Self>
@@ -984,6 +991,9 @@ impl Clone for libtmux_core::PaneSize
 impl Clone for libtmux_core::PaneSnapshot
 impl Clone for libtmux_core::PaneTarget
 impl Clone for libtmux_core::PaneWait
+impl Clone for libtmux_core::ProgramCompletion
+impl Clone for libtmux_core::ProgramExit
+impl Clone for libtmux_core::ProgramRequest
 impl Clone for libtmux_core::ReleaseSuffix
 impl Clone for libtmux_core::ReleaseVersion
 impl Clone for libtmux_core::ReplaceMode
@@ -1204,6 +1214,9 @@ impl Debug for libtmux_core::PaneSize
 impl Debug for libtmux_core::PaneSnapshot
 impl Debug for libtmux_core::PaneTarget
 impl Debug for libtmux_core::PaneWait
+impl Debug for libtmux_core::ProgramCompletion
+impl Debug for libtmux_core::ProgramExit
+impl Debug for libtmux_core::ProgramRequest
 impl Debug for libtmux_core::ReleaseSuffix
 impl Debug for libtmux_core::ReleaseVersion
 impl Debug for libtmux_core::ReplaceMode
@@ -1382,6 +1395,8 @@ impl Eq for libtmux_core::PaneSize
 impl Eq for libtmux_core::PaneSnapshot
 impl Eq for libtmux_core::PaneTarget
 impl Eq for libtmux_core::PaneWait
+impl Eq for libtmux_core::ProgramCompletion
+impl Eq for libtmux_core::ProgramExit
 impl Eq for libtmux_core::ReleaseSuffix
 impl Eq for libtmux_core::ReleaseVersion
 impl Eq for libtmux_core::ReplaceMode
@@ -1646,6 +1661,8 @@ impl PartialEq for libtmux_core::PaneSize
 impl PartialEq for libtmux_core::PaneSnapshot
 impl PartialEq for libtmux_core::PaneTarget
 impl PartialEq for libtmux_core::PaneWait
+impl PartialEq for libtmux_core::ProgramCompletion
+impl PartialEq for libtmux_core::ProgramExit
 impl PartialEq for libtmux_core::ReleaseSuffix
 impl PartialEq for libtmux_core::ReleaseVersion
 impl PartialEq for libtmux_core::ReplaceMode
@@ -2050,6 +2067,8 @@ struct libtmux_core::PaneFields<Target>
 struct libtmux_core::PaneId
 struct libtmux_core::PaneProgram
 struct libtmux_core::PaneSnapshot
+struct libtmux_core::ProgramCompletion
+struct libtmux_core::ProgramRequest
 struct libtmux_core::ReleaseSuffix
 struct libtmux_core::ReleaseVersion
 struct libtmux_core::ServerGeneration
@@ -2252,6 +2271,10 @@ struct_field libtmux_core::PaneFields::wrap_flag: libtmux_core::query::BoolField
 struct_field libtmux_core::PaneSize::Cells::0: u32
 struct_field libtmux_core::PaneSize::Percent::0: u32
 struct_field libtmux_core::PaneTarget::Id::0: libtmux_core::PaneId
+struct_field libtmux_core::ProgramCompletion::exit: libtmux_core::ProgramExit
+struct_field libtmux_core::ProgramCompletion::screen: Vec<libtmux_core::TmuxText>
+struct_field libtmux_core::ProgramExit::Signal::0: libtmux_core::TmuxText
+struct_field libtmux_core::ProgramExit::Status::0: u8
 struct_field libtmux_core::SessionFields::session_activity: libtmux_core::query::IntegerField<Target, i64>
 struct_field libtmux_core::SessionFields::session_attached: libtmux_core::query::IntegerField<Target, u32>
 struct_field libtmux_core::SessionFields::session_created: libtmux_core::query::IntegerField<Target, i64>
@@ -2602,6 +2625,8 @@ variant libtmux_core::PaneTarget::Id
 variant libtmux_core::PaneWait::Arrived
 variant libtmux_core::PaneWait::Dead
 variant libtmux_core::PaneWait::TimedOut
+variant libtmux_core::ProgramExit::Signal
+variant libtmux_core::ProgramExit::Status
 variant libtmux_core::ReplaceMode::Merge
 variant libtmux_core::ReplaceMode::Replace
 variant libtmux_core::ResizeDirection::Down

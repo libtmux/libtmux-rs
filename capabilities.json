@@ -2,6 +2,50 @@
   "capabilities": [
     {
       "apis": [
+        "libtmux_blocking.Server.spawn_program",
+        "libtmux_blocking.Server.run_program",
+        "libtmux_tokio.Server.spawn_program",
+        "libtmux_tokio.Server.run_program"
+      ],
+      "commands": [
+        {
+          "command": "new-session",
+          "flags": [
+            "-d"
+          ]
+        },
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        },
+        {
+          "command": "set-hook"
+        },
+        {
+          "command": "wait-for",
+          "flags": [
+            "-l",
+            "-w"
+          ]
+        },
+        {
+          "command": "capture-pane",
+          "flags": [
+            "-p"
+          ]
+        }
+      ],
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
+      "handling": "refuse",
+      "id": "owned-pane-program",
+      "name": "Owned pane program",
+      "since": "3.8",
+      "summary": "Launch a literal program in a detached terminal with guarded cleanup and a retained exit observation."
+    },
+    {
+      "apis": [
         "libtmux_blocking.control.ControlMode.attach",
         "libtmux_tokio.control.ControlMode.attach",
         "libtmux_blocking.control.ControlMode.attach_with_limits",

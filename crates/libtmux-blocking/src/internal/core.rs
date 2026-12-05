@@ -229,7 +229,14 @@ impl Core {
     }
 
     pub(crate) fn execute_chain(&self, chain: CommandChain) -> Result<CommandResult, ObjectError> {
-        let deadline = self.operation_deadline();
+        self.execute_chain_until(chain, self.operation_deadline())
+    }
+
+    pub(crate) fn execute_chain_until(
+        &self,
+        chain: CommandChain,
+        deadline: Option<Instant>,
+    ) -> Result<CommandResult, ObjectError> {
         let id = self.next_request_id();
         let summary = chain.summary();
         let options = self

@@ -142,14 +142,14 @@ query = ["libtmux-core/query"]
 # generation part of the ordinary serialization feature.
 schema = ["dep:schemars", "dep:serde_json", "libtmux-core/schema", "serde"]
 serde = ["dep:serde", "libtmux-core/serde"]
-test-support = ["dep:tempfile", "rustix/fs", "rustix/net"]
+test-support = ["dep:tempfile"]
 tracing = ["dep:tracing"]
 
 [dependencies]
 getrandom = "0.3"
 futures-core = { version = "0.3", optional = true }
 libtmux-core.workspace = true
-rustix = { version = "1.1.4", features = ["process"] }
+rustix = { version = "1.1.4", features = ["fs", "net", "process"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }

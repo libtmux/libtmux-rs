@@ -471,7 +471,7 @@ impl OrdinaryPaneObservation {
             .unsigned_abs()
     }
 
-    fn decode_capture_rows(
+    pub(crate) fn decode_capture_rows(
         status: Option<i32>,
         mut stdout: Vec<u8>,
         stderr: &[u8],

@@ -20,6 +20,7 @@ mod framed;
 pub mod hooks;
 pub mod layout;
 mod limits;
+mod managed_program;
 mod new_session;
 mod new_window;
 mod operand;
@@ -62,6 +63,9 @@ pub use formats::FormatCodecError;
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 pub use layout::Layout;
 pub use limits::{ControlClientLimits, ControlLimits, DispatchLimits, OutputLimits};
+#[doc(hidden)]
+pub use managed_program::ProgramLease;
+pub use managed_program::{ProgramCompletion, ProgramExit, ProgramRequest};
 pub use new_session::NewSession;
 pub use new_window::{NewWindow, WindowPlacement};
 pub use operand::{Operand, OperandKind, argv_operand};

@@ -36,6 +36,7 @@ pub use libtmux_core::{
 };
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};
+pub use libtmux_core::{ProgramCompletion, ProgramExit, ProgramRequest};
 
 /// Command encoding and reply decoding for transport implementers.
 ///

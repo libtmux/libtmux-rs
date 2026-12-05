@@ -286,7 +286,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Choose an absolute socket path in a fresh private directory. Run
 `LIBTMUX_SOCKET_PATH="$socket" cargo run`. Remove the socket and directory
-afterward. [Private socket setup and cleanup](crates/libtmux/README.md#create-and-clean-a-session)
+afterward. [Choose a private socket](#quick-start)
 
 Use `.program(program)` on `NewSession`, `NewWindow` and `SplitPane` in either
 client. Plans accept it on `NewSession`, `NewWindow` and `SplitWindow`.

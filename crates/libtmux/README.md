@@ -133,6 +133,35 @@ checks that the reader preserved them, then stops that daemon.
 It prints `mixed runtime`. The [standalone consumer manifest](examples/api/consumer.toml)
 selects only `blocking` and `tokio`; the reader needs no test fixture feature.
 
+## Run an owned terminal program
+
+On a connected tmux 3.8 daemon, `Server::run_program` runs a literal
+`PaneProgram` in a detached session and returns its exit and final visible
+screen. Both clients use the same request, status and screen types.
+
+Use `Server::spawn_program` to keep the owner while you type or resize the
+terminal. A wait can time out or be cancelled without stopping the program.
+Use the owner's `cleanup` method to confirm that tmux removed its terminal.
+A replacement application or daemon fails the ownership checks. On Linux
+the client needs access to the daemon's terminal through `/proc`.
+
+The [owned program example][owned-program-example] collects status 7 and the
+last UTF-8 line, then resizes another terminal and submits a line of input.
+Run it with a private socket on which tmux 3.8 is already running.
+
+```console
+$ cargo run -p libtmux --features tokio --example owned_program -- "$socket"
+```
+
+Both output streams share a PTY. The final screen contains the visible rows,
+subject to geometry and capture limits. Stream observation uses the existing
+pane controls and can miss bytes under backpressure or at exit. A working
+directory is resolved on the tmux host. A stopped caller or Tokio runtime
+can leave its pane behind. Terminal ownership gives no filesystem or process
+confinement, and detached descendants may survive a terminal hangup.
+
+[owned-program-example]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/owned_program.rs
+
 ## Describe a session
 
 `NewSession` describes what to create. Constructing it performs no I/O.

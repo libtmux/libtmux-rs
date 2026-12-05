@@ -1,3 +1,4 @@
+pub(crate) mod program;
 use std::ffi::OsStr;
 use std::fmt;
 use std::hash::{Hash, Hasher};
