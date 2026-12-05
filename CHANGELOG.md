@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Fixed
+
+- `#[derive(Filterable)]` uses the query API of the package that exports
+  it directly or through a facade namespace. Renamed Cargo dependencies
+  retain their provider. (#208)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
