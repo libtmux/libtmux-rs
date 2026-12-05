@@ -40,6 +40,9 @@ version to avoid one.
 - `Server::with_routed_control` attaches a control client to a session for
   a callback. Both clients confirm shutdown on return, and Tokio
   supervises cleanup after cancellation. (#241, #245)
+- `Server::daemon_capabilities` reports the features and workarounds for
+  the connected daemon's tmux version. MCP exposes the same release rules
+  through `get_tmux_capabilities`. (#158, #259)
 
 ### Changed
 
@@ -61,6 +64,8 @@ version to avoid one.
   deferred diagnostic with `%end`. (#275)
 - `Pane::respawn` and `Window::respawn` redact the supplied shell command
   from blocking and Tokio command diagnostics. (#275)
+- Daemon discovery preserves tmux's error when it names a different
+  socket whose path starts with the requested socket path. (#259)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
