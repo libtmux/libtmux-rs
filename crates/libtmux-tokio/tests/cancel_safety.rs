@@ -32,6 +32,7 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     ("src/pane/observe.rs", "Pane", "wait_until"),
     ("src/plan/run.rs", "Server", "run_plan"),
     ("src/plan/run.rs", "ControlSender", "run_plan"),
+    ("src/server.rs", "Server", "daemon_capabilities"),
     ("src/server.rs", "Server", "new_session"),
     ("src/server/channels.rs", "Server", "lock_channel"),
     ("src/server/channels.rs", "Server", "wait_for_channel"),
