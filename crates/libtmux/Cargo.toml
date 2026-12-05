@@ -53,6 +53,10 @@ libtmux-tokio = { workspace = true, optional = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 
+[[test]]
+name = "format_output"
+required-features = ["blocking", "tokio", "test-support"]
+
 [[example]]
 name = "api_mixed"
 required-features = ["blocking", "tokio"]

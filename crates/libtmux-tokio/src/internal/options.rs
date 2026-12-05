@@ -1,10 +1,9 @@
 //! Reading and writing tmux options and hooks.
 //!
-//! Options are read one at a time through `show-options -v`, which prints the
-//! stored bytes verbatim. The listing form is not used for values: tmux
-//! renders them with `args_escape`, which picks bare-with-backslashes, double
-//! quotes, or single quotes depending on content, so re-parsing it would be
-//! guesswork. Names are read from the listing because a name is plain ASCII.
+//! Options are read one at a time. In tmux 3.4 and 3.5 the raw command
+//! output can conflate literal backslashes and escaped bytes. The named
+//! listing gives text options a second layer of quoting that preserves
+//! the distinction.
 //!
 //! Hooks live in the same option tables in supported tmux releases, so they
 //! share this path. A hook is an array option, which is why its name carries
@@ -15,12 +14,13 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 
 use crate::escape_format;
-use crate::formats::TmuxText;
+use crate::formats::{FormatCodecError, TmuxText, TransportDialect};
 use crate::hooks::IndexedHooks;
 use crate::hooks::ReplaceMode;
 use crate::internal::core::Core;
-use crate::{Command, CommandChain, Error};
+use crate::{Command, CommandChain, Error, ListingDecodeError};
 use crate::{OptionScope, OptionValue};
+use libtmux_core::options::wire::{is_text_option, listed_text, split_slot};
 
 /// Which option table an operation reads or writes.
 #[derive(Clone, Copy, Debug)]
@@ -79,11 +79,14 @@ pub(crate) async fn get(
     scope: Scope<'_>,
     name: &str,
 ) -> Result<Option<TmuxText>, Error> {
-    let command = scope
-        .apply(Command::new("show-options"))
-        .arg("-v")
-        .arg("--")
-        .arg(escape_format(name));
+    let user_option = name.starts_with('@');
+    let quoted = is_text_option(name)
+        && TransportDialect::for_version(&core.format_version().await?) == TransportDialect::Vis;
+    let mut command = scope.apply(Command::new("show-options"));
+    if !quoted {
+        command = command.arg("-v");
+    }
+    let command = command.arg("--").arg(escape_format(name));
     let result = core.execute(command).await?;
 
     if !result.success() {
@@ -97,7 +100,7 @@ pub(crate) async fn get(
         // had gone away read as a pane whose option was never set -- tmux says
         // "invalid option: @x" for the first and "no such pane: %1" for the
         // second, in the stderr this already holds.
-        if name.starts_with('@')
+        if user_option
             && matches!(
                 failure,
                 Error::OptionRejected {
@@ -113,12 +116,19 @@ pub(crate) async fn get(
     }
 
     let stdout = result.stdout();
-    let value = stdout.strip_suffix(b"\n").unwrap_or(stdout);
-    if value.is_empty() {
-        return Ok(None);
-    }
-
-    Ok(Some(TmuxText::from(value.to_vec())))
+    let value = if quoted {
+        listed_text(stdout, name).map_err(|row| {
+            Error::from_decode_listing(
+                "show-options",
+                ListingDecodeError::new(FormatCodecError::row_mismatch(row, None, None, None)),
+            )
+        })?
+    } else {
+        Some(TmuxText::from_bytes(
+            stdout.strip_suffix(b"\n").unwrap_or(stdout),
+        ))
+    };
+    Ok(value.filter(|value| !value.as_bytes().is_empty()))
 }
 
 /// Read one option, decoded by its declared kind.
@@ -147,8 +157,7 @@ pub(crate) async fn names(core: &Core, scope: Scope<'_>) -> Result<Vec<String>, 
     Ok(result
         .stdout_lossy()
         .lines()
-        // Only the name is taken. The rest of the line is tmux's display form,
-        // which this module deliberately never re-parses.
+        // This listing is only used for option names.
         .filter_map(|line| line.split_whitespace().next())
         .map(ToOwned::to_owned)
         .collect())
@@ -401,18 +410,9 @@ pub(crate) async fn hook_slots(core: &Core, scope: Scope<'_>) -> Result<Vec<Stri
         .collect())
 }
 
-/// Split a `name[index]` slot into its parts.
-pub(crate) fn split_slot(slot: &str) -> Option<(&str, u32)> {
-    let (name, rest) = slot.split_once('[')?;
-    let index = rest.strip_suffix(']')?.parse().ok()?;
-    Some((name, index))
-}
-
 /// Read every hook that is set at one scope.
 ///
-/// Names come from the listing and values from `show-options -v`, one slot at
-/// a time, for the reason this module gives above: the listing renders a value
-/// through `args_escape` and re-parsing that would be guesswork.
+/// Read each indexed command with `show-options -v`.
 pub(crate) async fn hooks(
     core: &Core,
     scope: Scope<'_>,
@@ -511,11 +511,8 @@ pub(crate) async fn hook(
 
 /// Read every option set at one scope, decoded by its declared kind.
 ///
-/// One command per option, because a value is read through `show-options -v`
-/// for the reason this module gives above. That is the price of getting the
-/// stored bytes rather than tmux's display form, and it is why the listing of
-/// names is offered separately: a caller who only wants to know what is set
-/// does not pay it.
+/// Reads one value per command. Use [`names`] to list the names in one
+/// command.
 ///
 /// An array option keeps the indexed name tmux lists it under, so
 /// `command-alias[0]` and `command-alias[1]` are separate entries. Its kind is

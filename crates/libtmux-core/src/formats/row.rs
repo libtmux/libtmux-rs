@@ -174,6 +174,19 @@ impl FormatPlan {
             return Err(framing(FormatCodecErrorKind::EmbeddedNul, *cursor));
         }
 
+        // tmux 3.4's outer vis pass adds a second backslash to the one q
+        // already put before a variable-shaped dollar. q doubles literal
+        // backslashes, so this pair ends an even run only on that wire.
+        if dialect == TransportDialect::Vis
+            && escaped == b'\\'
+            && stdout.get(*cursor + 1) == Some(&b'$')
+            && super::starts_variable(stdout.get(*cursor + 2).copied())
+        {
+            bytes.push(b'$');
+            *cursor += 2;
+            return Ok(());
+        }
+
         if QUOTE_SHELL_SPECIALS.contains(&escaped) {
             bytes.push(escaped);
             *cursor += 1;

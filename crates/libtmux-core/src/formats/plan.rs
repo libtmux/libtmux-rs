@@ -63,7 +63,8 @@ pub enum TransportDialect {
     /// `#{q:}` escaping wrapped in `VIS_OCTAL|VIS_CSTYLE|VIS_NOSLASH`.
     ///
     /// tmux 3.4 and 3.5 ran command output through `utf8_stravisx`, so control
-    /// bytes and invalid UTF-8 arrive as `\r`-style or `\ooo` escapes.
+    /// bytes and invalid UTF-8 arrive as `\r`-style or `\ooo` escapes. Tmux
+    /// 3.4 also adds an extra backslash before variable-shaped dollars.
     Vis,
 }
 

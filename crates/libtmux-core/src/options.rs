@@ -12,6 +12,8 @@
 //! [table]: https://github.com/tmux/tmux/blob/94cb3cec6a39aadefe7b1e81068caa72c9345952/options-table.c
 
 mod generated;
+#[doc(hidden)]
+pub mod wire;
 
 pub use generated::names;
 
