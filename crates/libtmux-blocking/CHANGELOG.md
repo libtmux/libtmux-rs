@@ -8,6 +8,8 @@ Notable changes to `libtmux-blocking`.
 
 - `ControlEvents::shutdown` waits for the client PID registration and
   persistent slot to be released before confirming a clean shutdown.
+- A cancelled or timed-out creation retains a complete receipt that tmux
+  had already written to the subprocess pipe. (#216)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
