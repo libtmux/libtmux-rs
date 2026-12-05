@@ -29,6 +29,9 @@ version to avoid one.
 - `Server::pane_by_key` resolves a pane key from either client to a handle
   for input and waits. Use `Server::capture` with the same key to read the
   screen directly. (#222)
+- `PaneProgram` supplies executable and argument boundaries for session,
+  window and pane creation, respawn and shared plans. Empty arguments
+  remain distinct. (#162, #275)
 
 ### Changed
 
@@ -43,6 +46,13 @@ version to avoid one.
 - `libtmux/setup-tmux` installs the pinned tmux 3.3a binary for Python bridge
   CI alongside the default binary. Contributors can install test versions
   locally with `libtmux/mise-tmux`. (#249)
+
+### Fixed
+
+- Control requests accept a verified nonce fence when tmux ends its
+  deferred diagnostic with `%end`. (#275)
+- `Pane::respawn` and `Window::respawn` redact the supplied shell command
+  from blocking and Tokio command diagnostics. (#275)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
