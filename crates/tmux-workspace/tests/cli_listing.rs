@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use serde_json::{Value, json};
 
@@ -55,23 +55,142 @@ impl Listing {
     }
 
     fn run(&self, arguments: &[&str]) -> String {
+        let output = self.output(arguments);
+        assert!(output.status.success(), "{arguments:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    }
+
+    fn output(&self, arguments: &[&str]) -> Output {
         let root = self.root.path().canonicalize().unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_tmux-workspace"))
+        Command::new(env!("CARGO_BIN_EXE_tmux-workspace"))
             .args(arguments)
             .current_dir(root.join("project/child"))
             .env_clear()
             .env("HOME", &root)
             .env("TMUXP_CONFIGDIR", root.join("global"))
             .env("XDG_CONFIG_HOME", root.join("xdg"))
+            .env("WORKSPACE_SUFFIX", "prod")
             .env("PATH", "/nonexistent")
             .env("TERM", "dumb")
             .stdin(Stdio::null())
             .output()
-            .unwrap();
-        assert!(output.status.success(), "{arguments:?}: {output:?}");
-        assert!(output.stderr.is_empty(), "{output:?}");
-        String::from_utf8(output.stdout).unwrap()
+            .unwrap()
     }
+
+    fn dry_run_source(&self, workspace: &str) -> Value {
+        let output = self.run(&["--json", "load", "--dry-run", workspace]);
+        let plan: Value = serde_json::from_str(&output).unwrap();
+        plan["sessions"][0]["source"].clone()
+    }
+}
+
+#[test]
+fn a_listed_dotted_name_resolves_in_the_active_catalogue() {
+    let fixture = Listing::new();
+    fixture.write("global/fleet.prod.yaml");
+    fixture.write("project/child/fleet.yaml");
+    fixture.write("project/child/fleet.prod.yaml");
+    fixture.write("xdg/tmuxp/fleet.prod.json");
+
+    let listing: Value = serde_json::from_str(&fixture.run(&["--json", "ls"])).unwrap();
+    let record = listing["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == "fleet.prod")
+        .unwrap();
+    assert_eq!(record["path"], "~/global/fleet.prod.yaml");
+    assert_eq!(fixture.dry_run_source("fleet.prod"), record["path"]);
+    assert_eq!(
+        fixture.dry_run_source("fleet.prod.yaml"),
+        "~/project/child/fleet.prod.yaml"
+    );
+    assert_eq!(
+        fixture.dry_run_source("./fleet.prod.yaml"),
+        "~/project/child/fleet.prod.yaml"
+    );
+    assert_eq!(
+        fixture.dry_run_source(record["path"].as_str().unwrap()),
+        record["path"]
+    );
+}
+
+#[test]
+fn a_listed_name_keeps_literal_environment_tokens() {
+    let fixture = Listing::new();
+    fixture.write("global/fleet.$WORKSPACE_SUFFIX.YAML");
+    fixture.write("global/fleet.prod.yaml");
+    fixture.write("global/fallback.prod.json");
+
+    let listing: Value = serde_json::from_str(&fixture.run(&["--json", "ls"])).unwrap();
+    let record = listing["workspaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["name"] == "fleet.$WORKSPACE_SUFFIX")
+        .unwrap();
+    for token in ["name", "path"] {
+        assert_eq!(
+            fixture.dry_run_source(record[token].as_str().unwrap()),
+            record["path"]
+        );
+    }
+    assert_eq!(
+        fixture.dry_run_source("fallback.$WORKSPACE_SUFFIX"),
+        "~/global/fallback.prod.json"
+    );
+}
+
+#[test]
+fn listed_extensions_ignore_ascii_case() {
+    let fixture = Listing::new();
+    fixture.write("global/blue.YAML");
+    fixture.write("global/chart.Json");
+    fixture.write("global/config.yaml.json");
+    std::fs::create_dir(fixture.root.path().join("global/directory.JSON")).unwrap();
+
+    let listing: Value = serde_json::from_str(&fixture.run(&["--json", "ls"])).unwrap();
+    assert_eq!(listing["global_workspace_dirs"][0]["workspace_count"], 5);
+    for (name, format) in [("blue", "yaml"), ("chart", "json"), ("config.yaml", "json")] {
+        let record = listing["workspaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["name"] == name)
+            .unwrap_or_else(|| panic!("missing {name:?}: {listing}"));
+        assert_eq!(record["format"], format);
+        assert_eq!(fixture.dry_run_source(name), record["path"]);
+    }
+
+    fixture.run(&["--json", "convert", "chart", "--save-to", "chart.yaml"]);
+    let saved =
+        std::fs::read_to_string(fixture.root.path().join("project/child/chart.yaml")).unwrap();
+    assert!(saved.starts_with("---\n"), "{saved}");
+}
+
+#[test]
+fn an_ambiguous_bare_name_requires_a_file() {
+    let fixture = Listing::new();
+    fixture.write("global/duplicate.yaml");
+    fixture.write("global/duplicate.YML");
+    fixture.write("project/child/duplicate.json");
+
+    let output = fixture.output(&["--json", "load", "--dry-run", "duplicate"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(error["code"], "usage");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("~/global/duplicate.yaml"), "{message}");
+    assert!(message.contains("~/global/duplicate.YML"), "{message}");
+    assert_eq!(
+        fixture.dry_run_source("duplicate.YML"),
+        "~/global/duplicate.YML"
+    );
+    assert_eq!(
+        fixture.dry_run_source("~/global/duplicate.yaml"),
+        "~/global/duplicate.yaml"
+    );
 }
 
 #[test]

@@ -273,7 +273,10 @@ fn convert(options: &clap::ArgMatches, importer: Option<&str>, report: &Reporter
     };
     let format = options.get_one::<String>("workspace-format").map_or_else(
         || {
-            if importer.is_none() && source.extension().is_some_and(|ext| ext != "json") {
+            if importer.is_none()
+                && source.extension().is_some()
+                && discovery::workspace_extension(&source) != Some("json")
+            {
                 "json"
             } else {
                 "yaml"

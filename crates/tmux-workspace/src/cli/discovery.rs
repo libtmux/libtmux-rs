@@ -7,6 +7,13 @@ use super::{CliError, Result, document};
 
 const EXTENSIONS: [&str; 3] = ["yaml", "yml", "json"];
 
+pub(super) fn workspace_extension(path: &Path) -> Option<&'static str> {
+    let extension = path.extension()?.to_str()?;
+    EXTENSIONS
+        .into_iter()
+        .find(|supported| extension.eq_ignore_ascii_case(supported))
+}
+
 pub(super) fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("."), PathBuf::from)
 }
@@ -26,14 +33,18 @@ pub(super) fn referenced(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-pub(super) fn expand(text: &str) -> String {
-    let mut text = if text == "~" {
-        home().to_string_lossy().into_owned()
-    } else if let Some(tail) = text.strip_prefix("~/") {
-        home().join(tail).to_string_lossy().into_owned()
+fn expand_user(path: &str) -> PathBuf {
+    if path == "~" {
+        home()
+    } else if let Some(tail) = path.strip_prefix("~/") {
+        home().join(tail)
     } else {
-        text.to_owned()
-    };
+        PathBuf::from(path)
+    }
+}
+
+pub(super) fn expand(text: &str) -> String {
+    let mut text = expand_user(text).to_string_lossy().into_owned();
     let mut output = String::new();
     while let Some(index) = text.find('$') {
         output.push_str(&text[..index]);
@@ -114,10 +125,7 @@ pub(super) fn global_metadata() -> Result<Vec<Value>> {
         let exists = path.is_dir();
         let selected = exists && !active;
         active |= exists;
-        let count = if exists { std::fs::read_dir(&path)?.filter_map(std::result::Result::ok).filter(|entry| {
-            let name = entry.file_name();
-            !name.to_string_lossy().starts_with('.') && entry.path().extension().is_some_and(|ext| EXTENSIONS.contains(&ext.to_string_lossy().to_ascii_lowercase().as_str()))
-        }).count() } else { 0 };
+        let count = workspace_files(&path)?.len();
         let source = if std::env::var_os("TMUXP_CONFIGDIR").is_some_and(|raw| Path::new(&expand(&raw.to_string_lossy())) == path) { "$TMUXP_CONFIGDIR" }
         else if path == home().join(".tmuxp") { "Legacy" }
         else if std::env::var_os("XDG_CONFIG_HOME").is_some() { "$XDG_CONFIG_HOME/tmuxp" } else { "XDG default" };
@@ -132,61 +140,111 @@ fn project(directory: &Path) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-fn candidate(path: &Path) -> Option<PathBuf> {
-    if path.is_file() {
-        return Some(path.to_owned());
+fn workspace_files(directory: &Path) -> Result<Vec<PathBuf>> {
+    if !directory.is_dir() {
+        return Ok(Vec::new());
     }
+    let mut paths = std::fs::read_dir(directory)?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    paths.retain(|path| workspace_extension(path).is_some() && path.is_file());
+    paths.sort();
+    Ok(paths)
+}
+
+fn exact_path(path: &Path) -> Option<PathBuf> {
+    if path.is_dir() {
+        project(path)
+    } else {
+        path.is_file().then(|| path.to_owned())
+    }
+}
+
+fn candidate(path: &Path) -> Option<PathBuf> {
     if path.is_dir() {
         return project(path);
     }
-    EXTENSIONS
-        .into_iter()
-        .map(|ext| path.with_extension(ext))
+    std::iter::once(path.to_owned())
+        .chain(EXTENSIONS.into_iter().map(|ext| path.with_extension(ext)))
         .find(|p| p.is_file())
 }
 
-/// A name with no directory and no extension. tmuxp looks one up only in the
-/// workspace directory, so `load dev` means the same session from anywhere,
-/// and a `dev.yaml` that happens to sit in the current directory -- or an
-/// earlier import's output beside a tmuxinator project -- cannot stand in.
-fn is_pure_name(name: &str) -> bool {
-    let path = Path::new(name);
-    !matches!(name, "" | "." | "..") && !name.contains('/') && path.extension().is_none()
+fn resolve_name(name: &Path, directory: &Path) -> Result<Option<PathBuf>> {
+    let path = directory.join(name);
+    // A filename given with its suffix can also be the stem of another file.
+    if name.extension().is_some() {
+        if let Some(found) = exact_path(name).or_else(|| exact_path(&path)) {
+            return Ok(Some(found));
+        }
+    }
+    let mut matches: Vec<_> = workspace_files(directory)?
+        .into_iter()
+        .filter(|file| file.file_stem() == Some(name.as_os_str()))
+        .collect();
+    match matches.len() {
+        0 if workspace_extension(name).is_some() => {
+            Ok(candidate(name).or_else(|| candidate(&path)))
+        }
+        0 => Ok(exact_path(&path)),
+        1 => Ok(matches.pop()),
+        _ => {
+            let choices = matches
+                .iter()
+                .map(|path| format!("{:?}", masked(path)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            Err(CliError::usage(format!(
+                "workspace name {:?} matches {choices}. Choose a file by its path.",
+                name.as_os_str(),
+            )))
+        }
+    }
+}
+
+fn resolve_directory(importer: Option<&str>) -> PathBuf {
+    match importer {
+        Some("teamocil") => home().join(".teamocil"),
+        Some("tmuxinator") => std::env::var("TMUXINATOR_CONFIG").map_or_else(
+            |_| home().join(".tmuxinator"),
+            |value| PathBuf::from(expand(&value)),
+        ),
+        _ => workspace_dir(),
+    }
+}
+
+fn resolve_path(path: &Path, directory: &Path) -> Result<Option<PathBuf>> {
+    if path.file_name() == Some(path.as_os_str()) {
+        resolve_name(path, directory)
+    } else {
+        Ok(candidate(path))
+    }
 }
 
 pub(super) fn resolve(name: &str, importer: Option<&str>) -> Result<PathBuf> {
-    let expanded = expand(name);
-    let path = PathBuf::from(&expanded);
-    let pure = is_pure_name(&expanded);
-    if !pure {
-        if let Some(found) = candidate(&path) {
+    let directory = resolve_directory(importer);
+    let literal = expand_user(name);
+    if let Some(found) = resolve_path(&literal, &directory)? {
+        return Ok(found.canonicalize()?);
+    }
+
+    let expanded = PathBuf::from(expand(name));
+    if expanded != literal {
+        if let Some(found) = resolve_path(&expanded, &directory)? {
             return Ok(found.canonicalize()?);
         }
     }
-    if path.components().count() == 1 {
-        let directory = match importer {
-            Some("teamocil") => home().join(".teamocil"),
-            Some("tmuxinator") => std::env::var("TMUXINATOR_CONFIG").map_or_else(
-                |_| home().join(".tmuxinator"),
-                |value| PathBuf::from(expand(&value)),
+
+    if expanded.file_name() == Some(expanded.as_os_str())
+        && expanded.extension().is_none()
+        && candidate(&expanded).is_some()
+    {
+        return Err(CliError::new(
+            "workspace_not_found",
+            format!(
+                "{name:?} is not in {}; to use the one in this directory, write ./{name}",
+                masked(&directory)
             ),
-            _ => global_dirs()
-                .into_iter()
-                .find(|p| p.is_dir())
-                .unwrap_or_else(|| home().join(".tmuxp")),
-        };
-        if let Some(found) = candidate(&directory.join(&path)) {
-            return Ok(found.canonicalize()?);
-        }
-        if pure && candidate(&path).is_some() {
-            return Err(CliError::new(
-                "workspace_not_found",
-                format!(
-                    "{name:?} is not in {}; to use the one in this directory, write ./{name}",
-                    masked(&directory)
-                ),
-            ));
-        }
+        ));
     }
     Err(CliError::new(
         "workspace_not_found",
@@ -205,22 +263,11 @@ pub(super) fn paths() -> Result<Vec<(PathBuf, &'static str)>> {
             break;
         }
     }
-    if let Some(directory) = global_dirs().into_iter().find(|p| p.is_dir()) {
-        let mut entries =
-            std::fs::read_dir(directory)?.collect::<std::result::Result<Vec<_>, _>>()?;
-        entries.sort_by_key(std::fs::DirEntry::file_name);
-        for entry in entries {
-            let path = entry.path();
-            if path.is_file()
-                && path
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .is_some_and(|s| EXTENSIONS.contains(&s))
-            {
-                paths.push((path, "global"));
-            }
-        }
-    }
+    paths.extend(
+        workspace_files(&workspace_dir())?
+            .into_iter()
+            .map(|path| (path, "global")),
+    );
     let mut seen = BTreeSet::new();
     paths.retain(|(path, _)| seen.insert(path.clone()));
     Ok(paths)
@@ -232,7 +279,7 @@ pub(super) fn records(full: bool) -> Result<Vec<Value>> {
         let parsed = document::read(&path);
         let mut record = json!({
             "name":path.file_stem().unwrap_or_default().to_string_lossy(),
-            "path":masked(&path), "format": if path.extension().is_some_and(|ext| ext == "json") {"json"} else {"yaml"},
+            "path":masked(&path), "format": if workspace_extension(&path) == Some("json") {"json"} else {"yaml"},
             "size":metadata.len(), "mtime":metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs().to_string()),
             "session_name":parsed.as_ref().ok().and_then(|v| v.get("session_name")).cloned().unwrap_or(Value::Null), "source":source,
         });

@@ -16,14 +16,21 @@ $ tmux-workspace --generate man > ~/.local/share/man/man1/tmux-workspace.1
 - a file: `./dev.yaml`, `dev.yml`, `dev.json`;
 - a project directory holding `.tmuxp.yaml`, `.tmuxp.yml` or `.tmuxp.json`,
   written as a path: `.`, `./api` or `api/`;
-- a bare name, `dev`, looked up only in the first of these directories that
-  exists: `$TMUXP_CONFIGDIR`, `$XDG_CONFIG_HOME/tmuxp` (else
-  `~/.config/tmuxp`), and `~/.tmuxp`.
+- a bare name such as `dev` or `fleet.prod`, looked up in the first of these
+  directories that exists: `$TMUXP_CONFIGDIR`, `$XDG_CONFIG_HOME/tmuxp`
+  (else `~/.config/tmuxp`), and `~/.tmuxp`.
 
 A bare name is never looked for in the current directory, as in tmuxp, so a
 `dev.yaml` that happens to be there cannot stand in for the configured one.
 Write `./dev` to mean the local file; when only a local one exists, the error
 says so.
+
+The names shown by `ls` omit the final `.yaml`, `.yml` or `.json` suffix.
+The suffix can use uppercase or lowercase letters. If two files have the
+same name once you remove that suffix, pass the path of the one you want.
+An existing file given with its exact filename takes precedence over a
+bare name containing the same dot and suffix. Environment variables in
+a lookup expand when the literal name or path has no match.
 
 `ls` lists the project files from the current directory up to your home
 directory, then the files in that workspace directory. `--tree` groups them by
@@ -226,7 +233,7 @@ nonempty stdout does not imply success:
 | 1 | `tmux_failed`, `tmux_unavailable` | tmux refused, or is not running or installed |
 | 1 | `tmux_unsupported` | tmux is older than the minimum, or names no release |
 | 1 | `script_failed` | `before_script` failed |
-| 2 | `usage` | The invocation itself is wrong; nothing ran |
+| 2 | `usage` | The invocation is invalid or a workspace name needs a path to distinguish its matches |
 | 130 | `interrupted` | `SIGINT` or `SIGTERM` |
 
 `load --ndjson` emits `session-created`, `window-created`, `pane-created`,
