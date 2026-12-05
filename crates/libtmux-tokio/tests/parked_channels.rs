@@ -3,6 +3,8 @@
 #![cfg(feature = "test-support")]
 #![allow(clippy::expect_used)]
 
+use std::fmt::Debug;
+use std::future::Future;
 use std::path::Path;
 use std::time::Duration;
 
@@ -30,6 +32,23 @@ fn pids(path: &Path) -> Vec<u32> {
         .lines()
         .map(|pid| pid.parse().expect("recorded child PID"))
         .collect()
+}
+
+async fn drop_after_admission<T: Debug>(
+    request: impl Future<Output = Result<T, Error>>,
+    witness: &Path,
+) -> u32 {
+    let previous = pids(witness).len();
+    tokio::select! {
+        biased;
+        result = request => panic!("parked request completed before cancellation: {result:?}"),
+        observed = retry_until(Duration::from_secs(2), async || {
+            pids(witness).get(previous).copied().is_some_and(live)
+        }) => observed.expect("native client admitted before the caller is dropped"),
+    }
+    let admitted = pids(witness);
+    assert_eq!(admitted.len(), previous + 1, "one new native client");
+    admitted[previous]
 }
 
 fn client(
@@ -160,20 +179,27 @@ fn full(error: &Error) {
 }
 
 async fn signals_and_joins(left: &Server, right: &Server, directory: &Path) {
-    for (server, channel) in [(left, "parked-a"), (right, "parked-a"), (right, "parked-b")] {
-        assert_eq!(
-            server
-                .wait_for_channel(channel, Duration::from_millis(50))
-                .await
-                .expect("wait uses its admitted channel"),
-            ChannelWait::TimedOut
-        );
-    }
     let witness = directory.join("pids");
-    retry_until(Duration::from_secs(2), async || pids(&witness).len() == 2)
-        .await
-        .expect("two clients serve three timed-out waits");
-    let admitted = pids(&witness);
+    let admitted = [
+        drop_after_admission(
+            left.wait_for_channel("parked-a", left.default_timeout()),
+            &witness,
+        )
+        .await,
+        drop_after_admission(
+            right.wait_for_channel("parked-b", right.default_timeout()),
+            &witness,
+        )
+        .await,
+    ];
+    assert_eq!(
+        right
+            .wait_for_channel("parked-a", right.default_timeout())
+            .await
+            .expect("the full pool can join an occupied channel"),
+        ChannelWait::TimedOut
+    );
+    assert_eq!(pids(&witness), admitted);
     assert!(admitted.iter().all(|pid| live(*pid)));
     full(
         &left
@@ -211,15 +237,11 @@ async fn signals_and_joins(left: &Server, right: &Server, directory: &Path) {
         2,
         "the kept signal starts no new client"
     );
-    assert_eq!(
-        left.wait_for_channel("parked-c", Duration::from_millis(50))
-            .await
-            .expect("consuming a signal returns its place"),
-        ChannelWait::TimedOut
-    );
-    retry_until(Duration::from_secs(2), async || pids(&witness).len() == 3)
-        .await
-        .expect("one new native wait starts");
+    drop_after_admission(
+        left.wait_for_channel("parked-c", left.default_timeout()),
+        &witness,
+    )
+    .await;
     assert_eq!(
         pids(&witness).into_iter().filter(|pid| live(*pid)).count(),
         2
@@ -307,21 +329,13 @@ async fn a_cancelled_locker_retains_capacity_until_its_deferred_unlock() {
         .lock_channel("parked-lock")
         .await
         .expect("first holder");
-    assert!(
-        tokio::time::timeout(
-            Duration::from_millis(50),
-            server.lock_channel("parked-lock")
-        )
-        .await
-        .is_err()
-    );
-    assert_eq!(
-        server
-            .wait_for_channel("parked-wait", Duration::from_millis(50))
-            .await
-            .expect("other parked client"),
-        ChannelWait::TimedOut
-    );
+    let witness = directory.path().join("pids");
+    let queued = drop_after_admission(server.lock_channel("parked-lock"), &witness).await;
+    drop_after_admission(
+        server.wait_for_channel("parked-wait", server.default_timeout()),
+        &witness,
+    )
+    .await;
     full(
         &server
             .wait_for_channel("parked-excess", server.default_timeout())
@@ -339,7 +353,6 @@ async fn a_cancelled_locker_retains_capacity_until_its_deferred_unlock() {
         .unlock_channel("parked-lock")
         .await
         .expect("unlock keeps ordinary capacity");
-    let queued = pids(&directory.path().join("pids"))[1];
     retry_until(Duration::from_secs(2), async || !live(queued))
         .await
         .expect("queued locker reaped");
