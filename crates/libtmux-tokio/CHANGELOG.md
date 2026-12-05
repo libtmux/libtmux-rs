@@ -7,7 +7,10 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
-No entries for `libtmux-tokio`.
+### Fixed
+
+- `ControlSender::run_plan` reports `SessionNameInUse` when tmux refuses
+  a duplicate session name. (#215)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
