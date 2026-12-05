@@ -258,7 +258,30 @@ pub(crate) const CLIPBOARD_QUERY: Capability = Capability {
     commands: &[("refresh-client", &["-l"])],
 };
 
+pub(crate) const OWNED_PROGRAM: Capability = Capability {
+    id: "owned-pane-program",
+    name: "Owned pane program",
+    summary: "Launch a literal program in a detached terminal with guarded cleanup and a retained exit observation.",
+    since: since::OWNED_PROGRAM,
+    handling: Handling::Refuse,
+    error: UNSUPPORTED,
+    apis: &[
+        "libtmux_blocking.Server.spawn_program",
+        "libtmux_blocking.Server.run_program",
+        "libtmux_tokio.Server.spawn_program",
+        "libtmux_tokio.Server.run_program",
+    ],
+    commands: &[
+        ("new-session", &["-d"]),
+        ("respawn-pane", &["-k"]),
+        ("set-hook", &[]),
+        ("wait-for", &["-l", "-w"]),
+        ("capture-pane", &["-p"]),
+    ],
+};
+
 pub(crate) const CAPABILITIES: &[&Capability] = &[
+    &OWNED_PROGRAM,
     &CONTROL_MODE,
     &CONTROL_PANE_OFF,
     &BUFFER_DELETE_NAMED,

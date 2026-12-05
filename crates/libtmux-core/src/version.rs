@@ -1092,6 +1092,9 @@ pub mod since {
     /// carrying `-l` are refused below this release.
     pub const CLIPBOARD_QUERY: ReleaseVersion = ReleaseVersion::new(3, 6, ReleaseSuffix::PATCH_A);
 
+    /// The targeted wait channel and retained exit observation used by owned programs.
+    pub const OWNED_PROGRAM: ReleaseVersion = ReleaseVersion::new(3, 8, ReleaseSuffix::FINAL);
+
     /// Managed control acquisition, decided before `-C`.
     ///
     /// Any build ranking at or above 3.7 final is eligible, including
@@ -1304,6 +1307,33 @@ mod eligibility_tests;
 
 #[cfg(test)]
 mod catalog_tests {
+    #[test]
+    fn owned_program_requires_the_released_daemon_behavior() {
+        use super::{TmuxVersion, VersionError, since};
+
+        for (report, allowed) in [
+            ("3.7b", false),
+            ("3.8-rc2", false),
+            ("next-3.8", false),
+            ("3.8", true),
+            ("3.8a", true),
+            ("next-3.9", true),
+        ] {
+            let report = format!("tmux {report}\n");
+            let daemon = TmuxVersion::parse_output(report.as_bytes()).unwrap();
+            assert_eq!(
+                daemon.has_behavior(&since::OWNED_PROGRAM),
+                allowed,
+                "{report}"
+            );
+        }
+        let unknown = TmuxVersion::parse_output(b"tmux master\n").unwrap();
+        assert!(matches!(
+            unknown.ensure_supported(),
+            Err(VersionError::UnrecognizedTmuxVersion { .. })
+        ));
+    }
+
     /// A gate at or below the supported floor is always true, so it only hides
     /// that the code it guards is unconditional.
     #[test]

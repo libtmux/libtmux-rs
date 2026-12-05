@@ -348,6 +348,8 @@ mod limits;
 mod pane;
 #[cfg(feature = "plan")]
 pub mod plan;
+mod program_runtime;
+mod program_terminal;
 #[cfg(feature = "query")]
 pub mod query;
 mod server;
@@ -390,8 +392,9 @@ pub use libtmux_core::{
 };
 pub use libtmux_core::{
     CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewSession, NewWindow, PaneKey,
-    SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
+    PaneProgram, SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
 };
+pub use libtmux_core::{ProgramCompletion, ProgramExit, ProgramRequest};
 #[cfg(feature = "control-mode")]
 pub use limits::{ControlClientLimits, ControlLimits};
 pub use limits::{DispatchLimits, OutputLimits};
@@ -399,6 +402,7 @@ pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
 pub use server::__fuzz_parse_key_bindings;
+pub use server::program::{Program, ProgramError, ProgramFailure, ProgramRun};
 pub use server::{
     AccessMode, AccessRule, ChannelWait, Chooser, KeyBinding, MenuItem, Principal, PromptKind,
     Server, ServerBuilder, SessionTree, WindowTree,

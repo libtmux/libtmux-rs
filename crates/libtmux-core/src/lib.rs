@@ -20,6 +20,7 @@ mod framed;
 pub mod hooks;
 pub mod layout;
 mod limits;
+mod managed_program;
 mod new_session;
 mod new_window;
 mod operand;
@@ -27,6 +28,7 @@ pub mod options;
 mod ordinary_capture;
 mod ordinary_creation;
 mod ordinary_read;
+mod pane_program;
 mod pane_values;
 mod placement;
 #[cfg(feature = "plan")]
@@ -61,6 +63,9 @@ pub use formats::FormatCodecError;
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 pub use layout::Layout;
 pub use limits::{ControlClientLimits, ControlLimits, DispatchLimits, OutputLimits};
+#[doc(hidden)]
+pub use managed_program::ProgramLease;
+pub use managed_program::{ProgramCompletion, ProgramExit, ProgramRequest};
 pub use new_session::NewSession;
 pub use new_window::{NewWindow, WindowPlacement};
 pub use operand::{Operand, OperandKind, argv_operand};
@@ -68,6 +73,7 @@ pub use operand::{Operand, OperandKind, argv_operand};
 pub use ordinary_capture::OrdinaryCapturePrefix;
 pub use ordinary_creation::CreationNonce;
 pub use ordinary_read::{OrdinaryGenerationProbe, OrdinaryPaneObservation, OrdinaryPaneProbe};
+pub use pane_program::PaneProgram;
 pub use pane_values::{CaptureOptions, CapturedLine, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;
