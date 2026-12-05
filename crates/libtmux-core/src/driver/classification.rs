@@ -51,7 +51,7 @@ impl Error {
                 source.kind()
             }
             Self::OperationAndCleanup { primary, .. } => primary.kind(),
-            Self::AfterEffect { .. } => ErrorKind::PartialEffect,
+            Self::AfterEffect { .. } | Self::ScopedCleanupFailed { .. } => ErrorKind::PartialEffect,
             // A replaced daemon reissues ids from the start, so every handle
             // captured from the previous one names something that is not
             // there. That is the same decision as a missing object, and the
@@ -159,6 +159,7 @@ impl Error {
             }
             Self::CoreOperation { .. }
             | Self::ShutdownPending
+            | Self::ScopedCleanupFailed { .. }
             | Self::OperationAndCleanup { .. }
             | Self::OperationCleanupPending { .. } => false,
             Self::Overloaded { .. }

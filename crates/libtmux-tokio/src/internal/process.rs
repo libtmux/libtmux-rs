@@ -112,6 +112,7 @@ impl ProcessAdmission {
         acquired.map_err(|_| Error::executor_shutdown(request_id.get(), command.clone()))
     }
 
+    #[cfg(feature = "control-mode")]
     pub(crate) fn close(&self) {
         self.permits.close();
     }

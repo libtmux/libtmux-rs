@@ -3,9 +3,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::{CommandResult, Core, ObjectError, Server};
+use crate::{CommandResult, Core, ObjectError, ScopeError, Server, Session};
 use libtmux_core::{
-    Command, CommandChain, EngineCapabilities, ServerGeneration, ServerIdentity, TmuxVersion,
+    Command, CommandChain, EngineCapabilities, NewSession, ServerGeneration, ServerIdentity,
+    TmuxVersion,
 };
 
 mod capture;
@@ -61,7 +62,7 @@ impl Server {
     pub fn inspect_session(
         &self,
         receipt: &libtmux_core::CreatedSession,
-    ) -> Result<crate::Session, ObjectError> {
+    ) -> Result<Session, ObjectError> {
         if receipt.pane().server_identity() != self.identity() {
             return Err(ObjectError::server_mismatch("inspect-session"));
         }
@@ -73,9 +74,22 @@ impl Server {
             })
     }
 
+    fn run_scoped_session<T, E>(
+        &self,
+        options: NewSession,
+        operation: impl FnOnce(&Session) -> Result<T, E>,
+    ) -> Result<T, ScopeError<T, E>> {
+        crate::internal::scoped::run(
+            "with-session",
+            || self.create_scoped_session(options, |receipt| self.cleanup_session_receipt(receipt)),
+            Session::kill,
+            operation,
+        )
+    }
+
     pub(crate) fn create_session_receipt(
         &self,
-        request: libtmux_core::NewSession,
+        request: NewSession,
     ) -> Result<libtmux_core::CreatedSession, ObjectError> {
         self.new_session(request)
     }

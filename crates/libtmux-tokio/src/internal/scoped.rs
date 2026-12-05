@@ -1,12 +1,111 @@
 use std::future::Future;
+use std::sync::{Arc, Mutex, MutexGuard};
 
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 
-use crate::{Error, ScopeError};
+use crate::{Error, ErrorKind, ScopeError};
 
 #[cfg(feature = "tracing")]
 use tracing::instrument::WithSubscriber as _;
+
+#[derive(Default)]
+pub(crate) struct ScopeTracker {
+    state: Mutex<ScopeState>,
+    empty: Notify,
+}
+
+#[derive(Default)]
+struct ScopeState {
+    closing: bool,
+    active: usize,
+    failure: Option<(&'static str, ErrorKind)>,
+}
+
+// The cleanup task can dispatch after shutdown closes ordinary admission.
+// The caller's callback keeps its ordinary handle.
+tokio::task_local! {
+    static SCOPE_EXECUTOR: Arc<ScopeTracker>;
+}
+
+pub(crate) async fn on_scope_executor<T>(
+    tracker: Option<Arc<ScopeTracker>>,
+    future: impl Future<Output = T>,
+) -> T {
+    match tracker {
+        Some(tracker) => SCOPE_EXECUTOR.scope(tracker, future).await,
+        None => future.await,
+    }
+}
+
+impl ScopeTracker {
+    pub(crate) fn owns_current_task(self: &Arc<Self>) -> bool {
+        SCOPE_EXECUTOR
+            .try_with(|owner| Arc::ptr_eq(self, owner))
+            .unwrap_or(false)
+    }
+
+    fn state(&self) -> MutexGuard<'_, ScopeState> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn register(self: &Arc<Self>, operation: &'static str) -> Option<ScopeLease> {
+        let mut state = self.state();
+        if state.closing {
+            return None;
+        }
+        state.active += 1;
+        Some(ScopeLease {
+            tracker: Arc::clone(self),
+            operation,
+        })
+    }
+
+    pub(crate) fn close(&self) {
+        self.state().closing = true;
+    }
+
+    pub(crate) async fn drain(&self) -> Result<(), Error> {
+        loop {
+            let changed = self.empty.notified();
+            {
+                let state = self.state();
+                if state.active == 0 {
+                    return match state.failure {
+                        Some((operation, cause)) => {
+                            Err(Error::ScopedCleanupFailed { operation, cause })
+                        }
+                        None => Ok(()),
+                    };
+                }
+            }
+            changed.await;
+        }
+    }
+}
+
+pub(crate) struct ScopeLease {
+    tracker: Arc<ScopeTracker>,
+    operation: &'static str,
+}
+
+impl ScopeLease {
+    pub(crate) fn tracker(&self) -> Arc<ScopeTracker> {
+        Arc::clone(&self.tracker)
+    }
+}
+
+impl Drop for ScopeLease {
+    fn drop(&mut self) {
+        let mut state = self.tracker.state();
+        state.active -= 1;
+        if state.active == 0 {
+            self.tracker.empty.notify_waiters();
+        }
+    }
+}
 
 pub(crate) async fn run<R, T, E, Create, Cleanup, CleanupFuture, Operation>(
     operation_name: &'static str,
@@ -21,7 +120,24 @@ where
     CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
     Operation: AsyncFnOnce(&R) -> Result<T, E>,
 {
-    let (created, cleanup) = acquire(create, cleanup)
+    run_tracked(operation_name, None, create, cleanup, operation).await
+}
+
+pub(crate) async fn run_tracked<R, T, E, Create, Cleanup, CleanupFuture, Operation>(
+    operation_name: &'static str,
+    lease: Option<ScopeLease>,
+    create: Create,
+    cleanup: Cleanup,
+    operation: Operation,
+) -> Result<T, ScopeError<T, E>>
+where
+    R: Clone + Send + 'static,
+    Create: Future<Output = Result<R, Error>> + Send + 'static,
+    Cleanup: FnOnce(R) -> CleanupFuture + Send + 'static,
+    CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
+    Operation: AsyncFnOnce(&R) -> Result<T, E>,
+{
+    let (created, cleanup) = acquire(lease, create, cleanup)
         .await
         .map_err(ScopeError::Creation)?;
     let outcome = operation(&created).await;
@@ -40,6 +156,7 @@ where
 }
 
 async fn acquire<R, Create, Cleanup, CleanupFuture>(
+    lease: Option<ScopeLease>,
     create: Create,
     cleanup: Cleanup,
 ) -> Result<(R, ScopeCleanup), Error>
@@ -50,29 +167,18 @@ where
     CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
 {
     let (handoff, receive) = oneshot::channel();
-    #[cfg(feature = "tracing")]
     let (observed, observation) = oneshot::channel();
     let supervisor = async move {
+        let mut lease = lease;
         let outcome = create.await.map(|created| {
-            let cleanup = ScopeCleanup::new(cleanup(created.clone()));
+            let cleanup = ScopeCleanup::new(lease.take(), cleanup(created.clone()));
             (created, cleanup)
         });
-        #[cfg(feature = "tracing")]
         let failure = match &outcome {
-            Err(Error::OperationAndCleanup { cleanup, .. }) => Some(cleanup.to_string()),
+            Err(Error::OperationAndCleanup { cleanup, .. }) => Some(CleanupFailure::new(cleanup)),
             _ => None,
         };
-        #[cfg(feature = "tracing")]
-        let delivered = handoff.send(outcome).is_ok();
-        #[cfg(feature = "tracing")]
-        if let Some(error) = failure {
-            let acknowledged = delivered && observation.await.is_ok();
-            if !acknowledged {
-                trace_cleanup_failure(&error);
-            }
-        }
-        #[cfg(not(feature = "tracing"))]
-        let _ = handoff.send(outcome);
+        report_outcome(outcome, handoff, observation, failure, lease).await;
     };
     #[cfg(feature = "tracing")]
     let supervisor = tokio::spawn(supervisor.with_current_subscriber());
@@ -81,7 +187,6 @@ where
 
     match receive.await {
         Ok(outcome) => {
-            #[cfg(feature = "tracing")]
             let _ = observed.send(());
             outcome
         }
@@ -95,35 +200,24 @@ where
 struct ScopeCleanup {
     release: oneshot::Sender<()>,
     outcome: oneshot::Receiver<Result<(), Error>>,
-    #[cfg(feature = "tracing")]
     observed: oneshot::Sender<()>,
     supervisor: JoinHandle<()>,
 }
 
 impl ScopeCleanup {
-    fn new(cleanup: impl Future<Output = Result<(), Error>> + Send + 'static) -> Self {
+    fn new(
+        lease: Option<ScopeLease>,
+        cleanup: impl Future<Output = Result<(), Error>> + Send + 'static,
+    ) -> Self {
         let (release, released) = oneshot::channel();
         let (outcome_sender, outcome) = oneshot::channel();
-        #[cfg(feature = "tracing")]
         let (observed, observation) = oneshot::channel();
+        let tracker = lease.as_ref().map(ScopeLease::tracker);
         let supervisor = async move {
             let _ = released.await;
-            let outcome = cleanup.await;
-
-            #[cfg(feature = "tracing")]
-            let failure = outcome.as_ref().err().map(ToString::to_string);
-            #[cfg(feature = "tracing")]
-            let delivered = outcome_sender.send(outcome).is_ok();
-            #[cfg(not(feature = "tracing"))]
-            let _ = outcome_sender.send(outcome);
-
-            #[cfg(feature = "tracing")]
-            if let Some(error) = failure {
-                let acknowledged = delivered && observation.await.is_ok();
-                if !acknowledged {
-                    trace_cleanup_failure(&error);
-                }
-            }
+            let outcome = on_scope_executor(tracker, cleanup).await;
+            let failure = outcome.as_ref().err().map(CleanupFailure::new);
+            report_outcome(outcome, outcome_sender, observation, failure, lease).await;
         };
         #[cfg(feature = "tracing")]
         let supervisor = tokio::spawn(supervisor.with_current_subscriber());
@@ -133,7 +227,6 @@ impl ScopeCleanup {
         Self {
             release,
             outcome,
-            #[cfg(feature = "tracing")]
             observed,
             supervisor,
         }
@@ -143,7 +236,6 @@ impl ScopeCleanup {
         let _ = self.release.send(());
         match self.outcome.await {
             Ok(outcome) => {
-                #[cfg(feature = "tracing")]
                 let _ = self.observed.send(());
                 outcome
             }
@@ -155,9 +247,43 @@ impl ScopeCleanup {
     }
 }
 
-#[cfg(feature = "tracing")]
-fn trace_cleanup_failure(error: &impl std::fmt::Display) {
-    tracing::debug!(error = %error, "scoped operation cleanup failed");
+struct CleanupFailure {
+    cause: ErrorKind,
+    #[cfg(feature = "tracing")]
+    diagnostic: String,
+}
+
+impl CleanupFailure {
+    fn new(error: &Error) -> Self {
+        Self {
+            cause: error.kind(),
+            #[cfg(feature = "tracing")]
+            diagnostic: error.to_string(),
+        }
+    }
+}
+
+async fn report_outcome<T>(
+    outcome: T,
+    sender: oneshot::Sender<T>,
+    observed: oneshot::Receiver<()>,
+    failure: Option<CleanupFailure>,
+    lease: Option<ScopeLease>,
+) {
+    let delivered = sender.send(outcome).is_ok();
+    if let Some(failure) = failure {
+        if !delivered || observed.await.is_err() {
+            if let Some(lease) = lease {
+                lease
+                    .tracker
+                    .state()
+                    .failure
+                    .get_or_insert((lease.operation, failure.cause));
+            }
+            #[cfg(feature = "tracing")]
+            tracing::debug!(error = %failure.diagnostic, "scoped operation cleanup failed");
+        }
+    }
 }
 
 #[cfg(test)]

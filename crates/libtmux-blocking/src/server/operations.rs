@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::Server;
 use crate::formats::{TmuxText, TransportDialect, split_quoted_rows};
-use crate::internal::{listing, scoped};
+use crate::internal::listing;
 use crate::{
     Command, ListingDecodeError, NewSession, ObjectError as Error, Pane, ReleaseVersion, Session,
 };
@@ -556,34 +556,33 @@ impl Server {
         options: impl Into<NewSession>,
         operation: impl FnOnce(&Session) -> Result<T, E>,
     ) -> Result<T, crate::ScopeError<T, E>> {
-        let server = self.clone();
-        let options = options.into();
-        scoped::run(
-            "with-session",
-            move || {
-                let inspected = match server.create_session_receipt(options) {
-                    Ok(receipt) => server
-                        .inspect_session(&receipt)
-                        .map_err(|source| source.after_creation(receipt)),
-                    Err(error) => Err(error),
-                };
-                let Err(primary) = inspected else {
-                    return inspected;
-                };
-                let Some(receipt) = primary.creation_receipt() else {
-                    return Err(primary);
-                };
-                match server.cleanup_session_receipt(receipt) {
-                    Ok(()) => Err(primary),
-                    Err(cleanup) => Err(Error::OperationAndCleanup {
-                        primary: Box::new(primary),
-                        cleanup: Box::new(cleanup),
-                    }),
-                }
-            },
-            Session::kill,
-            operation,
-        )
+        self.run_scoped_session(options.into(), operation)
+    }
+
+    pub(crate) fn create_scoped_session(
+        &self,
+        options: NewSession,
+        rollback: impl FnOnce(&crate::CreatedSession) -> Result<(), Error>,
+    ) -> Result<Session, Error> {
+        let inspected = match self.create_session_receipt(options) {
+            Ok(receipt) => self
+                .inspect_session(&receipt)
+                .map_err(|source| source.after_creation(receipt)),
+            Err(error) => Err(error),
+        };
+        let Err(primary) = inspected else {
+            return inspected;
+        };
+        let Some(receipt) = primary.creation_receipt() else {
+            return Err(primary);
+        };
+        match rollback(receipt) {
+            Ok(()) => Err(primary),
+            Err(cleanup) => Err(Error::OperationAndCleanup {
+                primary: Box::new(primary),
+                cleanup: Box::new(cleanup),
+            }),
+        }
     }
 
     /// Run a shell command through tmux and collect its output.

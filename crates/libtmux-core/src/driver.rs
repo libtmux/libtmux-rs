@@ -385,8 +385,17 @@ pub enum Error {
     },
 
     /// The shutdown allowance elapsed. The supervisor still owns cleanup.
-    #[error("shutdown is still waiting for child cleanup")]
+    #[error("shutdown is still waiting for cleanup")]
     ShutdownPending,
+
+    /// Shutdown could not confirm cleanup of an abandoned scope.
+    #[error("shutdown could not confirm {operation} cleanup ({cause:?})")]
+    ScopedCleanupFailed {
+        /// The scope operation, without object names or IDs.
+        operation: &'static str,
+        /// The category of the unobserved cleanup failure.
+        cause: ErrorKind,
+    },
 
     /// A layout is unsafe to dispatch or cannot hold the planned panes.
     #[non_exhaustive]
@@ -1548,6 +1557,11 @@ impl fmt::Debug for Error {
                 .field(source)
                 .finish(),
             Self::ShutdownPending => formatter.write_str("ShutdownPending"),
+            Self::ScopedCleanupFailed { operation, cause } => formatter
+                .debug_struct("ScopedCleanupFailed")
+                .field("operation", operation)
+                .field("cause", cause)
+                .finish(),
             Self::AfterEffect { operation, source } => formatter
                 .debug_struct("AfterEffect")
                 .field("operation", operation)

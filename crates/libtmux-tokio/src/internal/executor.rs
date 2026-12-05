@@ -220,6 +220,10 @@ pub(crate) trait Executor: Send + Sync + 'static {
         })
     }
 
+    fn scope_tracker(&self) -> Option<&std::sync::Arc<super::scoped::ScopeTracker>> {
+        None
+    }
+
     fn shutdown(&self) -> ShutdownFuture;
 
     #[cfg(feature = "control-mode")]

@@ -2402,6 +2402,8 @@ struct_field libtmux_core::driver::Error::ReadOutput::command: libtmux_core::Com
 struct_field libtmux_core::driver::Error::ReadOutput::kind: io::ErrorKind
 struct_field libtmux_core::driver::Error::ReadOutput::request_id: u64
 struct_field libtmux_core::driver::Error::ReadOutput::stream: &'static str
+struct_field libtmux_core::driver::Error::ScopedCleanupFailed::cause: libtmux_core::driver::ErrorKind
+struct_field libtmux_core::driver::Error::ScopedCleanupFailed::operation: &'static str
 struct_field libtmux_core::driver::Error::ServerGenerationChanged::expected: libtmux_core::ServerGeneration
 struct_field libtmux_core::driver::Error::ServerGenerationChanged::found: libtmux_core::ServerGeneration
 struct_field libtmux_core::driver::Error::ServerGone::command: &'static str
@@ -2712,6 +2714,7 @@ variant libtmux_core::driver::Error::PaneOutputEnded
 variant libtmux_core::driver::Error::ParkedLimitExceeded
 variant libtmux_core::driver::Error::PlanInterrupted
 variant libtmux_core::driver::Error::ReadOutput
+variant libtmux_core::driver::Error::ScopedCleanupFailed
 variant libtmux_core::driver::Error::ServerGenerationChanged
 variant libtmux_core::driver::Error::ServerGone
 variant libtmux_core::driver::Error::ServerMismatch

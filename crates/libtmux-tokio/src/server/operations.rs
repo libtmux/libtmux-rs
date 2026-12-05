@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use super::Server;
 use crate::formats::{TmuxText, TransportDialect, split_quoted_rows};
-use crate::internal::{listing, scoped};
+use crate::internal::listing;
 use crate::{Command, Error, ListingDecodeError, NewSession, Pane, ReleaseVersion, Session};
 use libtmux_core::driver::capabilities::RUN_SHELL_OUTPUT_IN_COPY_MODE;
 
@@ -590,42 +590,41 @@ impl Server {
     /// While the runtime is alive, a supervisor attempts cleanup for an
     /// acknowledged session even when the caller drops the future or panics.
     /// An interrupted creation without a receipt may leave an unidentified
-    /// session. The `tracing` feature records unobserved cleanup failures.
+    /// session. [`Self::shutdown`] waits for this scope's cleanup and reports
+    /// an unobserved failure. The `tracing` feature also records such failures.
     pub async fn with_session<T, E>(
         &self,
         options: impl Into<NewSession>,
         operation: impl AsyncFnOnce(&Session) -> Result<T, E>,
     ) -> Result<T, crate::ScopeError<T, E>> {
-        let server = self.clone();
-        let options = options.into();
-        scoped::run(
-            "with-session",
-            async move {
-                let inspected = match server.create_session_receipt(options).await {
-                    Ok(receipt) => server
-                        .inspect_session(&receipt)
-                        .await
-                        .map_err(|source| source.after_creation(receipt)),
-                    Err(error) => Err(error),
-                };
-                let Err(primary) = inspected else {
-                    return inspected;
-                };
-                let Some(receipt) = primary.creation_receipt() else {
-                    return Err(primary);
-                };
-                match server.cleanup_session_receipt(receipt).await {
-                    Ok(()) => Err(primary),
-                    Err(cleanup) => Err(Error::OperationAndCleanup {
-                        primary: Box::new(primary),
-                        cleanup: Box::new(cleanup),
-                    }),
-                }
-            },
-            Session::kill,
-            operation,
-        )
-        .await
+        self.run_scoped_session(options.into(), operation).await
+    }
+
+    pub(crate) async fn create_scoped_session(
+        &self,
+        options: NewSession,
+        rollback: impl AsyncFnOnce(&crate::CreatedSession) -> Result<(), Error>,
+    ) -> Result<Session, Error> {
+        let inspected = match self.create_session_receipt(options).await {
+            Ok(receipt) => self
+                .inspect_session(&receipt)
+                .await
+                .map_err(|source| source.after_creation(receipt)),
+            Err(error) => Err(error),
+        };
+        let Err(primary) = inspected else {
+            return inspected;
+        };
+        let Some(receipt) = primary.creation_receipt() else {
+            return Err(primary);
+        };
+        match rollback(receipt).await {
+            Ok(()) => Err(primary),
+            Err(cleanup) => Err(Error::OperationAndCleanup {
+                primary: Box::new(primary),
+                cleanup: Box::new(cleanup),
+            }),
+        }
     }
 
     /// Run a shell command through tmux and collect its output.
