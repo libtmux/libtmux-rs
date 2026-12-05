@@ -166,6 +166,51 @@ impl Server {
         self.core.format_version()
     }
 
+    /// Discover feature decisions for the existing daemon without starting one.
+    ///
+    /// An absent endpoint returns `None`. A control-routed handle checks its
+    /// attached daemon even if the socket path changes. Discovery uses the
+    /// native `list-commands` command, whose spelling the daemon must leave
+    /// unaliased. The report leaves mutation admission untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the query fails or times out, the transport has
+    /// closed, or the daemon reports an unsupported or unrecognised version.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_blocking::CapabilitySupport;
+    ///
+    /// # use libtmux_blocking::{NewSession, Server};
+    /// # let name = format!("doc-discover-blocking-{}", std::process::id());
+    /// # let server = Server::builder().config_file("/dev/null")
+    /// #     .socket_name(name.as_str()).build()?;
+    /// # let session = NewSession::new("discovery").command("cat");
+    /// # let result = server.with_session(session, |_| {
+    /// let report = server.daemon_capabilities()?.ok_or("absent daemon")?;
+    /// let feature = report.feature("buffer-delete-named")
+    ///     .ok_or("missing feature")?;
+    /// let since = feature.definition().since();
+    /// assert_eq!(
+    ///     feature.support() == CapabilitySupport::Available,
+    ///     report.tmux_version().has_behavior(&since),
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # });
+    /// # server.shutdown()?;
+    /// # result?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn daemon_capabilities(
+        &self,
+    ) -> Result<Option<libtmux_core::DaemonCapabilities>, ObjectError> {
+        self.core
+            .discover_daemon_version()
+            .map(|version| version.map(libtmux_core::DaemonCapabilities::from_tmux_version))
+    }
+
     /// Inspect the configured executable's supported version.
     ///
     /// # Errors

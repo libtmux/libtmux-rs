@@ -90,6 +90,10 @@ pub use libtmux_core::{
     PaneKey, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane, WindowKey,
     WindowLinkSnapshot, WindowSnapshot,
 };
+pub use libtmux_core::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
+};
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
 pub use libtmux_core::{formats::__fuzz_format_rows, layout::__fuzz_layout};

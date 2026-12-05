@@ -277,6 +277,40 @@ pub(crate) async fn endpoint_version(
     }
 }
 
+pub(crate) async fn discover_daemon_version(
+    executor: &Arc<dyn Executor>,
+    configuration: &CoreConfiguration,
+    request_id: RequestId,
+) -> Result<Option<TmuxVersion>, Error> {
+    let deadline = Instant::now().checked_add(configuration.timeout());
+    let probe = OrdinaryVersionProbe::new(crate::internal::operation::nonce()?);
+    let command = probe.query_command();
+    #[cfg(feature = "control-mode")]
+    let (connected, line) = if executor.renders_control_line() {
+        let version = executor.checked_control_version().ok_or_else(|| {
+            Error::control_mode(std::io::Error::other(
+                "a control-routed handle holds no checked daemon version",
+            ))
+        })?;
+        let limit = executor.control_line_limit().unwrap_or(usize::MAX);
+        (Some(version), command.control_mode_line_bounded(limit))
+    } else {
+        (None, None)
+    };
+    #[cfg(not(feature = "control-mode"))]
+    let connected = None;
+
+    let request =
+        CommandRequest::with_global_argv(request_id, configuration.global_argv(), command)
+            .live_only();
+    #[cfg(feature = "control-mode")]
+    let request = request.with_control_line(line);
+    let result = executor
+        .execute_until(request, deadline, configuration.timeout())
+        .await?;
+    probe.decode_query(&result, configuration.identity().socket_path(), connected)
+}
+
 async fn live_version(
     executor: &Arc<dyn Executor>,
     configuration: &CoreConfiguration,

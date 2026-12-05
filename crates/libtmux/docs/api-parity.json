@@ -144,6 +144,7 @@
         "colors",
         "command_prompt",
         "config_file",
+        "daemon_capabilities",
         "daemon_version",
         "default_timeout",
         "delete_buffer",
@@ -617,6 +618,7 @@
         "colors",
         "command_prompt",
         "config_file",
+        "daemon_capabilities",
         "daemon_version",
         "default_timeout",
         "delete_buffer",
@@ -946,7 +948,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "68ca84c2c3fa351a69bb3c36ee8254d2d98d0a1a03110e4dba2fa5f30a7370aa"
+    "sha256": "50b950ac5039e490923b624363a46a72ae15c3f7deda41f4fa55f6db6d48bbbb"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -955,15 +957,15 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 74,
-    "libtmux-blocking": 730,
-    "libtmux-core": 2936,
-    "libtmux-tokio": 659
+    "libtmux": 81,
+    "libtmux-blocking": 738,
+    "libtmux-core": 3022,
+    "libtmux-tokio": 667
   },
   "declared_function_counts": {
     "matching": 141,
     "native-addition": 29,
-    "runtime-async-only": 257,
+    "runtime-async-only": 258,
     "verified-adapter": 5
   },
   "driver_aliases": {
@@ -971,6 +973,10 @@
       "libtmux_blocking::AccessMode": "libtmux_core::server_types::AccessMode",
       "libtmux_blocking::AccessRule": "libtmux_core::server_types::AccessRule",
       "libtmux_blocking::Availability": "libtmux_core::snapshot::Availability",
+      "libtmux_blocking::CapabilityDefinition": "libtmux_core::capabilities::CapabilityDefinition",
+      "libtmux_blocking::CapabilityHandling": "libtmux_core::capabilities::CapabilityHandling",
+      "libtmux_blocking::CapabilityStatus": "libtmux_core::capabilities::CapabilityStatus",
+      "libtmux_blocking::CapabilitySupport": "libtmux_core::capabilities::CapabilitySupport",
       "libtmux_blocking::CaptureOptions": "libtmux_core::pane_values::CaptureOptions",
       "libtmux_blocking::CapturedLine": "libtmux_core::pane_values::CapturedLine",
       "libtmux_blocking::ChannelWait": "libtmux_core::server_types::ChannelWait",
@@ -988,6 +994,7 @@
       "libtmux_blocking::CreatedSession": "libtmux_core::receipt::CreatedSession",
       "libtmux_blocking::CreatedWindow": "libtmux_core::receipt::CreatedWindow",
       "libtmux_blocking::CreationReceipt": "libtmux_core::receipt::CreationReceipt",
+      "libtmux_blocking::DaemonCapabilities": "libtmux_core::capabilities::DaemonCapabilities",
       "libtmux_blocking::DispatchLimits": "libtmux_core::limits::DispatchLimits",
       "libtmux_blocking::EngineCapabilities": "libtmux_core::capabilities::EngineCapabilities",
       "libtmux_blocking::EnvironmentEntry": "libtmux_core::environment_value::EnvironmentEntry",
@@ -1056,6 +1063,8 @@
       "libtmux_blocking::WindowPlacement": "libtmux_core::new_window::WindowPlacement",
       "libtmux_blocking::WindowSnapshot": "libtmux_core::snapshot::WindowSnapshot",
       "libtmux_blocking::WindowTarget": "libtmux_core::target::WindowTarget",
+      "libtmux_blocking::WorkaroundDefinition": "libtmux_core::capabilities::WorkaroundDefinition",
+      "libtmux_blocking::WorkaroundStatus": "libtmux_core::capabilities::WorkaroundStatus",
       "libtmux_blocking::control::BlockResult": "libtmux_core::control::result::BlockResult",
       "libtmux_blocking::control::ControlBlock": "libtmux_core::control::ControlBlock",
       "libtmux_blocking::control::ControlCommandRefusal": "libtmux_core::control::policy::ControlCommandRefusal",
@@ -1081,6 +1090,10 @@
       "libtmux_tokio::AccessMode": "libtmux_core::server_types::AccessMode",
       "libtmux_tokio::AccessRule": "libtmux_core::server_types::AccessRule",
       "libtmux_tokio::Availability": "libtmux_core::snapshot::Availability",
+      "libtmux_tokio::CapabilityDefinition": "libtmux_core::capabilities::CapabilityDefinition",
+      "libtmux_tokio::CapabilityHandling": "libtmux_core::capabilities::CapabilityHandling",
+      "libtmux_tokio::CapabilityStatus": "libtmux_core::capabilities::CapabilityStatus",
+      "libtmux_tokio::CapabilitySupport": "libtmux_core::capabilities::CapabilitySupport",
       "libtmux_tokio::CaptureOptions": "libtmux_core::pane_values::CaptureOptions",
       "libtmux_tokio::CapturedLine": "libtmux_core::pane_values::CapturedLine",
       "libtmux_tokio::ChannelWait": "libtmux_core::server_types::ChannelWait",
@@ -1098,6 +1111,7 @@
       "libtmux_tokio::CreatedSession": "libtmux_core::receipt::CreatedSession",
       "libtmux_tokio::CreatedWindow": "libtmux_core::receipt::CreatedWindow",
       "libtmux_tokio::CreationReceipt": "libtmux_core::receipt::CreationReceipt",
+      "libtmux_tokio::DaemonCapabilities": "libtmux_core::capabilities::DaemonCapabilities",
       "libtmux_tokio::DispatchLimits": "libtmux_core::limits::DispatchLimits",
       "libtmux_tokio::EngineCapabilities": "libtmux_core::capabilities::EngineCapabilities",
       "libtmux_tokio::EnvironmentEntry": "libtmux_core::environment_value::EnvironmentEntry",
@@ -1164,6 +1178,8 @@
       "libtmux_tokio::WindowPlacement": "libtmux_core::new_window::WindowPlacement",
       "libtmux_tokio::WindowSnapshot": "libtmux_core::snapshot::WindowSnapshot",
       "libtmux_tokio::WindowTarget": "libtmux_core::target::WindowTarget",
+      "libtmux_tokio::WorkaroundDefinition": "libtmux_core::capabilities::WorkaroundDefinition",
+      "libtmux_tokio::WorkaroundStatus": "libtmux_core::capabilities::WorkaroundStatus",
       "libtmux_tokio::control::BlockResult": "libtmux_core::control::result::BlockResult",
       "libtmux_tokio::control::ControlNotice": "libtmux_core::control::ControlNotice",
       "libtmux_tokio::control::Event": "libtmux_core::control::events::Event",
@@ -1182,9 +1198,9 @@
     }
   },
   "driver_status_counts": {
-    "matching": 395,
+    "matching": 402,
     "native-addition": 73,
-    "runtime-async-only": 257,
+    "runtime-async-only": 258,
     "verified-adapter": 7
   },
   "feature_comparison": [
@@ -1651,6 +1667,11 @@
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "pub(crate) fn owns_control_client(&self, pid: u32) -> bool {",
+          "source": "crates/libtmux-blocking/src/internal/core.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "if let Some(sender) = &self.control {",
           "source": "crates/libtmux-blocking/src/internal/core.rs"
         },
         {
@@ -2172,6 +2193,46 @@
       "manifest_sha256": "5386b2aa49fd7508df04a387554a0258cbfc79723785ec28a4c6c2f3a130c695",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
+        {
+          "attribute": "#[cfg_attr(feature = \"serde\", derive(serde::Serialize, serde::Deserialize))]",
+          "following": "#[cfg_attr(feature = \"serde\", serde(rename_all = \"lowercase\"))]",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(feature = \"serde\", serde(rename_all = \"lowercase\"))]",
+          "following": "#[cfg_attr(feature = \"schema\", derive(schemars::JsonSchema))]",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(feature = \"schema\", derive(schemars::JsonSchema))]",
+          "following": "#[cfg_attr(",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr( feature = \"schema\", schemars(description = \"What libtmux does below a feature's required release.\") )]",
+          "following": "pub enum CapabilityHandling {",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(feature = \"serde\", derive(serde::Serialize, serde::Deserialize))]",
+          "following": "#[cfg_attr(feature = \"serde\", serde(rename_all = \"lowercase\"))]",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(feature = \"serde\", serde(rename_all = \"lowercase\"))]",
+          "following": "#[cfg_attr(feature = \"schema\", derive(schemars::JsonSchema))]",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(feature = \"schema\", derive(schemars::JsonSchema))]",
+          "following": "#[cfg_attr(",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
+        {
+          "attribute": "#[cfg_attr( feature = \"schema\", schemars(description = \"How a daemon version can perform a named feature.\") )]",
+          "following": "pub enum CapabilitySupport {",
+          "source": "crates/libtmux-core/src/capabilities.rs"
+        },
         {
           "attribute": "#[cfg_attr(feature = \"schema\", derive(schemars::JsonSchema))]",
           "following": "#[serde(deny_unknown_fields)]",
@@ -4982,6 +5043,21 @@
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "if let Some(version) = executor.checked_control_version() {",
+          "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "let (connected, line) = if executor.renders_control_line() {",
+          "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
+        },
+        {
+          "attribute": "#[cfg(not(feature = \"control-mode\"))]",
+          "following": "let connected = None;",
+          "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "let request = request.with_control_line(line);",
           "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
         },
         {
@@ -11108,6 +11184,15 @@
           "tokio_output": "Option<&Path>"
         },
         {
+          "blocking": "function libtmux_blocking::Server::daemon_capabilities: fn(&self) -> Result<Option<libtmux_blocking::DaemonCapabilities>, libtmux_blocking::Error>",
+          "blocking_output": "Result<Option<libtmux_blocking::DaemonCapabilities>, libtmux_blocking::Error>",
+          "key": "function Server::daemon_capabilities",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux_tokio::Server::daemon_capabilities: async fn(&self) -> Result<Option<libtmux_tokio::DaemonCapabilities>, libtmux_tokio::Error>",
+          "tokio_output": "Result<Option<libtmux_tokio::DaemonCapabilities>, libtmux_tokio::Error>"
+        },
+        {
           "blocking": "function libtmux_blocking::Server::daemon_version: fn(&self) -> Result<libtmux_blocking::TmuxVersion, libtmux_blocking::Error>",
           "blocking_output": "Result<libtmux_blocking::TmuxVersion, libtmux_blocking::Error>",
           "key": "function Server::daemon_version",
@@ -12062,6 +12147,20 @@
           "tokio": "enum libtmux_tokio::Availability = libtmux_core::snapshot::Availability"
         },
         {
+          "blocking": "enum libtmux_blocking::CapabilityHandling = libtmux_core::capabilities::CapabilityHandling",
+          "key": "enum CapabilityHandling",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "enum libtmux_tokio::CapabilityHandling = libtmux_core::capabilities::CapabilityHandling"
+        },
+        {
+          "blocking": "enum libtmux_blocking::CapabilitySupport = libtmux_core::capabilities::CapabilitySupport",
+          "key": "enum CapabilitySupport",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "enum libtmux_tokio::CapabilitySupport = libtmux_core::capabilities::CapabilitySupport"
+        },
+        {
           "blocking": "enum libtmux_blocking::ChannelWait = libtmux_core::server_types::ChannelWait",
           "key": "enum ChannelWait",
           "raw_surface_status": "matching",
@@ -12507,6 +12606,20 @@
           "tokio": "struct libtmux_tokio::AccessRule = libtmux_core::server_types::AccessRule"
         },
         {
+          "blocking": "struct libtmux_blocking::CapabilityDefinition = libtmux_core::capabilities::CapabilityDefinition",
+          "key": "struct CapabilityDefinition",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux_tokio::CapabilityDefinition = libtmux_core::capabilities::CapabilityDefinition"
+        },
+        {
+          "blocking": "struct libtmux_blocking::CapabilityStatus = libtmux_core::capabilities::CapabilityStatus",
+          "key": "struct CapabilityStatus",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux_tokio::CapabilityStatus = libtmux_core::capabilities::CapabilityStatus"
+        },
+        {
           "blocking": "struct libtmux_blocking::CapturedLine = libtmux_core::pane_values::CapturedLine",
           "key": "struct CapturedLine",
           "raw_surface_status": "matching",
@@ -12547,6 +12660,13 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "struct libtmux_tokio::CreatedWindow = libtmux_core::receipt::CreatedWindow"
+        },
+        {
+          "blocking": "struct libtmux_blocking::DaemonCapabilities = libtmux_core::capabilities::DaemonCapabilities",
+          "key": "struct DaemonCapabilities",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux_tokio::DaemonCapabilities = libtmux_core::capabilities::DaemonCapabilities"
         },
         {
           "blocking": "struct libtmux_blocking::EngineCapabilities = libtmux_core::capabilities::EngineCapabilities",
@@ -12689,6 +12809,20 @@
           "tokio": "struct libtmux_tokio::WindowTree"
         },
         {
+          "blocking": "struct libtmux_blocking::WorkaroundDefinition = libtmux_core::capabilities::WorkaroundDefinition",
+          "key": "struct WorkaroundDefinition",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux_tokio::WorkaroundDefinition = libtmux_core::capabilities::WorkaroundDefinition"
+        },
+        {
+          "blocking": "struct libtmux_blocking::WorkaroundStatus = libtmux_core::capabilities::WorkaroundStatus",
+          "key": "struct WorkaroundStatus",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux_tokio::WorkaroundStatus = libtmux_core::capabilities::WorkaroundStatus"
+        },
+        {
           "blocking": "struct libtmux_blocking::hooks::SparseValues = libtmux_core::hooks::SparseValues",
           "key": "struct hooks::SparseValues",
           "raw_surface_status": "matching",
@@ -12740,6 +12874,8 @@
       ],
       "facade": [
         "enum libtmux::Availability = libtmux_core::snapshot::Availability",
+        "enum libtmux::CapabilityHandling = libtmux_core::capabilities::CapabilityHandling",
+        "enum libtmux::CapabilitySupport = libtmux_core::capabilities::CapabilitySupport",
         "enum libtmux::CommandKind = libtmux_core::error::CommandKind",
         "enum libtmux::CreationReceipt = libtmux_core::receipt::CreationReceipt",
         "enum libtmux::OptionScope = libtmux_core::placement::OptionScope",
@@ -12759,11 +12895,14 @@
         "module libtmux::since = libtmux_core::version::since",
         "module libtmux::tokio = libtmux_tokio",
         "proc_macro libtmux::Filterable = libtmux_macros::Filterable",
+        "struct libtmux::CapabilityDefinition = libtmux_core::capabilities::CapabilityDefinition",
+        "struct libtmux::CapabilityStatus = libtmux_core::capabilities::CapabilityStatus",
         "struct libtmux::Command = libtmux_core::command::Command",
         "struct libtmux::CommandChain = libtmux_core::command::CommandChain",
         "struct libtmux::CommandSummary = libtmux_core::command::CommandSummary",
         "struct libtmux::CreatedPane = libtmux_core::receipt::CreatedPane",
         "struct libtmux::CreatedWindow = libtmux_core::receipt::CreatedWindow",
+        "struct libtmux::DaemonCapabilities = libtmux_core::capabilities::DaemonCapabilities",
         "struct libtmux::NewWindow = libtmux_core::new_window::NewWindow",
         "struct libtmux::PaneId = libtmux_core::target::PaneId",
         "struct libtmux::ReleaseSuffix = libtmux_core::version::ReleaseSuffix",
@@ -12778,6 +12917,8 @@
         "struct libtmux::TmuxText = libtmux_core::text::TmuxText",
         "struct libtmux::TmuxVersion = libtmux_core::version::TmuxVersion",
         "struct libtmux::WindowId = libtmux_core::target::WindowId",
+        "struct libtmux::WorkaroundDefinition = libtmux_core::capabilities::WorkaroundDefinition",
+        "struct libtmux::WorkaroundStatus = libtmux_core::capabilities::WorkaroundStatus",
         "struct libtmux::protocol::Capture = libtmux_core::receipt::Capture",
         "struct libtmux::protocol::CreationNonce = libtmux_core::ordinary_creation::CreationNonce",
         "struct libtmux::protocol::ObservePane = libtmux_core::receipt::ObservePane",
@@ -13021,6 +13162,8 @@
         "constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion",
         "constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion",
         "enum libtmux_core::Availability<T>",
+        "enum libtmux_core::CapabilityHandling",
+        "enum libtmux_core::CapabilitySupport",
         "enum libtmux_core::ChannelWait",
         "enum libtmux_core::CommandKind",
         "enum libtmux_core::CreationReceipt",
@@ -13062,6 +13205,18 @@
         "function libtmux_core::Availability::copied: const fn(self) -> libtmux_core::Availability<T>",
         "function libtmux_core::Availability::is_available: const fn(&self) -> bool",
         "function libtmux_core::Availability::map: fn<U>(self, transform: impl FnOnce(T) -> U) -> libtmux_core::Availability<U>",
+        "function libtmux_core::CapabilityDefinition::all: const fn() -> &'static [&'static Self]",
+        "function libtmux_core::CapabilityDefinition::find: fn(id: &str) -> Option<&'static Self>",
+        "function libtmux_core::CapabilityDefinition::handling: const fn(&self) -> libtmux_core::CapabilityHandling",
+        "function libtmux_core::CapabilityDefinition::id: const fn(&self) -> &'static str",
+        "function libtmux_core::CapabilityDefinition::name: const fn(&self) -> &'static str",
+        "function libtmux_core::CapabilityDefinition::since: const fn(&self) -> libtmux_core::ReleaseVersion",
+        "function libtmux_core::CapabilityDefinition::summary: const fn(&self) -> &'static str",
+        "function libtmux_core::CapabilityDefinition::support: fn(&self, version: &libtmux_core::TmuxVersion) -> libtmux_core::CapabilitySupport",
+        "function libtmux_core::CapabilityHandling::as_str: const fn(self) -> &'static str",
+        "function libtmux_core::CapabilityStatus::definition: const fn(&self) -> &'static libtmux_core::CapabilityDefinition",
+        "function libtmux_core::CapabilityStatus::support: const fn(&self) -> libtmux_core::CapabilitySupport",
+        "function libtmux_core::CapabilitySupport::as_str: const fn(self) -> &'static str",
         "function libtmux_core::Capture::arguments: fn(socket: &Path, key: &libtmux_core::PaneKey) -> Result<Vec<OsString>, libtmux_core::Error>",
         "function libtmux_core::Command::arg: fn(self, argument: impl Into<OsString>) -> Self",
         "function libtmux_core::Command::new: fn(subcommand: impl Into<OsString>) -> Self",
@@ -13097,6 +13252,12 @@
         "function libtmux_core::CreationReceipt::pane: const fn(&self) -> &libtmux_core::PaneKey",
         "function libtmux_core::CreationReceipt::session: fn(&self) -> libtmux_core::SessionId",
         "function libtmux_core::CreationReceipt::window: fn(&self) -> libtmux_core::WindowId",
+        "function libtmux_core::DaemonCapabilities::feature: fn(&self, id: &str) -> Option<libtmux_core::CapabilityStatus>",
+        "function libtmux_core::DaemonCapabilities::features: fn(&self) -> impl ExactSizeIterator<Item = libtmux_core::CapabilityStatus> + '_",
+        "function libtmux_core::DaemonCapabilities::from_tmux_version: const fn(tmux_version: libtmux_core::TmuxVersion) -> Self",
+        "function libtmux_core::DaemonCapabilities::tmux_version: const fn(&self) -> &libtmux_core::TmuxVersion",
+        "function libtmux_core::DaemonCapabilities::workaround: fn(&self, id: &str) -> Option<libtmux_core::WorkaroundStatus>",
+        "function libtmux_core::DaemonCapabilities::workarounds: fn(&self) -> impl ExactSizeIterator<Item = libtmux_core::WorkaroundStatus> + '_",
         "function libtmux_core::EngineCapabilities::from_tmux_version: const fn(tmux_version: libtmux_core::TmuxVersion) -> Self",
         "function libtmux_core::EngineCapabilities::tmux_version: const fn(&self) -> &libtmux_core::TmuxVersion",
         "function libtmux_core::Layout::as_str: const fn(self) -> &'static str",
@@ -13188,6 +13349,16 @@
         "function libtmux_core::TmuxVersion::parse_output: fn(output: &[u8]) -> Result<Self, libtmux_core::VersionError>",
         "function libtmux_core::TmuxVersion::raw: fn(&self) -> &str",
         "function libtmux_core::TmuxVersion::release: const fn(&self) -> Option<&libtmux_core::ReleaseVersion>",
+        "function libtmux_core::WorkaroundDefinition::all: const fn() -> &'static [&'static Self]",
+        "function libtmux_core::WorkaroundDefinition::broken_in: const fn(&self) -> libtmux_core::ReleaseVersion",
+        "function libtmux_core::WorkaroundDefinition::find: fn(id: &str) -> Option<&'static Self>",
+        "function libtmux_core::WorkaroundDefinition::fixed_in: const fn(&self) -> libtmux_core::ReleaseVersion",
+        "function libtmux_core::WorkaroundDefinition::id: const fn(&self) -> &'static str",
+        "function libtmux_core::WorkaroundDefinition::is_active: fn(&self, version: &libtmux_core::TmuxVersion) -> bool",
+        "function libtmux_core::WorkaroundDefinition::name: const fn(&self) -> &'static str",
+        "function libtmux_core::WorkaroundDefinition::summary: const fn(&self) -> &'static str",
+        "function libtmux_core::WorkaroundStatus::active: const fn(&self) -> bool",
+        "function libtmux_core::WorkaroundStatus::definition: const fn(&self) -> &'static libtmux_core::WorkaroundDefinition",
         "function libtmux_core::argv_operand: fn(value: &std::ffi::OsStr) -> std::ffi::OsString",
         "function libtmux_core::escape_format: fn(text: impl AsRef<std::ffi::OsStr>) -> std::ffi::OsString",
         "function libtmux_core::formats::FormatDescriptor::decoder: const fn(&self) -> libtmux_core::formats::DecoderKind",
@@ -13222,6 +13393,10 @@
         "impl AsRef<str> for libtmux_core::PaneId",
         "impl AsRef<str> for libtmux_core::SessionId",
         "impl AsRef<str> for libtmux_core::WindowId",
+        "impl Clone for libtmux_core::CapabilityDefinition",
+        "impl Clone for libtmux_core::CapabilityHandling",
+        "impl Clone for libtmux_core::CapabilityStatus",
+        "impl Clone for libtmux_core::CapabilitySupport",
         "impl Clone for libtmux_core::Capture",
         "impl Clone for libtmux_core::CapturedLine",
         "impl Clone for libtmux_core::ChannelWait",
@@ -13233,6 +13408,7 @@
         "impl Clone for libtmux_core::CreatedWindow",
         "impl Clone for libtmux_core::CreationNonce",
         "impl Clone for libtmux_core::CreationReceipt",
+        "impl Clone for libtmux_core::DaemonCapabilities",
         "impl Clone for libtmux_core::EngineCapabilities",
         "impl Clone for libtmux_core::EnvironmentEntry",
         "impl Clone for libtmux_core::Layout",
@@ -13267,6 +13443,8 @@
         "impl Clone for libtmux_core::WindowId",
         "impl Clone for libtmux_core::WindowPlacement",
         "impl Clone for libtmux_core::WindowTarget",
+        "impl Clone for libtmux_core::WorkaroundDefinition",
+        "impl Clone for libtmux_core::WorkaroundStatus",
         "impl Clone for libtmux_core::driver::ObjectKind",
         "impl Clone for libtmux_core::driver::ServerGoneKind",
         "impl Clone for libtmux_core::formats::DecoderKind",
@@ -13286,6 +13464,10 @@
         "impl Clone for libtmux_core::server_types::Chooser",
         "impl Clone for libtmux_core::server_types::Principal",
         "impl Clone for libtmux_core::server_types::PromptKind",
+        "impl Copy for libtmux_core::CapabilityDefinition",
+        "impl Copy for libtmux_core::CapabilityHandling",
+        "impl Copy for libtmux_core::CapabilityStatus",
+        "impl Copy for libtmux_core::CapabilitySupport",
         "impl Copy for libtmux_core::Capture",
         "impl Copy for libtmux_core::ChannelWait",
         "impl Copy for libtmux_core::CommandKind",
@@ -13306,6 +13488,8 @@
         "impl Copy for libtmux_core::ServerGeneration",
         "impl Copy for libtmux_core::SplitDirection",
         "impl Copy for libtmux_core::WindowPlacement",
+        "impl Copy for libtmux_core::WorkaroundDefinition",
+        "impl Copy for libtmux_core::WorkaroundStatus",
         "impl Copy for libtmux_core::driver::ObjectKind",
         "impl Copy for libtmux_core::driver::ServerGoneKind",
         "impl Copy for libtmux_core::formats::DecoderKind",
@@ -13322,6 +13506,10 @@
         "impl Copy for libtmux_core::server_types::Chooser",
         "impl Copy for libtmux_core::server_types::Principal",
         "impl Copy for libtmux_core::server_types::PromptKind",
+        "impl Debug for libtmux_core::CapabilityDefinition",
+        "impl Debug for libtmux_core::CapabilityHandling",
+        "impl Debug for libtmux_core::CapabilityStatus",
+        "impl Debug for libtmux_core::CapabilitySupport",
         "impl Debug for libtmux_core::Capture",
         "impl Debug for libtmux_core::CapturedLine",
         "impl Debug for libtmux_core::ChannelWait",
@@ -13333,6 +13521,7 @@
         "impl Debug for libtmux_core::CreatedWindow",
         "impl Debug for libtmux_core::CreationNonce",
         "impl Debug for libtmux_core::CreationReceipt",
+        "impl Debug for libtmux_core::DaemonCapabilities",
         "impl Debug for libtmux_core::EngineCapabilities",
         "impl Debug for libtmux_core::EnvironmentEntry",
         "impl Debug for libtmux_core::Layout",
@@ -13370,6 +13559,8 @@
         "impl Debug for libtmux_core::WindowId",
         "impl Debug for libtmux_core::WindowPlacement",
         "impl Debug for libtmux_core::WindowTarget",
+        "impl Debug for libtmux_core::WorkaroundDefinition",
+        "impl Debug for libtmux_core::WorkaroundStatus",
         "impl Debug for libtmux_core::driver::ObjectKind",
         "impl Debug for libtmux_core::driver::ServerGoneKind",
         "impl Debug for libtmux_core::formats::DecoderKind",
@@ -13405,6 +13596,10 @@
         "impl Display for libtmux_core::driver::ObjectKind",
         "impl Display for libtmux_core::driver::ServerGoneKind",
         "impl Display for libtmux_core::options::OptionValueRefusal",
+        "impl Eq for libtmux_core::CapabilityDefinition",
+        "impl Eq for libtmux_core::CapabilityHandling",
+        "impl Eq for libtmux_core::CapabilityStatus",
+        "impl Eq for libtmux_core::CapabilitySupport",
         "impl Eq for libtmux_core::CapturedLine",
         "impl Eq for libtmux_core::ChannelWait",
         "impl Eq for libtmux_core::CommandKind",
@@ -13413,6 +13608,7 @@
         "impl Eq for libtmux_core::CreatedWindow",
         "impl Eq for libtmux_core::CreationNonce",
         "impl Eq for libtmux_core::CreationReceipt",
+        "impl Eq for libtmux_core::DaemonCapabilities",
         "impl Eq for libtmux_core::EngineCapabilities",
         "impl Eq for libtmux_core::EnvironmentEntry",
         "impl Eq for libtmux_core::Layout",
@@ -13445,6 +13641,8 @@
         "impl Eq for libtmux_core::WindowId",
         "impl Eq for libtmux_core::WindowPlacement",
         "impl Eq for libtmux_core::WindowTarget",
+        "impl Eq for libtmux_core::WorkaroundDefinition",
+        "impl Eq for libtmux_core::WorkaroundStatus",
         "impl Eq for libtmux_core::driver::ObjectKind",
         "impl Eq for libtmux_core::driver::ServerGoneKind",
         "impl Eq for libtmux_core::formats::DecoderKind",
@@ -13530,6 +13728,8 @@
         "impl Hash for libtmux_core::WindowPlacement",
         "impl Hash for libtmux_core::WindowTarget",
         "impl Hash for libtmux_core::driver::ServerGoneKind",
+        "impl JsonSchema for libtmux_core::CapabilityHandling",
+        "impl JsonSchema for libtmux_core::CapabilitySupport",
         "impl Ord for libtmux_core::PaneId",
         "impl Ord for libtmux_core::PaneTarget",
         "impl Ord for libtmux_core::ReleaseSuffix",
@@ -13541,6 +13741,10 @@
         "impl Ord for libtmux_core::TmuxText",
         "impl Ord for libtmux_core::WindowId",
         "impl Ord for libtmux_core::WindowTarget",
+        "impl PartialEq for libtmux_core::CapabilityDefinition",
+        "impl PartialEq for libtmux_core::CapabilityHandling",
+        "impl PartialEq for libtmux_core::CapabilityStatus",
+        "impl PartialEq for libtmux_core::CapabilitySupport",
         "impl PartialEq for libtmux_core::CapturedLine",
         "impl PartialEq for libtmux_core::ChannelWait",
         "impl PartialEq for libtmux_core::CommandKind",
@@ -13549,6 +13753,7 @@
         "impl PartialEq for libtmux_core::CreatedWindow",
         "impl PartialEq for libtmux_core::CreationNonce",
         "impl PartialEq for libtmux_core::CreationReceipt",
+        "impl PartialEq for libtmux_core::DaemonCapabilities",
         "impl PartialEq for libtmux_core::EngineCapabilities",
         "impl PartialEq for libtmux_core::EnvironmentEntry",
         "impl PartialEq for libtmux_core::Layout",
@@ -13581,6 +13786,8 @@
         "impl PartialEq for libtmux_core::WindowId",
         "impl PartialEq for libtmux_core::WindowPlacement",
         "impl PartialEq for libtmux_core::WindowTarget",
+        "impl PartialEq for libtmux_core::WorkaroundDefinition",
+        "impl PartialEq for libtmux_core::WorkaroundStatus",
         "impl PartialEq for libtmux_core::driver::ObjectKind",
         "impl PartialEq for libtmux_core::driver::ServerGoneKind",
         "impl PartialEq for libtmux_core::formats::DecoderKind",
@@ -13616,6 +13823,12 @@
         "impl PartialOrd for libtmux_core::TmuxVersion",
         "impl PartialOrd for libtmux_core::WindowId",
         "impl PartialOrd for libtmux_core::WindowTarget",
+        "impl Serialize for libtmux_core::CapabilityHandling",
+        "impl Serialize for libtmux_core::CapabilitySupport",
+        "impl TrivialClone for libtmux_core::CapabilityDefinition",
+        "impl TrivialClone for libtmux_core::CapabilityHandling",
+        "impl TrivialClone for libtmux_core::CapabilityStatus",
+        "impl TrivialClone for libtmux_core::CapabilitySupport",
         "impl TrivialClone for libtmux_core::Capture",
         "impl TrivialClone for libtmux_core::ChannelWait",
         "impl TrivialClone for libtmux_core::CommandKind",
@@ -13636,6 +13849,8 @@
         "impl TrivialClone for libtmux_core::ServerGeneration",
         "impl TrivialClone for libtmux_core::SplitDirection",
         "impl TrivialClone for libtmux_core::WindowPlacement",
+        "impl TrivialClone for libtmux_core::WorkaroundDefinition",
+        "impl TrivialClone for libtmux_core::WorkaroundStatus",
         "impl TrivialClone for libtmux_core::driver::ObjectKind",
         "impl TrivialClone for libtmux_core::driver::ServerGoneKind",
         "impl TrivialClone for libtmux_core::formats::DecoderKind",
@@ -13653,6 +13868,8 @@
         "impl TrivialClone for libtmux_core::server_types::Principal",
         "impl TrivialClone for libtmux_core::server_types::PromptKind",
         "impl libtmux_core::query::FilterEnum for libtmux_core::PaneProgressState",
+        "impl<'de> Deserialize<'de> for libtmux_core::CapabilityHandling",
+        "impl<'de> Deserialize<'de> for libtmux_core::CapabilitySupport",
         "impl<'row> Clone for libtmux_core::formats::row::ParsedSlot<'row>",
         "impl<'row> Copy for libtmux_core::formats::row::ParsedSlot<'row>",
         "impl<'row> TrivialClone for libtmux_core::formats::row::ParsedSlot<'row>",
@@ -13678,6 +13895,8 @@
         "module libtmux_core::server_types",
         "module libtmux_core::since",
         "proc_macro libtmux_core::Filterable = libtmux_macros::Filterable",
+        "struct libtmux_core::CapabilityDefinition",
+        "struct libtmux_core::CapabilityStatus",
         "struct libtmux_core::Capture",
         "struct libtmux_core::CapturedLine",
         "struct libtmux_core::Command",
@@ -13686,6 +13905,7 @@
         "struct libtmux_core::CreatedPane",
         "struct libtmux_core::CreatedWindow",
         "struct libtmux_core::CreationNonce",
+        "struct libtmux_core::DaemonCapabilities",
         "struct libtmux_core::EngineCapabilities",
         "struct libtmux_core::NewWindow",
         "struct libtmux_core::ObservePane",
@@ -13708,6 +13928,8 @@
         "struct libtmux_core::TmuxText",
         "struct libtmux_core::TmuxVersion",
         "struct libtmux_core::WindowId",
+        "struct libtmux_core::WorkaroundDefinition",
+        "struct libtmux_core::WorkaroundStatus",
         "struct libtmux_core::formats::FormatDescriptor",
         "struct libtmux_core::formats::row::ParsedSlot<'row>",
         "struct libtmux_core::options::OptionSchema",
@@ -13738,6 +13960,11 @@
         "variant libtmux_core::Availability::Available",
         "variant libtmux_core::Availability::Unproven",
         "variant libtmux_core::Availability::Unsupported",
+        "variant libtmux_core::CapabilityHandling::Fallback",
+        "variant libtmux_core::CapabilityHandling::Refuse",
+        "variant libtmux_core::CapabilitySupport::Available",
+        "variant libtmux_core::CapabilitySupport::Fallback",
+        "variant libtmux_core::CapabilitySupport::Unavailable",
         "variant libtmux_core::ChannelWait::Signalled",
         "variant libtmux_core::ChannelWait::TimedOut",
         "variant libtmux_core::CommandKind::CapturePane",
@@ -14714,23 +14941,23 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 74,
-      "sha256": "8d6dd2fe311b8d63f6dc790a12b718e4b292967cca2e6cf739db39589565d1c6"
+      "records": 81,
+      "sha256": "be088eeae45148e700ed36983feb08c8444cecae7d6d7cd535daf0db35f3c2da"
     },
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
-      "records": 730,
-      "sha256": "5f7dfa9fa5d894ae06e8ddd21d78443e94061e90087c81f316c4e6ab9f40ae4d"
+      "records": 738,
+      "sha256": "d69f555f039f7aebd858a57478878bec935b0576563505dce6d272e964cf9544"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 2936,
-      "sha256": "7918953def48d233be3c6a07ead563a201f884d331883585b857aaecec1d2e80"
+      "records": 3022,
+      "sha256": "649c1aa848b40d46c10688356a064ce1cf182ff8cb9481c00eb597632c89186c"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
-      "records": 659,
-      "sha256": "344872a2f1a60faacfddf161fe511e9dfe192c33430d67c3f5801c0a0c80ea28"
+      "records": 667,
+      "sha256": "de6abe2fb0c92a0bc60aa7e8a73b2e27965b800cd58849172d1c9d0fc416ce18"
     }
   },
   "mapping_policy": {
@@ -14741,123 +14968,123 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 730,
+      "blocking_records": 738,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 659,
+      "tokio_records": 667,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 599,
+      "blocking_records": 607,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 528,
+      "tokio_records": 536,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 621,
+      "blocking_records": 629,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 550,
+      "tokio_records": 558,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 552,
+      "blocking_records": 560,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 514,
+      "tokio_records": 522,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 553,
+      "blocking_records": 561,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 515,
+      "tokio_records": 523,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 659,
+      "blocking_records": 667,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 588,
+      "tokio_records": 596,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 523,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 477,
+      "tokio_records": 485,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 536,
+      "blocking_records": 544,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 498,
+      "tokio_records": 506,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 552,
+      "blocking_records": 560,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 514,
+      "tokio_records": 522,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 523,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 477,
+      "tokio_records": 485,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 523,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 477,
+      "tokio_records": 485,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 585,
+      "blocking_records": 593,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 547,
+      "tokio_records": 555,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 523,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 477,
+      "tokio_records": 485,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 636,
+      "blocking_records": 644,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 565,
+      "tokio_records": 573,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 5,
-    "matching": 395,
+    "matching": 402,
     "missing-blocking": 2,
     "missing-tokio": 73,
-    "runtime-async-only": 257
+    "runtime-async-only": 258
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
   "schema_version": 2,
@@ -14865,6 +15092,10 @@
   "shared_callable_owners": {
     "": 2,
     "Availability": 5,
+    "CapabilityDefinition": 8,
+    "CapabilityHandling": 1,
+    "CapabilityStatus": 2,
+    "CapabilitySupport": 1,
     "Capture": 1,
     "CaptureOptions": 9,
     "ClientFields": 1,
@@ -14879,6 +15110,7 @@
     "CreatedWindow": 7,
     "CreationNonce": 1,
     "CreationReceipt": 7,
+    "DaemonCapabilities": 6,
     "DispatchLimits": 6,
     "Effect": 1,
     "EngineCapabilities": 2,
@@ -14916,6 +15148,8 @@
     "WindowFields": 1,
     "WindowLinkSnapshot": 7,
     "WindowSnapshot": 12,
+    "WorkaroundDefinition": 8,
+    "WorkaroundStatus": 2,
     "control": 1,
     "control::BlockResult": 6,
     "control::ControlBlock": 3,
@@ -14977,9 +15211,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 659,
+    "covered_records": 667,
     "native_additions": 73,
-    "source_records": 659,
+    "source_records": 667,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

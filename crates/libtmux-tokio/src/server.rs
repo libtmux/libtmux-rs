@@ -571,6 +571,61 @@ impl Server {
         self.core.endpoint_version(false).await
     }
 
+    /// Discover feature decisions for the existing daemon without starting one.
+    ///
+    /// An absent endpoint returns `None`. A control-routed handle checks its
+    /// attached daemon even if the socket path changes. Discovery uses the
+    /// native `list-commands` command, whose spelling the daemon must leave
+    /// unaliased. The report leaves mutation admission untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the query fails or times out, the transport has
+    /// closed, or the daemon reports an unsupported or unrecognised version.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for this read. It holds no
+    /// mutation admission and the native executor reaps its client.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_tokio::CapabilitySupport;
+    ///
+    /// # use libtmux_tokio::{NewSession, Server};
+    /// # let runtime = tokio::runtime::Builder::new_current_thread()
+    /// #     .enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// # let name = format!("doc-discover-tokio-{}", std::process::id());
+    /// # let server = Server::builder().config_file("/dev/null")
+    /// #     .socket_name(name.as_str()).build()?;
+    /// # let session = NewSession::new("discovery").command("cat");
+    /// # let result = server.with_session(session, async |_| {
+    /// let report = server.daemon_capabilities().await?
+    ///     .ok_or("absent daemon")?;
+    /// let feature = report.feature("buffer-delete-named")
+    ///     .ok_or("missing feature")?;
+    /// let since = feature.definition().since();
+    /// assert_eq!(
+    ///     feature.support() == CapabilitySupport::Available,
+    ///     report.tmux_version().has_behavior(&since),
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).await;
+    /// # server.shutdown().await?;
+    /// # result?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub async fn daemon_capabilities(&self) -> Result<Option<crate::DaemonCapabilities>, Error> {
+        self.core
+            .discover_daemon_version()
+            .await
+            .map(|version| version.map(crate::DaemonCapabilities::from_tmux_version))
+    }
+
     /// Execute one raw logical tmux command.
     ///
     /// A non-zero process exit status is returned in [`CommandResult`]. The

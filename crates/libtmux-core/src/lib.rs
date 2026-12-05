@@ -52,7 +52,10 @@ mod wire_arg;
 #[cfg(feature = "derive")]
 pub use libtmux_macros::Filterable;
 
-pub use capabilities::EngineCapabilities;
+pub use capabilities::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, EngineCapabilities, WorkaroundDefinition, WorkaroundStatus,
+};
 pub use command::{Command, CommandChain, CommandSummary};
 pub use environment_value::EnvironmentEntry;
 pub use error::{CommandKind, Effect, Error};
