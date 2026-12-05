@@ -26,6 +26,9 @@ version to avoid one.
 
 ### Changed
 
+- The README describes delays in pane-exit status and hook delivery in
+  Ubuntu's `libutempter`-linked tmux 3.4 package. The MCP regression
+  checks the retained exit status before dispatch. (#179)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
