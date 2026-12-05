@@ -24,6 +24,13 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- Look up a creation receipt using the original typed plan slot through
+  `PlanResult::report` or the prefix from `Error::plan_report`. (#231)
+- `Plan::preview_with` shows invocation groups and the earlier receipt parts
+  their operations need. The preview omits argument values. (#231)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
