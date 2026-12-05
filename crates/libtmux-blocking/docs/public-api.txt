@@ -614,7 +614,7 @@ module libtmux_blocking::plan
 module libtmux_blocking::query
 module libtmux_blocking::since = libtmux_core::version::since
 module libtmux_blocking::test
-proc_macro libtmux_blocking::Filterable = libtmux_macros::Filterable
+proc_macro libtmux_blocking::Filterable = libtmux_macros::BlockingFilterable
 struct libtmux_blocking::AccessRule = libtmux_core::server_types::AccessRule
 struct libtmux_blocking::CancellationToken
 struct libtmux_blocking::CaptureOptions = libtmux_core::pane_values::CaptureOptions

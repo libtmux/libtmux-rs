@@ -467,7 +467,7 @@ pub struct Findings;
 /// ```
 #[cfg(feature = "derive")]
 #[doc(inline)]
-pub use libtmux_core::Filterable;
+pub use libtmux_core::TokioFilterable as Filterable;
 
 #[cfg(all(doctest, feature = "query", feature = "control-mode"))]
 #[doc = include_str!("../docs/migration.md")]

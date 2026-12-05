@@ -24,12 +24,12 @@ need individual positive mappings.
 | `libtmux-core` | 2936 |
 | `libtmux-blocking` | 730 |
 | `libtmux-tokio` | 659 |
-| `libtmux` | 74 |
+| `libtmux` | 78 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
-| declaration-difference | 5 |
-| matching | 395 |
+| declaration-difference | 6 |
+| matching | 394 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
 | runtime-async-only | 257 |
@@ -40,10 +40,10 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 395 | 141 |
+| matching | 394 | 141 |
 | native-addition | 73 | 29 |
 | runtime-async-only | 257 | 257 |
-| verified-adapter | 7 | 5 |
+| verified-adapter | 8 | 5 |
 
 ## Object and workflow methods
 
@@ -86,7 +86,7 @@ counts that surface once.
 | plans | 482 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |
-| shared-and-other-types | 1102 | 48 | 0 | 0 | 0 |
+| shared-and-other-types | 1102 | 52 | 0 | 0 | 0 |
 | snapshots-and-identities | 180 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 
@@ -116,6 +116,12 @@ call/closure traits, all inputs, outputs, bounds and error types are identical.
 
 The native closure completes synchronously; after replacing only async
 call/closure traits, all inputs, outputs, bounds and error types are identical.
+
+### `filterable-derive-provider`
+
+Both derive entry points call the shared expander with the Cargo package that
+re-exports the macro. Packaged consumers verify both directions with renamed
+dependencies.
 
 ### `iteration-controlevents`
 

@@ -490,6 +490,50 @@ def native_workflow_program(crate: Path) -> str:
     return source
 
 
+def check_derive_readers(cargo: Cargo, directory: Path, staged: Mapping[str, Path]) -> None:
+    """Compile each public derive with a second renamed dependency that lacks query."""
+    for provider, namespace, other, optional in [
+        ("libtmux-tokio", "", "libtmux-blocking", False),
+        ("libtmux-blocking", "", "libtmux-tokio", False),
+        ("libtmux-tokio", "", "libtmux-core", True),
+        ("libtmux", "", "libtmux-blocking", False),
+        ("libtmux", "tokio", "libtmux-core", True),
+        ("libtmux", "tokio", "libtmux-tokio", True),
+        ("libtmux", "blocking", "libtmux-core", True),
+        ("libtmux", "blocking", "libtmux-blocking", True),
+        ("libtmux", "tokio", "libtmux", True),
+    ]:
+        feature_names = ["derive", namespace] if namespace else ["derive"]
+        derive_path = f"api::{namespace}::Filterable" if namespace else "api::Filterable"
+        attributes = 'target = "job", crate = "api"' if provider == other else 'target = "job"'
+        project = directory / f"derive-{provider}-{namespace}-{other}"
+        (project / "src").mkdir(parents=True)
+        (project / "Cargo.toml").write_text(
+            '[package]\nname = "derive-reader"\nversion = "0.0.0"\nedition = "2024"\n'
+            "[dependencies]\n"
+            f'api = {{ package = "{provider}", path = {json.dumps(str(staged[provider]))}, '
+            f"default-features = false, features = {json.dumps(feature_names)} }}\n"
+            f'second = {{ package = "{other}", path = {json.dumps(str(staged[other]))}, '
+            f"default-features = false, optional = {str(optional).lower()} }}\n"
+            + registry_patches(staged)
+        )
+        (project / "src/main.rs").write_text(
+            """use api::query::{Filterable as _, QueryIteratorExt as _};
+
+#[derive(DERIVE_PATH)]
+#[filterable(DERIVE_ATTRIBUTES)]
+struct Job { ready: bool }
+
+fn main() {
+    let jobs = [Job { ready: false }, Job { ready: true }];
+    assert_eq!(jobs.iter().matching(&Job::filter_fields().ready.eq(true)).count(), 1);
+}
+""".replace("DERIVE_PATH", derive_path).replace("DERIVE_ATTRIBUTES", attributes)
+        )
+        cargo.run(project, "generate-lockfile")
+        cargo.run(project, "run", "--locked", "--quiet")
+
+
 def prepare_guide_readers(
     project: Path, staged: Mapping[str, Path]
 ) -> dict[str, tuple[Path, dict]]:
@@ -1384,6 +1428,7 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
         cargo, directory, staged, versions, recorder, output
     )
     mixed["recorderSha256"] = recorder_provenance["sha256"]
+    check_derive_readers(cargo, directory, staged)
     guides = run_guide_examples(cargo, directory, staged, recorder, output)
     workspace_examples = run_workspace_examples(cargo, directory, staged, recorder, output)
     binaries, apps = install_apps(cargo, directory, staged)

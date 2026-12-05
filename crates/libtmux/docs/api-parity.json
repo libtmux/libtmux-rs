@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "982ccfb101119f870abcfb35f8b7bc487b8b807e34d43d589e65cc3c99d8fae2"
+    "sha256": "c0daa3a859cc0dbbc25fa9933b5db9c88689dae8886923a9dcda07d4abf50956"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -955,7 +955,7 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 74,
+    "libtmux": 78,
     "libtmux-blocking": 730,
     "libtmux-core": 2936,
     "libtmux-tokio": 659
@@ -1182,10 +1182,10 @@
     }
   },
   "driver_status_counts": {
-    "matching": 395,
+    "matching": 394,
     "native-addition": 73,
     "runtime-async-only": 257,
-    "verified-adapter": 7
+    "verified-adapter": 8
   },
   "feature_comparison": [
     {
@@ -1403,7 +1403,7 @@
       "source_feature_directives": [
         {
           "attribute": "#[cfg(feature = \"derive\")]",
-          "following": "pub use libtmux_core::Filterable;",
+          "following": "#[doc(inline)]",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
@@ -1418,12 +1418,22 @@
         },
         {
           "attribute": "#[cfg(feature = \"blocking\")]",
-          "following": "#[doc(inline)]",
+          "following": "pub mod blocking {",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "pub use super::Filterable;",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
           "attribute": "#[cfg(feature = \"tokio\")]",
-          "following": "#[doc(inline)]",
+          "following": "pub mod tokio {",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "pub use super::Filterable;",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
@@ -1714,13 +1724,13 @@
           "source": "crates/libtmux-blocking/src/lib.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub use libtmux_core::ControlLimits;",
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "#[doc(inline)]",
           "source": "crates/libtmux-blocking/src/lib.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"derive\")]",
-          "following": "#[doc(inline)]",
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub use libtmux_core::ControlLimits;",
           "source": "crates/libtmux-blocking/src/lib.rs"
         },
         {
@@ -2340,6 +2350,11 @@
         {
           "attribute": "#[cfg(feature = \"derive\")]",
           "following": "pub use libtmux_macros::Filterable;",
+          "source": "crates/libtmux-core/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "pub use libtmux_macros::{BlockingFilterable, FacadeFilterable, TokioFilterable};",
           "source": "crates/libtmux-core/src/lib.rs"
         },
         {
@@ -12503,11 +12518,25 @@
           "tokio": "module libtmux_tokio::since = libtmux_core::version::since"
         },
         {
-          "blocking": "proc_macro libtmux_blocking::Filterable = libtmux_macros::Filterable",
+          "blocking": "proc_macro libtmux_blocking::Filterable = libtmux_macros::BlockingFilterable",
           "key": "proc_macro Filterable",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "proc_macro libtmux_tokio::Filterable = libtmux_macros::Filterable"
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "proc_macro libtmux_tokio::Filterable = libtmux_macros::TokioFilterable",
+          "verified_mappings": [
+            {
+              "id": "filterable-derive-provider",
+              "kind": "derive-provider",
+              "reason": "Both derive entry points call the shared expander with the Cargo package that re-exports the macro. Packaged consumers verify both directions with renamed dependencies.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "filterable-derive-provider",
+              "kind": "derive-provider",
+              "reason": "Both derive entry points call the shared expander with the Cargo package that re-exports the macro. Packaged consumers verify both directions with renamed dependencies.",
+              "status": "verified-adapter"
+            }
+          ]
         },
         {
           "blocking": "struct libtmux_blocking::AccessRule = libtmux_core::server_types::AccessRule",
@@ -12763,12 +12792,14 @@
         "enum libtmux::protocol::OperandKind = libtmux_core::operand::OperandKind",
         "function libtmux::escape_format = libtmux_core::target::escape_format",
         "function libtmux::protocol::argv_operand = libtmux_core::operand::argv_operand",
-        "module libtmux::blocking = libtmux_blocking",
+        "module libtmux::blocking",
         "module libtmux::options = libtmux_core::options",
         "module libtmux::protocol",
         "module libtmux::since = libtmux_core::version::since",
-        "module libtmux::tokio = libtmux_tokio",
-        "proc_macro libtmux::Filterable = libtmux_macros::Filterable",
+        "module libtmux::tokio",
+        "proc_macro libtmux::Filterable = libtmux_macros::FacadeFilterable",
+        "proc_macro libtmux::blocking::Filterable = libtmux_macros::FacadeFilterable",
+        "proc_macro libtmux::tokio::Filterable = libtmux_macros::FacadeFilterable",
         "struct libtmux::Command = libtmux_core::command::Command",
         "struct libtmux::CommandChain = libtmux_core::command::CommandChain",
         "struct libtmux::CommandSummary = libtmux_core::command::CommandSummary",
@@ -12796,7 +12827,9 @@
         "struct libtmux::protocol::OrdinaryPaneObservation = libtmux_core::ordinary_read::OrdinaryPaneObservation",
         "struct libtmux::protocol::OrdinaryPaneProbe = libtmux_core::ordinary_read::OrdinaryPaneProbe",
         "struct libtmux::protocol::OrdinaryVersionProbe = libtmux_core::version::OrdinaryVersionProbe",
-        "struct libtmux::protocol::Reply = libtmux_core::reply::Reply"
+        "struct libtmux::protocol::Reply = libtmux_core::reply::Reply",
+        "use libtmux::blocking::* = libtmux_blocking::*",
+        "use libtmux::tokio::* = libtmux_tokio::*"
       ],
       "shared_core": [
         "assoc_const libtmux_core::ReleaseSuffix::FINAL: Self",
@@ -14724,13 +14757,13 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 74,
-      "sha256": "8d6dd2fe311b8d63f6dc790a12b718e4b292967cca2e6cf739db39589565d1c6"
+      "records": 78,
+      "sha256": "b4a1bcde8ad253de069f7ebe51cdc366ffa7d5bc28c680ecc8ec284128c148ae"
     },
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
       "records": 730,
-      "sha256": "5f7dfa9fa5d894ae06e8ddd21d78443e94061e90087c81f316c4e6ab9f40ae4d"
+      "sha256": "03cf0e654b3a4e074a3950538b842619c5139a37f4cb811c8149a26a8be075da"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -14740,12 +14773,12 @@
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
       "records": 659,
-      "sha256": "344872a2f1a60faacfddf161fe511e9dfe192c33430d67c3f5801c0a0c80ea28"
+      "sha256": "a84971cb6a5f221929da4c1de6a70a9ce4f0fffca4ae8d3a86c0e4d29f26dec6"
     }
   },
   "mapping_policy": {
     "path": "scripts/api-parity/mappings.json",
-    "sha256": "0cb21ceb203501145bd048253ebe845708f08244a16b75013471138b80b7765e"
+    "sha256": "963511bee4be57dca041d17a6ba570771961c84a79869504ab6cf54e3e45bc2f"
   },
   "parity_status": "declared-complete",
   "profile_comparison": [
@@ -14863,8 +14896,8 @@
     }
   ],
   "raw_driver_record_counts": {
-    "declaration-difference": 5,
-    "matching": 395,
+    "declaration-difference": 6,
+    "matching": 394,
     "missing-blocking": 2,
     "missing-tokio": 73,
     "runtime-async-only": 257

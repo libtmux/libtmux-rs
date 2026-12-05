@@ -17,15 +17,17 @@ enum libtmux::WindowTarget = libtmux_core::target::WindowTarget
 enum libtmux::protocol::OperandKind = libtmux_core::operand::OperandKind
 function libtmux::escape_format = libtmux_core::target::escape_format
 function libtmux::protocol::argv_operand = libtmux_core::operand::argv_operand
-module libtmux::blocking = libtmux_blocking
+module libtmux::blocking
 module libtmux::options = libtmux_core::options
 module libtmux::plan = libtmux_core::plan
 module libtmux::protocol
 module libtmux::protocol::control = libtmux_core::control
 module libtmux::query = libtmux_core::query
 module libtmux::since = libtmux_core::version::since
-module libtmux::tokio = libtmux_tokio
-proc_macro libtmux::Filterable = libtmux_macros::Filterable
+module libtmux::tokio
+proc_macro libtmux::Filterable = libtmux_macros::FacadeFilterable
+proc_macro libtmux::blocking::Filterable = libtmux_macros::FacadeFilterable
+proc_macro libtmux::tokio::Filterable = libtmux_macros::FacadeFilterable
 struct libtmux::ClientFields = libtmux_core::snapshot::ClientFields
 struct libtmux::ClientSnapshot = libtmux_core::snapshot::ClientSnapshot
 struct libtmux::Command = libtmux_core::command::Command
@@ -72,3 +74,5 @@ trait libtmux::Snapshot = libtmux_core::snapshot::list::Snapshot
 type_alias libtmux::PaneKey = libtmux_core::receipt::PaneKey
 type_alias libtmux::SessionKey = libtmux_core::receipt::SessionKey
 type_alias libtmux::WindowKey = libtmux_core::receipt::WindowKey
+use libtmux::blocking::* = libtmux_blocking::*
+use libtmux::tokio::* = libtmux_tokio::*

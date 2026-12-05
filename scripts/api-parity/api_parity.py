@@ -408,6 +408,15 @@ def checked_mappings(
                 if " = " not in declaration or declaration.split(" = ", 1)[1] != origin:
                     raise ValueError("shared mapping is not the same Cargo-origin alias")
             status = "verified-shared-core"
+        elif kind == "derive-provider":
+            # Each client exports the same derive. Its entry point supplies that
+            # client's Cargo package name to the shared expansion function.
+            for package, side in zip(DRIVERS, ("blocking", "tokio"), strict=True):
+                origin = f"libtmux_macros::{side.title()}Filterable"
+                export = f"proc_macro {package.replace('-', '_')}::Filterable = {origin}"
+                if entry[side] != [export]:
+                    raise ValueError("derive provider must be the client's Filterable export")
+            status = "verified-adapter"
         elif kind == "iteration-adapter":
             if len(entry["blocking"]) != 1 or len(entry["tokio"]) != 1:
                 raise ValueError("iteration adapter needs one concrete receiver in each driver")
@@ -486,7 +495,9 @@ def profile_gaps(
             if status not in accepted and not (
                 mapping
                 and set(mapping["_blocking"]) <= set(declarations[DRIVERS[0]])
-                and (counterpart is None or mapping["kind"] == "closure-adapter")
+                and (
+                    counterpart is None or mapping["kind"] in {"closure-adapter", "derive-provider"}
+                )
             ):
                 gaps.append({"tokio": line, "blocking": counterpart, "status": status})
         native_types = {}
@@ -563,7 +574,7 @@ def build_report(root: Path) -> dict[str, Any]:
         if raw_status == "declaration-difference" and not (
             len(verified) == 2
             and len({item["id"] for item in verified}) == 1
-            and verified[0]["kind"] == "closure-adapter"
+            and verified[0]["kind"] in {"closure-adapter", "derive-provider"}
         ):
             status = raw_status
         statuses[status] += 1
