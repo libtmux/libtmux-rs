@@ -243,8 +243,7 @@ impl Session {
     ///
     /// session
     ///     .set_hooks("alert-bell", &IndexedHooks::from(entries),
-    ///         ReplaceMode::Replace)
-    ///     ?;
+    ///         ReplaceMode::Replace)?;
     ///
     /// let written =
     ///     session.hook("alert-bell")?.expect("the hook is set");

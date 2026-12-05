@@ -260,8 +260,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///         .command("exec /bin/sh"),
 ///     |session| {
 ///         let pane = session
-///             .panes()
-///             ?
+///             .panes()?
 ///             .into_iter()
 ///             .next()
 ///             .ok_or("session has no pane")?;
@@ -273,8 +272,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///             PaneWait::Arrived
 ///         );
 ///         assert!(
-///             pane.capture()
-///                 ?
+///             pane.capture()?
 ///                 .iter()
 ///                 .any(|line| line.as_bytes() == b"ready")
 ///         );
@@ -524,11 +522,9 @@ impl Pane {
     /// // Splitting below leaves the original touching the top and not the
     /// // bottom, and the new one the other way round.
     /// let lower = window
-    ///     .split(SplitOptions::new(SplitDirection::Below))
-    ///     ?;
+    ///     .split(SplitOptions::new(SplitDirection::Below))?;
     /// let upper = window
-    ///     .panes()
-    ///     ?
+    ///     .panes()?
     ///     .into_iter()
     ///     .find(|pane| pane.id() != lower.id())
     ///     .expect("the original pane");
@@ -747,8 +743,7 @@ impl Pane {
     ///         SplitOptions::new(SplitDirection::Above)
     ///             .size(PaneSize::Percent(30))
     ///             .command("sleep 300"),
-    ///     )
-    ///     ?;
+    ///     )?;
     ///
     /// assert_ne!(above.id(), pane.id());
     /// assert_eq!(above.window_id(), pane.window_id());
@@ -787,8 +782,7 @@ impl Pane {
     /// let pane = session.panes()?.remove(0);
     /// pane.split(
     ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
-    /// )
-    /// ?;
+    /// )?;
     ///
     /// let mut pane = pane.refreshed()?;
     /// let before = pane.height();
@@ -842,8 +836,7 @@ impl Pane {
     /// let pane = session.panes()?.remove(0);
     /// pane.split(
     ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
-    /// )
-    /// ?;
+    /// )?;
     ///
     /// let mut pane = pane.refreshed()?;
     /// pane.toggle_zoom()?;
@@ -1020,8 +1013,7 @@ impl Pane {
     ///
     /// let result = pane
     ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p")
-    ///         .arg("#{pane_id}"))
-    ///     ?;
+    ///         .arg("#{pane_id}"))?;
     /// assert_eq!(result.stdout_lossy().trim(), pane.id().to_string());
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -1357,8 +1349,7 @@ impl Pane {
     /// let stranded = elsewhere.panes()?.remove(0);
     /// let here = window.panes()?.remove(0);
     /// let moved = stranded
-    ///     .join_into(&here, JoinOptions::new(SplitDirection::Below))
-    ///     ?;
+    ///     .join_into(&here, JoinOptions::new(SplitDirection::Below))?;
     ///
     /// assert_eq!(moved.window_id(), window.id());
     ///

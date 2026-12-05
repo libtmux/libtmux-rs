@@ -451,9 +451,10 @@ impl Pane {
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let pane = session.panes().await?.remove(0);
-    /// let settled = pane
-    ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
-    ///     .await?;
+    /// let settled = pane.wait_for_quiet(
+    ///     Duration::from_millis(300),
+    ///     Duration::from_secs(10),
+    /// ).await?;
     /// assert_eq!(settled, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # }).await?;

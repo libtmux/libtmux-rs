@@ -226,8 +226,7 @@ mod settings;
 ///         .command("exec /bin/sh"),
 ///     |session| {
 ///         let window = session
-///             .active_window()
-///             ?
+///             .active_window()?
 ///             .ok_or("session has no window")?;
 ///         let original =
 ///             window.active_pane()?.ok_or("window has no pane")?;
@@ -789,15 +788,13 @@ impl Window {
     /// window.split(SplitOptions::new(SplitDirection::Below))?;
     ///
     /// let before: Vec<_> = window
-    ///     .panes()
-    ///     ?
+    ///     .panes()?
     ///     .iter()
     ///     .map(|p| p.id().clone())
     ///     .collect();
     /// window.rotate(Rotation::Up)?;
     /// let after: Vec<_> = window
-    ///     .panes()
-    ///     ?
+    ///     .panes()?
     ///     .iter()
     ///     .map(|p| p.id().clone())
     ///     .collect();
@@ -805,8 +802,7 @@ impl Window {
     /// assert_ne!(before, after, "the panes moved");
     /// window.rotate(Rotation::Down)?;
     /// let back: Vec<_> = window
-    ///     .panes()
-    ///     ?
+    ///     .panes()?
     ///     .iter()
     ///     .map(|p| p.id().clone())
     ///     .collect();
@@ -872,8 +868,7 @@ impl Window {
     ///
     /// let result = window
     ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p")
-    ///         .arg("#{window_id}"))
-    ///     ?;
+    ///         .arg("#{window_id}"))?;
     /// assert_eq!(result.stdout_lossy().trim(), window.id().to_string());
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -1287,8 +1282,7 @@ impl Window {
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session
-    ///     .active_window()
-    ///     ?
+    ///     .active_window()?
     ///     .expect("a session has a window");
     /// let fields = Window::filter_fields();
     ///

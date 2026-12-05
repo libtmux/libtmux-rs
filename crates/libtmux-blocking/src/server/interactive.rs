@@ -210,8 +210,7 @@ impl Server {
 ///             MenuItem::new("Detach", "d", "detach-client"),
 ///             MenuItem::new("Kill", "k", "kill-session"),
 ///         ],
-///     )
-///     ?;
+///     )?;
 /// # Ok(())
 /// # }
 /// ```

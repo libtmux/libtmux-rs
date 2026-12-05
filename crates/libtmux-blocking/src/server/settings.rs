@@ -207,8 +207,7 @@ impl Server {
     /// // boolean and then fail on a value that is not one, which is why the
     /// // schema is generated from tmux's own option table instead.
     /// let status = server
-    ///     .typed_global_option("status")
-    ///     ?
+    ///     .typed_global_option("status")?
     ///     .expect("status is set");
     /// assert!(matches!(status, OptionValue::Text(_)));
     ///
@@ -378,11 +377,9 @@ impl Server {
     ///
     /// // Written far apart on purpose: nothing renumbers, so the gap stays.
     /// server
-    ///     .set_array_option("command-alias", 30, "thirty=display -p 30")
-    ///     ?;
+    ///     .set_array_option("command-alias", 30, "thirty=display -p 30")?;
     /// server
-    ///     .set_array_option("command-alias", 35, "five=display -p 35")
-    ///     ?;
+    ///     .set_array_option("command-alias", 35, "five=display -p 35")?;
     ///
     /// let aliases = server.array_option("command-alias")?;
     /// assert_eq!(aliases.get(31), None, "the gap is tmux's, and it is kept");
@@ -561,8 +558,7 @@ impl Server {
     ///
     /// server
     ///     .set_hooks("alert-bell", &IndexedHooks::from(entries),
-    ///         ReplaceMode::Replace)
-    ///     ?;
+    ///         ReplaceMode::Replace)?;
     ///
     /// let written =
     ///     server.hook("alert-bell")?.expect("the hook is set");

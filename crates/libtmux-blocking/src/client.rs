@@ -151,8 +151,7 @@ impl Client {
     /// ```no_run
     /// # fn watchers(server: &libtmux_blocking::Server) -> Result<(), libtmux_blocking::Error> {
     /// let others = server
-    ///     .clients()
-    ///     ?
+    ///     .clients()?
     ///     .into_iter()
     ///     .filter(|client| !client.is_own())
     ///     .count();
@@ -310,9 +309,9 @@ impl Client {
     /// # let version = server.capabilities()?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_blocking::since::CONTROL_ACQUISITION);
     /// # if eligible {
-    /// let control =
-    ///     libtmux_blocking::control::ControlMode::attach(server, session.id())
-    ///         ?;
+    /// use libtmux_blocking::control::ControlMode;
+    ///
+    /// let control = ControlMode::attach(server, session.id())?;
     /// let client = server.clients()?.into_iter()
     ///     .find(|client| server.owns_control_client(client.pid()))
     ///         .ok_or("client disappeared")?;
