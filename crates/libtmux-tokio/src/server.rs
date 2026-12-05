@@ -338,7 +338,7 @@ impl Server {
     }
 
     pub(crate) async fn endpoint_version(&self) -> Result<TmuxVersion, Error> {
-        self.core.endpoint_version().await
+        self.core.endpoint_version(true).await
     }
 
     #[cfg(feature = "test-support")]
@@ -534,15 +534,16 @@ impl Server {
 
     /// Return the version of the daemon this handle reaches.
     ///
-    /// The version has passed the supported-minimum check. A cold endpoint
-    /// reports the executable that would start the daemon. The answer is
-    /// cached with the handle's other version checks, so asking costs one
-    /// probe at most, and no user hook runs.
+    /// On an ordinary connection, each call probes the endpoint without starting
+    /// tmux or running user hooks. A control connection reports the version of
+    /// its attached daemon. Use [`Self::capabilities`] to inspect the configured
+    /// executable before starting a daemon.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::UnsupportedTmuxVersion`] or
-    /// [`Error::UnrecognizedTmuxVersion`] for a daemon libtmux refuses,
+    /// Returns [`crate::ErrorKind::ServerGone`] when the endpoint has no daemon,
+    /// [`Error::UnsupportedTmuxVersion`] or [`Error::UnrecognizedTmuxVersion`]
+    /// for a daemon libtmux refuses,
     /// [`Error::InvalidVersionOutput`] or [`Error::VersionProbeFailed`] when
     /// no version can be read, and a transport error when tmux cannot be run.
     /// A version probe may already have reached the daemon before an error.
@@ -567,7 +568,7 @@ impl Server {
     /// # }
     /// ```
     pub async fn daemon_version(&self) -> Result<TmuxVersion, Error> {
-        self.core.format_version().await
+        self.core.endpoint_version(false).await
     }
 
     /// Execute one raw logical tmux command.
@@ -779,12 +780,12 @@ impl Server {
     pub async fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, Error> {
         let deadline = self.core.operation_deadline();
         let version = match deadline {
-            Some(end) => tokio::time::timeout_at(end, self.daemon_version())
+            Some(end) => tokio::time::timeout_at(end, self.core.format_version())
                 .await
                 .map_err(|_| libtmux_core::Error::LateObservation {
                     operation: S::COMMAND,
                 })??,
-            None => self.daemon_version().await?,
+            None => self.core.format_version().await?,
         };
         let request =
             libtmux_core::SnapshotList::<S>::new(&version, crate::internal::operation::nonce()?);

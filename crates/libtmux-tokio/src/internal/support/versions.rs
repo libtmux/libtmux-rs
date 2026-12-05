@@ -2,6 +2,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use libtmux_core::{Error as OperationError, OrdinaryVersionProbe};
 use tokio::time::{Instant, timeout_at};
 
 use crate::command::{CommandRequest, CommandResult, CommandSummary, ProcessStatus, RequestId};
@@ -159,7 +160,15 @@ pub(crate) fn dispatch(
             // this observation does not establish whether the action ran.
             versions.forget(&version);
         }
-        if (absent_cleanup && result.success()) || (!result.success() && is_cold(result.stderr())) {
+        let endpoint_absent = OperationError::absent_socket(
+            configuration.identity().socket_path(),
+            result.exit_code(),
+            result.stdout(),
+            result.stderr(),
+            false,
+        )
+        .is_some();
+        if (absent_cleanup && result.success()) || endpoint_absent {
             versions.forget(&version);
         } else if allow_start && result.success() {
             versions.remember(version);
@@ -241,7 +250,7 @@ pub(crate) async fn format_version(
         executor,
         configuration,
         endpoint_probe,
-        binary_probe,
+        Some(binary_probe),
         versions,
     )
     .await
@@ -251,7 +260,7 @@ pub(crate) async fn endpoint_version(
     executor: &Arc<dyn Executor>,
     configuration: &CoreConfiguration,
     endpoint_probe: RequestId,
-    binary_probe: RequestId,
+    binary_probe: Option<RequestId>,
     versions: &VersionCache,
 ) -> Result<TmuxVersion, Error> {
     let deadline = Instant::now().checked_add(configuration.timeout());
@@ -259,10 +268,12 @@ pub(crate) async fn endpoint_version(
         version.ensure_supported()?;
         versions.remember(version.clone());
         Ok(version)
-    } else {
+    } else if let Some(binary_probe) = binary_probe {
         let version = binary_version(executor, configuration, binary_probe, deadline).await?;
         version.ensure_supported()?;
         Ok(version)
+    } else {
+        Err(libtmux_core::Error::ServerGone.into())
     }
 }
 
@@ -287,22 +298,15 @@ async fn live_version(
                 ))
             });
     }
-    let probe = VersionProbe::new();
-    let command = probe.command();
-    #[cfg(feature = "control-mode")]
-    let line = executor
-        .renders_control_line()
-        .then(|| command.control_mode_line());
-    // `-N` keeps a vanished daemon from being restarted by this client.
-    let mut global_argv = configuration.global_argv().to_vec();
-    global_argv.push(std::ffi::OsString::from("-N"));
-    // The answer is on stderr and in the exit status. A tmux 3.1 or older
-    // daemon keeps the client's stdout open after the client exits, so a
-    // piped stdout would hold the refusal until the deadline.
-    let request =
-        CommandRequest::with_global_argv(request_id, &global_argv, command).discarding_stdout();
-    #[cfg(feature = "control-mode")]
-    let request = request.with_control_line(line.flatten());
+    let probe = OrdinaryVersionProbe::new(crate::internal::operation::nonce()?);
+    // The probe reports on stderr. Older daemons can retain the client's stdout.
+    let request = CommandRequest::native_argv(
+        request_id,
+        configuration.global_argv(),
+        probe.arguments(),
+        Command::new("run-shell").arg("-C").summary(),
+    )
+    .discarding_stdout();
     let result = executor
         .execute_until(request, deadline, configuration.timeout())
         .await?;
@@ -311,26 +315,24 @@ async fn live_version(
         // program answering in tmux's place.
         return Err(Error::from_invalid_version_output(result.stderr().len()));
     }
-    if let Some(version) = probe.parse(result.stderr())? {
-        return Ok(Some(version));
-    }
-    if is_cold(result.stderr()) {
-        return Ok(None);
-    }
-    // `run-shell` gained `-C` in tmux 3.2 and the client's `-N` earlier still:
-    // an older daemon answers the probe with a usage line, not the marker.
-    if is_pre_probe_usage(result.stderr()) {
-        return Err(Error::unsupported_tmux_version(
-            TmuxVersion::older_than_probe(),
-            TmuxVersion::MIN_SUPPORTED,
-        ));
-    }
-    Err(Error::version_probe_failed(
-        request_id.get(),
-        result.command().clone(),
-        result.exit_code(),
-        result.signal(),
-    ))
+    probe
+        .decode_at(
+            configuration.identity().socket_path(),
+            result.exit_code(),
+            result.stdout(),
+            result.stderr(),
+            false,
+        )
+        .map_err(|error| match error {
+            OperationError::VersionProbeFailed { .. } => Error::version_probe_failed(
+                request_id.get(),
+                result.command().clone(),
+                result.exit_code(),
+                result.signal(),
+            ),
+            OperationError::Version(error) => (*error).into(),
+            other => other.into(),
+        })
 }
 
 async fn binary_version(
@@ -358,100 +360,9 @@ async fn binary_version(
         .map_err(Into::into)
 }
 
-/// What tmux 3.1 and older answer the probe with.
-///
-/// A 3.1 daemon prints `run-shell`'s usage, having no `-C`. A 3.0 daemon
-/// refuses a newer client's protocol. A 3.1 or older client rejects `-N`
-/// before it connects.
-fn is_pre_probe_usage(stderr: &[u8]) -> bool {
-    let reason = stderr.trim_ascii();
-    reason.starts_with(b"usage: run-shell ")
-        || reason.starts_with(b"server version is too old for client")
-        || reason.starts_with(b"usage: tmux ")
-        || reason.starts_with(b"tmux: unknown option")
-}
-
-/// Whether tmux found no daemon at the endpoint.
-///
-/// A file that is not a socket answers `ECONNREFUSED` on Linux but `ENOTSOCK`
-/// on macOS, so both spellings mean the same stale path.
-fn is_cold(stderr: &[u8]) -> bool {
-    let reason = stderr.trim_ascii();
-    reason.starts_with(b"no server running on ")
-        || (reason.starts_with(b"error connecting to ")
-            && (reason.ends_with(b" (No such file or directory)")
-                || reason.ends_with(b" (Connection refused)")
-                || reason.ends_with(b" (Socket operation on non-socket)")))
-}
-
-/// A version probe that fires no user hook.
-///
-/// `display-message` runs the `after-display-message` hook on every release,
-/// so asking the daemon its version with it already had effects. `run-shell
-/// -C` has no `after-` hook, and it parses its argument in a timer callback
-/// after `exec` returned, so tmux never queues `command-error` for it either.
-/// The argument is not a command: tmux expands the format, fails to parse
-/// `<marker><version>`, and reports `unknown command: <marker><version>` on
-/// stderr with exit status 1.
-struct VersionProbe {
-    marker: String,
-}
-
-impl VersionProbe {
-    fn new() -> Self {
-        use std::hash::{BuildHasher as _, Hasher as _};
-
-        // `RandomState` is seeded by the operating system, so a hook, alias
-        // or session name cannot guess the marker to forge a version report.
-        let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
-        hasher.write_u32(std::process::id());
-        Self {
-            marker: format!("libtmux-version-{:016x}-", hasher.finish()),
-        }
-    }
-
-    fn command(&self) -> Command {
-        self.command_for("#{version}")
-    }
-
-    /// The probe for a format of the caller's own. tmux reports only the first
-    /// word of what it fails to parse, so the format must contain no space.
-    fn command_for(&self, format: &str) -> Command {
-        Command::new("run-shell")
-            .arg("-C")
-            .arg(format!("{}{format}", self.marker))
-    }
-
-    /// The text tmux expanded after the marker, when `stderr` is this probe's
-    /// refusal.
-    fn report<'a>(&self, stderr: &'a [u8]) -> Option<&'a [u8]> {
-        stderr
-            .trim_ascii()
-            .strip_prefix(b"unknown command: ")?
-            .strip_prefix(self.marker.as_bytes())
-    }
-
-    /// Read the daemon's version from the probe's refusal.
-    ///
-    /// Returns `Ok(None)` when `stderr` is not this probe's report, so the
-    /// caller can tell an unrelated failure from an unparseable version. A
-    /// report that names no release is [`Error::UnrecognizedTmuxVersion`].
-    fn parse(&self, stderr: &[u8]) -> Result<Option<TmuxVersion>, Error> {
-        let Some(version) = self.report(stderr) else {
-            return Ok(None);
-        };
-        let mut framed = b"tmux ".to_vec();
-        framed.extend_from_slice(version);
-        framed.push(b'\n');
-        TmuxVersion::parse_report(&framed, stderr.len())
-            .map(Some)
-            .map_err(Into::into)
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{is_cold, is_pre_probe_usage};
+    use libtmux_core::{CreationNonce, Error as OperationError, OrdinaryVersionProbe};
 
     #[cfg(feature = "test-support")]
     fn fixture_configuration(
@@ -672,13 +583,21 @@ mod tests {
 
     #[test]
     fn pre_probe_answers_from_old_daemons_and_clients_are_recognized() {
+        let probe = OrdinaryVersionProbe::new(CreationNonce::from_bytes([1; 16]));
         for reason in [
             b"usage: run-shell [-b] [-t target-pane] shell-command\n".as_slice(),
             b"server version is too old for client\n",
             b"tmux: unknown option -- N\n",
             b"usage: tmux [-2CluvV] [-c shell-command] [-f file] [-L socket-name]\n",
         ] {
-            assert!(is_pre_probe_usage(reason), "{}", reason.escape_ascii());
+            assert!(
+                matches!(
+                    probe.decode(Some(1), b"", reason, false),
+                    Err(OperationError::Version(_))
+                ),
+                "{}",
+                reason.escape_ascii()
+            );
         }
         for reason in [
             b"unknown command: libtmux-version-0-3.3a\n".as_slice(),
@@ -686,19 +605,30 @@ mod tests {
             b"protocol version mismatch\n",
             b"no server running on /socket\n",
         ] {
-            assert!(!is_pre_probe_usage(reason), "{}", reason.escape_ascii());
+            assert!(
+                !matches!(
+                    probe.decode(Some(1), b"", reason, false),
+                    Err(OperationError::Version(_))
+                ),
+                "{}",
+                reason.escape_ascii()
+            );
         }
     }
 
     #[test]
     fn version_check_cold_diagnostics_exclude_live_or_permission_failures() {
+        let probe = OrdinaryVersionProbe::new(CreationNonce::from_bytes([1; 16]));
         for reason in [
             b"no server running on /socket\n".as_slice(),
             b"error connecting to /socket (No such file or directory)\n",
             b"error connecting to /socket (Connection refused)\n",
             b"error connecting to /socket (Socket operation on non-socket)\n",
         ] {
-            assert!(is_cold(reason));
+            assert!(matches!(
+                probe.decode(Some(1), b"", reason, false),
+                Ok(None)
+            ));
         }
         for reason in [
             b"server exited unexpectedly".as_slice(),
@@ -706,7 +636,10 @@ mod tests {
             b"protocol version mismatch",
             b"can't find session: absent",
         ] {
-            assert!(!is_cold(reason));
+            assert!(matches!(
+                probe.decode(Some(1), b"", reason, false),
+                Err(OperationError::VersionProbeFailed { .. })
+            ));
         }
     }
 }

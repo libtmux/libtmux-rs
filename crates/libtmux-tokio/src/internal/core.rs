@@ -483,7 +483,10 @@ impl Core {
         }
     }
 
-    pub(crate) async fn endpoint_version(&self) -> Result<TmuxVersion, Error> {
+    pub(crate) async fn endpoint_version(
+        &self,
+        allow_cold_start: bool,
+    ) -> Result<TmuxVersion, Error> {
         #[cfg(test)]
         if !self.check_versions {
             return TmuxVersion::parse_output(
@@ -495,7 +498,7 @@ impl Core {
             &self.driver.executor,
             &self.driver.configuration,
             self.next_request_id(),
-            self.next_request_id(),
+            allow_cold_start.then(|| self.next_request_id()),
             &self.driver.server_version,
         )
         .await

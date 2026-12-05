@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "2d4fcc0a286966b8525ca748004f5abec3baae972568301e6b3753d594624f18"
+    "sha256": "68ca84c2c3fa351a69bb3c36ee8254d2d98d0a1a03110e4dba2fa5f30a7370aa"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -4987,16 +4987,6 @@
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "if executor.renders_control_line() {",
-          "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "let line = executor",
-          "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "let request = request.with_control_line(line.flatten());",
           "source": "crates/libtmux-tokio/src/internal/support/versions.rs"
         },
         {

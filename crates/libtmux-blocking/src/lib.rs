@@ -630,24 +630,17 @@ impl Core {
         let (output, late) = self
             .children
             .dispatch_probe(self.command(probe.arguments()), options.clone())?;
-        if let Some(version) =
-            probe.decode(output.status.code(), &output.stdout, &output.stderr, late)?
-        {
+        if let Some(version) = probe.decode_at(
+            self.socket_path(),
+            output.status.code(),
+            &output.stdout,
+            &output.stderr,
+            late,
+        )? {
             return Ok((version, false));
         }
         if !allow_cold {
-            return Err(OperationError::absent_socket(
-                self.socket_path(),
-                output.status.code(),
-                &output.stdout,
-                &output.stderr,
-                late,
-            )
-            .unwrap_or(OperationError::VersionProbeFailed {
-                status: output.status.code(),
-                diagnostic_len: output.stdout.len().saturating_add(output.stderr.len()),
-                late,
-            }));
+            return Err(OperationError::ServerGone);
         }
         let (output, late) = self.output(["-V"], options.clone(), None)?;
         if late {

@@ -1233,7 +1233,7 @@ async fn a_version_probe_timeout_preserves_its_child_cleanup_outcome() {
 #[cfg(feature = "test-support")]
 #[tokio::test]
 async fn a_binary_probe_timeout_preserves_its_child_cleanup_outcome() {
-    let cases = "*' run-shell '*) echo 'no server running on /socket' >&2; exit 1 ;; *' -V '*) ;;";
+    let cases = r#"*' run-shell '*) printf 'no server running on %s\n' "$socket" >&2; exit 1 ;; *' -V '*) ;;"#;
     check_probe_timeout(cases, 3).await;
 }
 
@@ -1246,15 +1246,17 @@ async fn check_probe_timeout(cases: &str, expected_probe: u64) {
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
     let executable = directory.path().join("parked-tmux");
     let probe_pid = directory.path().join("probe.pid");
+    let socket = directory.path().join("socket");
     let script = format!(
-        "#!/bin/sh\ncase \" $* \" in {cases} *) exit 2 ;; esac\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 30\n",
+        "#!/bin/sh\nsocket='{}'\ncase \" $* \" in {cases} *) exit 2 ;; esac\nprintf '%s\\n' \"$$\" > '{}'\nexec sleep 30\n",
+        socket.display(),
         probe_pid.display()
     );
     crate::test::install_executable(&executable, &script).unwrap();
     let budget = crate::test::scaled(Duration::from_millis(500));
     let executable = executable.into_os_string();
     let configuration = CoreConfiguration::resolve(
-        &SocketSelection::Path(directory.path().join("socket")),
+        &SocketSelection::Path(socket),
         None,
         None,
         executable.clone(),

@@ -991,6 +991,35 @@ impl OrdinaryVersionProbe {
         stderr: &[u8],
         late: bool,
     ) -> Result<Option<TmuxVersion>, crate::Error> {
+        self.decode_response(None, status, stdout, stderr, late)
+    }
+
+    /// Qualify the response and verify the socket named by a cold diagnostic.
+    ///
+    /// # Errors
+    ///
+    /// Refuses the same replies as [`Self::decode`] and cold diagnostics from
+    /// a different endpoint.
+    #[doc(hidden)]
+    pub fn decode_at(
+        &self,
+        socket: &std::path::Path,
+        status: Option<i32>,
+        stdout: &[u8],
+        stderr: &[u8],
+        late: bool,
+    ) -> Result<Option<TmuxVersion>, crate::Error> {
+        self.decode_response(Some(socket), status, stdout, stderr, late)
+    }
+
+    fn decode_response(
+        &self,
+        socket: Option<&std::path::Path>,
+        status: Option<i32>,
+        stdout: &[u8],
+        stderr: &[u8],
+        late: bool,
+    ) -> Result<Option<TmuxVersion>, crate::Error> {
         let failed = || crate::Error::VersionProbeFailed {
             status,
             diagnostic_len: stdout.len().saturating_add(stderr.len()),
@@ -1000,10 +1029,18 @@ impl OrdinaryVersionProbe {
             return Err(failed());
         }
         let reason = stderr.trim_ascii();
-        if !reason.contains(&b'\n')
-            && !reason.contains(&b'\r')
-            && crate::error::cold_endpoint_diagnostic(reason).is_some()
-        {
+        let cold = match socket {
+            Some(socket) => {
+                crate::error::observation_socket_failure(socket, status, stdout, stderr, late)
+                    .is_some()
+            }
+            None => {
+                !reason.contains(&b'\n')
+                    && !reason.contains(&b'\r')
+                    && crate::error::cold_endpoint_diagnostic(reason).is_some()
+            }
+        };
+        if cold {
             return Ok(None);
         }
         if let Some(error) = unsupported_probe(reason) {

@@ -402,6 +402,13 @@ async fn real_tmux_compat_minimum_daemon_accepts_newer_clients() {
 
 /// Shell that answers the hook-free version probe the way tmux does: it
 /// refuses the marker string and reports the format-expanded text on stderr.
+fn cold_probe_report(socket: &Path) -> String {
+    format!(
+        "printf 'no server running on %s\\n' {} >&2; exit 1",
+        shell_quote(socket.as_os_str())
+    )
+}
+
 fn probe_report(version: &str) -> String {
     format!(
         "for a; do case $a in libtmux-version-*) m=${{a%%#*}};; esac; done; printf 'unknown command: %s{version}\\n' \"$m\" >&2; exit 1"
@@ -479,8 +486,14 @@ fn assert_refusal(error: &Error, expected: Refusal, input: &str) {
 async fn malformed_and_failed_probes_refuse_without_dispatching() {
     // The probe prints `unknown command: <marker><token>\n`; the check reads
     // the whole of stderr, so `output_len` counts the marker and the prefix.
-    let probe_len =
-        |token: &str| "unknown command: libtmux-version-0000000000000000-".len() + token.len() + 1;
+    let probe =
+        libtmux_core::OrdinaryVersionProbe::new(libtmux_core::CreationNonce::from_bytes([0; 16]));
+    let arguments = probe.arguments();
+    let marker = arguments[3]
+        .to_str()
+        .unwrap()
+        .trim_end_matches("#{version}");
+    let probe_len = |token: &str| "unknown command: ".len() + marker.len() + token.len() + 1;
     for (token, expected) in [
         ("unknown", Refusal::Unrecognized),
         ("3.3rc1", Refusal::Unrecognized),
@@ -710,9 +723,9 @@ async fn real_tmux_compat_pre_probe_daemon_is_refused_as_unsupported() {
     server.shutdown().await.expect("client shuts down");
 }
 
-/// `Server::daemon_version` is the checked version, asked once per handle.
+/// An ordinary version observation identifies the currently reachable daemon.
 #[tokio::test]
-async fn daemon_version_reports_the_checked_version_once() {
+async fn daemon_version_observes_each_call() {
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
     let log = directory.path().join("probes");
@@ -734,8 +747,89 @@ async fn daemon_version_reports_the_checked_version_once() {
         assert_eq!(version.raw(), "3.7d");
     }
     let probes = std::fs::read_to_string(&log).expect("probe log");
-    assert_eq!(probes.lines().count(), 1, "the second ask was cached");
+    assert_eq!(
+        probes.lines().count(),
+        2,
+        "each observation probes the daemon"
+    );
     server.shutdown().await.expect("client shuts down");
+}
+
+/// A previous answer and the executable's version are independent of daemon liveness.
+#[tokio::test]
+async fn daemon_version_observes_the_current_endpoint() {
+    let guard = TestServer::new().await.unwrap();
+    let server = guard.server();
+    guard.session("daemon-version").await.unwrap();
+    let live = server.daemon_version().await.unwrap();
+    let socket = server.socket_path();
+    let binary = current_binary();
+    assert!(
+        native(&binary, socket, &[OsStr::new("kill-server")])
+            .status
+            .success()
+    );
+    wait_until_gone(&binary, socket);
+    assert_eq!(
+        server.daemon_version().await.unwrap_err().kind(),
+        libtmux_tokio::ErrorKind::ServerGone
+    );
+    assert_eq!(server.capabilities().await.unwrap().tmux_version(), &live);
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn daemon_version_requires_a_complete_absence_diagnostic() {
+    for (suffix, status, matches_socket) in [
+        ("", 2, true),
+        ("additional diagnostic\\n", 1, true),
+        ("", 1, false),
+    ] {
+        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+        let socket = directory.path().join("s");
+        let observed = if matches_socket {
+            socket.clone()
+        } else {
+            directory.path().join("other")
+        };
+        let executable = wrapper(
+            directory.path(),
+            &format!(
+                "printf 'no server running on %s\\n{suffix}' {} >&2; exit {status}",
+                shell_quote(observed.as_os_str())
+            ),
+        );
+        let server = Server::builder()
+            .socket_path(socket)
+            .tmux_executable(executable)
+            .build()
+            .expect("client configured");
+        let error = server.daemon_version().await.expect_err("probe failed");
+        server.shutdown().await.expect("client shuts down");
+        assert!(
+            matches!(error, Error::VersionProbeFailed { .. }),
+            "{error:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn daemon_version_observes_a_cold_socket_with_a_newline() {
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let socket = directory.path().join("socket\nname");
+    let server = Server::builder()
+        .socket_path(&socket)
+        .tmux_executable(current_binary())
+        .build()
+        .expect("client configured");
+    let error = server.daemon_version().await.expect_err("no daemon");
+    server.shutdown().await.expect("client shuts down");
+    assert_eq!(
+        error.kind(),
+        libtmux_tokio::ErrorKind::ServerGone,
+        "{error:?}"
+    );
+    assert!(!socket.try_exists().expect("inspect cold socket"));
 }
 
 /// The accessor refuses what the version check refuses.
@@ -826,7 +920,8 @@ async fn a_cold_executable_naming_no_release_is_refused_as_unrecognized() {
         let executable = wrapper(
             directory.path(),
             &format!(
-                "case \"$*\" in *-V) printf 'tmux {reported}\\n';; *libtmux-version-*) printf 'no server running on fixture\\n' >&2; exit 1;; *) touch {};; esac",
+                "case \"$*\" in *-V) printf 'tmux {reported}\\n';; *libtmux-version-*) {};; *) touch {};; esac",
+                cold_probe_report(&directory.path().join("s")),
                 shell_quote(marker.as_os_str())
             ),
         );
@@ -1208,7 +1303,7 @@ async fn assert_undated_master_refused(cold: bool) {
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
     let marker = directory.path().join("effect");
     let endpoint = if cold {
-        "printf 'no server running on fixture\\n' >&2; exit 1".to_owned()
+        cold_probe_report(&directory.path().join("s"))
     } else {
         probe_report("master")
     };
@@ -1452,7 +1547,7 @@ async fn strict_probe_program_prefixes_refuse_unrelated_reports_before_effects()
         let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture");
         let marker = directory.path().join("effect");
         let endpoint = if cold {
-            "printf 'no server running on missing\\n' >&2; exit 1".to_owned()
+            cold_probe_report(&directory.path().join("s"))
         } else {
             "printf 'unrelated 3.7d\\n'".to_owned()
         };
