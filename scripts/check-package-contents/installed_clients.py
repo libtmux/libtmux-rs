@@ -486,6 +486,37 @@ def rustdoc_program(crate: Path, client: str) -> str:
     )
 
 
+def run_fixture_readers(
+    cargo: Cargo, directory: Path, staged: Mapping[str, Path]
+) -> dict[str, str]:
+    """Run each archived test fixture with the manifest and example a reader copies."""
+    result = {}
+    for package, heading in (
+        ("libtmux", "Isolate a native test"),
+        ("libtmux-blocking", "Isolate a native test"),
+        ("libtmux-tokio", "Testing against real tmux"),
+    ):
+        page = (staged[package] / "README.md").read_text()
+        sections = re.split(r"^## ", page, flags=re.MULTILINE)
+        [section] = [part for part in sections if part.startswith(heading + "\n")]
+        [manifest] = re.findall(r"^```toml\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
+        [source] = re.findall(
+            r"^```rust(?:,ignore)?\n(.*?)^```$", section, re.MULTILINE | re.DOTALL
+        )
+        project = directory / f"fixture-{package}"
+        (project / "examples").mkdir(parents=True)
+        (project / "Cargo.toml").write_text(
+            f'[package]\nname = "fixture-{package}"\nversion = "0.0.0"\nedition = "2024"\n'
+            + manifest
+            + registry_patches(staged)
+        )
+        program = project / "examples/isolated.rs"
+        program.write_text(source)
+        cargo.run(project, "run", "--example", "isolated")
+        result[package] = sha256(program)
+    return result
+
+
 def native_workflow_program(crate: Path) -> str:
     """Require the published README workflow to match its complete example file."""
     source = rustdoc_program(crate, "native-workflow")
@@ -1391,6 +1422,7 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
         cargo, directory, staged, versions, recorder, output
     )
     mixed["recorderSha256"] = recorder_provenance["sha256"]
+    fixture_readers = run_fixture_readers(cargo, directory, staged)
     guides = run_guide_examples(cargo, directory, staged, recorder, output)
     workspace_examples = run_workspace_examples(cargo, directory, staged, recorder, output)
     binaries, apps = install_apps(cargo, directory, staged)
@@ -1441,6 +1473,7 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
         "consumers": consumers,
         "fixture": fixture,
         "mixed": mixed,
+        "fixtureReadmeSources": fixture_readers,
         "guideExamples": guides,
         "workspaceExamples": workspace_examples,
         "applications": {

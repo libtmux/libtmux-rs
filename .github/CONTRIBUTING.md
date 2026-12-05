@@ -136,6 +136,9 @@ These pages are compiled along with them, so their Rust examples are tests:
   `crates/libtmux-blocking/src/lib.rs`.
 - `crates/libtmux-tokio/README.md`, by the same include in
   `crates/libtmux-tokio/src/lib.rs`.
+- The three native fixture programs in the client READMEs require `test-support`.
+  The all-features doctest pass runs them with `--include-ignored`. Minimal
+  builds skip those programs. A reader can copy each complete program.
 - The root `README.md` runs as doctests in the private `readme-tests` package.
 - `crates/tmux-workspace/docs/library.md`, by the same top-of-crate include
   in `crates/tmux-workspace/src/lib.rs`: that page is the library's

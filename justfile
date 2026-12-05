@@ -25,7 +25,7 @@ test *args:
 # Run documentation tests, including the examples on the front page
 [group: 'test']
 doctest:
-    cargo test --locked --workspace --doc --all-features
+    cargo test --locked --workspace --doc --all-features -- --include-ignored
     cargo test --locked --package libtmux-core --package libtmux-blocking --package libtmux --doc --no-default-features
     cargo test --locked --package libtmux-tokio --doc --features test-support
     cargo test --locked --package libtmux --doc --features test-support

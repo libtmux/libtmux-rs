@@ -291,9 +291,7 @@ libtmux = { version = "=0.2.0-alpha.1", features = ["test-support"] }
 
 Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.
 
-```rust,no_run
-# #[cfg(feature = "test-support")]
-# mod native_fixture_example {
+```rust,ignore
 use libtmux::blocking::test::TestServer;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -303,8 +301,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     guard.shutdown()?;
     Ok(())
 }
-# }
-# fn main() {}
 ```
 
 `LIBTMUX_TEST_TMUX` selects the fixture binary. `TestServer::builder` can

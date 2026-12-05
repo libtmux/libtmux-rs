@@ -345,9 +345,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 libtmux-blocking = { version = "=0.2.0-alpha.1", features = ["test-support"] }
 ```
 
-```rust,no_run
-# #[cfg(feature = "test-support")]
-# mod native_fixture_example {
+```rust,ignore
 use libtmux_blocking::test::TestServer;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -357,8 +355,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     guard.shutdown()?;
     Ok(())
 }
-# }
-# fn main() {}
 ```
 
 `LIBTMUX_TEST_TMUX` selects the fixture binary. `TestServer::builder` can

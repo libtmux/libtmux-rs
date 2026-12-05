@@ -842,6 +842,7 @@ crate's own suite uses. Enable the feature in your development dependencies.
 ```toml
 [dev-dependencies]
 libtmux-tokio = { version = "=0.2.0-alpha.1", features = ["test-support"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
 Each guard owns a tmux child on a private socket with an empty config, so tests
@@ -850,13 +851,9 @@ cannot reach your real server or each other.
 The guard owns both the foreground daemon and its socket files. Explicit
 shutdown confirms that both are gone:
 
-```rust
-# #[cfg(feature = "test-support")]
+```rust,ignore
 use libtmux_tokio::test::TestServer;
 
-# #[cfg(not(feature = "test-support"))]
-# fn main() {}
-# #[cfg(feature = "test-support")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = TestServer::new().await?;
