@@ -15,6 +15,7 @@ pub(crate) mod process;
 pub(crate) mod scoped;
 pub(crate) mod subprocess;
 pub(crate) mod support;
+pub(crate) mod upload;
 pub(crate) mod wait_for;
 
 pub(crate) mod time;

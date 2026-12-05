@@ -127,6 +127,23 @@ to consume it. An attached human client keeps reads enabled. Resuming can
 deliver pending pty bytes, but does not replay bytes tmux already read while
 the connection was muted.
 
+## Paste-buffer input
+
+A named load takes the bytes that `buffer_names` returns. Supported tmux
+releases differ in which names they store. An embedded NUL in a name
+cannot pass through an argument. The payload of `load_buffer_from` goes
+through stdin and can contain any bytes.
+
+The library reads at most one byte beyond the supplied limit. An input
+error or excess input aborts the native client before sending EOF. After
+EOF tmux may have replaced the buffer even if the caller drops the future
+or loses the reply. Inspect the buffer before trying again. A blocking
+reader can hold its caller inside `read` while shutdown reaps the client.
+
+The upload is tied to the daemon generation observed when the call begins.
+It uses the native subprocess pool and its limits even when the server was
+routed over a borrowed control connection.
+
 ## Commands nested in another command
 
 The guard reads the command it is given and nothing nested in it. A refused

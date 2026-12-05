@@ -26,6 +26,7 @@ pub(crate) struct CommandRequest {
     client_flags_end: usize,
     logical_subcommand_index: usize,
     keep_stdin_open: bool,
+    buffer_input: Option<tokio::sync::mpsc::Receiver<libtmux_core::driver::buffer_input::Chunk>>,
     /// The same logical command rendered for a control-mode connection.
     ///
     /// Carried beside the argv rather than derived from it: the argv holds
@@ -176,6 +177,7 @@ impl CommandRequest {
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
             keep_stdin_open: false,
+            buffer_input: None,
             #[cfg(feature = "control-mode")]
             control_line: None,
             #[cfg(feature = "control-mode")]
@@ -210,6 +212,7 @@ impl CommandRequest {
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
             keep_stdin_open,
+            buffer_input: None,
             #[cfg(feature = "control-mode")]
             control_line: None,
             #[cfg(feature = "control-mode")]
@@ -247,6 +250,7 @@ impl CommandRequest {
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
             keep_stdin_open: false,
+            buffer_input: None,
             #[cfg(feature = "control-mode")]
             control_line: None,
             #[cfg(feature = "control-mode")]
@@ -303,6 +307,20 @@ impl CommandRequest {
 
     pub(crate) const fn keeps_stdin_open(&self) -> bool {
         self.keep_stdin_open
+    }
+
+    pub(crate) fn with_buffer_input(
+        mut self,
+        input: tokio::sync::mpsc::Receiver<libtmux_core::driver::buffer_input::Chunk>,
+    ) -> Self {
+        self.buffer_input = Some(input);
+        self
+    }
+
+    pub(crate) fn take_buffer_input(
+        &mut self,
+    ) -> Option<tokio::sync::mpsc::Receiver<libtmux_core::driver::buffer_input::Chunk>> {
+        self.buffer_input.take()
     }
 
     /// Send the client's stdout to the null device.

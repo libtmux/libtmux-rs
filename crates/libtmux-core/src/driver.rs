@@ -8,6 +8,8 @@ use crate::CommandSummary;
 use crate::version::{ReleaseVersion, TmuxVersion};
 
 #[doc(hidden)]
+pub mod buffer_input;
+#[doc(hidden)]
 pub mod capabilities;
 mod classification;
 #[doc(hidden)]

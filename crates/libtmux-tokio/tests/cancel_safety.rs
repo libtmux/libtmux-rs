@@ -37,6 +37,7 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     ("src/server/channels.rs", "Server", "wait_for_channel"),
     ("src/server/channels.rs", "Server", "with_channel_lock"),
     ("src/server/settings.rs", "Server", "set_hooks"),
+    ("src/server/operations.rs", "Server", "load_buffer_from"),
     ("src/server/operations.rs", "Server", "run_shell"),
     ("src/server/operations.rs", "Server", "with_session"),
     ("src/session.rs", "Session", "with_window"),

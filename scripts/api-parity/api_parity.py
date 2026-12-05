@@ -456,6 +456,30 @@ def checked_mappings(
             if len(set(signatures)) != 1:
                 raise ValueError("closure adapter changes input, output or error types")
             status = "verified-adapter"
+        elif kind == "reader-adapter":
+            if len(entry["blocking"]) != 1 or len(entry["tokio"]) != 1:
+                raise ValueError("reader adapter needs one actual callable on each side")
+            signatures = []
+            for (package, declaration), reader in zip(
+                present, ("std::io::Read", "tokio::io::AsyncRead"), strict=True
+            ):
+                if not declaration.startswith("function ") or ": " not in declaration:
+                    raise ValueError("reader adapter is not a callable")
+                signature = normalise(
+                    declaration.split(": ", 1)[1], package, aliases(inventories[package])
+                )
+                signature = re.sub(r"\basync\s+fn\b", "fn", signature)
+                signature, readers = re.subn(
+                    rf"\bimpl {re.escape(reader)}\b", "impl Reader", signature
+                )
+                if readers != 1:
+                    raise ValueError(
+                        "reader adapter needs the native Read and Tokio AsyncRead bounds"
+                    )
+                signatures.append(signature)
+            if len(set(signatures)) != 1:
+                raise ValueError("reader adapter changes input, output or error types")
+            status = "verified-adapter"
         else:
             raise ValueError(f"unknown mapping kind: {kind}")
         for _, declaration in present:
@@ -486,7 +510,9 @@ def profile_gaps(
             if status not in accepted and not (
                 mapping
                 and set(mapping["_blocking"]) <= set(declarations[DRIVERS[0]])
-                and (counterpart is None or mapping["kind"] == "closure-adapter")
+                and (
+                    counterpart is None or mapping["kind"] in {"closure-adapter", "reader-adapter"}
+                )
             ):
                 gaps.append({"tokio": line, "blocking": counterpart, "status": status})
         native_types = {}
@@ -563,7 +589,7 @@ def build_report(root: Path) -> dict[str, Any]:
         if raw_status == "declaration-difference" and not (
             len(verified) == 2
             and len({item["id"] for item in verified}) == 1
-            and verified[0]["kind"] == "closure-adapter"
+            and verified[0]["kind"] in {"closure-adapter", "reader-adapter"}
         ):
             status = raw_status
         statuses[status] += 1

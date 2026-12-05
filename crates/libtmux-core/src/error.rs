@@ -247,6 +247,24 @@ pub enum Error {
         /// The per-stream byte limit.
         limit: usize,
     },
+    /// A paste-buffer reader exceeded the caller's byte limit.
+    #[error("paste buffer input exceeded {limit} bytes")]
+    BufferInputLimit {
+        /// The maximum number of bytes the upload accepts.
+        limit: usize,
+    },
+    /// Reading the paste-buffer source failed.
+    #[error("could not read paste buffer input ({kind:?})")]
+    BufferInputRead {
+        /// The source error category, without the reader's diagnostic.
+        kind: std::io::ErrorKind,
+    },
+    /// The tmux stdin pipe stopped before the full upload arrived.
+    #[error("could not write paste buffer input to tmux ({kind:?})")]
+    BufferInputWrite {
+        /// The pipe error category.
+        kind: std::io::ErrorKind,
+    },
     /// The caller cancelled after dispatch.
     #[error("caller cancelled after dispatch")]
     Cancelled,
@@ -480,6 +498,9 @@ impl Error {
             | Self::Shutdown(_)
             | Self::Deadline
             | Self::OutputLimit { .. }
+            | Self::BufferInputLimit { .. }
+            | Self::BufferInputRead { .. }
+            | Self::BufferInputWrite { .. }
             | Self::Cancelled
             | Self::LostReply(_) => Effect::Unknown,
         }

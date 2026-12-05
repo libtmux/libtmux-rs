@@ -261,6 +261,27 @@ impl Core {
         self.dispatch_checked(request, false).await
     }
 
+    pub(crate) async fn execute_upload(
+        &self,
+        command: Command,
+        source: impl tokio::io::AsyncRead,
+        limit: usize,
+    ) -> Result<CommandResult, Error> {
+        let (sender, input) = tokio::sync::mpsc::channel(1);
+        let request = CommandRequest::with_global_argv(
+            self.next_request_id(),
+            &self.driver.configuration.global_argv,
+            command,
+        )
+        .with_buffer_input(input);
+        let mut dispatch = self.dispatch_checked(request, false);
+        tokio::select! {
+            biased;
+            outcome = &mut dispatch => outcome,
+            () = super::upload::read(source, limit, sender) => dispatch.await,
+        }
+    }
+
     pub(crate) fn operation_deadline(&self) -> Option<tokio::time::Instant> {
         tokio::time::Instant::now().checked_add(self.driver.configuration.timeout)
     }

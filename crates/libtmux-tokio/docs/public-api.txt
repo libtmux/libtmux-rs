@@ -199,6 +199,7 @@ function libtmux_tokio::Server::kill_created_pane: async fn(&self, receipt: &lib
 function libtmux_tokio::Server::kill_created_session: async fn(&self, receipt: &libtmux_tokio::CreatedSession) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::kill_created_window: async fn(&self, receipt: &libtmux_tokio::CreatedWindow) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::load_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Server::load_buffer_from: async fn(&self, name: Option<&[u8]>, source: impl tokio::io::AsyncRead, limit: usize) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::lock_all: async fn(&self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::lock_channel: async fn(&self, channel: &str) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::new: fn() -> Result<Self, libtmux_tokio::Error>

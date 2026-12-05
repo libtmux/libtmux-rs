@@ -9,3 +9,4 @@ pub(crate) mod operation;
 pub(crate) mod options;
 pub(crate) mod scoped;
 pub(crate) mod time;
+pub(crate) mod upload;

@@ -11,8 +11,9 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, mpsc};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use libtmux_core::driver::buffer_input::Chunk;
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::{ChildStderr, ChildStdout};
+use tokio::process::{ChildStderr, ChildStdin, ChildStdout};
 use tokio::signal::unix::{Signal, SignalKind, signal};
 use tokio::sync::{Notify, OwnedSemaphorePermit, oneshot, watch};
 use tokio::task::JoinHandle;
@@ -283,7 +284,7 @@ impl SubprocessExecutor {
     )]
     async fn run_operation(
         self,
-        request: CommandRequest,
+        mut request: CommandRequest,
         deadline: Option<Instant>,
         operation: Option<OperationContext>,
     ) -> Result<CommandResult, Error> {
@@ -360,9 +361,10 @@ impl SubprocessExecutor {
         }
 
         let stdout_discarded = request.is_stdout_discarded();
+        let input = request.take_buffer_input();
         let mut process = self.configuration.launch.command(request.argv());
         process
-            .stdin(if request.keeps_stdin_open() {
+            .stdin(if input.is_some() || request.keeps_stdin_open() {
                 Stdio::piped()
             } else {
                 Stdio::null()
@@ -386,6 +388,7 @@ impl SubprocessExecutor {
             cancellation_receiver,
             context.clone(),
             result_sender,
+            input,
         );
         #[cfg(feature = "tracing")]
         tokio::spawn(supervisor.in_current_span().with_current_subscriber());
@@ -470,14 +473,17 @@ async fn spawn_and_supervise(
     cancellation: watch::Receiver<bool>,
     context: RequestContext,
     result_sender: oneshot::Sender<Result<CommandResult, Error>>,
+    input: Option<tokio::sync::mpsc::Receiver<Chunk>>,
 ) {
     let spawn_context = context.clone();
     let spawn_configuration = Arc::clone(&configuration);
     let spawn_cancellation = cancellation.clone();
+    let uploads = input.is_some();
     let ownership = tokio::task::spawn_blocking(move || {
         start_native_child(
             process,
             stdout_discarded,
+            uploads,
             &spawn_configuration,
             Reservation {
                 _permit: permit,
@@ -496,6 +502,7 @@ async fn spawn_and_supervise(
                 cancellation,
                 context,
                 result_sender,
+                input,
                 #[cfg(test)]
                 configuration.hooks.clone(),
             )
@@ -559,6 +566,7 @@ async fn await_result(
 fn start_native_child(
     mut process: std::process::Command,
     stdout_discarded: bool,
+    uploads: bool,
     configuration: &Configuration,
     reservation: Reservation,
     context: &RequestContext,
@@ -613,7 +621,7 @@ fn start_native_child(
         ))
     })?;
     // Child::wait closes stdin; the one-shot writer must stay with its owner.
-    let stdin = child.stdin.take();
+    let stdin = if uploads { None } else { child.stdin.take() };
     let child_id = child.id();
     let shared = Arc::clone(&reservation.registry.shared);
     let mut child = NativeChild {
@@ -635,15 +643,22 @@ fn start_native_child(
         #[cfg(test)]
         &configuration.hooks,
     );
-    let (stdout, stderr) = match pipes {
+    let (stdout, stderr, stdin) = match pipes {
         Ok(pipes) => pipes,
         Err((stream, source)) => {
-            let failure = Error::read_output(
-                context.request_id(),
-                context.command.clone(),
-                stream,
-                source.kind(),
-            );
+            let failure = if stream == "stdin" {
+                libtmux_core::Error::BufferInputWrite {
+                    kind: source.kind(),
+                }
+                .into()
+            } else {
+                Error::read_output(
+                    context.request_id(),
+                    context.command.clone(),
+                    stream,
+                    source.kind(),
+                )
+            };
             let primary = match &context.operation {
                 Some(operation) => operation.interrupted(failure),
                 None => Error::OperationFailure {
@@ -693,6 +708,7 @@ fn start_native_child(
         process_group,
         readers,
         child,
+        stdin,
         #[cfg(feature = "test-support")]
         synchronous_reap_on_drop: configuration.synchronous_reap_on_supervisor_drop,
     };
@@ -704,7 +720,7 @@ fn start_native_child(
     Ok(ownership)
 }
 
-type NativePipes = (Option<ChildStdout>, Option<ChildStderr>);
+type NativePipes = (Option<ChildStdout>, Option<ChildStderr>, Option<ChildStdin>);
 
 fn register_native_pipes(
     child: &mut NativeChild,
@@ -731,7 +747,13 @@ fn register_native_pipes(
         .map(ChildStderr::from_std)
         .transpose()
         .map_err(|source| ("stderr", source))?;
-    Ok((stdout, stderr))
+    let stdin = child
+        .stdin
+        .take()
+        .map(ChildStdin::from_std)
+        .transpose()
+        .map_err(|source| ("stdin", source))?;
+    Ok((stdout, stderr, stdin))
 }
 
 pub(crate) struct NativeChild {
@@ -880,6 +902,8 @@ struct ChildOwnership {
     process_group: ProcessGroupGuard,
     readers: ReaderTasks,
     child: NativeChild,
+    // Keep stdin open until the client is killed on an incomplete upload.
+    stdin: Option<ChildStdin>,
     #[cfg(feature = "test-support")]
     synchronous_reap_on_drop: bool,
 }
@@ -930,6 +954,7 @@ async fn supervise_outer(
     mut cancellation: watch::Receiver<bool>,
     context: RequestContext,
     result_sender: oneshot::Sender<Result<CommandResult, Error>>,
+    input: Option<tokio::sync::mpsc::Receiver<Chunk>>,
     #[cfg(test)] hooks: TestHooks,
 ) {
     let outcome = {
@@ -942,7 +967,13 @@ async fn supervise_outer(
             #[cfg(test)]
             &hooks,
         );
-        CatchUnwindFuture::new(inner).await
+        CatchUnwindFuture::new(async {
+            match input {
+                Some(input) => supervise_upload(inner, &mut ownership.stdin, input).await,
+                None => inner.await,
+            }
+        })
+        .await
     };
 
     let outcome = outcome.unwrap_or_else(|()| {
@@ -986,6 +1017,38 @@ async fn supervise_outer(
     drop(ownership);
     trace_finished(&context, &result);
     let _ = result_sender.send(result);
+}
+
+async fn supervise_upload(
+    reply: impl Future<Output = InnerOutcome>,
+    stdin: &mut Option<ChildStdin>,
+    mut input: tokio::sync::mpsc::Receiver<Chunk>,
+) -> InnerOutcome {
+    tokio::pin!(reply);
+    let copied = tokio::select! {
+        biased;
+        outcome = &mut reply => return require_complete_input(outcome),
+        copied = super::upload::write(stdin, &mut input) => copied,
+    };
+    match copied {
+        Ok(()) => reply.await,
+        Err(libtmux_core::Error::BufferInputWrite {
+            kind: io::ErrorKind::BrokenPipe,
+        }) => require_complete_input(reply.await),
+        Err(error) => InnerOutcome::Failed(error.into()),
+    }
+}
+
+fn require_complete_input(outcome: InnerOutcome) -> InnerOutcome {
+    match outcome {
+        InnerOutcome::Complete { status, .. } if status.success() => InnerOutcome::Failed(
+            libtmux_core::Error::BufferInputWrite {
+                kind: io::ErrorKind::BrokenPipe,
+            }
+            .into(),
+        ),
+        outcome => outcome,
+    }
 }
 
 async fn supervise_inner(

@@ -229,6 +229,26 @@ impl Core {
     }
 
     pub(crate) fn execute_chain(&self, chain: CommandChain) -> Result<CommandResult, ObjectError> {
+        self.execute_request(chain, None)
+    }
+
+    pub(crate) fn execute_upload(
+        &self,
+        command: Command,
+        mut source: impl std::io::Read,
+        limit: usize,
+    ) -> Result<CommandResult, ObjectError> {
+        self.execute_request(
+            CommandChain::new(command),
+            Some(super::upload::Source::new(&mut source, limit)),
+        )
+    }
+
+    fn execute_request(
+        &self,
+        chain: CommandChain,
+        upload: Option<super::upload::Source<'_>>,
+    ) -> Result<CommandResult, ObjectError> {
         let deadline = self.operation_deadline();
         let id = self.next_request_id();
         let summary = chain.summary();
@@ -246,7 +266,7 @@ impl Core {
             first,
         )?;
         if let Some(flag) = chain.client_diagnostic() {
-            return self.collect_command(id, summary, vec![flag.to_owned()], options);
+            return self.collect_command(id, summary, vec![flag.to_owned()], options, None);
         }
         #[cfg(feature = "control-mode")]
         let checked = self.control.as_ref().map(|sender| sender.version().clone());
@@ -264,8 +284,10 @@ impl Core {
             feature_policy::require_command(member, &version)?;
         }
         #[cfg(feature = "control-mode")]
-        if let Some(result) = self.execute_control(&chain, &options, id, summary.clone())? {
-            return Ok(result);
+        if upload.is_none() {
+            if let Some(result) = self.execute_control(&chain, &options, id, summary.clone())? {
+                return Ok(result);
+            }
         }
         let mut prefix = Vec::new();
         if let Some(generation) = self.generation {
@@ -274,7 +296,13 @@ impl Core {
             prefix.push(";".into());
         }
         let (args, _) = chain.into_argv(&prefix);
-        self.collect_command(id, summary, version.fence_ordinary_argv(args), options)
+        self.collect_command(
+            id,
+            summary,
+            version.fence_ordinary_argv(args),
+            options,
+            upload,
+        )
     }
 
     fn command_error(
@@ -309,10 +337,15 @@ impl Core {
         summary: libtmux_core::CommandSummary,
         args: Vec<OsString>,
         options: ActiveRequest,
+        upload: Option<super::upload::Source<'_>>,
     ) -> Result<CommandResult, ObjectError> {
-        let (result, late) = self
-            .output(args, options, None)
-            .map_err(|error| self.command_error(id, &summary, error, false))?;
+        let (result, late) = match upload {
+            Some(upload) => self
+                .children
+                .dispatch_upload(self.command(args), options, upload),
+            None => self.output(args, options, None),
+        }
+        .map_err(|error| self.command_error(id, &summary, error, false))?;
         if late {
             return Err(ObjectError::timeout(id.get(), summary, self.config.timeout));
         }

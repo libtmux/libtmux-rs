@@ -56,6 +56,22 @@ fn native_control_types_limits_and_errors_are_available_through_the_facade() {
             .arg("sender facade"),
     );
     check_reply(&answer.unwrap(), b"sender facade");
+    let routed = guard.server().over_control_mode(&sender).unwrap();
+    routed
+        .load_buffer_from(Some(b"routed"), b"x\0z".as_slice(), 3)
+        .unwrap();
+    assert_eq!(
+        routed.buffer(b"routed").unwrap().as_deref(),
+        Some(b"x\0z".as_slice())
+    );
+    let reply = sender
+        .send(
+            Command::new("display-message")
+                .arg("-p")
+                .arg("after upload"),
+        )
+        .unwrap();
+    check_reply(&reply, b"after upload");
     let refusal = sender
         .send(Command::new("run-shell").arg("true"))
         .unwrap_err();
@@ -112,6 +128,24 @@ async fn tokio_control_uses_the_same_shared_limits_and_block_result_through_the_
         )
         .await;
     check_reply(&answer.unwrap(), b"sender facade");
+    let routed = guard.server().over_control_mode(&sender).await.unwrap();
+    routed
+        .load_buffer_from(Some(b"routed"), b"x\0z".as_slice(), 3)
+        .await
+        .unwrap();
+    assert_eq!(
+        routed.buffer(b"routed").await.unwrap().as_deref(),
+        Some(b"x\0z".as_slice())
+    );
+    let reply = sender
+        .send(
+            Command::new("display-message")
+                .arg("-p")
+                .arg("after upload"),
+        )
+        .await
+        .unwrap();
+    check_reply(&reply, b"after upload");
     let refusal = sender
         .send(Command::new("run-shell").arg("true"))
         .await

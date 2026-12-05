@@ -104,7 +104,10 @@ mapping. There are no namespace or prefix exemptions.
 - `closure-adapter` requires an actual callable on each side and checks its
   full signature after replacing only async closure traits and `async fn`.
 
-The current policy uses five closure adapters and two iteration adapters.
+- `reader-adapter` verifies a blocking `Read` and Tokio `AsyncRead` bound.
+  The other parameters, return value and error type must agree.
+
+The policy covers closure, iteration and reader adapters.
 Raw paths, fields, variants and implementations remain in the report, with
 separate counts for source obligations and native additions. The declared
 coverage verdict does not assert every unrecorded feature combination, other

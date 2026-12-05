@@ -155,6 +155,7 @@ pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
             _ => ErrorKind::UnsupportedVersion,
         },
         CoreError::Busy { .. }
+        | CoreError::BufferInputLimit { .. }
         | CoreError::Command { .. }
         | CoreError::JoinedCaptureHook
         | CoreError::SessionNameInUse

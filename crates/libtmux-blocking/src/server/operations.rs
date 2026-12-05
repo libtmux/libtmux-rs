@@ -87,6 +87,61 @@ impl Server {
         )
     }
 
+    /// Stream bytes from a reader into a paste buffer.
+    ///
+    /// The native tmux client reads stdin, including embedded NUL bytes.
+    /// Pass `None` to let tmux choose the name or use the exact bytes from
+    /// [`Self::buffer_names`]. An empty source leaves the buffer unchanged.
+    /// The source is read at most `limit + 1` bytes to detect excess input.
+    ///
+    /// # Errors
+    ///
+    /// Reports a source read error or an exceeded byte limit without completing
+    /// the upload. Returns an error if tmux refuses the load or the selected
+    /// daemon disappears or changes. A lost or late reply after EOF leaves the
+    /// outcome unknown. Inspect the buffer before repeating the upload.
+    /// A limit or reader failure is an [`Error::CoreOperation`] with a
+    /// [`libtmux_core::Error::BufferInputLimit`] or
+    /// [`libtmux_core::Error::BufferInputRead`] cause.
+    ///
+    /// The blocking driver's deadline bounds its tmux client. A blocking
+    /// source can delay the method's return until its read finishes.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::io::Cursor;
+    /// use libtmux_blocking::Server;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// # let server = Server::new()?;
+    /// # server.with_session("reader-example", |_| {
+    /// let bytes = [b'a', 0, 0xff];
+    /// server.load_buffer_from(Some(b"clip"), Cursor::new(bytes), bytes.len())?;
+    /// assert_eq!(server.buffer(b"clip")?.as_deref(), Some(bytes.as_slice()));
+    /// # if server.daemon_version()?.has_behavior(&libtmux_core::since::NAMED_BUFFER_IDENTITY) {
+    /// # server.delete_buffer(b"clip")?;
+    /// # }
+    /// # Ok::<(), libtmux_blocking::Error>(())
+    /// # })?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn load_buffer_from(
+        &self,
+        name: Option<&[u8]>,
+        source: impl std::io::Read,
+        limit: usize,
+    ) -> Result<(), Error> {
+        let server = self.bound_to(self.generation()?)?;
+        let result = server.core.execute_upload(
+            load_buffer_command(name).sensitive_arg("-"),
+            source,
+            limit,
+        )?;
+        result.refusal_for("load-buffer").map_or(Ok(()), Err)
+    }
+
     /// Write a paste buffer to a file, letting tmux do the writing.
     ///
     /// The counterpart to [`Self::load_buffer`], and the same reasoning: the

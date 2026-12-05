@@ -242,6 +242,25 @@ def test_missing_counterpart_does_not_become_a_closure_equivalent(tmp_path: Path
         api.build_report(root)
 
 
+def test_reader_adaptation_preserves_limits_and_error_types(tmp_path: Path) -> None:
+    left = "function libtmux_blocking::Server::upload: fn(&self, source: impl std::io::Read, limit: usize) -> Result<(), libtmux_blocking::Error>"
+    right = "function libtmux_tokio::Server::upload: async fn(&self, source: impl tokio::io::AsyncRead, limit: usize) -> Result<(), libtmux_tokio::Error>"
+    root = fixture(
+        tmp_path,
+        blocking=[left, "struct libtmux_blocking::Server"],
+        tokio=[right, "struct libtmux_tokio::Server"],
+    )
+    policy(root, mapping("reader-adapter", [left], [right]))
+    assert api.build_report(root)["driver_status_counts"]["verified-adapter"] == 1
+    different_limit = right.replace("limit: usize", "limit: u32")
+    (root / "crates/libtmux-tokio/docs/public-api.txt").write_text(
+        different_limit + "\nstruct libtmux_tokio::Server\n"
+    )
+    policy(root, mapping("reader-adapter", [left], [different_limit]))
+    with pytest.raises(ValueError, match="changes input, output or error"):
+        api.build_report(root)
+
+
 def test_inventory_mutation_is_detected_even_when_old_report_exists(tmp_path: Path) -> None:
     root = fixture(tmp_path)
     assert api.main(["--root", str(root), "--record"]) == 0

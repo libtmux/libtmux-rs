@@ -166,6 +166,20 @@ impl<'syntax> Visit<'syntax> for Native {
         self.replace_range(close..close, ")");
     }
 
+    fn visit_trait_bound(&mut self, item: &'syntax syn::TraitBound) {
+        let segments = &item.path.segments;
+        if segments.len() == 3
+            && segments
+                .iter()
+                .zip(["tokio", "io", "AsyncRead"])
+                .all(|(segment, name)| segment.ident == name)
+        {
+            self.replace(item.path.span(), "std::io::Read");
+        } else {
+            visit::visit_trait_bound(self, item);
+        }
+    }
+
     fn visit_path(&mut self, item: &'syntax syn::Path) {
         if item
             .segments

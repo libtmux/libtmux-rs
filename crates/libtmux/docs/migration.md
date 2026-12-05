@@ -65,6 +65,11 @@ and `paste_buffer` are byte slices. Pass a literal as `Some(b"clip")`
 and a name from `buffer_names` as `Some(name.as_bytes())`.
 Passing `None` retains the command's native default.
 
+Use `load_buffer_from(name, reader, limit)` for binary data from a local
+reader. The blocking driver takes `std::io::Read` and Tokio takes
+`tokio::io::AsyncRead`. The limit is a total input byte count.
+See [Paste-buffer input](contracts.md#paste-buffer-input).
+
 ## Request limits
 
 | Configuration | Timeout per request | Stdout limit | Stderr limit |

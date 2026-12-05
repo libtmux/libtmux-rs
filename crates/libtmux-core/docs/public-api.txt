@@ -2132,6 +2132,9 @@ struct_field libtmux_core::CreationReceipt::Session::0: libtmux_core::CreatedSes
 struct_field libtmux_core::CreationReceipt::Window::0: libtmux_core::CreatedWindow
 struct_field libtmux_core::EnvironmentEntry::Set::0: libtmux_core::TmuxText
 struct_field libtmux_core::Error::AdmissionFailed::source: Box<libtmux_core::Error>
+struct_field libtmux_core::Error::BufferInputLimit::limit: usize
+struct_field libtmux_core::Error::BufferInputRead::kind: std::io::ErrorKind
+struct_field libtmux_core::Error::BufferInputWrite::kind: std::io::ErrorKind
 struct_field libtmux_core::Error::Busy::limit: usize
 struct_field libtmux_core::Error::Cleanup::errors: libtmux_core::supervision::CleanupErrors
 struct_field libtmux_core::Error::Cleanup::primary: Box<libtmux_core::Error>
@@ -2525,6 +2528,9 @@ variant libtmux_core::EnvironmentEntry::Set
 variant libtmux_core::Error::AdmissionFailed
 variant libtmux_core::Error::AfterCreate
 variant libtmux_core::Error::BeforeSpawn
+variant libtmux_core::Error::BufferInputLimit
+variant libtmux_core::Error::BufferInputRead
+variant libtmux_core::Error::BufferInputWrite
 variant libtmux_core::Error::Busy
 variant libtmux_core::Error::Cancelled
 variant libtmux_core::Error::CancelledBeforeSpawn

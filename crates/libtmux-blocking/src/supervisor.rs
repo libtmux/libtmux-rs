@@ -21,16 +21,17 @@ use rustix::process::{Pid, Signal, WaitId, WaitIdOptions, kill_process_group, wa
 
 #[cfg(feature = "control-mode")]
 use crate::ControlClientLimits;
+use crate::internal::upload::{Sink, Source};
 use crate::{ActiveRequest, DispatchLimits};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const MAX_CLEANUP_SUMMARY: usize = 1024;
 
-#[derive(Clone, Copy)]
 enum StdioMode {
     Collect,
     OneShotControl,
     DiscardStdout,
+    Upload(Sink),
 }
 
 #[derive(Clone, Debug)]
@@ -324,6 +325,7 @@ impl Children {
             creation_socket.map(CreationReceipt::Control),
             StdioMode::Collect,
             None,
+            None,
         )
     }
 
@@ -348,6 +350,23 @@ impl Children {
                 StdioMode::Collect
             },
             None,
+            None,
+        )
+    }
+
+    pub(super) fn dispatch_upload(
+        &self,
+        command: Command,
+        options: ActiveRequest,
+        source: Source<'_>,
+    ) -> Result<(Output, bool), Error> {
+        self.dispatch_inner(
+            command,
+            options,
+            None,
+            StdioMode::Collect,
+            None,
+            Some(source),
         )
     }
 
@@ -363,6 +382,7 @@ impl Children {
             None,
             StdioMode::Collect,
             Some(reservation),
+            None,
         )
     }
 
@@ -371,7 +391,7 @@ impl Children {
         command: Command,
         options: ActiveRequest,
     ) -> Result<(Output, bool), Error> {
-        self.dispatch_inner(command, options, None, StdioMode::DiscardStdout, None)
+        self.dispatch_inner(command, options, None, StdioMode::DiscardStdout, None, None)
     }
 
     fn dispatch_inner(
@@ -381,6 +401,7 @@ impl Children {
         creation: Option<CreationReceipt>,
         stdio_mode: StdioMode,
         reservation: Option<Arc<dyn Send + Sync>>,
+        source: Option<Source<'_>>,
     ) -> Result<(Output, bool), Error> {
         check_before_spawn(&options)?;
         let permit = if reservation.is_some() {
@@ -391,6 +412,13 @@ impl Children {
         let options = self.owned_request(options);
         let waiter = options.clone();
         let (tx, rx) = mpsc::channel();
+        let (stdio_mode, upload) = match source {
+            Some(source) => {
+                let (sender, input) = mpsc::sync_channel(1);
+                (StdioMode::Upload(Sink::new(input)), Some((source, sender)))
+            }
+            None => (stdio_mode, None),
+        };
         #[cfg(test)]
         let reject_pipe_setup = self.reject_pipe_setup.clone();
         #[cfg(test)]
@@ -411,6 +439,9 @@ impl Children {
                 );
             })
             .map_err(Error::Spawn)?;
+        if let Some((source, sender)) = upload {
+            source.send(&sender, &waiter);
+        }
         let mut interrupted_at = None;
         loop {
             match rx.recv_timeout(POLL_INTERVAL) {
@@ -473,7 +504,7 @@ fn supervise(
     mut command: Command,
     options: &ActiveRequest,
     creation: Option<&CreationReceipt>,
-    stdio_mode: StdioMode,
+    mut stdio_mode: StdioMode,
     permit: OrdinaryPermit,
     tx: &mpsc::Sender<Event<(Output, bool)>>,
     #[cfg(test)] hooks: (Option<&Path>, Option<Arc<tests::CleanupGate>>),
@@ -486,11 +517,11 @@ fn supervise(
     let spawned = command
         .process_group(0)
         .stdin(match stdio_mode {
-            StdioMode::OneShotControl => Stdio::piped(),
+            StdioMode::OneShotControl | StdioMode::Upload(_) => Stdio::piped(),
             StdioMode::Collect | StdioMode::DiscardStdout => Stdio::null(),
         })
         .stdout(match stdio_mode {
-            StdioMode::Collect | StdioMode::OneShotControl => Stdio::piped(),
+            StdioMode::Collect | StdioMode::OneShotControl | StdioMode::Upload(_) => Stdio::piped(),
             StdioMode::DiscardStdout => Stdio::null(),
         })
         .stderr(Stdio::piped())
@@ -503,7 +534,7 @@ fn supervise(
             return;
         }
     };
-    // Child::wait closes stdin; retain the one-shot writer with its owner.
+    // Retain stdin through cleanup. Closing an unfinished upload would send EOF.
     let stdin = child.stdin.take();
     let mut child = OwnedChild::new(child);
     child.stdin = stdin;
@@ -519,12 +550,19 @@ fn supervise(
         options,
         &mut stdout,
         &mut stderr,
-        stdio_mode,
+        &mut stdio_mode,
         #[cfg(test)]
         hooks.0,
     );
+    let upload_incomplete = matches!(stdio_mode, StdioMode::Upload(_)) && child.stdin.is_some();
     match drained {
         Ok(()) => match child.finish() {
+            Ok(status) if upload_incomplete && status.success() => {
+                drop(child);
+                let _ = tx.send(Event::Done(Err(Error::BufferInputWrite {
+                    kind: ErrorKind::BrokenPipe,
+                })));
+            }
             Ok(status) => {
                 let output = Output {
                     status,
@@ -773,7 +811,7 @@ fn drain(
     options: &ActiveRequest,
     stdout: &mut Vec<u8>,
     stderr: &mut Vec<u8>,
-    stdio_mode: StdioMode,
+    stdio_mode: &mut StdioMode,
     #[cfg(test)] reject_pipe_setup: Option<&Path>,
 ) -> Result<(), Error> {
     #[cfg(test)]
@@ -792,7 +830,7 @@ fn drain(
     let missing_pipe =
         || Error::LostReply(io::Error::other("subprocess output pipe is unavailable"));
     let mut out = match stdio_mode {
-        StdioMode::Collect | StdioMode::OneShotControl => {
+        StdioMode::Collect | StdioMode::OneShotControl | StdioMode::Upload(_) => {
             Pipe::new(process.stdout.take().ok_or_else(missing_pipe)?, "stdout")?
         }
         StdioMode::DiscardStdout => Pipe {
@@ -801,6 +839,9 @@ fn drain(
         },
     };
     let mut err = Pipe::new(process.stderr.take().ok_or_else(missing_pipe)?, "stderr")?;
+    if matches!(stdio_mode, StdioMode::Upload(_)) {
+        Sink::setup(child.stdin.as_ref())?;
+    }
     loop {
         if options.is_cancelled() {
             return Err(Error::Cancelled);
@@ -816,11 +857,19 @@ fn drain(
         {
             return Ok(());
         }
+        if let StdioMode::Upload(sink) = &mut *stdio_mode {
+            sink.progress(&mut child.stdin)?;
+        }
         let mut fds: Vec<_> = [out.reader.as_ref(), err.reader.as_ref()]
             .into_iter()
             .flatten()
             .map(|reader| PollFd::new(reader, PollFlags::IN))
             .collect();
+        if matches!(stdio_mode, StdioMode::Upload(sink) if sink.has_pending_bytes()) {
+            if let Some(stdin) = child.stdin.as_ref() {
+                fds.push(PollFd::new(stdin, PollFlags::OUT));
+            }
+        }
         let remaining = options.remaining(POLL_INTERVAL);
         let timeout = Timespec::try_from(remaining)
             .map_err(|error| Error::LostReply(io::Error::other(error)))?;
