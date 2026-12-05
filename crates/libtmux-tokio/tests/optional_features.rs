@@ -377,10 +377,8 @@ async fn real_tmux_compat_clipboard_query_follows_the_lane_release() {
             "refused below 3.6a: {result:?}"
         );
     } else {
-        assert!(
-            !matches!(result, Err(Error::UnsupportedCapability { .. })),
-            "sent from 3.6a: {result:?}"
-        );
+        let reply = result.expect("the clipboard query reached tmux");
+        assert_eq!(reply.stderr_lossy().trim(), "no current client");
     }
     assert!(live.is_ok(), "the daemon stayed up: {live:?}");
 }

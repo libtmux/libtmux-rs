@@ -32,18 +32,18 @@ NEWER = Path("/b/tmux-3.7b-install/bin/tmux")
 def test_every_contract_in_the_manifest_is_one_the_harness_runs() -> None:
     allowed = {
         "supported": {"workspace", "format-catalog"},
-        "witness": {"feature-boundary"},
+        "witness": {"feature-boundary", "clipboard-query"},
         "refused": {"reject-core", "reject-boundary", "reject-pre-probe"},
         "development": {"development"},
     }
-    handled = {*harness.GENERIC_CONTRACTS, *harness.REFUSAL_CONTRACTS}
+    handled = {*harness.GENERIC_CONTRACTS, *harness.BOUNDARY_CONTRACTS}
     for lane in load_lanes(harness.MANIFEST):
         assert lane.contract in allowed[lane.kind], lane
         assert lane.contract in handled, lane
 
 
 def test_a_refusal_lane_names_the_tmux_it_proves_the_crate_refuses() -> None:
-    steps = harness.refusal_steps("reject-core", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
+    steps = harness.boundary_steps("reject-core", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
     assert len(steps) == 4
     for step in steps:
         assert step.require
@@ -72,8 +72,8 @@ def test_refusal_steps_select_test_targets_the_workspace_ships() -> None:
         }
         for package in json.loads(result.stdout)["packages"]
     }
-    for contract in harness.REFUSAL_CONTRACTS:
-        for step in harness.refusal_steps(contract, BINARY, CURRENT, NEWER, CONTROL_CLIENT):
+    for contract in harness.BOUNDARY_CONTRACTS:
+        for step in harness.boundary_steps(contract, BINARY, CURRENT, NEWER, CONTROL_CLIENT):
             if "--test" in step.argv:
                 package = step.argv[step.argv.index("--package") + 1]
                 target = step.argv[step.argv.index("--test") + 1]
@@ -81,14 +81,14 @@ def test_refusal_steps_select_test_targets_the_workspace_ships() -> None:
 
 
 def test_the_pre_probe_lane_runs_behind_the_minimum_client() -> None:
-    (step,) = harness.refusal_steps("reject-pre-probe", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
+    (step,) = harness.boundary_steps("reject-pre-probe", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
     assert step.env["LIBTMUX_TEST_PRE_PROBE_TMUX"] == str(BINARY)
     assert step.env["LIBTMUX_TEST_TMUX"] == str(CURRENT)
     assert "real_tmux_compat_pre_probe_" in step.argv
 
 
 def test_the_boundary_lane_requires_its_variable() -> None:
-    (step,) = harness.refusal_steps("reject-boundary", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
+    (step,) = harness.boundary_steps("reject-boundary", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
     assert step.env == {
         "LIBTMUX_TEST_BOUNDARY_TMUX": str(BINARY),
         "LIBTMUX_REQUIRE_NATIVE": "LIBTMUX_TEST_BOUNDARY_TMUX",
@@ -96,7 +96,7 @@ def test_the_boundary_lane_requires_its_variable() -> None:
 
 
 def test_the_witness_lane_pins_the_broken_release_between_the_two_it_needs() -> None:
-    step, control = harness.refusal_steps(
+    step, control = harness.boundary_steps(
         "feature-boundary", BINARY, CURRENT, NEWER, CONTROL_CLIENT
     )
     assert step.env["LIBTMUX_TEST_BROKEN_BREAK_TMUX"] == str(BINARY)
@@ -109,7 +109,7 @@ def test_the_witness_lane_pins_the_broken_release_between_the_two_it_needs() -> 
 
 def test_a_workspace_contract_has_no_refusal_steps() -> None:
     with pytest.raises(ValueError, match="not a refusal contract"):
-        harness.refusal_steps("workspace", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
+        harness.boundary_steps("workspace", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
 
 
 def test_only_the_minimum_and_the_safe_buffer_releases_provide_a_variable() -> None:
@@ -287,3 +287,21 @@ def test_a_whole_run_builds_a_pinned_commit_and_tests_it_under_the_supervisor(
         "cargo test --locked --package libtmux-tokio --lib --all-features real_tmux_compat_ -- --test-threads=1 --list",
         "cargo test --locked --package libtmux-tokio --lib --all-features real_tmux_compat_ -- --test-threads=1",
     ]
+
+
+def test_the_clipboard_floor_runs_a_real_test_on_the_pinned_witness() -> None:
+    lane = next((lane for lane in load_lanes(harness.MANIFEST) if lane.tag == "3.6a"), None)
+    assert lane is not None, "the clipboard release boundary is absent"
+    assert (lane.kind, lane.commit, lane.contract) == (
+        "witness",
+        "cc117b5048f77a4842820f8ebbe3a86e5c077224",
+        "clipboard-query",
+    )
+    (step,) = harness.boundary_steps(lane.contract, BINARY, CURRENT, NEWER, CONTROL_CLIENT)
+    assert step.require
+    assert step.env["LIBTMUX_TEST_TMUX"] == str(BINARY)
+    assert step.argv[-3:] == (
+        "real_tmux_compat_clipboard_query_follows_the_lane_release",
+        "--",
+        "--exact",
+    )

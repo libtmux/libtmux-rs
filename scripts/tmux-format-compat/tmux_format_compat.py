@@ -57,7 +57,13 @@ REQUIRED_FAMILIES = (
     "real_tmux_compat_error_",
 )
 GENERIC_CONTRACTS = ("workspace", "format-catalog", "development", "custom")
-REFUSAL_CONTRACTS = ("reject-core", "reject-boundary", "reject-pre-probe", "feature-boundary")
+BOUNDARY_CONTRACTS = (
+    "reject-core",
+    "reject-boundary",
+    "reject-pre-probe",
+    "feature-boundary",
+    "clipboard-query",
+)
 
 
 class CompatFailure(Exception):
@@ -86,15 +92,29 @@ def cargo_test(package: str, *arguments: str, features: bool = True) -> tuple[st
     return (*command, *arguments)
 
 
-def refusal_steps(
+def boundary_steps(
     contract: str, tmux_binary: Path, current_binary: Path, newer_binary: Path, control_client: Path
 ) -> list[Step]:
-    """The steps of a lane that proves a refusal rather than running the workspace.
+    """The tests that pin behavior at one release boundary.
 
     `LIBTMUX_REQUIRE_NATIVE` names the variables a lane provides: a case gated on
     one fails instead of skipping.
     """
     binary = str(tmux_binary)
+    if contract == "clipboard-query":
+        return [
+            Step(
+                cargo_test(
+                    "libtmux-tokio",
+                    "--test",
+                    "optional_features",
+                    "real_tmux_compat_clipboard_query_follows_the_lane_release",
+                    "--",
+                    "--exact",
+                ),
+                {"LIBTMUX_TEST_TMUX": binary},
+            )
+        ]
     if contract == "reject-core":
         env = {
             "LIBTMUX_TEST_UNSUPPORTED_TMUX": binary,
@@ -370,8 +390,8 @@ class Harness:
             current.is_file() and os.access(current, os.X_OK)
         ):
             raise CompatFailure(f"tmux {tag} runs behind the 3.3a client, which is not built")
-        if contract in REFUSAL_CONTRACTS:
-            for step in refusal_steps(contract, binary, current, newer, self.binary("3.6b")):
+        if contract in BOUNDARY_CONTRACTS:
+            for step in boundary_steps(contract, binary, current, newer, self.binary("3.6b")):
                 self.run_step(step)
             return
 

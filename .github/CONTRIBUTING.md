@@ -770,6 +770,9 @@ patch of each series, which is what a distribution ships and what a user runs;
 3.4 is the exception because that series has no later patch. A tmux master
 commit is pinned beside them.
 
+The **3.6a** witness runs the native clipboard-query test on the first release
+that supports it.
+
 Other lanes build **3.0a, 3.1c, 3.2a, and 3.3**, and check that each is
 refused before any command reaches it. 3.0a and 3.1c run as the daemon
 behind the 3.3a client as well as with their own client, because an old
