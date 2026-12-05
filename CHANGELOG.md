@@ -32,6 +32,12 @@ version to avoid one.
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
 
+### Fixed
+
+- `Pane::send_key_names` refuses an unrecognised name before sending any
+  keys. Use `Pane::send_keys` or `Pane::send_line` to type literal text.
+  (#203)
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
