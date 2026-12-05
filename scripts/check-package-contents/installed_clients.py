@@ -477,6 +477,14 @@ def readme_program(crate: Path, client: str) -> str:
     return blocks[0] + "\n"
 
 
+def facade_readme_program(crate: Path, client: str) -> str:
+    """Copy the facade program and check the repository README shows it too."""
+    source = readme_program(crate, client)
+    if source != readme_program(ROOT, client):
+        raise ValueError(f"the repository and facade {client} README programs differ")
+    return source
+
+
 def rustdoc_program(crate: Path, client: str) -> str:
     """Copy the rendered feature-gated program, omitting Rustdoc's hidden lines."""
     return "".join(
@@ -702,9 +710,7 @@ def consume(
     """Build and execute pure, blocking, Tokio and mixed external programs."""
     patches = registry_patches(staged)
     facade = staged["libtmux"]
-    blocking = readme_program(facade, "blocking")
-    if blocking != readme_program(ROOT, "blocking"):
-        raise ValueError("the repository and facade blocking README programs differ")
+    blocking = facade_readme_program(facade, "blocking")
     mixed = tomllib.loads((facade / "examples/api/consumer.toml").read_text())["dependencies"]
     extras = "\n".join(
         f"{name} = {{ version = {json.dumps(spec['version'])}, features = {json.dumps(spec['features'])} }}"
@@ -721,6 +727,13 @@ def consume(
             [],
             'fn main() { let _ = libtmux_core::NewSession::new("work"); }\n',
             b"",
+        ),
+        (
+            "blocking-inspect",
+            "libtmux",
+            [],
+            facade_readme_program(facade, "blocking-inspect"),
+            b"installed-keeper\n",
         ),
         ("blocking", "libtmux", [], blocking, cli_test_output),
         (
@@ -773,9 +786,16 @@ def consume(
     for lane, package, features, source, expected in lanes:
         project = directory / f"reader-{lane}"
         (project / "src").mkdir(parents=True)
+        default_features = lane in {
+            "blocking",
+            "blocking-inspect",
+            "blocking-direct",
+            "blocking-query",
+            "tokio",
+        }
         (project / "Cargo.toml").write_text(
             f'[package]\nname = "reader-{lane}"\nversion = "0.0.0"\nedition = "2024"\n'
-            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(lane in {"blocking", "blocking-direct", "blocking-query", "tokio"}).lower()}, features = {json.dumps(features)} }}\n'
+            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(default_features).lower()}, features = {json.dumps(features)} }}\n'
             f"{extras if lane in {'tokio', 'mixed'} else ''}\n{patches}"
         )
         (project / "src/main.rs").write_text(source)
@@ -792,7 +812,7 @@ def consume(
             if actual != expected:
                 raise ValueError("pure consumer emitted unexpected stdout")
         else:
-            if lane in {"tokio", "mixed"}:
+            if lane in {"blocking-inspect", "tokio", "mixed"}:
                 driver = directory / f"driver-{lane}"
                 command = [
                     sys.executable,

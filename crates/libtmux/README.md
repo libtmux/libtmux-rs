@@ -32,13 +32,46 @@ Enable `plan` to run a plan through that client. For async applications, enable
 keys and creation receipts. Disabling default features leaves the shared
 domain types available on their own.
 
-## Test an interactive CLI
+## Inspect a running server
 
 Add `libtmux` to use the default blocking client.
 
 ```console
 $ cargo add libtmux@0.2.0-alpha.1
 ```
+
+Save this as `src/main.rs` to list the sessions on an existing tmux server.
+
+<!-- blocking-inspect-example -->
+
+```rust,no_run
+use libtmux::{Error, blocking::Server};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+    let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
+
+    for session in sessions {
+        println!("{}", session.name().to_string_lossy());
+    }
+    Ok(())
+}
+```
+
+<!-- /blocking-inspect-example -->
+
+Run it inside tmux to pass the current server's socket.
+
+```console
+$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+```
+
+It prints one session name per line and leaves the daemon and sessions running.
+
+## Test an interactive CLI
 
 Save this as `src/main.rs`. The test waits for the greeter to ask for a
 name, types `Ada $HOME` and checks the whole reply. It presses Enter once the
