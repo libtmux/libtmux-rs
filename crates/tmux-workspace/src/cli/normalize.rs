@@ -59,29 +59,37 @@ fn boolean(value: &Value, default: bool, name: &str) -> Result<bool> {
     }
 }
 
-fn text(value: &Value, name: &str) -> Result<Option<String>> {
+type Expand = fn(&str) -> String;
+
+fn expansion(value: &Value, bridge: bool) -> Result<Expand> {
+    match (&value["expand_environment"], bridge) {
+        (Value::Null | Value::Bool(true), _) => Ok(discovery::expand),
+        (Value::Bool(false), false) => Ok(str::to_owned),
+        (Value::Bool(false), true) => Err(CliError::invalid(
+            "expand_environment: false requires the native builder",
+        )),
+        _ => Err(CliError::invalid("expand_environment must be a boolean")),
+    }
+}
+
+fn text(value: &Value, name: &str, expand: Expand) -> Result<Option<String>> {
     if value.is_null() {
         return Ok(None);
     }
     value
         .as_str()
-        .map(|v| Some(discovery::expand(v)))
+        .map(|v| Some(expand(v)))
         .ok_or_else(|| CliError::invalid(format!("{name} must be a string")))
 }
 
 /// A string run by a shell, kept as written for that shell to expand.
 fn literal(value: &Value, name: &str) -> Result<Option<String>> {
-    if value.is_null() {
-        return Ok(None);
-    }
-    value
-        .as_str()
-        .map(|v| Some(v.to_owned()))
-        .ok_or_else(|| CliError::invalid(format!("{name} must be a string")))
+    text(value, name, str::to_owned)
 }
 
-fn directory(value: &Value, parent: &Path) -> Result<PathBuf> {
-    let path = text(value, "start_directory")?.map_or_else(|| parent.to_owned(), PathBuf::from);
+fn directory(value: &Value, parent: &Path, expand: Expand) -> Result<PathBuf> {
+    let path =
+        text(value, "start_directory", expand)?.map_or_else(|| parent.to_owned(), PathBuf::from);
     Ok(if path.is_absolute() {
         path
     } else {
@@ -99,7 +107,7 @@ pub(super) fn unaddressable(name: &str) -> Option<char> {
     name.chars().find(|c| matches!(c, ':' | '.'))
 }
 
-pub(super) fn pairs(value: &Value, options: bool) -> Result<Vec<(String, String)>> {
+fn pairs(value: &Value, options: bool, expand: Expand) -> Result<Vec<(String, String)>> {
     if value.is_null() {
         return Ok(Vec::new());
     }
@@ -116,7 +124,7 @@ pub(super) fn pairs(value: &Value, options: bool) -> Result<Vec<(String, String)
                     "off".into()
                 }
             } else {
-                discovery::expand(&document::scalar(value))
+                expand(&document::scalar(value))
             };
             Ok((key.to_owned(), value))
         })
@@ -234,6 +242,7 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
         value,
         &[
             "session_name",
+            "expand_environment",
             "start_directory",
             "environment",
             "options",
@@ -251,7 +260,9 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
         ],
         "workspace",
     )?;
-    let name = text(&value["session_name"], "session_name")?
+    let bridge = extension_bridge(value)?;
+    let expand = expansion(value, bridge)?;
+    let name = text(&value["session_name"], "session_name", expand)?
         .filter(|v| !v.is_empty())
         .ok_or_else(|| CliError::invalid("session_name is required"))?;
     if let Some(separator) = unaddressable(&name) {
@@ -259,7 +270,6 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
             "session_name must not contain {separator:?}; tmux reads it as a target separator and the session could not be addressed afterward"
         )));
     }
-    let bridge = extension_bridge(value)?;
     if !bridge {
         for key in ["config", "socket_name"] {
             if value.get(key).is_some() {
@@ -286,6 +296,7 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
         directory(
             &value["start_directory"],
             path.parent().unwrap_or_else(|| Path::new(".")),
+            expand,
         )?
     } else {
         std::env::current_dir()?
@@ -297,7 +308,7 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
     if source_windows.is_empty() {
         return Err(CliError::invalid("workspace requires at least one window"));
     }
-    let mut options = pairs(&value["options"], true)?;
+    let mut options = pairs(&value["options"], true, expand)?;
     let inherited = window_scoped(&mut options);
     let mut indexes = BTreeSet::new();
     let windows = source_windows
@@ -310,6 +321,7 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
                 suppress,
                 &mut indexes,
                 &inherited,
+                expand,
             )
         })
         .collect::<Result<Vec<_>>>()?;
@@ -318,10 +330,10 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
         name,
         script_directory: directory.clone(),
         directory,
-        environment: pairs(&value["environment"], false)?,
+        environment: pairs(&value["environment"], false, expand)?,
         options,
-        global_options: pairs(&value["global_options"], true)?,
-        before_script: text(&value["before_script"], "before_script")?,
+        global_options: pairs(&value["global_options"], true, expand)?,
+        before_script: text(&value["before_script"], "before_script", expand)?,
         bridge,
         readiness,
         warnings,
@@ -400,6 +412,7 @@ fn window(
     suppress: bool,
     indexes: &mut BTreeSet<i32>,
     inherited: &[(String, String)],
+    expand: Expand,
 ) -> Result<Window> {
     keys(
         window,
@@ -419,8 +432,8 @@ fn window(
         ],
         "window",
     )?;
-    let window_directory = self::directory(&window["start_directory"], directory)?;
-    let environment = pairs(&window["environment"], false)?;
+    let window_directory = self::directory(&window["start_directory"], directory, expand)?;
+    let environment = pairs(&window["environment"], false, expand)?;
     let window_suppress = boolean(&window["suppress_history"], suppress, "suppress_history")?;
     let index = if window["window_index"].is_null() {
         None
@@ -456,20 +469,21 @@ fn window(
                 &window_directory,
                 &environment,
                 window_suppress,
+                expand,
             )
         })
         .collect::<Result<Vec<_>>>()?;
     Ok(Window {
-        name: text(&window["window_name"], "window_name")?,
+        name: text(&window["window_name"], "window_name", expand)?,
         index,
-        layout: text(&window["layout"], "layout")?,
+        layout: text(&window["layout"], "layout", expand)?,
         focus: boolean(&window["focus"], false, "focus")?,
         options: {
             let mut options = inherited.to_vec();
-            options.extend(pairs(&window["options"], true)?);
+            options.extend(pairs(&window["options"], true, expand)?);
             options
         },
-        options_after: pairs(&window["options_after"], true)?,
+        options_after: pairs(&window["options_after"], true, expand)?,
         panes,
     })
 }
@@ -481,6 +495,7 @@ fn pane(
     window_directory: &Path,
     environment: &[(String, String)],
     window_suppress: bool,
+    expand: Expand,
 ) -> Result<Pane> {
     let pane = if source.is_object() {
         source
@@ -518,7 +533,7 @@ fn pane(
     )?;
     let commands = commands(sequence, &pane, suppress)?;
     let mut environment = if pane.get("environment").is_some() {
-        pairs(&pane["environment"], false)?
+        pairs(&pane["environment"], false, expand)?
     } else {
         environment.to_owned()
     };
@@ -539,7 +554,7 @@ fn pane(
         }
     }
     Ok(Pane {
-        directory: directory(&pane["start_directory"], window_directory)?,
+        directory: directory(&pane["start_directory"], window_directory, expand)?,
         environment,
         shell,
         focus: boolean(&pane["focus"], false, "focus")?,

@@ -154,8 +154,9 @@ where tmuxp's behaviour is surprising:
   tmux: each is a `libtmux_tokio::plan::Pause` between the commands it separates.
 - `~` and `$NAME` or `${NAME}` expand from the loading process's environment
   in names, start directories, and `environment` and option values. An unset
-  variable stays as written, and there is no escape: a frozen name holding
-  `$HOME` reads back as the home directory.
+  variable stays as written. Set `expand_environment: false` to keep these
+  values literal. `Workspace::to_yaml` sets it so a frozen name holding
+  `$HOME` reads back as `$HOME`.
 - A window's relative `start_directory` joins the session's. One starting
   with `.` starts from the directory it would inherit, else from the file's.
   tmuxp's `start-directory.yaml` names a window for the file's directory that

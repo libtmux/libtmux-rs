@@ -143,9 +143,10 @@ $ tmux-workspace load -L work dev
 $ tmux-workspace freeze dev -o dev.yaml
 ```
 
-Freezing recovers windows, panes, layouts and working directories. It cannot
-recover the command someone typed to start a pane, only what the pane is
-running now, so read the file before relying on it.
+Freezing recovers windows, panes, layouts and working directories. It writes
+`expand_environment: false` so `tmux-workspace load` preserves literal names,
+paths and options. Freeze records the program running in each pane by name,
+so read the file before relying on it.
 
 ### [`tmux-workspace convert`][cli-convert]: change a file's format
 

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use yaml_rust2::{Yaml, YamlLoader};
 
-use super::expand::{Directories, expand};
+use super::expand::LoadContext;
 use super::keys::{
     PANE_KEYS, SESSION_KEYS, SESSION_RECOGNIZED, Strictness, WINDOW_KEYS, WINDOW_RECOGNIZED,
     check_known, has_key, unsupported,
@@ -26,8 +26,9 @@ impl Workspace {
     ///
     /// As tmuxp does, it expands `~` and `$NAME` or `${NAME}` from this
     /// process's environment in names, start directories, and `environment`
-    /// and option values, leaving an unset variable as written; commands are
-    /// typed as written, for the pane's shell to expand. A start directory
+    /// and option values, leaving an unset variable as written. Set
+    /// `expand_environment: false` to keep these values literal. Commands are
+    /// typed as written for the pane's shell to expand. A start directory
     /// that begins with `.` is relative to the one it inherits, or to the
     /// current directory at the top: [`Self::from_file`] uses the file's
     /// directory instead.
@@ -152,22 +153,30 @@ impl Workspace {
             });
         };
         let document = resolve_merges(document);
-        Self::from_document(&document, &Directories { base }, strictness)
-            .map_err(|problem| problem.locate(source))
+        Self::from_document(&document, base, strictness).map_err(|problem| problem.locate(source))
     }
 
     fn from_document(
         document: &Yaml,
-        directories: &Directories<'_>,
+        base: Option<&Path>,
         strictness: Strictness,
     ) -> Result<Self, Problem> {
         check_known(document, SESSION_KEYS, SESSION_RECOGNIZED, strictness, "")?;
+        let expand_environment = match &document["expand_environment"] {
+            Yaml::BadValue | Yaml::Null => true,
+            Yaml::Boolean(value) => *value,
+            _ => return Err(Problem::new("expand_environment", "must be a boolean")),
+        };
+        let context = LoadContext {
+            base,
+            expand_environment,
+        };
         let session_name = document["session_name"]
             .as_str()
             .ok_or_else(|| Problem::new("session_name", "must be a string"))?;
-        let session_name = expand(session_name, "session_name")?;
+        let session_name = context.expand(session_name, "session_name")?;
         let start_directory =
-            directories.resolve(&document["start_directory"], "start_directory", None, false)?;
+            context.resolve(&document["start_directory"], "start_directory", None, false)?;
         if let Some(separator) = session_name.chars().find(|c| matches!(c, ':' | '.')) {
             return Err(Problem::new(
                 "session_name",
@@ -186,7 +195,7 @@ impl Workspace {
                     WindowConfig::from_yaml(
                         window,
                         index,
-                        directories,
+                        &context,
                         start_directory.as_deref(),
                         strictness,
                     )
@@ -198,9 +207,9 @@ impl Workspace {
         Ok(Self {
             session_name,
             start_directory,
-            environment: pairs(&document["environment"], "environment")?,
-            options: pairs(&document["options"], "options")?,
-            global_options: pairs(&document["global_options"], "global_options")?,
+            environment: pairs(&document["environment"], "environment", &context)?,
+            options: pairs(&document["options"], "options", &context)?,
+            global_options: pairs(&document["global_options"], "global_options", &context)?,
             shell_command_before: commands(
                 &document["shell_command_before"],
                 "shell_command_before",
@@ -218,7 +227,7 @@ impl WindowConfig {
     fn from_yaml(
         value: &Yaml,
         index: usize,
-        directories: &Directories<'_>,
+        context: &LoadContext<'_>,
         session: Option<&Path>,
         strictness: Strictness,
     ) -> Result<Self, Problem> {
@@ -228,7 +237,7 @@ impl WindowConfig {
         }
         check_known(value, WINDOW_KEYS, WINDOW_RECOGNIZED, strictness, &at)?;
         // tmuxp joins a window's relative directory onto the session's.
-        let start_directory = directories.resolve(
+        let start_directory = context.resolve(
             &value["start_directory"],
             &format!("{at}.start_directory"),
             session,
@@ -242,25 +251,25 @@ impl WindowConfig {
                 .iter()
                 .enumerate()
                 .map(|(pane, entry)| {
-                    PaneConfig::from_yaml(entry, &at, pane, directories, inherited, strictness)
+                    PaneConfig::from_yaml(entry, &at, pane, context, inherited, strictness)
                 })
                 .collect::<Result<Vec<_>, _>>()?,
             _ => return Err(Problem::new(format!("{at}.panes"), "must be a list")),
         };
         let window_name = value["window_name"]
             .as_str()
-            .map(|name| expand(name, &format!("{at}.window_name")))
+            .map(|name| context.expand(name, &format!("{at}.window_name")))
             .transpose()?;
 
         Ok(Self {
             window_name,
             window_index: optional_index(&value["window_index"], &format!("{at}.window_index"))?,
             window_shell: value["window_shell"].as_str().map(ToOwned::to_owned),
-            environment: pairs(&value["environment"], &format!("{at}.environment"))?,
+            environment: pairs(&value["environment"], &format!("{at}.environment"), context)?,
             layout: optional_text(&value["layout"], &format!("{at}.layout"))?,
             start_directory,
             focus: is_true(&value["focus"], &format!("{at}.focus"))?,
-            options: pairs(&value["options"], &format!("{at}.options"))?,
+            options: pairs(&value["options"], &format!("{at}.options"), context)?,
             shell_command_before: commands(
                 &value["shell_command_before"],
                 &format!("{at}.shell_command_before"),
@@ -284,7 +293,7 @@ impl PaneConfig {
         value: &Yaml,
         window: &str,
         index: usize,
-        directories: &Directories<'_>,
+        context: &LoadContext<'_>,
         inherited: Option<&Path>,
         strictness: Strictness,
     ) -> Result<Self, Problem> {
@@ -318,11 +327,11 @@ impl PaneConfig {
             // pane's own when the pane sets the key at all, even to an empty
             // mapping, rather than adding to it; presence is what decides it.
             environment: has_key(value, "environment")
-                .then(|| pairs(&value["environment"], &format!("{at}.environment")))
+                .then(|| pairs(&value["environment"], &format!("{at}.environment"), context))
                 .transpose()?,
             // tmuxp does not join a pane's relative directory onto the
             // window's; only a `.` path starts from it.
-            start_directory: directories.resolve(
+            start_directory: context.resolve(
                 &value["start_directory"],
                 &format!("{at}.start_directory"),
                 inherited,
@@ -347,7 +356,7 @@ impl PaneConfig {
 
 #[cfg(test)]
 mod tests {
-    use super::{Directories, PaneConfig, Strictness};
+    use super::{LoadContext, PaneConfig, Strictness};
     use yaml_rust2::YamlLoader;
 
     /// The value a single-document YAML fragment parses to, for feeding
@@ -361,13 +370,16 @@ mod tests {
     /// than adding to it: presence, not emptiness, is what decides it.
     #[test]
     fn pane_environment_distinguishes_absent_from_explicitly_set() {
-        let directories = Directories { base: None };
+        let context = LoadContext {
+            base: None,
+            expand_environment: true,
+        };
         let pane = |source| {
             PaneConfig::from_yaml(
                 &value(source),
                 "windows[0]",
                 0,
-                &directories,
+                &context,
                 None,
                 Strictness::Lenient,
             )

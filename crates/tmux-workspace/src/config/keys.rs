@@ -63,6 +63,7 @@ pub(super) const PANE_KEYS: &[&str] = &[
 /// Keys this parser understands at the workspace level.
 pub(super) const SESSION_KEYS: &[&str] = &[
     "session_name",
+    "expand_environment",
     "start_directory",
     "environment",
     "options",

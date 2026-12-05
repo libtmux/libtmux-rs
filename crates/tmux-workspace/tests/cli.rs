@@ -4766,6 +4766,136 @@ async fn global_options_use_tmuxs_global_session_scope() {
 }
 
 #[tokio::test]
+async fn frozen_documents_reload_literal_dollar_values() {
+    // tmux 3.4 adds a backslash when printing a dollar before a letter.
+    // tmux prints a numeric variable reference unchanged.
+    let source = libtmux_tokio::test::TestServer::new().await.unwrap();
+    assert_frozen_documents_reload(&source, "5", "$5").await;
+    source.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn frozen_documents_reload_literal_named_variables() {
+    use libtmux_tokio::{ReleaseSuffix, ReleaseVersion, test::TestServer};
+
+    let source = TestServer::new().await.unwrap();
+    let version = source.server().capabilities().await.unwrap().tmux_version();
+    // tmux 3.3a and 3.4 escape dollar expressions while storing names.
+    if version
+        .behavior_release()
+        .is_none_or(|release| release >= ReleaseVersion::new(3, 5, ReleaseSuffix::FINAL))
+    {
+        assert_frozen_documents_reload(
+            &source,
+            "TMUX_WORKSPACE_FREEZE_VALUE",
+            "${TMUX_WORKSPACE_FREEZE_VALUE}",
+        )
+        .await;
+    }
+    source.shutdown().await.unwrap();
+}
+
+async fn assert_frozen_documents_reload(
+    source: &libtmux_tokio::test::TestServer,
+    variable: &str,
+    reference: &str,
+) {
+    use libtmux_tokio::{NewSession, TmuxText};
+
+    let directory = tempfile::tempdir().unwrap();
+    let unbraced = format!("${variable}");
+    let path = directory
+        .path()
+        .join(&unbraced)
+        .join(format!("{reference}-$$"));
+    std::fs::create_dir_all(&path).unwrap();
+    std::fs::create_dir_all(directory.path().join("changed/changed-$$")).unwrap();
+    let path = path.canonicalize().unwrap();
+    let session_name = format!("session-{reference}");
+    let window_name = format!("window-{unbraced}-$$");
+    let option = format!("option-${unbraced}");
+
+    let session = source
+        .session(
+            NewSession::new(&session_name)
+                .window_name(&window_name)
+                .start_directory(&path),
+        )
+        .await
+        .unwrap();
+    let window = session.windows().await.unwrap().remove(0);
+    window.set_option("@frozen", &option).await.unwrap();
+    let origin_socket = source.socket_path().to_str().unwrap();
+
+    for format in ["yaml", "json"] {
+        let file = format!("frozen.{format}");
+        let output = at(
+            &[
+                "freeze",
+                "-S",
+                origin_socket,
+                "-f",
+                format,
+                "-o",
+                &file,
+                &session_name,
+            ],
+            directory.path(),
+        );
+        assert!(output.status.success(), "{format}: {output:?}");
+
+        let target = libtmux_tokio::test::TestServer::new().await.unwrap();
+        let socket = target.socket_path().to_str().unwrap();
+        let output = command_at(&["load", "-S", socket, "-d", &file], directory.path())
+            .env(variable, "changed")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{format}: {output:?}");
+
+        let loaded = target.server().sessions().await.unwrap().remove(0);
+        let window = loaded.windows().await.unwrap().remove(0);
+        let pane = window.panes().await.unwrap().remove(0);
+        let loaded_option = window
+            .typed_option("@frozen")
+            .await
+            .unwrap()
+            .map(TmuxText::from);
+        assert_eq!(
+            (
+                loaded.name().to_string_lossy().as_ref(),
+                window.name().to_string_lossy().as_ref(),
+                pane.current_path()
+                    .map(TmuxText::to_string_lossy)
+                    .as_deref(),
+                loaded_option
+                    .as_ref()
+                    .map(TmuxText::to_string_lossy)
+                    .as_deref(),
+            ),
+            (
+                session_name.as_str(),
+                window_name.as_str(),
+                path.to_str(),
+                Some(option.as_str())
+            ),
+            "{format} restore",
+        );
+        let parsed =
+            tmux_workspace::Workspace::from_file_strict(directory.path().join(&file)).unwrap();
+        assert_eq!(parsed.session_name, session_name);
+        assert_eq!(
+            parsed.windows[0].window_name.as_deref(),
+            Some(window_name.as_str())
+        );
+        assert_eq!(
+            parsed.windows[0].panes[0].start_directory.as_deref(),
+            Some(path.as_path())
+        );
+        target.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
 async fn freeze_never_carries_the_sessions_environment() {
     // freeze must not carry the session's inherited process environment
     // (SSH_AUTH_SOCK, SSH_AGENT_PID, ...) into the document.

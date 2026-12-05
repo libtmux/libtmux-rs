@@ -8,20 +8,30 @@ use yaml_rust2::Yaml;
 
 use super::Problem;
 
-/// Where a workspace's relative start directories are resolved from.
-pub(super) struct Directories<'a> {
+/// How the workspace reader resolves names, values and start directories.
+pub(super) struct LoadContext<'a> {
     /// The workspace file's directory, or `None` for the current directory.
     pub(super) base: Option<&'a Path>,
+    pub(super) expand_environment: bool,
 }
 
-impl Directories<'_> {
+impl LoadContext<'_> {
+    pub(super) fn expand(&self, text: &str, path: &str) -> Result<String, Problem> {
+        if self.expand_environment {
+            expand_with(text, |name| std::env::var_os(name))
+                .map_err(|reason| Problem::new(path, reason))
+        } else {
+            Ok(text.to_owned())
+        }
+    }
+
     /// Read a `start_directory` and resolve it the way tmuxp's loader does.
     ///
-    /// `~` and variables expand first. An absolute result stands. A result
-    /// starting with `.` is relative to `parent`, else to the base. Any other
-    /// relative result joins `parent` when `join` is set, which tmuxp does for
-    /// a window under its session, and is otherwise relative to the current
-    /// directory, where tmux would resolve it.
+    /// When enabled, `~` and variables expand first. An absolute result
+    /// stands. A result starting with `.` is relative to `parent`, else to the
+    /// base. Any other relative result joins `parent` when `join` is set,
+    /// which tmuxp does for a window under its session, and is otherwise
+    /// relative to the current directory, where tmux would resolve it.
     ///
     /// Absence defaults; a wrong shape does not. `start_directory: 123` used
     /// to read as "no start directory", which builds a workspace that is valid
@@ -38,13 +48,16 @@ impl Directories<'_> {
             Yaml::String(text) => text,
             _ => return Err(Problem::new(path, "must be a string")),
         };
-        if text.starts_with('~') && !(text == "~" || text.starts_with("~/")) {
+        if self.expand_environment
+            && text.starts_with('~')
+            && !(text == "~" || text.starts_with("~/"))
+        {
             return Err(Problem::new(
                 path,
                 "starts with `~name`, which is not expanded here; write the directory out",
             ));
         }
-        let expanded = PathBuf::from(expand(text, path)?);
+        let expanded = PathBuf::from(self.expand(text, path)?);
         if expanded.is_absolute() {
             return Ok(Some(tidy(&expanded)));
         }
@@ -74,18 +87,12 @@ fn tidy(path: &Path) -> PathBuf {
     path.components().collect()
 }
 
-/// Expand `text` against this process's environment, as tmuxp's
-/// `expandshell` does.
-pub(super) fn expand(text: &str, path: &str) -> Result<String, Problem> {
-    expand_with(text, |name| std::env::var_os(name)).map_err(|reason| Problem::new(path, reason))
-}
-
 /// Python's `os.path.expanduser` then `os.path.expandvars`, which is what
 /// tmuxp applies.
 ///
 /// A leading `~` or `~/` becomes `$HOME`. `$NAME` (ASCII letters, digits and
 /// `_`) and `${NAME}` become the variable's value; an unset variable, `~name`
-/// and a lone `$` stay as written. There is no escape, in tmuxp or here.
+/// and a lone `$` stay as written.
 fn expand_with(text: &str, variable: impl Fn(&str) -> Option<OsString>) -> Result<String, String> {
     let text_of = |name: &str, value: OsString| {
         value
@@ -156,6 +163,8 @@ mod tests {
             ("$PROJECT/x", "tmux/x"),
             ("${PROJECT}x", "tmuxx"),
             ("$PROJECTx", "$PROJECTx"),
+            ("$$PROJECT", "$tmux"),
+            ("$$", "$$"),
             ("$UNSET and ${UNSET}", "$UNSET and ${UNSET}"),
             ("$ ${ ${} $-", "$ ${ ${} $-"),
             ("~/$PROJECT", "/home/me/tmux"),

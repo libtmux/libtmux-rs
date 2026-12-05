@@ -121,11 +121,14 @@ An append that fails names the windows it kept.
   pane separators in a target.
 - `config` and `socket_name` in a document are refused; use `-f`, `-L` or
   `-S`.
-- `~` and `$NAME` expand from the loader's environment in names, start
-  directories, options, environment values and `before_script`. In a command
-  or a `shell` they are left for the pane's shell, and the loader's value of
-  each variable named is added to that pane's environment unless the document
-  sets it. tmuxp pastes the value into the command instead, so a value
+- `~`, `$NAME` and `${NAME}` expand from the loader's environment in names,
+  start directories, layouts, options, environment values and `before_script`.
+  The top-level boolean `expand_environment` defaults to `true`. `freeze`
+  writes `false` to keep captured values literal on load. The value `false`
+  requires the native builder.
+- The pane's shell expands variables in a command or `shell`. The loader adds
+  its value of each named variable to the pane's environment unless the
+  document sets it. tmuxp pastes the value into the command, so a value
   holding `;` or `$(...)` runs as a command of its own; here it stays data.
   Two consequences: `'$NAME'` in single quotes stays literal, and `$PWD` is
   the pane's directory, which the shell sets itself.

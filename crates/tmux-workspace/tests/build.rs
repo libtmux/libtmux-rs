@@ -1180,6 +1180,78 @@ windows:
 }
 
 #[tokio::test]
+async fn frozen_yaml_rebuilds_literal_dollar_names_and_paths() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("$5-$$");
+    std::fs::create_dir(&path).unwrap();
+    let path = path.canonicalize().unwrap();
+    let session_name = "~/session-$5";
+    let window_name = "~/window-$5-$$";
+
+    let source = TestServer::new().await.unwrap();
+    let session = source
+        .session(
+            libtmux_tokio::NewSession::new(session_name)
+                .window_name(window_name)
+                .start_directory(&path),
+        )
+        .await
+        .unwrap();
+    let frozen = tmux_workspace::freeze(&session).await.unwrap();
+    assert_eq!(frozen.session_name, session_name);
+    assert_eq!(frozen.windows[0].window_name.as_deref(), Some(window_name));
+    assert_eq!(
+        frozen.windows[0].panes[0].start_directory.as_deref(),
+        Some(path.as_path())
+    );
+
+    let file = directory.path().join("frozen.yaml");
+    std::fs::write(&file, frozen.to_yaml()).unwrap();
+    let reloaded = Workspace::from_file_strict(&file).unwrap();
+    assert_eq!(reloaded, frozen);
+
+    let target = TestServer::new().await.unwrap();
+    let rebuilt = WorkspaceBuilder::new(target.server())
+        .build(&reloaded)
+        .await
+        .unwrap();
+    let window = rebuilt.windows().await.unwrap().remove(0);
+    let pane = window.panes().await.unwrap().remove(0);
+    assert_eq!(text(rebuilt.name()), session_name);
+    assert_eq!(text(window.name()), window_name);
+    assert_eq!(
+        pane.current_path().map(TmuxText::as_bytes),
+        Some(path.as_os_str().as_encoded_bytes())
+    );
+    target.shutdown().await.unwrap();
+    source.shutdown().await.unwrap();
+}
+
+#[test]
+fn rendered_workspace_keeps_api_values_literal() {
+    let mut workspace =
+        Workspace::from_yaml("session_name: demo\nwindows:\n  - panes: [blank]\n").unwrap();
+    workspace.session_name = "session-${HOME}".into();
+    workspace.windows[0].window_name = Some("window-$HOME-$$".into());
+    workspace.windows[0].panes[0].start_directory = Some("/tmp/$HOME/${HOME}-$$".into());
+    workspace
+        .environment
+        .push(("PROJECT".into(), "$HOME".into()));
+    workspace
+        .options
+        .push(("@project".into(), "${HOME}".into()));
+    workspace.windows[0]
+        .options
+        .push(("@window".into(), "$$HOME".into()));
+    workspace.windows[0].panes[0].environment = Some(vec![("ROOT".into(), "~/src".into())]);
+
+    assert_eq!(
+        Workspace::from_yaml_strict(&workspace.to_yaml()).unwrap(),
+        workspace
+    );
+}
+
+#[tokio::test]
 async fn a_name_from_the_file_cannot_run_a_command() {
     // tmux expands a name as a format before storing it, so `#(command)` runs
     // a shell. A workspace file is not this program's own text: whoever wrote

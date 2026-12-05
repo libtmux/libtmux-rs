@@ -13,6 +13,7 @@ impl Workspace {
     /// Emits the keys this crate acts on and nothing else, so a document that
     /// came from [`Self::from_yaml`] and back may be shorter than it started:
     /// what is dropped is what `unsupported_keys` already named.
+    /// Writes `expand_environment: false` so the values read back as stored.
     ///
     /// # Examples
     ///
@@ -36,6 +37,7 @@ impl Workspace {
     pub fn to_yaml(&self) -> String {
         let mut out = String::new();
         let _ = writeln!(out, "session_name: {}", quoted(&self.session_name));
+        out.push_str("expand_environment: false\n");
         if let Some(directory) = &self.start_directory {
             let _ = writeln!(out, "start_directory: {}", path(directory));
         }

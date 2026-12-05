@@ -7,11 +7,15 @@ use std::time::Duration;
 
 use yaml_rust2::Yaml;
 
-use super::expand::expand;
+use super::expand::LoadContext;
 use super::{Problem, ShellCommand};
 
 /// Read a mapping of names to values, as `environment` and `options` use.
-pub(super) fn pairs(value: &Yaml, path: &str) -> Result<Vec<(String, String)>, Problem> {
+pub(super) fn pairs(
+    value: &Yaml,
+    path: &str,
+    context: &LoadContext<'_>,
+) -> Result<Vec<(String, String)>, Problem> {
     match value {
         Yaml::BadValue | Yaml::Null => Ok(Vec::new()),
         Yaml::Hash(entries) => entries
@@ -24,7 +28,7 @@ pub(super) fn pairs(value: &Yaml, path: &str) -> Result<Vec<(String, String)>, P
                 // tmuxp writes option values as strings, numbers, or bools,
                 // and expands only the strings.
                 let value = match value {
-                    Yaml::String(text) => expand(text, &at)?,
+                    Yaml::String(text) => context.expand(text, &at)?,
                     Yaml::Integer(number) => number.to_string(),
                     Yaml::Boolean(true) => "on".to_owned(),
                     Yaml::Boolean(false) => "off".to_owned(),
@@ -163,8 +167,13 @@ pub(super) fn is_true(value: &Yaml, path: &str) -> Result<bool, Problem> {
 
 #[cfg(test)]
 mod tests {
-    use super::{ShellCommand, commands, optional_bool, optional_index, pairs};
+    use super::{LoadContext, ShellCommand, commands, optional_bool, optional_index, pairs};
     use yaml_rust2::YamlLoader;
+
+    const CONTEXT: LoadContext<'static> = LoadContext {
+        base: None,
+        expand_environment: true,
+    };
 
     /// The value a single-document YAML fragment parses to, for feeding
     /// these functions the same shapes tmuxp's parser hands them.
@@ -177,6 +186,7 @@ mod tests {
         let read = pairs(
             &value("EDITOR: vim\nRETRIES: 3\nDEBUG: true\nQUIET: false"),
             "environment",
+            &CONTEXT,
         )
         .unwrap();
         assert_eq!(
@@ -192,12 +202,15 @@ mod tests {
 
     #[test]
     fn pairs_is_empty_for_an_absent_mapping() {
-        assert_eq!(pairs(&value("~"), "environment").unwrap(), Vec::new());
+        assert_eq!(
+            pairs(&value("~"), "environment", &CONTEXT).unwrap(),
+            Vec::new()
+        );
     }
 
     #[test]
     fn pairs_refuses_a_non_scalar_value() {
-        assert!(pairs(&value("KEY:\n  - nested"), "environment").is_err());
+        assert!(pairs(&value("KEY:\n  - nested"), "environment", &CONTEXT).is_err());
     }
 
     #[test]
