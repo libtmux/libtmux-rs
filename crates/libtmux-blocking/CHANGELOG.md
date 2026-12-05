@@ -4,6 +4,11 @@ Notable changes to `libtmux-blocking`.
 
 ## Unreleased
 
+### Added
+
+- `PaneOutput::next_chunk_timeout` lets a blocking caller resume an idle
+  stream after a timeout and read the next bytes. (#217)
+
 ### Fixed
 
 - `ControlEvents::shutdown` waits for the client PID registration and
