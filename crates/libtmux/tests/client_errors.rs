@@ -44,9 +44,9 @@ async fn both_clients_evaluate_the_daemon_they_observe() -> Result<(), Box<dyn s
                 CapabilityDefinition::find("layout-json").ok_or("unknown layout feature")?;
             assert_eq!(
                 report
-                    .feature(feature.id)
+                    .feature(feature.id())
                     .ok_or("missing layout status")?
-                    .support,
+                    .support(),
                 feature.support(report.tmux_version())
             );
             client.shutdown()?;

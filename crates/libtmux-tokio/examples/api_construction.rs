@@ -42,7 +42,7 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
     let deletion = report
         .feature("buffer-delete-named")
         .ok_or("the feature is not in the registry")?;
-    if deletion.support == CapabilitySupport::Available {
+    if deletion.support() == CapabilitySupport::Available {
         server
             .set_buffer(Some("capability-example"), "payload")
             .await?;

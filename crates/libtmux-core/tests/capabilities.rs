@@ -64,14 +64,14 @@ fn recorded_reports_share_the_registry_and_preserve_the_reported_version() {
         WorkaroundDefinition::all().len()
     );
     assert_eq!(
-        report.feature("buffer-delete-named").unwrap().support,
+        report.feature("buffer-delete-named").unwrap().support(),
         CapabilitySupport::Available
     );
     assert!(
         report
             .workaround("split-window-percent-size")
             .unwrap()
-            .active
+            .active()
     );
     assert!(report.feature("unknown").is_none());
 }

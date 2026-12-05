@@ -10,7 +10,7 @@ use crate::{ReleaseVersion, TmuxVersion};
 /// use libtmux_core::{CapabilityDefinition, CapabilityHandling};
 /// let feature = CapabilityDefinition::find("control-pane-off")
 ///     .ok_or("control-pane-off is not in the registry")?;
-/// assert_eq!(feature.handling, CapabilityHandling::Fallback);
+/// assert_eq!(feature.handling(), CapabilityHandling::Fallback);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -92,28 +92,23 @@ impl CapabilitySupport {
 ///
 /// let feature = CapabilityDefinition::find("buffer-delete-named")
 ///     .ok_or("buffer-delete-named is not in the registry")?;
-/// assert_eq!(feature.since.to_string(), "3.4");
-/// assert!(!feature.apis.is_empty());
+/// assert_eq!(feature.id(), "buffer-delete-named");
+/// assert_eq!(feature.since().to_string(), "3.4");
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CapabilityDefinition {
-    /// Stable kebab-case feature identity.
-    pub id: &'static str,
-    /// Human-readable name.
-    pub name: &'static str,
-    /// Behaviour and any fallback or refusal limits.
-    pub summary: &'static str,
-    /// First release whose behaviour libtmux accepts for this feature.
-    pub since: ReleaseVersion,
-    /// What libtmux does below `since`.
-    pub handling: CapabilityHandling,
-    /// Public error reported when the feature is refused.
-    pub error: &'static str,
-    /// Public API names in the generated reference.
-    pub apis: &'static [&'static str],
-    /// Native command names and the flags the feature depends on.
-    pub commands: &'static [(&'static str, &'static [&'static str])],
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) summary: &'static str,
+    pub(crate) since: ReleaseVersion,
+    pub(crate) handling: CapabilityHandling,
+    #[cfg_attr(not(test), allow(dead_code, reason = "used by the manifest emitter"))]
+    pub(crate) error: &'static str,
+    #[cfg_attr(not(test), allow(dead_code, reason = "used by the manifest emitter"))]
+    pub(crate) apis: &'static [&'static str],
+    #[cfg_attr(not(test), allow(dead_code, reason = "used by the manifest emitter"))]
+    pub(crate) commands: &'static [(&'static str, &'static [&'static str])],
 }
 
 impl CapabilityDefinition {
@@ -127,6 +122,36 @@ impl CapabilityDefinition {
     #[must_use]
     pub fn find(id: &str) -> Option<&'static Self> {
         Self::all().iter().copied().find(|entry| entry.id == id)
+    }
+
+    /// Return the stable kebab-case feature identity.
+    #[must_use]
+    pub const fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// Return the human-readable feature name.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Describe the feature and any fallback or refusal limits.
+    #[must_use]
+    pub const fn summary(&self) -> &'static str {
+        self.summary
+    }
+
+    /// Return the first release whose behavior libtmux accepts for this feature.
+    #[must_use]
+    pub const fn since(&self) -> ReleaseVersion {
+        self.since
+    }
+
+    /// Return what libtmux does below the required release.
+    #[must_use]
+    pub const fn handling(&self) -> CapabilityHandling {
+        self.handling
     }
 
     /// Apply native admission's release rule to a version.
@@ -159,20 +184,15 @@ impl CapabilityDefinition {
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WorkaroundDefinition {
-    /// Stable kebab-case workaround identity.
-    pub id: &'static str,
-    /// Human-readable name.
-    pub name: &'static str,
-    /// Defect and libtmux's handling of it.
-    pub summary: &'static str,
-    /// First affected release, inclusive.
-    pub broken_in: ReleaseVersion,
-    /// First fixed release, exclusive.
-    pub fixed_in: ReleaseVersion,
-    /// Public API names in the generated reference.
-    pub apis: &'static [&'static str],
-    /// Native command names and affected flags.
-    pub commands: &'static [(&'static str, &'static [&'static str])],
+    pub(crate) id: &'static str,
+    pub(crate) name: &'static str,
+    pub(crate) summary: &'static str,
+    pub(crate) broken_in: ReleaseVersion,
+    pub(crate) fixed_in: ReleaseVersion,
+    #[cfg_attr(not(test), allow(dead_code, reason = "used by the manifest emitter"))]
+    pub(crate) apis: &'static [&'static str],
+    #[cfg_attr(not(test), allow(dead_code, reason = "used by the manifest emitter"))]
+    pub(crate) commands: &'static [(&'static str, &'static [&'static str])],
 }
 
 impl WorkaroundDefinition {
@@ -186,6 +206,36 @@ impl WorkaroundDefinition {
     #[must_use]
     pub fn find(id: &str) -> Option<&'static Self> {
         Self::all().iter().copied().find(|entry| entry.id == id)
+    }
+
+    /// Return the stable kebab-case workaround identity.
+    #[must_use]
+    pub const fn id(&self) -> &'static str {
+        self.id
+    }
+
+    /// Return the human-readable workaround name.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// Describe the defect and how libtmux deals with it.
+    #[must_use]
+    pub const fn summary(&self) -> &'static str {
+        self.summary
+    }
+
+    /// Return the first affected release, inclusive.
+    #[must_use]
+    pub const fn broken_in(&self) -> ReleaseVersion {
+        self.broken_in
+    }
+
+    /// Return the first fixed release, exclusive.
+    #[must_use]
+    pub const fn fixed_in(&self) -> ReleaseVersion {
+        self.fixed_in
     }
 
     /// Apply the same exact release interval as native admission.
@@ -203,15 +253,27 @@ impl WorkaroundDefinition {
 /// let version = libtmux_core::TmuxVersion::parse_output(b"tmux 3.8\n")?;
 /// let report = libtmux_core::DaemonCapabilities::from_tmux_version(version);
 /// let entry = report.feature("layout-json").ok_or("unknown feature")?;
-/// assert_eq!(entry.support, libtmux_core::CapabilitySupport::Available);
+/// assert_eq!(entry.support(), libtmux_core::CapabilitySupport::Available);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct CapabilityStatus {
-    /// The canonical registry definition.
-    pub definition: &'static CapabilityDefinition,
-    /// The decision for the observed daemon version.
-    pub support: CapabilitySupport,
+    definition: &'static CapabilityDefinition,
+    support: CapabilitySupport,
+}
+
+impl CapabilityStatus {
+    /// Return the canonical registry definition.
+    #[must_use]
+    pub const fn definition(&self) -> &'static CapabilityDefinition {
+        self.definition
+    }
+
+    /// Return the decision for the observed daemon version.
+    #[must_use]
+    pub const fn support(&self) -> CapabilitySupport {
+        self.support
+    }
 }
 
 /// A workaround's applicability to the daemon observed by a report.
@@ -224,15 +286,27 @@ pub struct CapabilityStatus {
 /// let entry = report
 ///     .workaround("split-window-percent-size")
 ///     .ok_or("unknown workaround")?;
-/// assert!(!entry.active);
+/// assert!(!entry.active());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WorkaroundStatus {
-    /// The canonical registry definition.
-    pub definition: &'static WorkaroundDefinition,
-    /// Whether the observed daemon falls in the affected interval.
-    pub active: bool,
+    definition: &'static WorkaroundDefinition,
+    active: bool,
+}
+
+impl WorkaroundStatus {
+    /// Return the canonical registry definition.
+    #[must_use]
+    pub const fn definition(&self) -> &'static WorkaroundDefinition {
+        self.definition
+    }
+
+    /// Return whether the observed daemon falls in the affected interval.
+    #[must_use]
+    pub const fn active(&self) -> bool {
+        self.active
+    }
 }
 
 /// Immutable feature decisions for an observed, supported tmux daemon.

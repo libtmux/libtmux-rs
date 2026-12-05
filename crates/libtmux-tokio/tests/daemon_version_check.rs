@@ -1962,7 +1962,7 @@ async fn real_tmux_compat_capability_discovery_preserves_mutation_admission() {
         report
             .feature("buffer-delete-named")
             .expect("named buffer feature")
-            .support,
+            .support(),
         CapabilitySupport::Unavailable
     );
     assert!(matches!(

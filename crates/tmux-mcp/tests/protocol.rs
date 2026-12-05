@@ -810,33 +810,31 @@ async fn daemon_capability_tool_projects_core_decisions_in_text_and_structured_c
     assert_eq!(text, structured);
     assert_eq!(structured["daemon_version"], expected.tmux_version().raw());
     for feature in expected.features() {
+        let definition = feature.definition();
         let actual = structured["capabilities"]
             .as_array()
             .expect("feature rows")
             .iter()
-            .find(|row| row["id"] == feature.definition.id)
+            .find(|row| row["id"] == definition.id())
             .expect("every core feature");
         assert_eq!(
             actual["support"],
-            feature.support.as_str(),
+            feature.support().as_str(),
             "{}",
-            feature.definition.id
+            definition.id()
         );
-        assert_eq!(actual["since"], feature.definition.since.to_string());
-        assert_eq!(actual["handling"], feature.definition.handling.as_str());
+        assert_eq!(actual["since"], definition.since().to_string());
+        assert_eq!(actual["handling"], definition.handling().as_str());
     }
     for workaround in expected.workarounds() {
+        let definition = workaround.definition();
         let actual = structured["workarounds"]
             .as_array()
             .expect("workaround rows")
             .iter()
-            .find(|row| row["id"] == workaround.definition.id)
+            .find(|row| row["id"] == definition.id())
             .expect("every core workaround");
-        assert_eq!(
-            actual["active"], workaround.active,
-            "{}",
-            workaround.definition.id
-        );
+        assert_eq!(actual["active"], workaround.active(), "{}", definition.id());
     }
     let batch = wire
         .call(

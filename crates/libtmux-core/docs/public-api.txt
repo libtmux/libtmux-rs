@@ -327,8 +327,15 @@ function libtmux_core::Availability::is_available: const fn(&self) -> bool
 function libtmux_core::Availability::map: fn<U>(self, transform: impl FnOnce(T) -> U) -> libtmux_core::Availability<U>
 function libtmux_core::CapabilityDefinition::all: const fn() -> &'static [&'static Self]
 function libtmux_core::CapabilityDefinition::find: fn(id: &str) -> Option<&'static Self>
+function libtmux_core::CapabilityDefinition::handling: const fn(&self) -> libtmux_core::CapabilityHandling
+function libtmux_core::CapabilityDefinition::id: const fn(&self) -> &'static str
+function libtmux_core::CapabilityDefinition::name: const fn(&self) -> &'static str
+function libtmux_core::CapabilityDefinition::since: const fn(&self) -> libtmux_core::ReleaseVersion
+function libtmux_core::CapabilityDefinition::summary: const fn(&self) -> &'static str
 function libtmux_core::CapabilityDefinition::support: fn(&self, version: &libtmux_core::TmuxVersion) -> libtmux_core::CapabilitySupport
 function libtmux_core::CapabilityHandling::as_str: const fn(self) -> &'static str
+function libtmux_core::CapabilityStatus::definition: const fn(&self) -> &'static libtmux_core::CapabilityDefinition
+function libtmux_core::CapabilityStatus::support: const fn(&self) -> libtmux_core::CapabilitySupport
 function libtmux_core::CapabilitySupport::as_str: const fn(self) -> &'static str
 function libtmux_core::Capture::arguments: fn(socket: &Path, key: &libtmux_core::PaneKey) -> Result<Vec<OsString>, libtmux_core::Error>
 function libtmux_core::CaptureOptions::end: const fn(self, line: i32) -> Self
@@ -675,8 +682,15 @@ function libtmux_core::WindowSnapshot::window_visible_layout: const fn(&self) ->
 function libtmux_core::WindowSnapshot::window_width: const fn(&self) -> &u32
 function libtmux_core::WindowSnapshot::window_zoomed_flag: const fn(&self) -> &bool
 function libtmux_core::WorkaroundDefinition::all: const fn() -> &'static [&'static Self]
+function libtmux_core::WorkaroundDefinition::broken_in: const fn(&self) -> libtmux_core::ReleaseVersion
 function libtmux_core::WorkaroundDefinition::find: fn(id: &str) -> Option<&'static Self>
+function libtmux_core::WorkaroundDefinition::fixed_in: const fn(&self) -> libtmux_core::ReleaseVersion
+function libtmux_core::WorkaroundDefinition::id: const fn(&self) -> &'static str
 function libtmux_core::WorkaroundDefinition::is_active: fn(&self, version: &libtmux_core::TmuxVersion) -> bool
+function libtmux_core::WorkaroundDefinition::name: const fn(&self) -> &'static str
+function libtmux_core::WorkaroundDefinition::summary: const fn(&self) -> &'static str
+function libtmux_core::WorkaroundStatus::active: const fn(&self) -> bool
+function libtmux_core::WorkaroundStatus::definition: const fn(&self) -> &'static libtmux_core::WorkaroundDefinition
 function libtmux_core::argv_operand: fn(value: &std::ffi::OsStr) -> std::ffi::OsString
 function libtmux_core::control::BlockResult::blocks: fn(&self) -> &[libtmux_core::control::ControlBlock]
 function libtmux_core::control::BlockResult::hook_failures: const fn(&self) -> usize
@@ -2186,16 +2200,6 @@ struct libtmux_core::query::TextField<T, V = libtmux_core::TmuxText>
 struct libtmux_core::server_types::AccessRule
 struct libtmux_core::supervision::CleanupErrors
 struct_field libtmux_core::Availability::Available::0: T
-struct_field libtmux_core::CapabilityDefinition::apis: &'static [&'static str]
-struct_field libtmux_core::CapabilityDefinition::commands: &'static [(&'static str, &'static [&'static str])]
-struct_field libtmux_core::CapabilityDefinition::error: &'static str
-struct_field libtmux_core::CapabilityDefinition::handling: libtmux_core::CapabilityHandling
-struct_field libtmux_core::CapabilityDefinition::id: &'static str
-struct_field libtmux_core::CapabilityDefinition::name: &'static str
-struct_field libtmux_core::CapabilityDefinition::since: libtmux_core::ReleaseVersion
-struct_field libtmux_core::CapabilityDefinition::summary: &'static str
-struct_field libtmux_core::CapabilityStatus::definition: &'static libtmux_core::CapabilityDefinition
-struct_field libtmux_core::CapabilityStatus::support: libtmux_core::CapabilitySupport
 struct_field libtmux_core::CapturedLine::starts_output: bool
 struct_field libtmux_core::CapturedLine::starts_prompt: bool
 struct_field libtmux_core::CapturedLine::text: libtmux_core::TmuxText
@@ -2364,15 +2368,6 @@ struct_field libtmux_core::WindowFields::window_visible_layout: libtmux_core::qu
 struct_field libtmux_core::WindowFields::window_width: libtmux_core::query::IntegerField<Target, u32>
 struct_field libtmux_core::WindowFields::window_zoomed_flag: libtmux_core::query::BoolField<Target>
 struct_field libtmux_core::WindowTarget::Id::0: libtmux_core::WindowId
-struct_field libtmux_core::WorkaroundDefinition::apis: &'static [&'static str]
-struct_field libtmux_core::WorkaroundDefinition::broken_in: libtmux_core::ReleaseVersion
-struct_field libtmux_core::WorkaroundDefinition::commands: &'static [(&'static str, &'static [&'static str])]
-struct_field libtmux_core::WorkaroundDefinition::fixed_in: libtmux_core::ReleaseVersion
-struct_field libtmux_core::WorkaroundDefinition::id: &'static str
-struct_field libtmux_core::WorkaroundDefinition::name: &'static str
-struct_field libtmux_core::WorkaroundDefinition::summary: &'static str
-struct_field libtmux_core::WorkaroundStatus::active: bool
-struct_field libtmux_core::WorkaroundStatus::definition: &'static libtmux_core::WorkaroundDefinition
 struct_field libtmux_core::control::ControlFault::BlockLimit::limit: usize
 struct_field libtmux_core::control::ControlFault::Busy::limit: usize
 struct_field libtmux_core::control::ControlFault::CommandLimit::limit: usize

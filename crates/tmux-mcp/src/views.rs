@@ -131,24 +131,30 @@ impl From<Option<libtmux_tokio::DaemonCapabilities>> for TmuxCapabilities {
             daemon_version: Some(report.tmux_version().raw().to_owned()),
             capabilities: report
                 .features()
-                .map(|entry| TmuxCapability {
-                    id: entry.definition.id,
-                    name: entry.definition.name,
-                    summary: entry.definition.summary,
-                    since: entry.definition.since.to_string(),
-                    handling: entry.definition.handling,
-                    support: entry.support,
+                .map(|entry| {
+                    let definition = entry.definition();
+                    TmuxCapability {
+                        id: definition.id(),
+                        name: definition.name(),
+                        summary: definition.summary(),
+                        since: definition.since().to_string(),
+                        handling: definition.handling(),
+                        support: entry.support(),
+                    }
                 })
                 .collect(),
             workarounds: report
                 .workarounds()
-                .map(|entry| TmuxWorkaround {
-                    id: entry.definition.id,
-                    name: entry.definition.name,
-                    summary: entry.definition.summary,
-                    broken_in: entry.definition.broken_in.to_string(),
-                    fixed_in: entry.definition.fixed_in.to_string(),
-                    active: entry.active,
+                .map(|entry| {
+                    let definition = entry.definition();
+                    TmuxWorkaround {
+                        id: definition.id(),
+                        name: definition.name(),
+                        summary: definition.summary(),
+                        broken_in: definition.broken_in().to_string(),
+                        fixed_in: definition.fixed_in().to_string(),
+                        active: entry.active(),
+                    }
                 })
                 .collect(),
         }
