@@ -1244,9 +1244,8 @@ impl Pane {
         command: Option<impl Into<OsString>>,
         respawn_mode: Respawn,
     ) -> Result<&mut Self, Error> {
-        self.respawn_with(respawn_mode, |respawn| match command {
-            Some(command) => respawn.arg("--").arg(command.into()),
-            None => respawn,
+        self.respawn_with(respawn_mode, |respawn| {
+            respawn.pane_shell_command(command.map(Into::into))
         })
         .await
     }
