@@ -29,9 +29,9 @@
         "libtmux_tokio::ServerBuilder::default_timeout",
         "libtmux_tokio::ServerBuilder::build",
         "libtmux_tokio::Server::daemon_capabilities",
-        "libtmux_tokio::DaemonCapabilities",
-        "libtmux_tokio::DaemonCapabilities::feature",
-        "libtmux_tokio::CapabilitySupport"
+        "libtmux_core::DaemonCapabilities",
+        "libtmux_core::DaemonCapabilities::feature",
+        "libtmux_core::CapabilitySupport"
       ],
       "expectedOutput": "construction: private daemon started by new_session"
     },
