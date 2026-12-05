@@ -4,7 +4,12 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
-No entries for `libtmux-core`.
+### Added
+
+- `Error::CollectionInterrupted` preserves both the cancellation or deadline
+  and the output collection error when they occur together. A verified
+  creation receipt remains available to callers.
+  ([#260](https://github.com/libtmux/libtmux-rs/pull/260))
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
