@@ -1269,32 +1269,26 @@ async fn a_client_reports_its_own_terminal_and_type() {
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
 
-/// Every timestamp accessor is a `SystemTime` inside the test's own window,
-/// and names the moment its filter handle reads as Unix seconds.
-///
-/// A unit error -- milliseconds for seconds, or an offset -- lands outside the
-/// window, which a check for "positive" did not catch.
+/// Compare timestamp accessors and filter handles with tmux's Unix seconds.
 #[cfg(all(feature = "control-mode", feature = "query"))]
 #[tokio::test]
 async fn timestamps_are_system_times_that_agree_with_their_handles() {
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use std::time::UNIX_EPOCH;
 
     use libtmux_tokio::control::ControlMode;
     use libtmux_tokio::query::Filterable as _;
-    use libtmux_tokio::{Availability, Client, Session, Window};
-
-    // tmux keeps whole seconds, so the window opens on the second it started.
-    let since_epoch = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("the clock is past 1970");
-    let before = UNIX_EPOCH + Duration::from_secs(since_epoch.as_secs());
+    use libtmux_tokio::{Availability, Client, NewSession, Session, Window};
 
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let Some(guard) = versions::control_fixture(guard).await else {
         return;
     };
     let server = guard.server();
-    let mut session = guard.session("clock").await.expect("session");
+    // Keep pane output from changing window activity between reads.
+    let mut session = guard
+        .session(NewSession::new("clock").command("exec cat"))
+        .await
+        .expect("session");
     let control = ControlMode::attach(server, session.id())
         .await
         .expect("control mode attaches");
@@ -1315,14 +1309,38 @@ async fn timestamps_are_system_times_that_agree_with_their_handles() {
         .expect("a window");
     let client = server.clients().await.expect("clients").remove(0);
     let generation = server.generation().await.expect("generation");
-    let after = SystemTime::now();
 
-    let seconds = |time: SystemTime| {
-        let offset = time.duration_since(UNIX_EPOCH).expect("after 1970");
-        i64::try_from(offset.as_secs()).expect("fits tmux's seconds")
+    let native = window
+        .format(concat!(
+            "#{session_id}:#{window_id}:#{client_pid}:#{pid} ",
+            "#{session_created} #{session_last_attached} #{window_activity} ",
+            "#{client_created} #{start_time}",
+        ))
+        .await
+        .expect("tmux answers for this window");
+    let (ids, timestamps) = native
+        .as_str()
+        .expect("tmux reports text")
+        .split_once(' ')
+        .expect("tmux reports the identities and timestamps");
+    assert_eq!(
+        ids,
+        format!(
+            "{}:{}:{}:{}",
+            session.id(),
+            window.id(),
+            client.pid(),
+            generation.pid(),
+        ),
+    );
+    let mut seconds = timestamps
+        .split(' ')
+        .map(|value| value.parse::<i64>().expect("tmux reports integer seconds"));
+    let system_time = |seconds| {
+        UNIX_EPOCH
+            + Duration::from_secs(u64::try_from(seconds).expect("fixture times are after 1970"))
     };
     let sessions = Session::filter_fields();
-    let last_attached = session.last_attached().expect("a client attached");
     for (label, time, handle) in [
         (
             "session_created",
@@ -1331,7 +1349,7 @@ async fn timestamps_are_system_times_that_agree_with_their_handles() {
         ),
         (
             "session_last_attached",
-            last_attached,
+            session.last_attached().expect("a client attached"),
             session.get(sessions.session_last_attached),
         ),
         (
@@ -1345,27 +1363,18 @@ async fn timestamps_are_system_times_that_agree_with_their_handles() {
             client.get(Client::filter_fields().client_created),
         ),
     ] {
-        assert!(
-            before <= time && time <= after,
-            "{label} is {time:?}, outside {before:?}..={after:?}",
-        );
-        assert_eq!(
-            handle,
-            Availability::Available(seconds(time)),
-            "{label}'s handle reads the same moment as Unix seconds",
-        );
+        let expected = seconds.next().expect("tmux reports the field");
+        assert_eq!(time, system_time(expected), "{label} accessor matches tmux");
+        let expected_handle = Availability::Available(expected);
+        assert_eq!(handle, expected_handle, "{label} filter handle");
     }
 
-    let started = generation.start_time();
-    assert!(
-        before <= started && started <= after,
-        "start_time is {started:?}, outside {before:?}..={after:?}",
-    );
-    assert!(
-        generation
-            .to_string()
-            .ends_with(&format!(" started {}", seconds(started))),
-        "Display prints the same moment as Unix seconds",
+    let started = seconds.next().expect("tmux reports its start time");
+    assert_eq!(seconds.next(), None);
+    assert_eq!(generation.start_time(), system_time(started));
+    assert_eq!(
+        generation.to_string(),
+        format!("pid {} started {started}", generation.pid()),
     );
 
     let _ = control.shutdown().await;
