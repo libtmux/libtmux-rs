@@ -208,6 +208,19 @@ impl Server {
     ///
     /// Refuses a key from a different endpoint or daemon. Listing and decoding
     /// errors also reach the caller.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{CreatedSession, Server};
+    ///
+    /// # async fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
+    /// if let Some(pane) = server.pane_by_key(receipt.pane()).await? {
+    ///     println!("{}", pane.id());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn pane_by_key(&self, key: &crate::PaneKey) -> Result<Option<Pane>, Error> {
         self.core
             .require_same_server(key.server_identity(), "pane-by-key")?;
