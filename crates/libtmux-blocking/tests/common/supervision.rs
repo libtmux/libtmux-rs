@@ -40,6 +40,26 @@ impl Fixture {
         command
     }
 
+    #[cfg(target_os = "linux")]
+    pub(super) fn child_with_descendant(&self, source: &str) -> Command {
+        self.child(&format!(
+            r"import os, subprocess, sys, time
+from pathlib import Path
+
+root = Path(sys.argv[1])
+
+def start_descendant(**stdio):
+    child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], **stdio)
+    witness = root / 'descendant-pending'
+    witness.write_text(str(child.pid))
+    witness.rename(root / 'descendant')
+    return child
+
+(root / 'pid').write_text(str(os.getpid()))
+{source}"
+        ))
+    }
+
     pub(super) fn wait_for(&self, name: &str) {
         let end = Instant::now() + Duration::from_secs(3);
         while !std::fs::read(self.path(name)).is_ok_and(|bytes| !bytes.is_empty()) {
@@ -61,24 +81,38 @@ impl Fixture {
 
     #[cfg(target_os = "linux")]
     pub(super) fn assert_stopped(&self, name: &str) {
-        let pid = std::fs::read_to_string(self.path(name)).expect("descendant published PID");
-        let status = Path::new("/proc").join(pid.trim()).join("stat");
+        let witness = std::fs::read_to_string(self.path(name))
+            .unwrap_or_else(|error| panic!("cannot read descendant PID witness {name}: {error}"));
+        let pid = witness
+            .trim()
+            .parse::<i32>()
+            .ok()
+            .filter(|&pid| pid > 0)
+            .unwrap_or_else(|| panic!("invalid descendant PID witness {name}: {witness:?}"));
+        let status = Path::new("/proc").join(pid.to_string()).join("stat");
         let end = Instant::now() + Duration::from_secs(2);
         loop {
             match std::fs::read_to_string(&status) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
-                Ok(stat)
-                    if stat
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+                Ok(stat) => {
+                    let state = stat
                         .rsplit_once(") ")
-                        .is_some_and(|(_, rest)| rest.starts_with('Z')) =>
-                {
-                    break;
+                        .and_then(|(_, fields)| fields.split_ascii_whitespace().next())
+                        .unwrap_or_else(|| panic!("missing process state for descendant {pid}"));
+                    if state == "Z" {
+                        return;
+                    }
+                    assert!(
+                        Instant::now() < end,
+                        "owned descendant {pid} was not stopped (state {state})"
+                    );
                 }
-                Ok(_) | Err(_) => {
-                    assert!(Instant::now() < end, "owned descendant was not stopped");
-                    std::thread::sleep(Duration::from_millis(2));
-                }
+                Err(error) => assert!(
+                    Instant::now() < end,
+                    "cannot read process state for descendant {pid}: {error}"
+                ),
             }
+            std::thread::sleep(Duration::from_millis(2));
         }
     }
 }

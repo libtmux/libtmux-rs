@@ -913,9 +913,7 @@ fn a_child_that_leaves_its_group_is_still_killed_and_reaped() {
 #[test]
 fn cancellation_reclaims_a_running_child_and_its_descendant() {
     let fixture = fixture::Fixture::new();
-    let command = fixture.child(
-        "import os, subprocess, sys, time\nfrom pathlib import Path\nroot=Path(sys.argv[1])\n(root/'pid').write_text(str(os.getpid()))\nchild=subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n(root/'descendant').write_text(str(child.pid))\ntime.sleep(30)",
-    );
+    let command = fixture.child_with_descendant("child = start_descendant()\ntime.sleep(30)");
     let request = options(Duration::from_secs(10), 4096);
     let cancellation = request.cancellation.clone();
     let worker = std::thread::spawn(move || Children::default().dispatch(command, request, None));
@@ -931,9 +929,7 @@ fn cancellation_reclaims_a_running_child_and_its_descendant() {
 #[test]
 fn a_dead_group_leader_does_not_hide_descendants_holding_its_pipes() {
     let fixture = fixture::Fixture::new();
-    let command = fixture.child(
-        "import os, subprocess, sys\nfrom pathlib import Path\nroot=Path(sys.argv[1])\n(root/'pid').write_text(str(os.getpid()))\nchild=subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n(root/'descendant').write_text(str(child.pid))",
-    );
+    let command = fixture.child_with_descendant("child = start_descendant()");
     let result =
         Children::default().dispatch(command, options(Duration::from_millis(500), 4096), None);
     assert!(matches!(result, Err(Error::Deadline)), "{result:?}");
@@ -945,14 +941,36 @@ fn a_dead_group_leader_does_not_hide_descendants_holding_its_pipes() {
 #[test]
 fn successful_completion_stops_descendants_before_reaping_the_leader() {
     let fixture = fixture::Fixture::new();
-    let command = fixture.child(
-        "import os, subprocess, sys\nfrom pathlib import Path\nroot=Path(sys.argv[1])\n(root/'pid').write_text(str(os.getpid()))\nchild=subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n(root/'descendant').write_text(str(child.pid))",
+    let command = fixture.child_with_descendant(
+        r"child = start_descendant(
+    stdin=subprocess.DEVNULL,
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+)",
     );
     let (output, _) = Children::default()
         .dispatch(command, options(Duration::from_secs(3), 4096), None)
         .expect("leader exits successfully");
     assert!(output.status.success());
     fixture.assert_reaped("pid");
+    fixture.assert_stopped("descendant");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[should_panic(expected = "invalid descendant PID witness")]
+fn descendant_pid_witness_rejects_empty() {
+    let fixture = fixture::Fixture::new();
+    std::fs::write(fixture.path("descendant"), b"").expect("write empty PID witness");
+    fixture.assert_stopped("descendant");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[should_panic(expected = "invalid descendant PID witness")]
+fn descendant_pid_witness_rejects_zero() {
+    let fixture = fixture::Fixture::new();
+    std::fs::write(fixture.path("descendant"), b"0").expect("write zero PID witness");
     fixture.assert_stopped("descendant");
 }
 
