@@ -24,6 +24,12 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::load_buffer_from` streams a reader into a paste buffer in both
+  native clients. Pass a byte limit. Zero bytes leave the buffer unchanged.
+  The payload can include NUL bytes. (#219)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
@@ -31,6 +37,10 @@ version to avoid one.
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+
+- **Breaking.** The optional names for `set_buffer`, `load_buffer`,
+  `save_buffer` and `paste_buffer` take byte slices. Pass the listed name
+  with `Some(name.as_bytes())` or a literal such as `Some(b"clip")`. (#219)
 
 ### Fixed
 
