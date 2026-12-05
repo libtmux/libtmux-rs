@@ -41,6 +41,10 @@ inline (PEP 723) and run scripts with `uv run`.
 
 ## What stays
 
+- The Python bridge and version check in `crates/tmux-workspace/src/cli/`
+  ship with the workspace CLI. They run tmuxp plugins and builders. The
+  `python-bridge` job tests that integration. `just scripts` also checks
+  the embedded modules and the CLI's pseudo-terminal fixtures.
 - `tools/native-api` parses Rust syntax to generate the blocking object model.
   It is a private Cargo package covered by Rust formatting, Clippy and tests.
   `just native-api-check` verifies its checked-in output. It reuses the Rust
