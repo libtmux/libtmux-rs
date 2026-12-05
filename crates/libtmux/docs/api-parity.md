@@ -21,7 +21,7 @@ need individual positive mappings.
 
 | Package | Public records |
 | --- | ---: |
-| `libtmux-core` | 2936 |
+| `libtmux-core` | 2938 |
 | `libtmux-blocking` | 730 |
 | `libtmux-tokio` | 659 |
 | `libtmux` | 74 |
@@ -82,7 +82,7 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
 | control-and-streams | 285 | 1 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 456 | 8 | 0 | 3 | 0 |
+| output-and-errors | 458 | 8 | 0 | 3 | 0 |
 | plans | 482 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |

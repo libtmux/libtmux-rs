@@ -2528,6 +2528,7 @@ variant libtmux_core::Error::BeforeSpawn
 variant libtmux_core::Error::Busy
 variant libtmux_core::Error::Cancelled
 variant libtmux_core::Error::CancelledBeforeSpawn
+variant libtmux_core::Error::CaptureRangeChanged
 variant libtmux_core::Error::Cleanup
 variant libtmux_core::Error::CleanupPending
 variant libtmux_core::Error::Closed
@@ -2681,6 +2682,7 @@ variant libtmux_core::driver::ControlModeErrorKind::UnrepresentableCommand
 variant libtmux_core::driver::Error::AfterEffect
 variant libtmux_core::driver::Error::AmbiguousLayout
 variant libtmux_core::driver::Error::CapabilityDefective
+variant libtmux_core::driver::Error::CaptureRangeChanged
 variant libtmux_core::driver::Error::ClientSuspended
 variant libtmux_core::driver::Error::CommandFailed
 variant libtmux_core::driver::Error::ControlGap

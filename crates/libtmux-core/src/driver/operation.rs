@@ -109,6 +109,7 @@ impl Error {
     #[must_use]
     pub fn operation_effect(&self) -> Option<Effect> {
         match self {
+            Self::CaptureRangeChanged => Some(Effect::Observation),
             Self::CoreOperation { source } => Some(source.effect()),
             Self::OperationFailure { effect, .. } => Some(*effect),
             #[cfg(feature = "plan")]
@@ -124,8 +125,11 @@ impl Error {
 
 impl From<crate::Error> for Error {
     fn from(source: crate::Error) -> Self {
-        Self::CoreOperation {
-            source: std::sync::Arc::new(source),
+        match source {
+            crate::Error::CaptureRangeChanged => Self::CaptureRangeChanged,
+            source => Self::CoreOperation {
+                source: std::sync::Arc::new(source),
+            },
         }
     }
 }
@@ -156,6 +160,7 @@ pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
         },
         CoreError::Busy { .. }
         | CoreError::Command { .. }
+        | CoreError::CaptureRangeChanged
         | CoreError::JoinedCaptureHook
         | CoreError::SessionNameInUse
         | CoreError::WindowIndexInUse { .. } => ErrorKind::Refused,

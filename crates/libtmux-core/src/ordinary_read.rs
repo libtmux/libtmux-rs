@@ -114,6 +114,7 @@ fn probe_report<'a>(stderr: &'a [u8], marker: &str) -> Option<&'a str> {
 pub struct OrdinaryPaneProbe {
     pane: PaneId,
     marker: String,
+    nonce: CreationNonce,
 }
 
 impl std::fmt::Debug for OrdinaryPaneProbe {
@@ -132,6 +133,7 @@ impl OrdinaryPaneProbe {
         Self {
             pane,
             marker: format!("libtmux-pane:{}:", nonce.encoded()),
+            nonce,
         }
     }
 
@@ -226,6 +228,7 @@ impl OrdinaryPaneProbe {
             history,
             dead,
             version: (*version).to_owned(),
+            nonce: self.nonce,
         })
     }
 }
@@ -256,6 +259,7 @@ pub struct OrdinaryPaneObservation {
     history: u32,
     dead: bool,
     version: String,
+    nonce: CreationNonce,
 }
 
 impl OrdinaryPaneObservation {
@@ -334,30 +338,34 @@ impl OrdinaryPaneObservation {
         let predicate = format!(
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
-        let mut predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
-        if check_history {
-            predicate = format!(
-                "#{{&&:{predicate},#{{==:#{{history_size}},{}}}}}",
-                self.history
-            );
-        }
-        Ok([
-            "-N",
-            "if-shell",
-            "-F",
-            "-t",
-            &pane,
-            &predicate,
-            "",
-            "}",
-            ";",
-            "capture-pane",
-            "-p",
-            "-t",
-            &pane,
+        let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
+        let mut arguments = [
+            "-N", "if-shell", "-F", "-t", &pane, &predicate, "", "}", ";",
         ]
         .map(OsString::from)
-        .into())
+        .to_vec();
+        if check_history {
+            // An identity or capture error must retain its own diagnosis.
+            arguments.extend(
+                [
+                    "if-shell",
+                    "-F",
+                    "-t",
+                    &pane,
+                    &format!("#{{==:#{{history_size}},{}}}", self.history),
+                    "",
+                    &self.changed_extent_marker(),
+                    ";",
+                ]
+                .map(OsString::from),
+            );
+        }
+        arguments.extend(["capture-pane", "-p", "-t", &pane].map(OsString::from));
+        Ok(arguments)
+    }
+
+    fn changed_extent_marker(&self) -> String {
+        format!("libtmux-capture-extent-{}", self.nonce.encoded())
     }
 
     /// Encode the same checked viewport read, optionally retaining ANSI escapes.
@@ -402,7 +410,8 @@ impl OrdinaryPaneObservation {
     ///
     /// # Errors
     ///
-    /// Rejects stale, failed, late or incomplete output without screen bytes.
+    /// Returns [`Error::CaptureRangeChanged`] for a change to scrollback size
+    /// before capture. Rejects other failed, late or incomplete observations.
     #[doc(hidden)]
     pub fn decode_capture_range(
         &self,
@@ -412,6 +421,15 @@ impl OrdinaryPaneObservation {
         late: bool,
         range: (Option<&str>, Option<&str>),
     ) -> Result<Vec<u8>, Error> {
+        // The command-error hook may add output after the guard refuses.
+        let guard_report = stderr.split_inclusive(|byte| *byte == b'\n').next();
+        if !late
+            && status == Some(1)
+            && guard_report.and_then(|line| probe_report(line, &self.changed_extent_marker()))
+                == Some("")
+        {
+            return Err(Error::CaptureRangeChanged);
+        }
         let top = self.capture_bound(range.0, true);
         let bottom = self.capture_bound(range.1, false);
         let rows = top.abs_diff(bottom) + 1;
@@ -834,7 +852,11 @@ mod tests {
         let guarded = observed
             .capture_range_arguments(Path::new("/example/socket"), observed.key())
             .unwrap();
-        assert!(guarded[5].to_str().unwrap().contains("#{history_size},4"));
+        assert!(
+            guarded
+                .iter()
+                .any(|word| word.to_string_lossy().contains("#{history_size},4"))
+        );
         let viewport = observed
             .capture_arguments(Path::new("/example/socket"), observed.key())
             .unwrap();

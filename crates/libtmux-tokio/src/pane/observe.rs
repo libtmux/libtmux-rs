@@ -146,6 +146,8 @@ impl Pane {
     ///
     /// Returns an error for a closed pane, a failed hook, an incomplete or late
     /// observation, or joined output that cannot be isolated with this client.
+    /// [`Error::CaptureRangeChanged`] means scrollback changed before the
+    /// range could be captured. A retry observes the current extent.
     ///
     /// # Examples
     ///

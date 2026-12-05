@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "982ccfb101119f870abcfb35f8b7bc487b8b807e34d43d589e65cc3c99d8fae2"
+    "sha256": "eef21a669c9a87879fb96e49a808472943230265ab05d567234e3f36b6b3abe7"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -957,7 +957,7 @@
   "coverage": {
     "libtmux": 74,
     "libtmux-blocking": 730,
-    "libtmux-core": 2936,
+    "libtmux-core": 2938,
     "libtmux-tokio": 659
   },
   "declared_function_counts": {
@@ -9668,6 +9668,7 @@
         "variant libtmux_core::Error::Busy",
         "variant libtmux_core::Error::Cancelled",
         "variant libtmux_core::Error::CancelledBeforeSpawn",
+        "variant libtmux_core::Error::CaptureRangeChanged",
         "variant libtmux_core::Error::Cleanup",
         "variant libtmux_core::Error::CleanupPending",
         "variant libtmux_core::Error::Closed",
@@ -9711,6 +9712,7 @@
         "variant libtmux_core::driver::Error::AfterEffect",
         "variant libtmux_core::driver::Error::AmbiguousLayout",
         "variant libtmux_core::driver::Error::CapabilityDefective",
+        "variant libtmux_core::driver::Error::CaptureRangeChanged",
         "variant libtmux_core::driver::Error::ClientSuspended",
         "variant libtmux_core::driver::Error::CommandFailed",
         "variant libtmux_core::driver::Error::CoreOperation",
@@ -14734,8 +14736,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 2936,
-      "sha256": "7918953def48d233be3c6a07ead563a201f884d331883585b857aaecec1d2e80"
+      "records": 2938,
+      "sha256": "7fd571602d0d5e2a6fa1b25cf5d25c08c0fb1c50bbfa82594f6094308b554b53"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
