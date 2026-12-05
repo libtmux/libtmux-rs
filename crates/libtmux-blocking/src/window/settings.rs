@@ -229,7 +229,8 @@ impl Window {
     /// entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
     ///
     /// window
-    ///     .set_hooks("pane-died", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ///     .set_hooks("pane-died", &IndexedHooks::from(entries),
+    ///         ReplaceMode::Replace)
     ///     ?;
     ///
     /// let written = window.hook("pane-died")?.expect("the hook is set");

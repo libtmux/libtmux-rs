@@ -208,10 +208,16 @@ enum LeaderObservation {
 /// use libtmux_tokio::test::TestServerErrorKind;
 ///
 /// fn cleanup_needs_inspection(kind: TestServerErrorKind) -> bool {
-///     matches!(kind, TestServerErrorKind::ShutdownFailed | TestServerErrorKind::CleanupFailed)
+///     matches!(
+///         kind,
+///         TestServerErrorKind::ShutdownFailed
+///             | TestServerErrorKind::CleanupFailed
+///     )
 /// }
 /// assert!(cleanup_needs_inspection(TestServerErrorKind::CleanupFailed));
-/// assert!(!cleanup_needs_inspection(TestServerErrorKind::ExecutableNotFound));
+/// assert!(!cleanup_needs_inspection(
+///     TestServerErrorKind::ExecutableNotFound
+/// ));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -248,8 +254,12 @@ pub enum TestServerErrorKind {
 ///
 /// fn advise(error: &TestServerError) -> &'static str {
 ///     match error.kind() {
-///         TestServerErrorKind::ExecutableNotFound => "select an installed tmux binary",
-///         TestServerErrorKind::CleanupFailed => "inspect the retained fixture directory",
+///         TestServerErrorKind::ExecutableNotFound => {
+///             "select an installed tmux binary"
+///         }
+///         TestServerErrorKind::CleanupFailed => {
+///             "inspect the retained fixture directory"
+///         }
 ///         _ => "report the fixture failure with its lifecycle stage",
 ///     }
 /// }
@@ -347,7 +357,10 @@ impl std::error::Error for TestServerError {}
 ///
 /// # #[tokio::main]
 /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let fixture = TestServer::builder().lifecycle_timeout(Duration::from_secs(5)).start().await?;
+/// let fixture = TestServer::builder()
+///     .lifecycle_timeout(Duration::from_secs(5))
+///     .start()
+///     .await?;
 /// assert!(fixture.daemon_pid() > 1);
 /// fixture.shutdown().await?;
 /// # Ok(())
@@ -796,7 +809,12 @@ impl TestServer {
     /// let guard = libtmux_tokio::test::TestServer::new().await?;
     /// let client = guard.server().clone();
     /// guard.shutdown().await?;
-    /// assert!(client.cmd(libtmux_tokio::Command::new("list-sessions")).await.is_err());
+    /// assert!(
+    ///     client
+    ///         .cmd(libtmux_tokio::Command::new("list-sessions"))
+    ///         .await
+    ///         .is_err()
+    /// );
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # })
     /// # }
@@ -899,7 +917,10 @@ impl TestServer {
     /// # runtime.block_on(async {
     /// use std::time::Duration;
     ///
-    /// use libtmux_tokio::{Command, test::{DaemonState, TestServer, retry_until}};
+    /// use libtmux_tokio::{
+    ///     Command,
+    ///     test::{DaemonState, TestServer, retry_until},
+    /// };
     ///
     /// let mut guard = TestServer::new().await?;
     /// guard.session("work").await?;
@@ -1211,7 +1232,8 @@ pub fn install_executable(path: &Path, script: &str) -> std::io::Result<()> {
 /// use std::time::Duration;
 ///
 /// // Nothing this old is in use, so nothing a running test owns is at risk.
-/// let reaped = libtmux_tokio::test::reap_abandoned_servers(Duration::from_secs(3600))?;
+/// let reaped =
+///     libtmux_tokio::test::reap_abandoned_servers(Duration::from_secs(3600))?;
 /// println!("reaped {} abandoned fixtures", reaped.len());
 /// # Ok(())
 /// # }

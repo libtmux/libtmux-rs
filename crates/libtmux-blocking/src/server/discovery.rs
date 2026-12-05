@@ -384,7 +384,10 @@ pub struct SessionTree {
 /// # let name = format!("doc-server-window-tree-{}", std::process::id());
 /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
-/// let window = session.active_window()?.expect("a session has a window");
+/// let window = session
+///     .active_window()
+///     ?
+///     .expect("a session has a window");
 /// window.split(SplitDirection::Below)?;
 ///
 /// let tree = server.hierarchy()?;
@@ -429,8 +432,10 @@ pub struct WindowTree {
 /// let sessions = SessionTree::filter_fields();
 /// let windows = WindowTree::filter_fields();
 ///
-/// // The session's own fields sit beside the relation rather than behind it, so
-/// // a question about the session and a question about what it contains compose.
+/// // The session's own fields sit beside the relation rather than behind it,
+/// // so
+/// // a question about the session and a question about what it contains
+/// // compose.
 /// let building = sessions
 ///     .session
 ///     .session_name

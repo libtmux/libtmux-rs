@@ -400,7 +400,9 @@ impl Server {
     /// # Examples
     ///
     /// ```
-    /// let server = libtmux_tokio::Server::builder().socket_name("example").build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .socket_name("example")
+    ///     .build()?;
     /// assert_eq!(server.socket_name(), Some(std::ffi::OsStr::new("example")));
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -417,7 +419,10 @@ impl Server {
     /// let server = libtmux_tokio::Server::builder()
     ///     .config_file("/tmp/libtmux-example.conf")
     ///     .build()?;
-    /// assert_eq!(server.config_file(), Some(std::path::Path::new("/tmp/libtmux-example.conf")));
+    /// assert_eq!(
+    ///     server.config_file(),
+    ///     Some(std::path::Path::new("/tmp/libtmux-example.conf"))
+    /// );
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
     #[must_use]
@@ -444,7 +449,9 @@ impl Server {
     /// # Examples
     ///
     /// ```
-    /// let server = libtmux_tokio::Server::builder().tmux_executable("tmux").build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .tmux_executable("tmux")
+    ///     .build()?;
     /// assert_eq!(server.tmux_executable(), std::ffi::OsStr::new("tmux"));
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -493,7 +500,9 @@ impl Server {
     ///
     /// ```
     /// let timeout = std::time::Duration::from_secs(7);
-    /// let server = libtmux_tokio::Server::builder().default_timeout(timeout).build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .default_timeout(timeout)
+    ///     .build()?;
     /// assert_eq!(server.default_timeout(), timeout);
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -518,8 +527,9 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
+    /// let socket = "/tmp/libtmux-rs-test/capabilities-example-absent.sock";
     /// let server = libtmux_tokio::Server::builder()
-    ///     .socket_path("/tmp/libtmux-rs-test/capabilities-example-absent.sock")
+    ///     .socket_path(socket)
     ///     .build()?;
     /// assert!(!server.capabilities().await?.tmux_version().raw().is_empty());
     /// server.shutdown().await?;
@@ -594,7 +604,9 @@ impl Server {
     /// let server = libtmux_tokio::Server::builder()
     ///     .socket_path("/tmp/libtmux-rs-test/command-example-absent.sock")
     ///     .build()?;
-    /// let result = server.cmd(libtmux_tokio::Command::new("list-sessions")).await?;
+    /// let result = server
+    ///     .cmd(libtmux_tokio::Command::new("list-sessions"))
+    ///     .await?;
     /// assert!(result.exit_code().is_some());
     /// server.shutdown().await?;
     /// # Ok::<(), libtmux_tokio::Error>(())
@@ -1082,8 +1094,16 @@ impl Server {
     ///     .split();
     /// let routed = server.over_control_mode(&sender).await?;
     ///
-    /// let same = routed.session_by_id(session.id()).await?.ok_or("session disappeared")?;
-    /// let pane = same.panes().await?.into_iter().next().ok_or("session has no pane")?;
+    /// let same = routed
+    ///     .session_by_id(session.id())
+    ///     .await?
+    ///     .ok_or("session disappeared")?;
+    /// let pane = same
+    ///     .panes()
+    ///     .await?
+    ///     .into_iter()
+    ///     .next()
+    ///     .ok_or("session has no pane")?;
     /// pane.send_line("true").await?;
     ///
     /// events.shutdown().await?;

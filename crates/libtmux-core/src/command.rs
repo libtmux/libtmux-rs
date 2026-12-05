@@ -485,7 +485,10 @@ impl CommandChain {
     ///     .then(Command::new("select-pane").arg("-M"))
     ///     .summary();
     ///
-    /// assert_eq!(summary.to_string(), r#""select-pane" "-m" ; "select-pane" "-M""#);
+    /// assert_eq!(
+    ///     summary.to_string(),
+    ///     r#""select-pane" "-m" ; "select-pane" "-M""#
+    /// );
     /// assert_eq!(summary.public_argument_count(), 3);
     /// ```
     #[must_use]
@@ -681,7 +684,8 @@ impl CommandSummary {
     /// ```
     /// use libtmux_core::Command;
     ///
-    /// let summary = Command::new("set-option").arg("-g").arg("mouse").summary();
+    /// let summary =
+    ///     Command::new("set-option").arg("-g").arg("mouse").summary();
     /// assert_eq!(summary.argument_count(), 2);
     /// ```
     #[must_use]
@@ -711,7 +715,9 @@ impl CommandSummary {
     /// ```
     /// use libtmux_core::Command;
     ///
-    /// let summary = Command::new("set-environment").sensitive_arg("secret").summary();
+    /// let summary = Command::new("set-environment")
+    ///     .sensitive_arg("secret")
+    ///     .summary();
     /// assert_eq!(summary.sensitive_argument_count(), 1);
     /// ```
     #[must_use]

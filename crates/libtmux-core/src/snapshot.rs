@@ -129,7 +129,10 @@ impl<T> Availability<T> {
     /// use libtmux_core::{Availability, TmuxText};
     ///
     /// let owned = Availability::Available(TmuxText::from("copy-mode"));
-    /// assert_eq!(owned.as_ref().available(), Some(&TmuxText::from("copy-mode")));
+    /// assert_eq!(
+    ///     owned.as_ref().available(),
+    ///     Some(&TmuxText::from("copy-mode"))
+    /// );
     /// ```
     pub const fn as_ref(&self) -> Availability<&T> {
         match self {

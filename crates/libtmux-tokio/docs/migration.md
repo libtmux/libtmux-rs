@@ -242,7 +242,9 @@ use libtmux_tokio::control::Event;
 
 while let Some(event) = events.next_event().await {
     match event? {
-        Event::Output { pane, bytes } => println!("{pane}: {} bytes", bytes.len()),
+        Event::Output { pane, bytes } => {
+            println!("{pane}: {} bytes", bytes.len());
+        }
         Event::Exit { .. } => break,
         _ => {}
     }
@@ -282,7 +284,9 @@ use libtmux_tokio::{Error, ScopeError};
 
 fn both<T, E>(error: &ScopeError<T, E>) -> Option<(&E, &Error)> {
     match error {
-        ScopeError::OperationAndCleanup { operation, cleanup } => Some((operation, cleanup)),
+        ScopeError::OperationAndCleanup { operation, cleanup } => {
+            Some((operation, cleanup))
+        }
         _ => None,
     }
 }

@@ -3,8 +3,9 @@
 //! To use [`TestServer`], enable `test-support` in your development dependencies.
 //!
 //! ```toml
-//! [dev-dependencies]
-//! libtmux-blocking = { version = "0.2.0-alpha.1", features = ["test-support"] }
+//! [dev-dependencies.libtmux-blocking]
+//! version = "0.2.0-alpha.1"
+//! features = ["test-support"]
 //! ```
 //!
 //! Run the tests from the project that uses the fixture.
@@ -202,10 +203,16 @@ enum LeaderObservation {
 /// use libtmux_blocking::test::TestServerErrorKind;
 ///
 /// fn cleanup_needs_inspection(kind: TestServerErrorKind) -> bool {
-///     matches!(kind, TestServerErrorKind::ShutdownFailed | TestServerErrorKind::CleanupFailed)
+///     matches!(
+///         kind,
+///         TestServerErrorKind::ShutdownFailed
+///             | TestServerErrorKind::CleanupFailed
+///     )
 /// }
 /// assert!(cleanup_needs_inspection(TestServerErrorKind::CleanupFailed));
-/// assert!(!cleanup_needs_inspection(TestServerErrorKind::ExecutableNotFound));
+/// assert!(!cleanup_needs_inspection(
+///     TestServerErrorKind::ExecutableNotFound
+/// ));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -242,8 +249,12 @@ pub enum TestServerErrorKind {
 ///
 /// fn advise(error: &TestServerError) -> &'static str {
 ///     match error.kind() {
-///         TestServerErrorKind::ExecutableNotFound => "select an installed tmux binary",
-///         TestServerErrorKind::CleanupFailed => "inspect the retained fixture directory",
+///         TestServerErrorKind::ExecutableNotFound => {
+///             "select an installed tmux binary"
+///         }
+///         TestServerErrorKind::CleanupFailed => {
+///             "inspect the retained fixture directory"
+///         }
 ///         _ => "report the fixture failure with its lifecycle stage",
 ///     }
 /// }
@@ -336,7 +347,9 @@ impl std::error::Error for TestServerError {}
 /// use std::time::Duration;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let fixture = TestServer::builder().lifecycle_timeout(Duration::from_secs(5)).start()?;
+/// let fixture = TestServer::builder()
+///     .lifecycle_timeout(Duration::from_secs(5))
+///     .start()?;
 /// assert!(fixture.daemon_pid() > 1);
 /// fixture.shutdown()?;
 /// # Ok(())
@@ -759,7 +772,11 @@ impl TestServer {
     /// let guard = libtmux_blocking::test::TestServer::new()?;
     /// let client = guard.server().clone();
     /// guard.shutdown()?;
-    /// assert!(client.cmd(libtmux_blocking::Command::new("list-sessions")).is_err());
+    /// assert!(
+    ///     client
+    ///         .cmd(libtmux_blocking::Command::new("list-sessions"))
+    ///         .is_err()
+    /// );
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// # }
     /// ```
@@ -849,7 +866,10 @@ impl TestServer {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// use std::time::Duration;
     ///
-    /// use libtmux_blocking::{Command, test::{DaemonState, TestServer, retry_until}};
+    /// use libtmux_blocking::{
+    ///     Command,
+    ///     test::{DaemonState, TestServer, retry_until},
+    /// };
     ///
     /// let mut guard = TestServer::new()?;
     /// guard.session("work")?;
@@ -859,8 +879,7 @@ impl TestServer {
     /// // for the process behind it, so this is a wait rather than a reading.
     /// retry_until(Duration::from_secs(5), || {
     ///     !guard.daemon_state().is_running()
-    /// })
-    /// ?;
+    /// })?;
     /// assert!(matches!(guard.daemon_state(), DaemonState::Gone(_)));
     ///
     /// guard.shutdown()?;
@@ -1139,7 +1158,9 @@ pub fn install_executable(path: &Path, script: &str) -> std::io::Result<()> {
 /// use std::time::Duration;
 ///
 /// // Nothing this old is in use, so nothing a running test owns is at risk.
-/// let reaped = libtmux_blocking::test::reap_abandoned_servers(Duration::from_secs(3600))?;
+/// let reaped = libtmux_blocking::test::reap_abandoned_servers(
+///     Duration::from_secs(3600),
+/// )?;
 /// println!("reaped {} abandoned fixtures", reaped.len());
 /// # Ok(())
 /// # }

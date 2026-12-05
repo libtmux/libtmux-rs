@@ -94,10 +94,11 @@ Put a checkout of the revision recorded by the API documentation at
 Rust toolchain file and program, then run the example.
 
 ```console
-$ mkdir src &&
-  cp libtmux-source/crates/libtmux-tokio/examples/api/consumer.toml Cargo.toml &&
+$ examples=libtmux-source/crates/libtmux-tokio/examples &&
+  mkdir src &&
+  cp "$examples/api/consumer.toml" Cargo.toml &&
   cp libtmux-source/rust-toolchain.toml rust-toolchain.toml &&
-  cp libtmux-source/crates/libtmux-tokio/examples/api_construction.rs src/main.rs &&
+  cp "$examples/api_construction.rs" src/main.rs &&
   cargo run --quiet
 ```
 

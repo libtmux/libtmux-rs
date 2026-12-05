@@ -39,7 +39,11 @@ use crate::{Command, Error, ObjectKind};
 ///         .command("exec /bin/sh"),
 ///     async |session| {
 ///         for client in server.clients().await? {
-///             println!("{} on {}", client.name().to_string_lossy(), client.tty().to_string_lossy());
+///             println!(
+///                 "{} on {}",
+///                 client.name().to_string_lossy(),
+///                 client.tty().to_string_lossy()
+///             );
 ///         }
 ///         assert_eq!(session.attached_client_count(), 0);
 ///         Ok::<_, Box<dyn std::error::Error>>(())
@@ -290,8 +294,8 @@ impl Client {
     /// snapshot comes back with the id rather than needing a listing after it.
     ///
     /// ```console
-    /// $ cargo test --package libtmux-tokio --all-features --test command_budget \
-    ///     asking_a_client
+    /// $ cargo test --package libtmux-tokio --all-features \
+    ///     --test command_budget asking_a_client
     /// ```
     ///
     /// # Errors
@@ -315,11 +319,15 @@ impl Client {
     /// # let version = server.capabilities().await?.tmux_version().clone();
     /// # let eligible = version.has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
     /// # if eligible {
-    /// let control = libtmux_tokio::control::ControlMode::attach(server, session.id()).await?;
+    /// let control =
+    ///     libtmux_tokio::control::ControlMode::attach(server, session.id())
+    ///         .await?;
     /// let client = server.clients().await?.into_iter()
-    ///     .find(|client| server.owns_control_client(client.pid())).ok_or("client disappeared")?;
+    ///     .find(|client| server.owns_control_client(client.pid()))
+    ///         .ok_or("client disappeared")?;
     ///
-    /// let attached = client.attached_session().await?.expect("it is attached");
+    /// let attached =
+    ///     client.attached_session().await?.expect("it is attached");
     /// assert_eq!(attached.id(), session.id());
     /// control.shutdown().await?;
     /// # }
@@ -558,8 +566,10 @@ impl Client {
     ///
     /// let fields = Client::filter_fields();
     /// for client in server.clients().await? {
-    ///     // The key table a client is in: `prefix` right after the prefix key.
-    ///     if let Some(table) = client.get(fields.client_key_table).available() {
+    ///     // The key table a client is in: `prefix` right after the prefix
+    ///     // key.
+    ///     if let Some(table) = client.get(fields.client_key_table)
+    ///         .available() {
     ///         println!("{client}: {}", table.to_string_lossy());
     ///     }
     /// }

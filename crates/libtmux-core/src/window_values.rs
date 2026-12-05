@@ -236,7 +236,8 @@ impl ResizeDirection {
 /// ```
 /// use libtmux_core::{JoinOptions, PaneSize, SplitDirection};
 ///
-/// let joined = JoinOptions::new(SplitDirection::Below).size(PaneSize::Cells(12));
+/// let joined =
+///     JoinOptions::new(SplitDirection::Below).size(PaneSize::Cells(12));
 /// assert_ne!(joined, JoinOptions::new(SplitDirection::Below));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

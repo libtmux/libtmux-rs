@@ -29,7 +29,9 @@ use crate::{Command, SplitDirection};
 ///
 /// let pane: PaneId = "%7".parse()?;
 /// let target = SplitTarget::Pane(PaneTarget::from(pane.clone()));
-/// assert!(matches!(target, SplitTarget::Pane(PaneTarget::Id(id)) if id == pane));
+/// assert!(
+///     matches!(target, SplitTarget::Pane(PaneTarget::Id(id)) if id == pane)
+/// );
 /// # Ok::<(), libtmux_core::IdParseError>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -249,7 +251,9 @@ impl SplitWindow {
     ///
     /// let mut plan = Plan::new();
     /// let session = plan.add(NewSession::new("above"));
-    /// plan.add(SplitWindow::new(session.window()).direction(SplitDirection::Above));
+    /// plan.add(
+    ///     SplitWindow::new(session.window()).direction(SplitDirection::Above),
+    /// );
     ///
     /// assert_eq!(plan.len(), 2);
     /// ```

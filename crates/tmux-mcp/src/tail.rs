@@ -60,7 +60,8 @@ const MAX_TAIL_OPENERS: usize = 1;
 ///
 /// fn retained_cursor(cursor: &Cursor) -> Result<(), &'static str> {
 ///     let encoded = cursor.encode();
-///     let decoded = Cursor::decode(&encoded).map_err(|_| "stored cursor changed")?;
+///     let decoded = Cursor::decode(&encoded)
+///         .map_err(|_| "stored cursor changed")?;
 ///     assert_eq!(&decoded, cursor);
 ///     Ok(())
 /// }

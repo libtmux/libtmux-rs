@@ -13,7 +13,10 @@ enum CaptureOutcome {
     Captured(Vec<u8>),
 }
 
-async fn capture(server: &Server, receipt: &CreatedSession) -> Result<CaptureOutcome, Error> {
+async fn capture(
+    server: &Server,
+    receipt: &CreatedSession,
+) -> Result<CaptureOutcome, Error> {
     let key = receipt.pane();
     let session = server.inspect_session(receipt).await?;
     let Some(pane) = session
@@ -66,14 +69,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Error::after_cleanup(Err(error), cleanup)
         }
     };
-    let captured = Error::after_cleanup(captured, blocking.close_ordinary().map_err(Error::from));
-    let captured = Error::after_cleanup(captured, runtime.block_on(server.shutdown()));
+    let captured = Error::after_cleanup(
+        captured,
+        blocking.close_ordinary().map_err(Error::from),
+    );
+    let captured =
+        Error::after_cleanup(captured, runtime.block_on(server.shutdown()));
     match captured? {
         CaptureOutcome::Captured(bytes) => {
             io::stdout().lock().write_all(&bytes)?;
             Ok(())
         }
-        CaptureOutcome::PaneAbsent => Err("the created pane was absent from its session".into()),
+        CaptureOutcome::PaneAbsent => {
+            Err("the created pane was absent from its session".into())
+        }
         CaptureOutcome::NotReady(readiness) => {
             Err(format!("pane readiness returned {readiness:?}").into())
         }

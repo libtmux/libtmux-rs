@@ -1,8 +1,9 @@
-//! Decode input arguments and encode sample acknowledgements without sending keys.
+//! Decode input arguments and encode acknowledgements without sending keys.
 
 use serde_json::{from_value, json, to_value};
 use tmux_mcp::{
-    Killed, PaneChanged, PasteTextArgs, Pasted, ResizePaneArgs, SendKeysArgs, Sent, Size,
+    Killed, PaneChanged, PasteTextArgs, Pasted, ResizePaneArgs, SendKeysArgs,
+    Sent, Size,
 };
 
 fn main() -> serde_json::Result<()> {
@@ -18,7 +19,8 @@ fn main() -> serde_json::Result<()> {
     };
     assert_eq!(to_value(sent)?["panes"], json!(["%3", "%5"]));
 
-    let request: PasteTextArgs = from_value(json!({"pane": "%3", "text": "λ"}))?;
+    let request: PasteTextArgs =
+        from_value(json!({"pane": "%3", "text": "λ"}))?;
     assert!(!request.enter);
     let pasted = Pasted {
         pane: request.pane,

@@ -18,7 +18,8 @@ use crate::{
 /// ```
 /// use libtmux_core::{CreationNonce, OrdinaryGenerationProbe};
 ///
-/// let probe = OrdinaryGenerationProbe::new(CreationNonce::from_bytes([0x42; 16]));
+/// let probe =
+///     OrdinaryGenerationProbe::new(CreationNonce::from_bytes([0x42; 16]));
 /// assert_eq!(probe.arguments()[0], "-N");
 /// ```
 pub struct OrdinaryGenerationProbe {
@@ -242,9 +243,19 @@ impl OrdinaryPaneProbe {
 /// use libtmux_core::{CreationNonce, OrdinaryPaneProbe};
 /// use std::path::Path;
 ///
-/// let probe = OrdinaryPaneProbe::new("%7".parse()?, CreationNonce::from_bytes([0; 16]));
-/// let report = b"unknown command: libtmux-pane:00000000000000000000000000000000:123,456,%7,24,3.4,0,0\n";
-/// let observed = probe.decode(Path::new("/tmp/recorded.sock"), Some(1), b"", report, false)?;
+/// let probe = OrdinaryPaneProbe::new(
+///     "%7".parse()?,
+///     CreationNonce::from_bytes([0; 16]),
+/// );
+/// let report = b"unknown command: libtmux-pane:\
+///     00000000000000000000000000000000:123,456,%7,24,3.4,0,0\n";
+/// let observed = probe.decode(
+///     Path::new("/tmp/recorded.sock"),
+///     Some(1),
+///     b"",
+///     report,
+///     false,
+/// )?;
 /// assert_eq!(observed.key().id().as_ref(), "%7");
 /// assert_eq!(observed.key().generation().pid(), 123);
 /// # Ok::<(), Box<dyn std::error::Error>>(())

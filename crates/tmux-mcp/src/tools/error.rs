@@ -21,7 +21,8 @@ use rmcp::model::{CallToolResult, ContentBlock, ErrorCode, ErrorData, IntoConten
 /// use rmcp::model::ErrorData;
 /// use tmux_mcp::ToolError;
 ///
-/// let error: ToolError = ErrorData::invalid_params("choose a listed pane", None).into();
+/// let error: ToolError =
+///     ErrorData::invalid_params("choose a listed pane", None).into();
 /// let detail = error.into_error_data();
 /// assert_eq!(detail.message, "choose a listed pane");
 /// ```

@@ -40,8 +40,14 @@ pub enum AccessMode {
 /// ```
 /// use libtmux_core::server_types::{Principal, parse_access_rule};
 ///
-/// assert_eq!(parse_access_rule("readers (G,R)")?.principal(), Principal::Group);
-/// assert_eq!(parse_access_rule("observer (R)")?.principal(), Principal::User);
+/// assert_eq!(
+///     parse_access_rule("readers (G,R)")?.principal(),
+///     Principal::Group
+/// );
+/// assert_eq!(
+///     parse_access_rule("observer (R)")?.principal(),
+///     Principal::User
+/// );
 /// # Ok::<(), libtmux_core::driver::Error>(())
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
