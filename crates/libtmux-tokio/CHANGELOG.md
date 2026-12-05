@@ -7,7 +7,11 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
-No entries for `libtmux-tokio`.
+### Added
+
+- `inspect` lists the session tree and `find` searches panes on a tmux
+  server supplied by a supervisor.
+  [PR #15](https://github.com/libtmux/libtmux-rs/pull/15)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
