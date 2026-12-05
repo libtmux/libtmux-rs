@@ -4,7 +4,10 @@ Notable changes to `libtmux-blocking`.
 
 ## Unreleased
 
-No entries for `libtmux-blocking`.
+### Fixed
+
+- `ControlEvents::shutdown` waits for the client PID registration and
+  persistent slot to be released before confirming a clean shutdown.
 
 ## 0.2.0-alpha.1 - 2026-11-29
 

@@ -27,12 +27,18 @@ version to avoid one.
 ### Changed
 
 - The Rust quick start tests an interactive greeter, from its first prompt
-  to its exit status. The example runs against a private tmux socket. (#238)
+  to its exit status. The example runs against a private tmux socket. (#239)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+
+### Fixed
+
+- Pane waits in the blocking and Tokio clients retry a confirmation
+  when tmux closes its client during shutdown. They return
+  `PaneWait::Dead` after the endpoint confirms the daemon has gone.
 
 ## 0.2.0-alpha.1 - 2026-11-29
 

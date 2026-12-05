@@ -275,6 +275,21 @@ async fn child_event(
 fn poll_child(pid: rustix::process::Pid, terminal: bool) -> rustix::io::Result<Option<ChildEvent>> {
     use rustix::process::{WaitId, WaitIdOptions, waitid};
 
+    if terminal {
+        // A stop is consumed once. An exited child can report ECHILD to a
+        // stop-only wait while its exit status is still available below.
+        let stopped = match waitid(
+            WaitId::Pid(pid),
+            WaitIdOptions::STOPPED | WaitIdOptions::NOHANG,
+        ) {
+            Ok(status) => status,
+            Err(rustix::io::Errno::CHILD) => None,
+            Err(error) => return Err(error),
+        };
+        if let Some(signal) = stopped.and_then(|status| status.stopping_signal()) {
+            return Ok(Some(ChildEvent::Stopped(signal)));
+        }
+    }
     // Keep the exited leader waitable while its process group and pipes drain.
     let exit = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
     if let Some(status) = waitid(WaitId::Pid(pid), exit)? {
@@ -282,17 +297,6 @@ fn poll_child(pid: rustix::process::Pid, terminal: bool) -> rustix::io::Result<O
             .exit_status()
             .unwrap_or_else(|| 128 + status.terminating_signal().unwrap_or(1));
         return Ok(Some(ChildEvent::Exited(code)));
-    }
-    // Consume each stop once. Repeating an old stop can suspend the CLI
-    // again after the shell has already returned the terminal to it.
-    if terminal {
-        let stopped = waitid(
-            WaitId::Pid(pid),
-            WaitIdOptions::STOPPED | WaitIdOptions::NOHANG,
-        )?;
-        return Ok(stopped
-            .and_then(|status| status.stopping_signal())
-            .map(ChildEvent::Stopped));
     }
     Ok(None)
 }
@@ -340,7 +344,15 @@ mod tests {
             .unwrap(),
             super::ChildEvent::Exited(23)
         ));
+        assert!(matches!(
+            super::poll_child(pid, true),
+            Ok(Some(super::ChildEvent::Exited(23)))
+        ));
         assert_eq!(child.wait().await.unwrap().code(), Some(23));
+        assert!(matches!(
+            super::poll_child(pid, true),
+            Err(rustix::io::Errno::CHILD)
+        ));
     }
 
     #[test]

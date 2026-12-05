@@ -3,9 +3,10 @@
 #![cfg(feature = "test-support")]
 #![allow(clippy::expect_used)]
 
+use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
-use libtmux_tokio::test::{TestServer, scaled};
+use libtmux_tokio::test::{TestServer, retry_until, scaled};
 use libtmux_tokio::{Command, Error, NewSession, Pane, PaneWait, Server};
 
 async fn waiting_pane(guard: &TestServer) -> Pane {
@@ -99,7 +100,7 @@ fn incomplete_client(
     libtmux_tokio::test::install_executable(
         &wrapper,
         &format!(
-            "#!/bin/sh\nfor argument; do\n  case \"$argument\" in libtmux-pane:*) {confirmation_action} ;; esac\ndone\ncase \" $* \" in\n  *' -N -C if-shell '*) {quoted} \"$@\" | sed '$d' ;;\n  *) exec {quoted} \"$@\" ;;\nesac\n"
+            "#!/bin/sh\ntmux={quoted}\nfor argument; do\n  case \"$argument\" in libtmux-pane:*) {confirmation_action} ;; esac\ndone\ncase \" $* \" in\n  *' -N -C if-shell '*) \"$tmux\" \"$@\" | sed '$d' ;;\n  *) exec \"$tmux\" \"$@\" ;;\nesac\n"
         ),
     )
     .expect("native stdout filter is executable");
@@ -147,6 +148,105 @@ async fn an_incomplete_control_eof_after_server_death_is_dead() {
     );
     client.shutdown().await.expect("filtered client stops");
     let _ = guard.shutdown().await;
+}
+
+#[tokio::test]
+async fn loss_of_a_confirmation_client_during_graceful_shutdown_is_rechecked() {
+    let guard = TestServer::new().await.expect("tmux starts");
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let armed = directory.path().join("armed");
+    let observed = directory.path().join("first-status");
+    let first_stdout = directory.path().join("first-stdout");
+    let first_stderr = directory.path().join("first-stderr");
+    let held =
+        UnixStream::connect(guard.server().socket_path()).expect("idle native peer connects");
+    let client = incomplete_client(
+        &guard,
+        directory.path(),
+        &format!(
+            r#"if [ -f '{armed}' ] && [ ! -f '{observed}' ]; then
+    "$tmux" "$@" > '{stdout}' 2> '{stderr}'
+    status=$?
+    cat '{stdout}'
+    cat '{stderr}' >&2
+    printf '%s' "$status" > '{observed}'
+    exit "$status"
+  fi"#,
+            armed = armed.display(),
+            observed = observed.display(),
+            stdout = first_stdout.display(),
+            stderr = first_stderr.display(),
+        ),
+    );
+    let pane = filtered_pane(&guard, &client).await;
+    capture_hook(guard.server(), "kill-server").await;
+    std::fs::write(&armed, []).expect("track the confirmation after capture");
+    // The idle connection keeps tmux in its shutdown loop until the ordinary
+    // confirmation client has observed it closing new connections.
+    let (seen, released) = tokio::join!(
+        pane.wait_for_text("never-printed", scaled(Duration::from_secs(5))),
+        async {
+            let result = retry_until(Duration::from_secs(3), async || observed.is_file()).await;
+            drop(held);
+            result
+        }
+    );
+    released.expect("the native confirmation returned before releasing the peer");
+    assert_eq!(std::fs::read(&observed).expect("exit status"), b"1");
+    assert!(
+        std::fs::read(&first_stdout)
+            .expect("native stdout")
+            .is_empty()
+    );
+    assert_eq!(
+        std::fs::read(&first_stderr).expect("native stderr"),
+        b"server exited unexpectedly\n"
+    );
+    assert_eq!(
+        seen.expect("selected endpoint absence is confirmed"),
+        PaneWait::Dead
+    );
+    client.shutdown().await.expect("filtered client stops");
+    guard.shutdown().await.expect("foreground daemon is reaped");
+}
+
+#[tokio::test]
+async fn a_pathless_confirmation_reply_does_not_establish_server_death() {
+    let guard = TestServer::new().await.expect("tmux starts");
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let armed = directory.path().join("armed");
+    let first = directory.path().join("first");
+    let retried = directory.path().join("retried");
+    let client = incomplete_client(
+        &guard,
+        directory.path(),
+        &format!(
+            r"if [ -f '{armed}' ]; then
+    if [ ! -f '{first}' ]; then
+      : > '{first}'
+      printf 'server exited unexpectedly\n' >&2
+      exit 1
+    fi
+    : > '{retried}'
+  fi",
+            armed = armed.display(),
+            first = first.display(),
+            retried = retried.display(),
+        ),
+    );
+    let pane = filtered_pane(&guard, &client).await;
+    std::fs::write(armed, []).expect("intercept the first confirmation after capture");
+    let error = pane
+        .wait_for_text("never-printed", scaled(Duration::from_secs(5)))
+        .await
+        .expect_err("the live incomplete capture stays an error");
+    assert!(retried.is_file(), "the same live endpoint was rechecked");
+    assert!(
+        matches!(error, Error::CoreOperation { source } if matches!(source.as_ref(), libtmux_core::Error::FramedRead))
+    );
+    assert!(guard.server().check_alive().await.is_ok());
+    client.shutdown().await.expect("filtered client stops");
+    guard.shutdown().await.expect("fixture closes");
 }
 
 #[tokio::test]
