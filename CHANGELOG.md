@@ -43,6 +43,8 @@ version to avoid one.
 - `Server::daemon_capabilities` reports the features and workarounds for
   the connected daemon's tmux version. MCP exposes the same release rules
   through `get_tmux_capabilities`. (#158, #259)
+- `install_executable_bytes` preserves non-UTF-8 fixture script bytes through
+  the readiness check in both native clients. (#262)
 
 ### Changed
 
