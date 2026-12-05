@@ -19,8 +19,17 @@ from pathlib import Path
 WIDTH = 80
 CONFIG = Path(".github/example-width.toml")
 FENCE = re.compile(r"^\s*(?P<mark>`{3,}|~{3,})\s*(?P<info>[^`\s].*?)?\s*$")
+QUOTE = re.compile(r"^ {0,3}>[ \t]?")
 LINE_DOC = re.compile(r"(?m)^\s*//(?:/(?!/)|!) ?(?P<body>[^\n]*)$")
 RAW_DOC = re.compile(r'\bdoc\s*=\s*r(?P<hashes>\#*)"(?P<body>.*?)"(?P=hashes)', re.DOTALL)
+RUST_TOKENS = re.compile(
+    r'\b(?:b|c)?r(?P<hashes>\#*)"[\s\S]*?"(?P=hashes)'
+    r'|"(?:\\[\s\S]|[^"\\])*"'
+    r"|'(?:\\.|[^'\\])'"
+    r"|//[^\n]*|(?P<block>/\*(?P<doc>!|\*(?![*/]))?)"
+)
+BLOCK_EDGE = re.compile(r"/\*|\*/")
+DOC_STAR = re.compile(r"^[ \t]*\*(?:[ \t]|$)")
 LIST_ITEM = re.compile(r"^\s*(?:[-+*]|\d+[.)])[ \t]+")
 RUST = {"rust", "no_run", "ignore", "compile_fail", "should_panic", "edition2024"}
 CONSOLES = {"console", "shell-session", "pycon"}
@@ -66,6 +75,17 @@ def visible(body: list[tuple[int, str]], language: str) -> Iterator[tuple[int, s
         yield number, line
 
 
+def unquote(line: str, limit: int | None = None) -> tuple[int, str]:
+    depth = 0
+    while limit is None or depth < limit:
+        marker = QUOTE.match(line)
+        if marker is None:
+            break
+        depth += 1
+        line = line[marker.end() :]
+    return depth, line
+
+
 def code_lines(
     lines: Iterable[tuple[int, str]], *, rustdoc: bool = False
 ) -> Iterator[tuple[int, str]]:
@@ -73,8 +93,19 @@ def code_lines(
     body: list[tuple[int, str]] = []
     after_break = True
     indented = pre = False
-    list_content = 0
-    for number, line in lines:
+    list_content = quote_depth = 0
+    for number, source in lines:
+        # Inside a fence, only the enclosing quote prefixes are markup.
+        depth, line = unquote(source, quote_depth if fence or pre else None)
+        if depth != quote_depth:
+            if fence:
+                yield from visible(body, language)
+                fence = ""
+                body.clear()
+            quote_depth = depth
+            after_break = True
+            indented = pre = False
+            list_content = 0
         marker = FENCE.fullmatch(line)
         if fence:
             if marker and marker["mark"].startswith(fence) and not marker["info"]:
@@ -118,11 +149,38 @@ def code_lines(
 
 
 def markdown_lines(source: str) -> Iterator[tuple[int, str]]:
-    yield from code_lines(enumerate(source.splitlines(), 1))
+    lines = source.splitlines()
+    for number, _ in code_lines(enumerate(lines, 1)):
+        yield number, lines[number - 1]
+
+
+def block_docs(source: str) -> Iterator[tuple[int, list[str]]]:
+    """Find outer and inner Rust block docs, skipping strings and ordinary comments."""
+    position = 0
+    while token := RUST_TOKENS.search(source, position):
+        position = token.end()
+        if token["block"] is None:
+            continue
+        depth = 1
+        for edge in BLOCK_EDGE.finditer(source, position):
+            depth += 1 if edge[0] == "/*" else -1
+            if depth == 0:
+                position = edge.end()
+                break
+        else:
+            return
+        if token["doc"] is None:
+            continue
+        start = source.count("\n", 0, token.end()) + 1
+        lines = source[token.end() : edge.start()].splitlines()
+        if all(not line.strip() or DOC_STAR.match(line) for line in lines[1:]):
+            lines = [DOC_STAR.sub("", line) for line in lines]
+        yield start, lines
 
 
 def rustdoc_lines(source: str) -> Iterator[tuple[int, str]]:
     lines = source.splitlines()
+    visible_numbers: set[int] = set()
     comments = (
         (number, match["body"])
         for number, line in enumerate(lines, 1)
@@ -131,11 +189,21 @@ def rustdoc_lines(source: str) -> Iterator[tuple[int, str]]:
     for _, block in itertools.groupby(
         enumerate(comments), key=lambda entry: entry[1][0] - entry[0]
     ):
-        for number, _ in code_lines((line for _, line in block), rustdoc=True):
-            yield number, lines[number - 1]
+        visible_numbers.update(
+            number for number, _ in code_lines((line for _, line in block), rustdoc=True)
+        )
+    for start, block_lines in block_docs(source):
+        visible_numbers.update(
+            number for number, _ in code_lines(enumerate(block_lines, start), rustdoc=True)
+        )
     for match in RAW_DOC.finditer(source):
         start = source.count("\n", 0, match.start("body")) + 1
-        yield from code_lines(enumerate(match["body"].splitlines(), start), rustdoc=True)
+        visible_numbers.update(
+            number
+            for number, _ in code_lines(enumerate(match["body"].splitlines(), start), rustdoc=True)
+        )
+    for number in sorted(visible_numbers):
+        yield number, lines[number - 1]
 
 
 def example_directory(path: Path) -> Path | None:
@@ -189,7 +257,8 @@ def check_files(
         for number, line in candidates:
             line = line.rstrip()
             width = columns(line)
-            if width <= WIDTH or URL.fullmatch(LINE_DOC.sub(r"\g<body>", line).strip()):
+            _, content = unquote(DOC_STAR.sub("", LINE_DOC.sub(r"\g<body>", line)))
+            if width <= WIDTH or URL.fullmatch(content.strip()):
                 continue
             if (path, line) in allow:
                 seen.add((path, line))

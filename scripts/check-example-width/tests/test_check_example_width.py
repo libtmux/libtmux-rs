@@ -55,6 +55,74 @@ def test_rustdoc_keeps_the_source_indent_and_skips_hidden_setup() -> None:
     ]
 
 
+def test_fences_inside_block_quotes_keep_source_positions() -> None:
+    page = f"""> ~~~rust
+> let quoted = "{WIDE}";
+> ~~~
+
+  > > ```console
+  > > $ command {WIDE}
+  > > {WIDE}
+  > > ```
+
+```text
+> ```rust
+> {WIDE}
+```
+"""
+    assert list(check.markdown_lines(page)) == [
+        (2, f'> let quoted = "{WIDE}";'),
+        (6, f"  > > $ command {WIDE}"),
+    ]
+
+
+def test_a_fence_ends_at_the_block_quote_boundary() -> None:
+    page = f"""> ```rust
+> {WIDE}
+
+Plain paragraph {WIDE}
+
+```rust
+> code can start with a Markdown quote marker
+```
+"""
+    assert list(check.markdown_lines(page)) == [
+        (2, f"> {WIDE}"),
+        (7, "> code can start with a Markdown quote marker"),
+    ]
+
+
+@pytest.mark.parametrize(("start", "prefix"), [("/**", " * "), ("/*!", "")])
+def test_block_rustdoc_checks_visible_code(start: str, prefix: str) -> None:
+    source = f"""{start}
+{prefix}```rust
+{prefix}# hidden("{WIDE}");
+{prefix}let visible = "{WIDE}";
+{prefix}```
+*/
+"""
+    assert list(check.rustdoc_lines(source)) == [(4, f'{prefix}let visible = "{WIDE}";')]
+
+
+def test_block_rustdoc_ignores_markup_in_strings_and_ordinary_comments() -> None:
+    source = f"""const NOTE: &str = r#"
+/**
+```rust
+{WIDE}
+```
+*/
+"#;
+/* An ordinary block can contain a nested comment.
+/**
+```rust
+{WIDE}
+```
+*/
+*/
+"""
+    assert list(check.rustdoc_lines(source)) == []
+
+
 def test_allow_matches_exact_source_and_cannot_go_stale(tmp_path: Path) -> None:
     relative = Path("README.md")
     path = tmp_path / relative
