@@ -16,7 +16,12 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Added
+
+- Workspace loading accepts omitted and null windows and `cmd` directly
+  on a pane. Implicit panes inherit startup commands and the starting
+  directory. Pane search and the full tree show command text from mappings.
+  ([#193](https://github.com/libtmux/libtmux-rs/issues/193)) (#193)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
