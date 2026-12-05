@@ -73,6 +73,28 @@ macro_rules! empty_overrides {
             assert!(!session.options()$(.$wait)?.unwrap().contains_key(name));
         }
 
+        let empty_slot = "status-format[1]";
+        let absent_slot = "status-format[4]";
+        let filled_slot = "status-format[8]";
+        let filled_value = b"status-\xff \\377\n";
+        seed(fixture.socket_path(), &target, empty_slot, b"");
+        seed(fixture.socket_path(), &target, filled_slot, filled_value);
+
+        let names = session.option_names()$(.$wait)?.unwrap();
+        assert!(names.iter().any(|name| name == empty_slot));
+        assert!(!names.iter().any(|name| name == absent_slot));
+        assert!(names.iter().any(|name| name == filled_slot));
+        assert_eq!(
+            session.typed_option(absent_slot)$(.$wait)?.unwrap(),
+            None,
+            "an absent indexed slot reads as absent"
+        );
+        assert_eq!(session.typed_option(empty_slot)$(.$wait)?.unwrap(), None);
+        assert_eq!(
+            session.typed_option(filled_slot)$(.$wait)?.unwrap(),
+            Some(TmuxText::from_bytes(filled_value).into()),
+        );
+
         fixture.shutdown()$(.$wait)?.unwrap();
     }}
 }

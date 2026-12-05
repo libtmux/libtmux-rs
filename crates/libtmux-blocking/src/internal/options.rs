@@ -77,15 +77,14 @@ pub(crate) fn get(core: &Core, scope: Scope<'_>, name: &str) -> Result<Option<Tm
         return Ok(None);
     };
     let stdout = result.stdout();
-    if quoted {
-        return listed_text(stdout, name).map_err(|_| unreadable_option(name));
-    }
-    let value = stdout.strip_suffix(b"\n").unwrap_or(stdout);
-    // Some tmux releases also print LF for an unset array index.
-    if stdout.is_empty() || (value.is_empty() && name.contains('[')) {
-        return Ok(None);
-    }
-    Ok(Some(TmuxText::from_bytes(value)))
+    let value = if quoted {
+        listed_text(stdout, name).map_err(|_| unreadable_option(name))?
+    } else {
+        let raw = stdout.strip_suffix(b"\n").unwrap_or(stdout);
+        (!stdout.is_empty()).then(|| TmuxText::from_bytes(raw))
+    };
+    // tmux prints the same empty value for an unset or empty array slot.
+    Ok(value.filter(|value| !name.contains('[') || !value.as_bytes().is_empty()))
 }
 
 /// Read a scalar session option and its origin in one tmux invocation.
