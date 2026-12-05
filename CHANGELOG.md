@@ -24,6 +24,13 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::daemon_capabilities` reports features and workarounds for the
+  running daemon's tmux version in both native clients. The shared
+  registry supports offline lookup, and MCP exposes the same decisions
+  through `get_tmux_capabilities`. (#158)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
