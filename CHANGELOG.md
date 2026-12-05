@@ -26,6 +26,9 @@ version to avoid one.
 
 ### Changed
 
+- Crate releases reuse a passing `just check` from `master` on the tagged
+  commit and check for unpublished workspace dependencies before building.
+  (#95)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
