@@ -10,7 +10,7 @@ use std::process::{Command as Native, Output};
 use std::time::Duration;
 
 use libtmux_tokio::control::ControlMode;
-use libtmux_tokio::test::{TestServer, install_executable, retry_until};
+use libtmux_tokio::test::{TestServer, install_executable, retry_until, scaled};
 use libtmux_tokio::{Command, Error, Server};
 
 fn modern() -> PathBuf {
@@ -551,25 +551,36 @@ os.execv(modern,[modern,*sys.argv[1:]])
     guard.shutdown().await.expect("fixture closes");
 }
 
-fn delayed_opening_server(guard: &TestServer, directory: &Path, timeout: Duration) -> Server {
+fn delayed_opening_server(
+    guard: &TestServer,
+    directory: &Path,
+    timeout: Duration,
+    probe_delay: Duration,
+    opening_delay: Duration,
+) -> Server {
     let wrapper = directory.join("tmux");
     let script = format!(
         r"#!/usr/bin/python3
 import os,sys,pathlib,time
 root=pathlib.Path({root})
 binary={binary}
-if any(a.startswith('libtmux-control-challenge:') for a in sys.argv):
+delayed=(root/'delay-opening').is_file()
+if delayed and any(a.startswith('libtmux-control-challenge:') for a in sys.argv):
  counter=root/'probes'
  count=int(counter.read_text())+1 if counter.exists() else 1
  counter.write_text(str(count))
- time.sleep(.15)
-if '-C' in sys.argv and 'attach' in sys.argv:
- (root/'control.pid').write_text(str(os.getpid()))
- if (root/'mode').read_text() == 'slow': time.sleep(.55)
+ time.sleep({probe_delay})
+if delayed and '-C' in sys.argv and 'attach' in sys.argv:
+ record=root/'starting.pid'
+ record.write_text(str(os.getpid()))
+ record.replace(root/'control.pid')
+ time.sleep({opening_delay})
 os.execv(binary,[binary,*sys.argv[1:]])
 ",
         root = serde_json::to_string(directory).expect("root"),
         binary = serde_json::to_string(&executable(guard)).expect("binary"),
+        probe_delay = probe_delay.as_secs_f64(),
+        opening_delay = opening_delay.as_secs_f64(),
     );
     install_python(&wrapper, &script);
     Server::builder()
@@ -581,6 +592,37 @@ os.execv(binary,[binary,*sys.argv[1:]])
         .expect("bounded control client")
 }
 
+async fn assert_opening_timeout(result: Result<ControlMode, Error>) {
+    let error = match result {
+        Ok(control) => {
+            control.shutdown().await.expect("unexpected control closes");
+            None
+        }
+        Err(error) => Some(error),
+    }
+    .expect("opening must use the remaining acquisition budget");
+    assert!(
+        matches!(
+            error,
+            Error::ControlMode {
+                kind: libtmux_tokio::ControlModeErrorKind::TimedOut,
+                ..
+            }
+        ),
+        "opening must time out in the control actor, got {error:?}"
+    );
+    assert_eq!(error.kind(), libtmux_tokio::ErrorKind::Timeout);
+    assert!(!error.is_transient(), "the connection must be reacquired");
+}
+
+fn assert_opening_reaped(directory: &Path) {
+    let pid = std::fs::read_to_string(directory.join("control.pid"))
+        .expect("the delayed control process started")
+        .parse()
+        .expect("complete PID");
+    assert!(!process_exists(pid), "the control process was reaped");
+}
+
 #[tokio::test]
 async fn real_tmux_compat_optional_control_opening_shares_the_acquisition_deadline() {
     let Some(guard) = qualified_fixture().await else {
@@ -588,74 +630,52 @@ async fn real_tmux_compat_optional_control_opening_shares_the_acquisition_deadli
     };
     let session = guard.session("keeper").await.expect("session");
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned opening witness");
-    std::fs::write(directory.path().join("mode"), "slow").expect("slow opening");
-    let server = delayed_opening_server(&guard, directory.path(), Duration::from_millis(700));
-    let started = std::time::Instant::now();
-    let result = ControlMode::attach(&server, session.id()).await;
-    let elapsed = started.elapsed();
-    let timed_out = matches!(
-        &result,
-        Err(Error::ControlMode {
-            kind: libtmux_tokio::ControlModeErrorKind::TimedOut,
-            ..
-        })
-    );
-    let kind = result.as_ref().err().map(Error::kind);
-    let retryable = result.as_ref().err().is_some_and(Error::is_transient);
-    if let Ok(control) = result {
-        control.shutdown().await.expect("unexpected control closes");
-    }
+    std::fs::write(directory.path().join("delay-opening"), b"").expect("delay the first opening");
+    let budget = scaled(Duration::from_secs(3));
+    let server =
+        delayed_opening_server(&guard, directory.path(), budget, budget / 4, budget / 4 * 3);
+    assert_opening_timeout(ControlMode::attach(&server, session.id()).await).await;
     let probes = std::fs::read_to_string(directory.path().join("probes")).expect("probe count");
-    let pid = std::fs::read_to_string(directory.path().join("control.pid"))
-        .ok()
-        .and_then(|pid| pid.parse::<u32>().ok());
-    let reaped = pid.is_some_and(|pid| !process_exists(pid));
-    let retained = carriers(guard.socket_path());
+    assert_eq!(probes, "2", "both metadata probes completed before -C");
+    assert_opening_reaped(directory.path());
+    assert!(carriers(guard.socket_path()).is_empty(), "carrier removed");
     let clients = guard.server().clients().await.expect("native clients");
-    std::fs::write(directory.path().join("mode"), "ready").expect("ordinary opening");
+    assert!(
+        clients.is_empty(),
+        "timed-out client is no longer registered"
+    );
+    let windows = session.windows().await.expect("ordinary topology");
+    assert_eq!(windows.len(), 1, "opening did not mutate the session");
+    server.shutdown().await.expect("client closes");
+    guard.shutdown().await.expect("fixture closes");
+}
+
+#[tokio::test]
+async fn real_tmux_compat_optional_control_reopens_after_timed_out_startup() {
+    let Some(guard) = qualified_fixture().await else {
+        return;
+    };
+    let session = guard.session("keeper").await.expect("session");
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned opening witness");
+    let delay = directory.path().join("delay-opening");
+    std::fs::write(&delay, b"").expect("stall the first opening");
+    let budget = scaled(Duration::from_secs(3));
+    let server =
+        delayed_opening_server(&guard, directory.path(), budget, Duration::ZERO, budget * 2);
+    assert_opening_timeout(ControlMode::attach(&server, session.id()).await).await;
+    assert_opening_reaped(directory.path());
+    std::fs::remove_file(delay).expect("restore normal startup");
+
     let reusable = ControlMode::attach(&server, session.id())
         .await
         .expect("capacity is returned");
-    assert!(
-        guard
-            .server()
-            .cmd(
-                Command::new("set-hook")
-                    .arg("-g")
-                    .arg("after-display-message")
-                    .arg("run-shell 'sleep .5'"),
-            )
-            .await
-            .expect("delayed display hook configured")
-            .success()
-    );
-    let steady_started = std::time::Instant::now();
+    tokio::time::sleep(budget).await;
     let steady = reusable
         .send(Command::new("display-message").arg("-p").arg("steady"))
         .await
         .expect("steady-state command keeps its own full timeout");
-    assert!(
-        steady_started.elapsed() >= Duration::from_millis(450),
-        "the hook consumed more than the remaining acquisition budget"
-    );
+    assert!(steady.succeeded());
     reusable.shutdown().await.expect("reused client closes");
-    let windows = session.windows().await.expect("ordinary topology");
     server.shutdown().await.expect("client closes");
     guard.shutdown().await.expect("fixture closes");
-    assert!(
-        timed_out,
-        "opening must use the remaining acquisition budget: {elapsed:?}"
-    );
-    assert_eq!(probes, "2", "both metadata probes completed before -C");
-    assert!(pid.is_some(), "the delayed control process was started");
-    assert!(reaped, "the timed-out control process was reaped");
-    assert!(retained.is_empty(), "the timed-out carrier was removed");
-    assert!(
-        clients.is_empty(),
-        "the timed-out client is no longer registered"
-    );
-    assert_eq!(kind, Some(libtmux_tokio::ErrorKind::Timeout));
-    assert!(!retryable, "the failed connection must be reacquired");
-    assert!(steady.succeeded());
-    assert_eq!(windows.len(), 1, "opening did not mutate the session");
 }
