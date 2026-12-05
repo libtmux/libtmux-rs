@@ -465,7 +465,7 @@ def registry_patches(staged: Mapping[str, Path]) -> str:
 
 
 def readme_program(crate: Path, client: str) -> str:
-    """Copy a complete reader from its staged crate README."""
+    """Copy the Rust block as it appears in the packaged Markdown."""
     blocks = re.findall(
         rf"<!-- {re.escape(client)}-example -->\s*```rust,no_run\n(.*?)\n```\s*"
         rf"<!-- /{re.escape(client)}-example -->",
@@ -474,17 +474,21 @@ def readme_program(crate: Path, client: str) -> str:
     )
     if len(blocks) != 1:
         raise ValueError(f"expected one complete {client} README program")
-    return (
-        "\n".join(
-            line for line in blocks[0].splitlines() if line != "#" and not line.startswith("# ")
-        )
-        + "\n"
+    return blocks[0] + "\n"
+
+
+def rustdoc_program(crate: Path, client: str) -> str:
+    """Copy the rendered feature-gated program, omitting Rustdoc's hidden lines."""
+    return "".join(
+        line
+        for line in readme_program(crate, client).splitlines(keepends=True)
+        if line != "#\n" and not line.startswith("# ")
     )
 
 
 def native_workflow_program(crate: Path) -> str:
     """Require the published README workflow to match its complete example file."""
-    source = readme_program(crate, "native-workflow")
+    source = rustdoc_program(crate, "native-workflow")
     if source != (crate / "examples/native_workflow.rs").read_text():
         raise ValueError("native workflow README and example source differ")
     return source
@@ -731,7 +735,7 @@ def consume(
             "blocking-query",
             "libtmux-blocking",
             [],
-            readme_program(staged["libtmux-blocking"], "blocking-query"),
+            rustdoc_program(staged["libtmux-blocking"], "blocking-query"),
             b"wide active panes: 1 of 2\nsession contains build: true\n",
         ),
         (
