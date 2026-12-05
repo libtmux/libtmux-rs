@@ -7,7 +7,11 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
-No entries for `libtmux-tokio`.
+### Changed
+
+- **Breaking.** `Server::daemon_version` returns `ServerGone` for an
+  ordinary socket without a daemon. Use `Server::capabilities` to read
+  the executable version before starting a session. (#220)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
