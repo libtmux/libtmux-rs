@@ -13,9 +13,9 @@ way `public-api.txt` records the public surface.
 `--check` reads the recorded ledger and the catalog and fails when they
 disagree. Regenerating needs a tmux checkout; checking does not.
 
-    format-coverage.py --check
-    format-coverage.py --check-source TMUX_SOURCE
-    format-coverage.py TMUX_SOURCE          # rerecord the ledger
+    format_coverage.py --check
+    format_coverage.py --check-source TMUX_SOURCE
+    format_coverage.py TMUX_SOURCE          # rerecord the ledger
 """
 
 from __future__ import annotations
@@ -200,7 +200,7 @@ if __name__ == "__main__":
         raise SystemExit(check_source(pathlib.Path(sys.argv[2])))
     if len(sys.argv) != 2:
         print(
-            "usage: format-coverage.py (--check | --check-source <tmux source> | <tmux source>)",
+            "usage: format_coverage.py (--check | --check-source <tmux source> | <tmux source>)",
             file=sys.stderr,
         )
         raise SystemExit(2)

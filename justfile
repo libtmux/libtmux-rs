@@ -328,12 +328,12 @@ changelogs:
 # Report formats tmux publishes that the catalog does not carry
 [group: 'docs']
 format-coverage-check:
-    uv run scripts/format-coverage.py --check
+    uv run scripts/format-coverage/format_coverage.py --check
 
 # Rerecord the ledger against a tmux checkout
 [group: 'release']
 format-coverage source:
-    uv run scripts/format-coverage.py {{ source }}
+    uv run scripts/format-coverage/format_coverage.py {{ source }}
 
 # rustdoc attaches prose to whatever item follows it and never checks that the
 # two match, so a block inserted one line too high gives a type its
