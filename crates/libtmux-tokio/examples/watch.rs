@@ -45,7 +45,7 @@ async fn watch(
         while let Some(event) = events.next_event().await {
             match event? {
                 Event::WindowAdded { window } => {
-                    println!("  <- window {window} appeared")
+                    println!("  <- window {window} appeared");
                 }
                 Event::WindowRenamed { window, name } => {
                     println!(
