@@ -26,6 +26,9 @@ version to avoid one.
 
 ### Changed
 
+- Pane waits in both clients honor the caller’s deadline during capture
+  and between polls. A zero timeout still checks the pane once. (#202)
+
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
