@@ -26,8 +26,8 @@ workspace dependencies on crates.io before any build.
 
 `registry` checks the staged archive against any existing crates.io entry for
 the tagged version. It writes `published=true` if the SHA-256 checksums match,
-and `published=false` if the version is absent. A checksum conflict or failed
-lookup stops the release.
+and `published=false` if the version is absent and the matching changelog
+section has notes. A checksum conflict or failed lookup stops the release.
 
 `attach` uploads the crate to the GitHub release of the tag, and creates the
 release first when it does not exist. It is idempotent, because a dispatch
@@ -98,17 +98,60 @@ def check_manifest(target: Target, metadata: str) -> None:
         )
 
 
+def changelog_sections(text: str) -> dict[str, str]:
+    """Read second-level release headings and retain their Markdown bodies."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] = []
+    fence = ""
+    for line in text.splitlines():
+        marker = re.sub(r"^ {0,3}", "", line, count=1)
+        if fence:
+            if re.fullmatch(rf"{re.escape(fence[0])}{{{len(fence)},}}[ \t]*", marker):
+                fence = ""
+        elif match := re.match(r"^(`{3,}|~{3,})", marker):
+            fence = match[1]
+        elif line.startswith("## "):
+            heading = line[3:].split(" - ", 1)[0]
+            if heading in sections:
+                raise ReleaseError(f"duplicate changelog section {heading}")
+            current = []
+            sections[heading] = current
+            continue
+        current.append(line)
+    return {version: "\n".join(lines).strip() for version, lines in sections.items()}
+
+
+def release_notes(target: Target) -> str:
+    """Select the crate's release notes, including historical independent crate versions."""
+    root = Path(__file__).resolve().parents[2]
+    changelog = root / "crates" / target.package / "CHANGELOG.md"
+    sections = changelog_sections(changelog.read_text())
+    heading = f"{target.package} {target.version}"
+    if heading not in sections:
+        heading = target.version
+        overview = changelog_sections((root / "CHANGELOG.md").read_text())
+        for group_version, body in overview.items():
+            if re.search(
+                rf"(?:^|; )`{re.escape(target.package)}` is {re.escape(target.version)}[.,](?:\s|$)",
+                body,
+                re.MULTILINE,
+            ):
+                heading = group_version
+                break
+    notes = sections.get(heading)
+    if not notes:
+        raise ReleaseError(f"no changelog notes for {target.package} {target.version}")
+    return notes
+
+
 def release_commands(
     tag: str, target: Target, crate_file: str, repository: str, exists: bool
 ) -> list[str]:
     """The `gh release` command that attaches the crate, as an argument list."""
     if exists:
         return ["gh", "release", "upload", tag, crate_file, "--repo", repository, "--clobber"]
-    notes = f"`{target.package}` {target.version}. See crates/{target.package}/CHANGELOG.md for what changed."
-    flags: list[str] = []
-    if "-" in target.version:
-        notes += " This is a prerelease."
-        flags.append("--prerelease")
+    notes = release_notes(target)
+    flags = ["--prerelease"] if "-" in target.version else []
     return [
         "gh",
         "release",
@@ -344,8 +387,10 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
             if argv[0] == "target":
                 lines = f"package={target.package}\nversion={target.version}\ncrate_file={target.crate_file}\n"
             else:
-                published = "true" if registry_matches(target) else "false"
-                lines = f"published={published}\n"
+                published = registry_matches(target)
+                if not published:
+                    release_notes(target)
+                lines = f"published={str(published).lower()}\n"
             write_outputs(lines, environ)
             return 0
         if len(argv) == 5 and argv[0] == "attach":

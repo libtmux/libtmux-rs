@@ -188,8 +188,9 @@ tooling, and each release's opening version summary.
   MSRV raise with both versions.
 - Use absolute links inside crate changelogs because `just package` refuses
   links to files the crate tarball does not ship.
-- GitHub release notes brief upgraders on breaking changes, new capability, and
-  measured effects without emoji, linking the changelog rather than pasting it.
+- Automated crate releases use the notes from the matching package changelog
+  section. Handwritten upgrade summaries link to that section and describe
+  breaking changes, new capabilities and measured effects.
 
 ## Commit messages
 

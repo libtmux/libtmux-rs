@@ -137,9 +137,9 @@ jobs:
           PACKAGE: ${{ steps.target.outputs.package }}
         run: cargo package --package "$PACKAGE" --locked
 
-      # First uploads use an API token. Match the registry checksum before
-      # attesting the archive and attaching it to the release.
-      - name: Check for an existing upload on crates.io
+      # Match an existing upload against the archive. A new upload requires
+      # release notes for the selected version before attestation and publication.
+      - name: Check the registry and release notes
         id: registry
         env:
           TAG: ${{ github.ref_name }}

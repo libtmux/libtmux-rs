@@ -7,6 +7,7 @@ import json
 import pathlib
 import subprocess
 from email.message import Message
+from pathlib import Path
 from typing import Any
 from urllib import request
 from urllib.error import HTTPError, URLError
@@ -362,6 +363,73 @@ def test_registry_requires_a_staged_crate_even_for_an_unpublished_version(
     assert not output.exists()
 
 
+@pytest.mark.parametrize(
+    ("notes", "published", "diagnostic"),
+    [
+        ("## 0.2.0-alpha.1\n\nThe package notes.\n", False, ""),
+        ("## Unreleased\n\nUnreleased notes.\n", False, "no changelog notes"),
+        ("## 0.2.0-alpha.1\n\n", False, "no changelog notes"),
+        (
+            "## tmux-mcp 0.2.0-alpha.1\n\n## 0.2.0-alpha.1\nWorkspace notes.\n",
+            False,
+            "no changelog notes",
+        ),
+        (
+            "## 0.2.0-alpha.1\nFirst.\n## 0.2.0-alpha.1\nSecond.",
+            False,
+            "duplicate changelog section",
+        ),
+        ("## Unreleased\n\nUnreleased notes.\n", True, ""),
+    ],
+    ids=["valid", "missing", "empty", "empty-crate-section", "duplicate", "retry"],
+)
+def test_registry_authorizes_new_publication_only_with_release_notes(
+    notes: str,
+    published: bool,
+    diagnostic: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def lookup(query: request.Request, *, timeout: int) -> RegistryResponse:
+        assert query.full_url == VERSION_URL
+        assert timeout > 0
+        if published:
+            return RegistryResponse(registry_version())
+        raise HTTPError(query.full_url, 404, "Not Found", Message(), None)
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        release_crate, "__file__", str(tmp_path / "scripts/release-crate/helper.py")
+    )
+    monkeypatch.setattr(request, "urlopen", lookup)
+    (tmp_path / "CHANGELOG.md").write_text("# Changelog\n")
+    changelog = tmp_path / "crates/tmux-mcp/CHANGELOG.md"
+    changelog.parent.mkdir(parents=True)
+    changelog.write_text(notes)
+    archive = tmp_path / "target/package/tmux-mcp-0.2.0-alpha.1.crate"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"abc")
+    output = tmp_path / "output"
+    tag = "tmux-mcp@v0.2.0-alpha.1"
+    recorder = Recorder(view_status=0)
+
+    result = release_crate.main(["registry", tag], {"GITHUB_OUTPUT": str(output)}, recorder)
+    report = capsys.readouterr()
+    if diagnostic:
+        assert result == 1
+        assert not output.exists()
+        assert report.out == ""
+        assert diagnostic in report.err
+        return
+    assert result == 0
+    assert output.read_text() == f"published={str(published).lower()}\n"
+    if published:
+        args = ["attach", tag, "tmux-mcp", "0.2.0-alpha.1", str(archive)]
+        assert release_crate.main(args, {"GITHUB_REPOSITORY": "local/fixture"}, recorder) == 0
+        assert recorder.commands[-1][:4] == ["gh", "release", "upload", tag]
+
+
 def test_an_existing_release_gets_the_crate_uploaded() -> None:
     recorder = Recorder(view_status=0)
     args = ["attach", "libtmux@v0.1.0", "libtmux", "0.1.0", "target/package/libtmux-0.1.0.crate"]
@@ -386,9 +454,7 @@ def test_a_missing_release_is_created_with_the_crate() -> None:
     assert command[:4] == ["gh", "release", "create", "libtmux@v0.1.0"]
     assert "--prerelease" not in command
     assert command[command.index("--title") + 1] == "libtmux 0.1.0"
-    assert command[command.index("--notes") + 1] == (
-        "`libtmux` 0.1.0. See crates/libtmux/CHANGELOG.md for what changed."
-    )
+    assert command[command.index("--notes") + 1] == ("No entries for `libtmux`.")
     assert command[-2:] == ["--verify-tag", "target/package/libtmux-0.1.0.crate"]
 
 
@@ -398,7 +464,7 @@ def test_a_prerelease_version_makes_a_prerelease() -> None:
         "tmux-mcp@v0.2.0-alpha.1", target, "c.crate", "o/r", exists=False
     )
     assert "--prerelease" in command
-    assert command[command.index("--notes") + 1].endswith(" This is a prerelease.")
+    assert "### Added" in command[command.index("--notes") + 1]
 
 
 def test_the_upload_status_is_the_commands() -> None:
@@ -415,3 +481,50 @@ def test_attach_needs_the_repository(capsys: pytest.CaptureFixture[str]) -> None
 @pytest.mark.parametrize("argv", [[], ["target"], ["attach", "a"], ["publish", "x"]])
 def test_other_arguments_are_a_usage_error(argv: list[str]) -> None:
     assert release_crate.main(argv, {}, Recorder()) == 2
+
+
+def test_a_new_release_carries_the_exact_package_changelog_section() -> None:
+    target = release_crate.Target("libtmux", "0.2.0-alpha.1")
+    args = release_crate.release_commands(
+        "libtmux@v0.2.0-alpha.1", target, "c.crate", "o/r", exists=False
+    )
+    path = Path(__file__).resolve().parents[3] / "crates/libtmux/CHANGELOG.md"
+    section = (
+        path.read_text().split("## 0.2.0-alpha.1 - 2026-11-29\n", 1)[1].split("\n## ", 1)[0].strip()
+    )
+    assert args[args.index("--notes") + 1] == section
+
+
+def test_fenced_headings_stay_in_their_release() -> None:
+    sections = release_crate.changelog_sections(
+        "## 1.0.0 - today\n\n```text\n## demo\n```\n\n## older\nold"
+    )
+    assert sections["1.0.0"] == "```text\n## demo\n```"
+    with pytest.raises(release_crate.ReleaseError, match="duplicate"):
+        release_crate.changelog_sections("## 1.0.0\n## 1.0.0\n")
+
+
+def test_historical_mcp_release_uses_its_own_version() -> None:
+    target = release_crate.Target("tmux-mcp", "0.1.0-alpha.18")
+    path = Path(__file__).resolve().parents[3] / "crates/tmux-mcp/CHANGELOG.md"
+    assert (
+        release_crate.release_notes(target)
+        == release_crate.changelog_sections(path.read_text())["0.1.0-alpha.17"]
+    )
+    with pytest.raises(release_crate.ReleaseError, match="no changelog notes"):
+        release_crate.release_notes(release_crate.Target("libtmux", "99.0.0"))
+
+
+def test_prefixed_crate_release_wins_over_a_workspace_section_for_the_same_version() -> None:
+    notes = release_crate.release_notes(release_crate.Target("tmux-mcp", "0.1.0-alpha.4"))
+    assert notes.startswith("That crate alone.")
+
+
+def test_indented_fences_keep_heading_shaped_content_in_the_body() -> None:
+    text = "## 1.2.3\n  ~~~text\n## sample\n  ~~~\n## other\nafter"
+    assert release_crate.changelog_sections(text)["1.2.3"] == "~~~text\n## sample\n  ~~~"
+
+
+def test_an_independent_version_on_a_shared_summary_line() -> None:
+    target = release_crate.Target("tmux-mcp", "0.1.0-alpha.5")
+    assert release_crate.release_notes(target) == "No entries for `tmux-mcp`."
