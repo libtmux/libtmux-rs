@@ -467,6 +467,7 @@ mod linux {
     use std::thread;
     use std::time::Instant;
 
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
     use rustix::io::Errno;
     use rustix::process::{Pid, PidfdFlags, Signal, getuid, pidfd_open, pidfd_send_signal};
 
@@ -506,7 +507,7 @@ mod linux {
         let mut frozen = FrozenProcesses::default();
         loop {
             let mut discovered = false;
-            for process in scan(marker)? {
+            for process in scan(marker, deadline)? {
                 if frozen.0.contains_key(&process.identity) {
                     continue;
                 }
@@ -534,14 +535,14 @@ mod linux {
         loop {
             let mut terminal = Vec::new();
             for (identity, process) in &frozen.0 {
-                if process_is_terminal(process)? {
+                if exited_by(&process.pidfd, Instant::now())? {
                     terminal.push(*identity);
                 }
             }
             for identity in terminal {
                 frozen.0.remove(&identity);
             }
-            for process in scan(marker)? {
+            for process in scan(marker, deadline)? {
                 if frozen.0.contains_key(&process.identity) {
                     continue;
                 }
@@ -560,7 +561,7 @@ mod linux {
         }
     }
 
-    fn scan(marker: &OsStr) -> Result<Vec<MarkedProcess>, FsError> {
+    fn scan(marker: &OsStr, deadline: Instant) -> Result<Vec<MarkedProcess>, FsError> {
         let expected = environment_entry(marker);
         let mut processes = Vec::new();
         for (pid, path) in process_paths()? {
@@ -598,7 +599,8 @@ mod linux {
                 let Some(current) = read_process(pid, &path) else {
                     continue;
                 };
-                if !same_live_process(snapshot.identity, current) {
+                // The process can lose its procfs environment while it exits.
+                if !same_live_process(snapshot.identity, current) || exited_by(&pidfd, deadline)? {
                     continue;
                 }
                 return Err(FsError::new(
@@ -694,19 +696,21 @@ mod linux {
         )
     }
 
-    fn process_is_terminal(process: &MarkedProcess) -> Result<bool, FsError> {
-        let path = PathBuf::from(format!("/proc/{}", process.identity.pid));
-        if read_process(process.identity.pid, &path)
-            .is_some_and(|current| current.identity == process.identity && current.state == b'Z')
-        {
-            return Ok(true);
-        }
-        match pidfd_send_signal(&process.pidfd, Signal::KILL) {
-            Ok(()) => Ok(false),
-            Err(Errno::SRCH) => Ok(true),
-            Err(error) => Err(FsError::new(format!(
-                "signal marked MCP descendant: {error}"
-            ))),
+    fn exited_by(pidfd: &OwnedFd, deadline: Instant) -> Result<bool, FsError> {
+        let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
+        loop {
+            let timeout = Timespec::try_from(deadline.saturating_duration_since(Instant::now()))
+                .map_err(|error| FsError::new(format!("MCP cleanup timeout: {error}")))?;
+            match poll(&mut fds, Some(&timeout)) {
+                Ok(0) => return Ok(false),
+                Ok(_) if fds[0].revents().intersects(PollFlags::IN | PollFlags::HUP) => {
+                    return Ok(true);
+                }
+                Ok(_) => return Err(FsError::new("unexpected MCP descendant pidfd events")),
+                Err(Errno::INTR) if Instant::now() < deadline => {}
+                Err(Errno::INTR) => return Ok(false),
+                Err(error) => return Err(FsError::new(format!("poll MCP descendant: {error}"))),
+            }
         }
     }
 
@@ -717,6 +721,38 @@ mod linux {
             Err(FsError::new(
                 "marked MCP descendants outlived the cleanup deadline",
             ))
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::error::Error;
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        use rustix::process::{Pid, PidfdFlags, pidfd_open};
+
+        use super::exited_by;
+
+        #[test]
+        fn pidfd_observes_live_exited_and_reaped_child() -> Result<(), Box<dyn Error>> {
+            let mut child = Command::new("cat").stdin(Stdio::piped()).spawn()?;
+            let observations =
+                pidfd_open(Pid::from_child(&child), PidfdFlags::empty()).map(|pidfd| {
+                    let before_eof = exited_by(&pidfd, Instant::now());
+                    drop(child.stdin.take());
+                    let after_eof = exited_by(&pidfd, Instant::now() + Duration::from_secs(2));
+                    (pidfd, before_eof, after_eof)
+                });
+            let _ = child.kill();
+            let status = child.wait()?;
+            let (pidfd, before_eof, after_eof) = observations?;
+
+            assert!(!before_eof?);
+            assert!(after_eof?);
+            assert!(status.success());
+            assert!(exited_by(&pidfd, Instant::now())?);
+            Ok(())
         }
     }
 }

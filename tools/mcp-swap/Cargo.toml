@@ -14,7 +14,7 @@ path = "src/lib.rs"
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["event", "fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
