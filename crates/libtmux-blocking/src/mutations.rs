@@ -1,26 +1,11 @@
 use libtmux_core::{
-    CommandChain, CommandKind, CreatedPane, CreatedSession, CreatedWindow, Error, ServerIdentity,
+    CommandChain, CommandKind, CreatedPane, CreatedWindow, Error, ServerIdentity,
     WindowLinkSnapshot,
 };
 
 use crate::{Server, before_submission};
 
 impl Server {
-    /// Kill the session identified by a creation receipt from either driver.
-    ///
-    /// # Errors
-    ///
-    /// Rejects a receipt for another endpoint before contacting tmux. A daemon
-    /// replacement stops the queue before it reaches the session.
-    pub fn kill_created_session(&self, receipt: &CreatedSession) -> Result<(), crate::Error> {
-        self.mutate(
-            receipt.pane().server_identity(),
-            receipt.kill_session_command(),
-            CommandKind::KillSession,
-        )
-        .map_err(Into::into)
-    }
-
     /// Kill a created window only on the daemon that acknowledged it.
     ///
     /// # Errors

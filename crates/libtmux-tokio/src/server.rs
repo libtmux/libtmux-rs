@@ -884,34 +884,6 @@ impl Server {
             .ok_or_else(|| Error::from_object_gone(crate::ObjectKind::Session, id.to_string()))
     }
 
-    /// Kill the session recorded in a receipt, including one returned by a failed hook.
-    ///
-    /// # Errors
-    ///
-    /// Refuses another endpoint or daemon generation. Returns an error if the
-    /// session disappeared or tmux refused the command.
-    pub async fn kill_created_session(
-        &self,
-        receipt: &libtmux_core::CreatedSession,
-    ) -> Result<(), Error> {
-        self.core
-            .require_same_server(receipt.pane().server_identity(), "kill-session")?;
-        let server = self.bound_to(receipt.generation())?;
-        let result = server
-            .core
-            .execute_chain(receipt.kill_session_command())
-            .await?;
-        if result.success() {
-            Ok(())
-        } else {
-            Err(Error::from_refused_result(
-                "kill-session",
-                &result,
-                Some(OsStr::new(receipt.session().as_ref())),
-            ))
-        }
-    }
-
     fn for_peer(&self, peer: Option<&Core>, operation: &'static str) -> Result<Self, Error> {
         let Some(peer) = peer else {
             return Ok(self.clone());
