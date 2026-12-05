@@ -731,7 +731,7 @@
     "crates/libtmux-tokio/src/control.rs": "1cf60e4d7e40b2f667417f31f82febeac3793274d0c968b13464ba8b1b908edb",
     "crates/libtmux-tokio/src/control/actor.rs": "726a4f560be8658cff909876ab9d24a92decf6aca19bbea6328e36a511be4360",
     "crates/libtmux-tokio/src/control/fuzz.rs": "976c49a4929ff2a25859aa1bb364aee9583fdedc83e63300a28105be35ae6cc5",
-    "crates/libtmux-tokio/src/control/lifecycle_tests.rs": "5d0fcd2b87793701ca771fb08cb36df71786cc9e73eb83c5ddef72f08743b8bd",
+    "crates/libtmux-tokio/src/control/lifecycle_tests.rs": "f5505ea1b23e0ba041358f5419b863800756553250f61bf21c93e9e2b48a4f9a",
     "crates/libtmux-tokio/src/control/policy.rs": "cc7e2ec0d226055503e83ec68d6bf9934e0690326db6479bc3f8eee95fb52eef",
     "crates/libtmux-tokio/src/control/tests.rs": "928414d7ae569ad1af969ff160f1827bf4855603eac4971c1370c9c10f2ed945",
     "crates/libtmux-tokio/src/error.rs": "efba99392d59513e1df0bd9beb7e7b1668ed84d706501c605b163d7d6e179e81",

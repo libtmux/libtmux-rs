@@ -79,7 +79,8 @@ printf '%s\n' "$$" > "$LIBTMUX_CONTROL_WIRE_ROOT/pid"
 /bin/sleep 86400 &
 printf '%s\n' "$!" > "$LIBTMUX_CONTROL_WIRE_ROOT/descendant"
 { pwd; printf '%s\n' "$PATH" "${TMUX-unset}" "${TMUX_PANE-unset}" "$0"; printf '<%s>\n' "$@"; } > "$LIBTMUX_CONTROL_WIRE_ROOT/context"
-exec @@EXE@@ --exact @@HELPER@@ --nocapture -- "$@"
+# libtest writes its progress to stdout. Give the wire peer a separate stream.
+exec @@EXE@@ --exact @@HELPER@@ --nocapture -- "$@" 2>&1 >/dev/null
 "#;
         let script = template
             .replace("@@VERSION@@", version)
@@ -172,8 +173,8 @@ fn marker(line: &str, prefix: &str) -> Option<String> {
 fn block(number: &mut u64, body: &str, succeeded: bool, flags: u8) {
     *number += 1;
     let terminator = if succeeded { "end" } else { "error" };
-    print!("%begin 1 {number} {flags}\n{body}%{terminator} 1 {number} {flags}\n");
-    std::io::stdout().flush().unwrap();
+    eprint!("%begin 1 {number} {flags}\n{body}%{terminator} 1 {number} {flags}\n");
+    std::io::stderr().flush().unwrap();
 }
 
 #[test]
@@ -193,11 +194,11 @@ fn control_process_helper() {
     }
     let mut number = 0;
     block(&mut number, "", true, 0);
-    println!(
+    eprintln!(
         "%session-changed {} fixture",
         if mode == "wrong-session" { "$9" } else { "$1" }
     );
-    std::io::stdout().flush().unwrap();
+    std::io::stderr().flush().unwrap();
     let mut fences = 0;
     let mut input = std::io::stdin().lock();
     loop {
@@ -212,16 +213,16 @@ fn control_process_helper() {
             } else {
                 "123"
             };
-            println!("unknown command: libtmux-control-challenge:{nonce}:3.8,{generation},456,$1");
+            eprintln!("unknown command: libtmux-control-challenge:{nonce}:3.8,{generation},456,$1");
             if mode == "duplicate-challenge" {
-                println!(
+                eprintln!(
                     "unknown command: libtmux-control-challenge:{nonce}:3.8,{generation},456,$1"
                 );
             }
         } else if let Some(nonce) = marker(&line, "libtmux-control-fence:") {
             block(&mut number, "", true, 1);
-            println!("unknown command: libtmux-control-fence:{nonce}");
-            std::io::stdout().flush().unwrap();
+            eprintln!("unknown command: libtmux-control-fence:{nonce}");
+            std::io::stderr().flush().unwrap();
             fences += 1;
             if fences == 2 {
                 if mode == "partial-write" {
@@ -234,7 +235,7 @@ fn control_process_helper() {
                 }
                 if mode == "idle-flood" {
                     for _ in 0..1000 {
-                        println!("%output %3 noisy");
+                        eprintln!("%output %3 noisy");
                     }
                 }
             }
@@ -243,8 +244,8 @@ fn control_process_helper() {
         } else if mode.starts_with("creation-") && line.contains("new-session") {
             if mode == "creation-before-receipt" {
                 number += 1;
-                println!("%begin 1 {number} 1\n123 456 %7 $2 @9");
-                std::io::stdout().flush().unwrap();
+                eprintln!("%begin 1 {number} 1\n123 456 %7 $2 @9");
+                std::io::stderr().flush().unwrap();
                 loop {
                     std::thread::park();
                 }
@@ -264,10 +265,10 @@ fn control_process_helper() {
                 "creation-hook-failure" => block(&mut number, "private-hook-failure\n", false, 0),
                 "creation-bad-tuple" => {
                     number += 1;
-                    println!("%begin 1 {number} 1\n%end 2 {number} 1");
+                    eprintln!("%begin 1 {number} 1\n%end 2 {number} 1");
                 }
                 "creation-timeout" | "creation-wrong-generation" => {
-                    std::io::stdout().flush().unwrap();
+                    std::io::stderr().flush().unwrap();
                     loop {
                         std::thread::park();
                     }
@@ -276,11 +277,11 @@ fn control_process_helper() {
             }
         } else if mode == "bad-tuple" {
             number += 1;
-            println!("%begin 1 {number} 1\nprivate-payload\n%end 2 {number} 1");
+            eprintln!("%begin 1 {number} 1\nprivate-payload\n%end 2 {number} 1");
         } else if mode == "incomplete" {
             number += 1;
-            println!("%begin 1 {number} 1\npartial");
-            std::io::stdout().flush().unwrap();
+            eprintln!("%begin 1 {number} 1\npartial");
+            std::io::stderr().flush().unwrap();
             loop {
                 std::thread::park();
             }
@@ -289,8 +290,8 @@ fn control_process_helper() {
             block(&mut number, "private-hook\n", true, 0);
             block(&mut number, "nested\n", true, 1);
         } else if mode == "exit" {
-            println!("%output %3 retained\n%exit fixture");
-            std::io::stdout().flush().unwrap();
+            eprintln!("%output %3 retained\n%exit fixture");
+            std::io::stderr().flush().unwrap();
             process::exit(0);
         } else {
             block(
@@ -310,7 +311,7 @@ fn control_process_helper() {
                 }
             }
         }
-        std::io::stdout().flush().unwrap();
+        std::io::stderr().flush().unwrap();
     }
     process::exit(0);
 }
