@@ -24,7 +24,7 @@ mod owner;
 mod pin;
 mod routing;
 
-pub use output::PaneOutput;
+pub use output::{PaneOutput, PaneOutputRead};
 
 pub use error::ControlError;
 pub use libtmux_core::control::{

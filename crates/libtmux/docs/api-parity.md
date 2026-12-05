@@ -22,7 +22,7 @@ need individual positive mappings.
 | Package | Public records |
 | --- | ---: |
 | `libtmux-core` | 2936 |
-| `libtmux-blocking` | 730 |
+| `libtmux-blocking` | 740 |
 | `libtmux-tokio` | 659 |
 | `libtmux` | 74 |
 
@@ -31,7 +31,7 @@ need individual positive mappings.
 | declaration-difference | 5 |
 | matching | 395 |
 | missing-blocking | 2 |
-| missing-tokio | 73 |
+| missing-tokio | 83 |
 | runtime-async-only | 257 |
 
 Raw missing paths can represent different runtime interfaces or additional
@@ -41,7 +41,7 @@ and status in the JSON; no namespace is exempted.
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
 | matching | 395 | 141 |
-| native-addition | 73 | 29 |
+| native-addition | 83 | 30 |
 | runtime-async-only | 257 | 257 |
 | verified-adapter | 7 | 5 |
 
@@ -68,7 +68,7 @@ obligations.
 | `JoinOptions` | 0 | 0 | 0 | 3 |
 | `control::ControlSender` | 17 | 11 | 11 | 0 |
 | `control::ControlEvents` | 3 | 3 | 3 | 0 |
-| `control::PaneOutput` | 5 | 5 | 5 | 0 |
+| `control::PaneOutput` | 6 | 5 | 5 | 0 |
 
 Re-exported builders expose their defining core methods directly. Their zero
 driver-local counts do not mean those methods are absent; the shared core column
@@ -80,7 +80,7 @@ counts that surface once.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | builders | 49 | 1 | 0 | 0 | 0 |
 | configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
-| control-and-streams | 285 | 1 | 0 | 34 | 0 |
+| control-and-streams | 285 | 1 | 0 | 44 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
 | output-and-errors | 456 | 8 | 0 | 3 | 0 |
 | plans | 482 | 1 | 0 | 0 | 0 |
@@ -139,12 +139,12 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 659 | 730 | 0 | 0 |
-| `control-mode` | 528 | 599 | 0 | 0 |
-| `control-plan` | 550 | 621 | 0 | 0 |
+| `all` | 659 | 740 | 0 | 0 |
+| `control-mode` | 528 | 609 | 0 | 0 |
+| `control-plan` | 550 | 631 | 0 | 0 |
 | `default` | 514 | 552 | 0 | 0 |
 | `derive` | 515 | 553 | 0 | 0 |
-| `full` | 588 | 659 | 0 | 0 |
+| `full` | 588 | 669 | 0 | 0 |
 | `no-default` | 477 | 515 | 0 | 0 |
 | `plan` | 498 | 536 | 0 | 0 |
 | `query` | 514 | 552 | 0 | 0 |
@@ -152,7 +152,7 @@ combination or runtime behaviour.
 | `serde` | 477 | 515 | 0 | 0 |
 | `test-support` | 547 | 585 | 0 | 0 |
 | `tracing` | 477 | 515 | 0 | 0 |
-| `unstable-fuzzing` | 565 | 636 | 0 | 0 |
+| `unstable-fuzzing` | 565 | 646 | 0 | 0 |
 
 ## Feature routing and proof limits
 

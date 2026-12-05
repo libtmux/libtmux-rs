@@ -1,5 +1,6 @@
 use std::sync::mpsc;
 use std::task::Poll;
+use std::time::{Duration, Instant};
 
 use libtmux_core::{PaneId, PaneKey, TmuxText};
 
@@ -8,6 +9,32 @@ use super::{
     PaneOutputEnd,
 };
 use crate::{ObjectError as Error, Server};
+
+/// The result of a bounded wait for pane output.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux_blocking::control::{PaneOutput, PaneOutputRead};
+/// use std::time::Duration;
+/// # fn read(output: &mut PaneOutput) -> Result<(), libtmux_blocking::Error> {
+/// match output.next_chunk_timeout(Duration::from_millis(200))? {
+///     PaneOutputRead::Chunk(bytes) => println!("{} bytes", bytes.len()),
+///     PaneOutputRead::TimedOut => println!("still waiting"),
+///     PaneOutputRead::Ended => println!("pane stream ended"),
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum PaneOutputRead {
+    /// The next bytes from the pane, in the order tmux delivered them.
+    Chunk(Vec<u8>),
+    /// The wait expired. The stream is ready for another read.
+    TimedOut,
+    /// The stream is exhausted.
+    Ended,
+}
 
 /// Exact byte chunks from one pane's private, bounded control connection.
 ///
@@ -216,6 +243,35 @@ impl PaneOutput {
         }
     }
 
+    /// Wait for one chunk for up to `timeout`. A zero duration checks buffered output once.
+    ///
+    /// A timeout leaves the stream open. Queued bytes, gaps and the terminal
+    /// error follow the same order as [`Self::next_chunk`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the stream's next gap or terminal error. After a terminal error,
+    /// subsequent reads return [`PaneOutputRead::Ended`].
+    ///
+    pub fn next_chunk_timeout(&mut self, timeout: Duration) -> Result<PaneOutputRead, Error> {
+        let started = Instant::now();
+        loop {
+            match self.poll_chunk() {
+                Poll::Ready(Some(chunk)) => return chunk.map(PaneOutputRead::Chunk),
+                Poll::Ready(None) => return Ok(PaneOutputRead::Ended),
+                Poll::Pending => {}
+            }
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return Ok(PaneOutputRead::TimedOut);
+            }
+            self.events.shared.wait(remaining.min(INTERVAL));
+            if started.elapsed() >= timeout {
+                return Ok(PaneOutputRead::TimedOut);
+            }
+        }
+    }
+
     /// Pass a bounded batch of buffered chunks to `on_output`, then capture.
     ///
     /// The grid may overlap those chunks or later output; it does not establish
@@ -299,15 +355,19 @@ mod tests {
         )))
         .unwrap();
         output.narrow = Some(receive);
-        let first = output.next_chunk();
+        let first = output.next_chunk_timeout(Duration::ZERO);
         assert!(
-            matches!(&first, Some(Ok(bytes)) if bytes == b"before-watch-error"),
+            matches!(&first, Ok(PaneOutputRead::Chunk(bytes)) if bytes == b"before-watch-error"),
             "first item: {first:?}"
         );
         assert!(matches!(
-            output.next_chunk(),
-            Some(Err(Error::UnreadableFormatValue { .. }))
+            output.next_chunk_timeout(Duration::from_secs(1)),
+            Err(Error::UnreadableFormatValue { .. })
         ));
+        assert_eq!(
+            output.next_chunk_timeout(Duration::ZERO).unwrap(),
+            PaneOutputRead::Ended
+        );
         assert!(output.next_chunk().is_none());
         output.shutdown().unwrap();
     }

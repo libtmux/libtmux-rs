@@ -178,6 +178,16 @@ fn native_control_vocabulary_streams_and_captures_exact_pane_output() {
         .unwrap();
     output.sender().unsubscribe("pane-name").unwrap();
     output.sender().pause_after(Duration::from_secs(1)).unwrap();
+    assert_eq!(
+        output.next_chunk_timeout(Duration::ZERO).unwrap(),
+        super::PaneOutputRead::TimedOut
+    );
+    assert_eq!(
+        output
+            .next_chunk_timeout(Duration::from_millis(60))
+            .unwrap(),
+        super::PaneOutputRead::TimedOut
+    );
     let stopper = output.sender().clone();
     let (tx, rx) = mpsc::sync_channel(1);
     let worker = std::thread::spawn(move || {
@@ -186,12 +196,11 @@ fn native_control_vocabulary_streams_and_captures_exact_pane_output() {
             .windows(b"native-stream-marker".len())
             .any(|window| window == b"native-stream-marker")
         {
-            bytes.extend(
-                output
-                    .next()
-                    .expect("stream remains open")
-                    .expect("stream chunk"),
-            );
+            let next = output.next_chunk_timeout(Duration::from_secs(3)).unwrap();
+            let super::PaneOutputRead::Chunk(chunk) = next else {
+                panic!("expected more output, got {next:?}");
+            };
+            bytes.extend(chunk);
         }
         let snapshot = output.snapshot(|chunk| bytes.extend_from_slice(chunk));
         let result = output.shutdown();

@@ -43,6 +43,7 @@ enum libtmux_blocking::control::ControlFault = libtmux_core::control::ControlFau
 enum libtmux_blocking::control::ControlNotice = libtmux_core::control::ControlNotice
 enum libtmux_blocking::control::Event = libtmux_core::control::events::Event
 enum libtmux_blocking::control::PaneOutputEnd = libtmux_core::control::PaneOutputEnd
+enum libtmux_blocking::control::PaneOutputRead
 enum libtmux_blocking::control::Subscription = libtmux_core::control::Subscription
 enum libtmux_blocking::hooks::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux_blocking::test::DaemonState
@@ -440,6 +441,7 @@ function libtmux_blocking::control::ControlSender::unmute_pane: fn(&self, pane: 
 function libtmux_blocking::control::ControlSender::unsubscribe: fn(&self, name: &str) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::control::ControlSender::watch_only: fn(&self, panes: &[libtmux_blocking::PaneId]) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::control::PaneOutput::next_chunk: fn(&mut self) -> Option<Result<Vec<u8>, libtmux_blocking::Error>>
+function libtmux_blocking::control::PaneOutput::next_chunk_timeout: fn(&mut self, timeout: Duration) -> Result<libtmux_blocking::control::PaneOutputRead, libtmux_blocking::Error>
 function libtmux_blocking::control::PaneOutput::pane: const fn(&self) -> &libtmux_blocking::PaneId
 function libtmux_blocking::control::PaneOutput::sender: const fn(&self) -> &libtmux_blocking::control::ControlSender
 function libtmux_blocking::control::PaneOutput::shutdown: fn(self) -> Result<(), libtmux_blocking::Error>
@@ -496,6 +498,7 @@ impl Clone for libtmux_blocking::WindowLink
 impl Clone for libtmux_blocking::WindowTree
 impl Clone for libtmux_blocking::control::ControlError
 impl Clone for libtmux_blocking::control::ControlSender
+impl Clone for libtmux_blocking::control::PaneOutputRead
 impl Clone for libtmux_blocking::plan::PlanResult
 impl Clone for libtmux_blocking::plan::StepOutcome
 impl Clone for libtmux_blocking::test::DaemonState
@@ -526,6 +529,7 @@ impl Debug for libtmux_blocking::control::ControlEvents
 impl Debug for libtmux_blocking::control::ControlMode
 impl Debug for libtmux_blocking::control::ControlSender
 impl Debug for libtmux_blocking::control::PaneOutput
+impl Debug for libtmux_blocking::control::PaneOutputRead
 impl Debug for libtmux_blocking::plan::PlanResult
 impl Debug for libtmux_blocking::plan::StepOutcome
 impl Debug for libtmux_blocking::test::DaemonState
@@ -555,6 +559,7 @@ impl Eq for libtmux_blocking::RequestTimeout
 impl Eq for libtmux_blocking::Server
 impl Eq for libtmux_blocking::Session
 impl Eq for libtmux_blocking::Window
+impl Eq for libtmux_blocking::control::PaneOutputRead
 impl Eq for libtmux_blocking::test::DaemonState
 impl Eq for libtmux_blocking::test::RetryTimeout
 impl Eq for libtmux_blocking::test::TestServerErrorKind
@@ -596,6 +601,7 @@ impl PartialEq for libtmux_blocking::RequestTimeout
 impl PartialEq for libtmux_blocking::Server
 impl PartialEq for libtmux_blocking::Session
 impl PartialEq for libtmux_blocking::Window
+impl PartialEq for libtmux_blocking::control::PaneOutputRead
 impl PartialEq for libtmux_blocking::test::DaemonState
 impl PartialEq for libtmux_blocking::test::RetryTimeout
 impl PartialEq for libtmux_blocking::test::TestServerErrorKind
@@ -704,6 +710,7 @@ struct_field libtmux_blocking::WindowTree::panes: Vec<libtmux_blocking::Pane>
 struct_field libtmux_blocking::WindowTree::window: libtmux_blocking::Window
 struct_field libtmux_blocking::WindowTreeFields::panes: crate::query::ManyRelation<libtmux_blocking::WindowTree, libtmux_blocking::Pane>
 struct_field libtmux_blocking::WindowTreeFields::window: libtmux_blocking::WindowFields<libtmux_blocking::WindowTree>
+struct_field libtmux_blocking::control::PaneOutputRead::Chunk::0: Vec<u8>
 struct_field libtmux_blocking::test::DaemonState::Gone::0: std::process::ExitStatus
 trait libtmux_blocking::query::ReadField = libtmux_core::snapshot::ReadField
 type_alias libtmux_blocking::IndexedHooks = libtmux_core::hooks::IndexedHooks
@@ -715,6 +722,9 @@ use libtmux_blocking::plan::* = libtmux_core::plan::*
 use libtmux_blocking::query::* = libtmux_core::query::*
 variant libtmux_blocking::RequestTimeout::After
 variant libtmux_blocking::RequestTimeout::At
+variant libtmux_blocking::control::PaneOutputRead::Chunk
+variant libtmux_blocking::control::PaneOutputRead::Ended
+variant libtmux_blocking::control::PaneOutputRead::TimedOut
 variant libtmux_blocking::test::DaemonState::Gone
 variant libtmux_blocking::test::DaemonState::Running
 variant libtmux_blocking::test::DaemonState::Unreadable

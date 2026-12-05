@@ -233,7 +233,9 @@ borrowed sender and event receiver keep their original owner's lifetime.
 
 `Pane::stream_output` returns a blocking `control::PaneOutput` iterator.
 It yields exact byte chunks, reports gaps without ending, then returns one
-terminal error followed by exhaustion. `control::PaneOutput::snapshot`
+terminal error followed by exhaustion. `next_chunk_timeout` returns
+`PaneOutputRead::TimedOut` when a silent pane reaches the deadline. Call it
+again on the same stream to receive later bytes. `control::PaneOutput::snapshot`
 passes buffered chunks to a callback before an independent capture; the grid
 can overlap those chunks and does not establish output continuity.
 
