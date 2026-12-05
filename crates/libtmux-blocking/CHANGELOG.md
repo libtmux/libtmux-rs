@@ -4,7 +4,13 @@ Notable changes to `libtmux-blocking`.
 
 ## Unreleased
 
-No entries for `libtmux-blocking`.
+### Fixed
+
+- A cancelled or timed-out creation retains a complete receipt that tmux
+  had already written to the subprocess pipe. (#216, #251)
+- `ControlEvents::shutdown` and `ControlSender::shutdown` confirm an orderly
+  close after releasing the client PID registration and persistent slot. A new
+  client can use the slot immediately. (#251)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
