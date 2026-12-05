@@ -2364,6 +2364,7 @@ struct_field libtmux_core::driver::Error::ExecutorShutdown::command: libtmux_cor
 struct_field libtmux_core::driver::Error::ExecutorShutdown::request_id: u64
 struct_field libtmux_core::driver::Error::InvalidCommandInput::input: &'static str
 struct_field libtmux_core::driver::Error::InvalidCommandInput::request_id: u64
+struct_field libtmux_core::driver::Error::InvalidKeyName::index: usize
 struct_field libtmux_core::driver::Error::InvalidLayout::reason: &'static str
 struct_field libtmux_core::driver::Error::InvalidPlan::source: libtmux_core::plan::PlanValidationError
 struct_field libtmux_core::driver::Error::InvalidServerConfiguration::kind: libtmux_core::driver::ServerConfigurationErrorKind
@@ -2693,6 +2694,7 @@ variant libtmux_core::driver::Error::DuplicateRequest
 variant libtmux_core::driver::Error::ExecutableNotFound
 variant libtmux_core::driver::Error::ExecutorShutdown
 variant libtmux_core::driver::Error::InvalidCommandInput
+variant libtmux_core::driver::Error::InvalidKeyName
 variant libtmux_core::driver::Error::InvalidLayout
 variant libtmux_core::driver::Error::InvalidPlan
 variant libtmux_core::driver::Error::InvalidServerConfiguration

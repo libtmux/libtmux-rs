@@ -184,6 +184,15 @@ impl Core {
         self.format_version_until(self.operation_deadline())
     }
 
+    pub(crate) fn key_locale_version(&self) -> Result<Option<TmuxVersion>, ObjectError> {
+        #[cfg(feature = "control-mode")]
+        if self.control.is_some() {
+            return Ok(None);
+        }
+        let version = self.format_version()?;
+        Ok(version.needs_key_locale_probe().then_some(version))
+    }
+
     pub(crate) fn capabilities_until(
         &self,
         deadline: Option<Instant>,

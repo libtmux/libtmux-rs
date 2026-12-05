@@ -455,6 +455,11 @@ impl Core {
         .await
     }
 
+    pub(crate) async fn key_locale_version(&self) -> Result<Option<TmuxVersion>, Error> {
+        let version = self.format_version().await?;
+        Ok(version.needs_key_locale_probe().then_some(version))
+    }
+
     pub(crate) async fn format_version_until(
         &self,
         deadline: Option<tokio::time::Instant>,

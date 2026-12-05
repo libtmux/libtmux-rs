@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "a709df1927a860482ba375c76c36d3d14272482ba7ebeda10980822f0756b88f"
+    "sha256": "f4a21a3abec3ef9b7451e2cd9ff82046f6aaf66a093048375497b974b60dbec5"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -957,7 +957,7 @@
   "coverage": {
     "libtmux": 74,
     "libtmux-blocking": 730,
-    "libtmux-core": 2936,
+    "libtmux-core": 2938,
     "libtmux-tokio": 659
   },
   "declared_function_counts": {
@@ -1651,6 +1651,11 @@
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "pub(crate) fn owns_control_client(&self, pid: u32) -> bool {",
+          "source": "crates/libtmux-blocking/src/internal/core.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "if self.control.is_some() {",
           "source": "crates/libtmux-blocking/src/internal/core.rs"
         },
         {
@@ -9581,6 +9586,7 @@
         "struct_field libtmux_core::driver::Error::ExecutorShutdown::request_id: u64",
         "struct_field libtmux_core::driver::Error::InvalidCommandInput::input: &'static str",
         "struct_field libtmux_core::driver::Error::InvalidCommandInput::request_id: u64",
+        "struct_field libtmux_core::driver::Error::InvalidKeyName::index: usize",
         "struct_field libtmux_core::driver::Error::InvalidLayout::reason: &'static str",
         "struct_field libtmux_core::driver::Error::InvalidPlan::source: libtmux_core::plan::PlanValidationError",
         "struct_field libtmux_core::driver::Error::InvalidServerConfiguration::kind: libtmux_core::driver::ServerConfigurationErrorKind",
@@ -9719,6 +9725,7 @@
         "variant libtmux_core::driver::Error::ExecutableNotFound",
         "variant libtmux_core::driver::Error::ExecutorShutdown",
         "variant libtmux_core::driver::Error::InvalidCommandInput",
+        "variant libtmux_core::driver::Error::InvalidKeyName",
         "variant libtmux_core::driver::Error::InvalidLayout",
         "variant libtmux_core::driver::Error::InvalidPlan",
         "variant libtmux_core::driver::Error::InvalidServerConfiguration",
@@ -14734,8 +14741,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 2936,
-      "sha256": "7918953def48d233be3c6a07ead563a201f884d331883585b857aaecec1d2e80"
+      "records": 2938,
+      "sha256": "370dcfe22c2f2366e9e7f175f30b05b443049419896ff237a20b8363cd74eb19"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
