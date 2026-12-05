@@ -16,7 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Fixed
+
+- `load`, `convert` and `edit` accept the global workspace names shown by
+  `ls`, including dotted names and files with uppercase extensions.
+  If several files share a name, pass the path of the file you want. ([libtmux/libtmux-go#210](https://github.com/libtmux/libtmux-go/issues/210))
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
