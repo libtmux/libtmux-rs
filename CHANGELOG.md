@@ -24,6 +24,11 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- Tokio `Server::at` takes an absolute socket path and uses a five-second
+  request timeout. (#234)
+
 ### Changed
 
 - CI type-checks the two Python modules embedded in the workspace CLI
@@ -31,6 +36,13 @@ version to avoid one.
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+- **Breaking.** Blocking `Server::at` returns the shared `libtmux::Error`.
+  Match `Error::InvalidServerConfiguration` for invalid paths. (#234)
+
+### Fixed
+
+- Both clients report the pathname byte count and platform limit for
+  overlong explicit sockets during construction. (#234)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
