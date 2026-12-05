@@ -982,7 +982,13 @@ fn created_from_reply(
     let first = reply.blocks().first().ok_or_else(unconfirmed)?;
     let receipt = request
         .decode(server.socket_path(), first.output())
-        .map_err(|_| unconfirmed())?;
+        .map_err(|_| {
+            if reply.is_duplicate_session_refusal() {
+                libtmux_core::Error::SessionNameInUse.into()
+            } else {
+                unconfirmed()
+            }
+        })?;
     if receipt.generation() != generation {
         return Err(unconfirmed());
     }

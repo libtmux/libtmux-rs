@@ -342,7 +342,7 @@ impl Reply {
     }
 }
 
-fn duplicate_session_diagnostic(diagnostic: &[u8]) -> bool {
+pub(crate) fn duplicate_session_diagnostic(diagnostic: &[u8]) -> bool {
     let Some(line) = diagnostic.strip_suffix(b"\n") else {
         return false;
     };

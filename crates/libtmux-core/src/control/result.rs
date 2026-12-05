@@ -61,6 +61,18 @@ impl BlockResult {
         &self.blocks
     }
 
+    /// Recognise a single failed creation input using tmux's exact duplicate diagnostic.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_duplicate_session_refusal(&self) -> bool {
+        let [block] = self.blocks() else {
+            return false;
+        };
+        !block.succeeded()
+            && self.hook_failures() == 0
+            && crate::reply::duplicate_session_diagnostic(block.output())
+    }
+
     /// The number of failed hook blocks, with their payloads withheld.
     #[must_use]
     pub const fn hook_failures(&self) -> usize {
