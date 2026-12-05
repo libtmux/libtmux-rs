@@ -1281,6 +1281,18 @@ impl Pane {
     ///
     /// Returns an error when tmux refuses the restart, including a live
     /// process under [`Respawn::OnlyIfDead`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{Pane, PaneProgram, Respawn};
+    ///
+    /// # async fn example(pane: &mut Pane) -> Result<(), Box<dyn std::error::Error>> {
+    /// let program = PaneProgram::new("cargo")?.args(["test", "--workspace"]);
+    /// pane.respawn_program(program, Respawn::OnlyIfDead).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn respawn_program(
         &mut self,
         program: PaneProgram,
