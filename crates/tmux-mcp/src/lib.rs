@@ -1,6 +1,6 @@
 //! A Model Context Protocol server exposing tmux through `libtmux`.
 //!
-//! The server freezes one 45-tool surface at startup from the unordered
+//! The server freezes its tool surface at startup from the unordered
 //! `inspect`, `manage`, `execute`, and `teardown` toolsets. Every native route
 //! carries its process reach, tmux effects, output classes, interpreter sinks,
 //! and whole-call annotations in one typed manifest. The effective manifest is
@@ -149,12 +149,21 @@ impl TmuxTools {
     /// use tmux_mcp::{Selection, TmuxTools};
     ///
     /// let tools = TmuxTools::builder(Server::new()?)
-    ///     .selection(Selection::parse(Some("inspect"), None, Some("capture_pane"))?)
+    ///     .selection(Selection::parse(
+    ///         Some("inspect"),
+    ///         None,
+    ///         Some("capture_pane"),
+    ///     )?)
     ///     .try_build()?;
     /// let report = serde_json::to_value(tools.capability_report())?;
     /// assert_eq!(report["frozen"], true);
-    /// assert!(!report["effectiveTools"].as_array().ok_or("missing tool list")?
-    ///     .iter().any(|name| name == "capture_pane"));
+    /// assert!(
+    ///     !report["effectiveTools"]
+    ///         .as_array()
+    ///         .ok_or("missing tool list")?
+    ///         .iter()
+    ///         .any(|name| name == "capture_pane")
+    /// );
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]

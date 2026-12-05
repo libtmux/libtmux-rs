@@ -194,6 +194,16 @@ fn refuse_name_bytes(version: &TmuxVersion, name: &[u8]) -> Result<(), Requireme
     Ok(())
 }
 
+pub(crate) fn in_interval(
+    version: &TmuxVersion,
+    broken_in: ReleaseVersion,
+    fixed_in: ReleaseVersion,
+) -> bool {
+    version
+        .behavior_release()
+        .is_some_and(|release| release >= broken_in && release < fixed_in)
+}
+
 #[doc(hidden)]
 pub fn refuse_interval(
     version: &TmuxVersion,
@@ -201,10 +211,7 @@ pub fn refuse_interval(
     broken_in: ReleaseVersion,
     fixed_in: ReleaseVersion,
 ) -> Result<(), RequirementError> {
-    if version
-        .behavior_release()
-        .is_some_and(|release| release >= broken_in && release < fixed_in)
-    {
+    if in_interval(version, broken_in, fixed_in) {
         return Err(RequirementError::Defective {
             capability,
             found: version.clone(),

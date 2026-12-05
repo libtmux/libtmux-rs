@@ -20,7 +20,8 @@ use crate::{DispatchLimits, Error, OutputLimits, ServerConfigurationErrorKind};
 /// use libtmux_tokio::{DispatchLimits, OutputLimits, Server};
 /// use std::time::Duration;
 ///
-/// // Naming a socket and a budget is the whole of the configuration; everything
+/// // Naming a socket and a budget is the whole of the configuration;
+/// // everything
 /// // else is per-command.
 /// let server = Server::builder()
 ///     .socket_name("builder-example")
@@ -110,7 +111,9 @@ impl ServerBuilder {
     /// use libtmux_tokio::OutputLimits;
     ///
     /// let server = libtmux_tokio::Server::builder()
-    ///     .output_limits(OutputLimits::default().max_stdout_bytes(1024 * 1024))
+    ///     .output_limits(
+    ///         OutputLimits::default().max_stdout_bytes(1024 * 1024),
+    ///     )
     ///     .build()?;
     /// # let _ = server;
     /// # Ok::<(), libtmux_tokio::Error>(())
@@ -165,7 +168,9 @@ impl ServerBuilder {
     /// # Examples
     ///
     /// ```
-    /// let server = libtmux_tokio::Server::builder().socket_name("example").build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .socket_name("example")
+    ///     .build()?;
     /// assert_eq!(server.socket_name(), Some(std::ffi::OsStr::new("example")));
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -235,7 +240,9 @@ impl ServerBuilder {
     /// # Examples
     ///
     /// ```
-    /// let server = libtmux_tokio::Server::builder().tmux_executable("tmux").build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .tmux_executable("tmux")
+    ///     .build()?;
     /// assert_eq!(server.tmux_executable(), std::ffi::OsStr::new("tmux"));
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -257,7 +264,9 @@ impl ServerBuilder {
     ///
     /// ```
     /// let timeout = std::time::Duration::from_secs(4);
-    /// let server = libtmux_tokio::Server::builder().default_timeout(timeout).build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .default_timeout(timeout)
+    ///     .build()?;
     /// assert_eq!(server.default_timeout(), timeout);
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -366,7 +375,10 @@ impl Server {
     /// let server = libtmux_tokio::Server::builder()
     ///     .socket_path("/tmp/libtmux-rs-test/builder-example.sock")
     ///     .build()?;
-    /// assert_eq!(server.socket_path(), std::path::Path::new("/tmp/libtmux-rs-test/builder-example.sock"));
+    /// assert_eq!(
+    ///     server.socket_path(),
+    ///     std::path::Path::new("/tmp/libtmux-rs-test/builder-example.sock")
+    /// );
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
     pub fn builder() -> ServerBuilder {
@@ -403,11 +415,18 @@ impl Server {
     ///
     /// ```
     /// # use std::ffi::OsString;
-    /// let outside = libtmux_tokio::Server::from_env_value(None::<OsString>);
+    /// use libtmux_tokio::Server;
+    ///
+    /// let outside = Server::from_env_value(None::<OsString>);
     /// assert!(outside.is_err(), "a process outside tmux has no TMUX value");
     ///
-    /// let inside = libtmux_tokio::Server::from_env_value(Some("/tmp/tmux-1000/default,7,$0"))?;
-    /// assert_eq!(inside.socket_path(), std::path::Path::new("/tmp/tmux-1000/default"));
+    /// let inside = Server::from_env_value(Some(
+    ///     "/tmp/tmux-1000/default,7,$0",
+    /// ))?;
+    /// assert_eq!(
+    ///     inside.socket_path(),
+    ///     std::path::Path::new("/tmp/tmux-1000/default")
+    /// );
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
     pub fn from_env() -> Result<Self, Error> {

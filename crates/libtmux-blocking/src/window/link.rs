@@ -61,6 +61,30 @@ impl WindowLink {
     /// source placement, and an absent or occupied destination. A failure to
     /// observe the resulting placement retains [`Error::AfterEffect`].
     pub fn move_to(&mut self, session: &Session, index: i32) -> Result<&mut Self, Error> {
+        self.move_with(session, index, Command::new("move-window"))
+    }
+
+    /// Move this placement to a free index without selecting it in the destination.
+    ///
+    /// This is tmux's `move-window -d`. Other sessions retain their links
+    /// to the same window. If the moved link was selected, tmux may select
+    /// another window in the source session. Moving the last window out of a
+    /// session closes that session. The handle follows the moved link.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`WindowLink::move_to`], including a stale
+    /// source placement or an occupied destination.
+    pub fn move_to_detached(&mut self, session: &Session, index: i32) -> Result<&mut Self, Error> {
+        self.move_with(session, index, Command::new("move-window").arg("-d"))
+    }
+
+    fn move_with(
+        &mut self,
+        session: &Session,
+        index: i32,
+        command: Command,
+    ) -> Result<&mut Self, Error> {
         self.window
             .core
             .require_same_instance(&session.core, "move-window")?;
@@ -75,7 +99,7 @@ impl WindowLink {
         let queue = CommandChain::new(self.snapshot.guard_command())
             .then(session_guard)
             .then(
-                Command::new("move-window")
+                command
                     .arg("-s")
                     .arg(self.snapshot.target())
                     .arg("-t")

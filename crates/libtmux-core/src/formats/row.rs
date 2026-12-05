@@ -174,6 +174,19 @@ impl FormatPlan {
             return Err(framing(FormatCodecErrorKind::EmbeddedNul, *cursor));
         }
 
+        // tmux 3.4's outer vis pass adds a second backslash to the one q
+        // already put before a variable-shaped dollar. q doubles literal
+        // backslashes, so this pair ends an even run only on that wire.
+        if dialect == TransportDialect::Vis
+            && escaped == b'\\'
+            && stdout.get(*cursor + 1) == Some(&b'$')
+            && super::starts_variable(stdout.get(*cursor + 2).copied())
+        {
+            bytes.push(b'$');
+            *cursor += 2;
+            return Ok(());
+        }
+
         if QUOTE_SHELL_SPECIALS.contains(&escaped) {
             bytes.push(escaped);
             *cursor += 1;
@@ -377,12 +390,21 @@ pub enum FormatCodecPhase {
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::{CreationNonce, Error, SessionSnapshot, SnapshotList, TmuxVersion};
+/// use libtmux_core::{
+///     CreationNonce, Error, SessionSnapshot, SnapshotList, TmuxVersion,
+/// };
 ///
 /// let version = TmuxVersion::parse_output(b"tmux 3.4\n")?;
-/// let request = SnapshotList::<SessionSnapshot>::new(&version, CreationNonce::from_bytes([0; 16]));
-/// let error = request.decode(Some(0), b"unrelated output\n", 0, false).unwrap_err();
-/// let Error::SnapshotRow(detail) = error else { panic!("expected a malformed row") };
+/// let request = SnapshotList::<SessionSnapshot>::new(
+///     &version,
+///     CreationNonce::from_bytes([0; 16]),
+/// );
+/// let error = request
+///     .decode(Some(0), b"unrelated output\n", 0, false)
+///     .unwrap_err();
+/// let Error::SnapshotRow(detail) = error else {
+///     panic!("expected a malformed row")
+/// };
 /// assert_eq!(detail.row(), Some(0));
 /// assert!(!detail.to_string().contains("unrelated output"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())

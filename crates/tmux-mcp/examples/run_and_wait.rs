@@ -49,18 +49,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .to_string();
 
                 // A real exit status, not a guess from the text on screen.
+                let request = args(json!({
+                    "pane": pane,
+                    "command": "ls /no/such/path",
+                    "seconds": 10,
+                }))?;
                 let run = tools
                     .run_command(
-                        args(json!({"pane": pane, "command": "ls /no/such/path", "seconds": 10}))?,
+                        request,
                         CancellationToken::new(),
                         Reporter::none(),
                     )
                     .await?
                     .0;
-                println!("ls exited {:?}: {}", run.exit_status, run.output.trim());
+                let output = run.output.trim();
+                println!("ls exited {:?}: {output}", run.exit_status);
 
-                // Start something that reports readiness later, then wait for that line
-                // rather than polling the screen for it.
+                // Start a job that reports readiness, then wait for its line.
                 tools
                     .send_keys(args(json!({
                         "pane": pane,
@@ -68,17 +73,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "enter": true
                     }))?)
                     .await?;
+                let request = args(json!({
+                    "pane": pane,
+                    "patterns": ["server is ready"],
+                    "seconds": 10,
+                }))?;
                 let wait = tools
                     .wait_for_text(
-                        args(
-                            json!({"pane": pane, "patterns": ["server is ready"], "seconds": 10}),
-                        )?,
+                        request,
                         CancellationToken::new(),
                         Reporter::none(),
                     )
                     .await?
                     .0;
-                println!("waited: {:?} on {:?}", wait.outcome, wait.matched_pattern);
+                let pattern = wait.matched_pattern;
+                println!("waited: {:?} on {pattern:?}", wait.outcome);
 
                 Ok::<_, Box<dyn std::error::Error>>(())
             },

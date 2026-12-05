@@ -266,6 +266,12 @@ impl Command {
         Some(line)
     }
 
+    /// Append a literal pane process to a creation or respawn request.
+    #[doc(hidden)]
+    pub fn pane_program(self, program: crate::PaneProgram) -> Self {
+        crate::pane_program::PaneCommand::Program(program).append_to(self)
+    }
+
     /// Append one sensitive logical argument.
     ///
     /// The value is dispatched exactly but diagnostics use one
@@ -485,7 +491,10 @@ impl CommandChain {
     ///     .then(Command::new("select-pane").arg("-M"))
     ///     .summary();
     ///
-    /// assert_eq!(summary.to_string(), r#""select-pane" "-m" ; "select-pane" "-M""#);
+    /// assert_eq!(
+    ///     summary.to_string(),
+    ///     r#""select-pane" "-m" ; "select-pane" "-M""#
+    /// );
     /// assert_eq!(summary.public_argument_count(), 3);
     /// ```
     #[must_use]
@@ -577,8 +586,8 @@ impl fmt::Debug for CommandChain {
 ///
 /// Control mode takes a line that tmux parses, not an argv, so a token
 /// holding a space or a quote has to survive that parse. Anything outside a
-/// conservative safe set is double quoted with `\` and `"` escaped, which is
-/// what tmux's own parser undoes.
+/// conservative safe set is double quoted. tmux expands dollar variables and
+/// leading tildes even inside double quotes, so escape those too.
 ///
 /// A token holding a byte that is not valid UTF-8 cannot be written to a text
 /// protocol at all, so this reports that rather than corrupting it.
@@ -599,7 +608,7 @@ fn render_control_mode_token(value: &OsStr) -> Option<String> {
     let mut rendered = String::with_capacity(text.len() + 2);
     rendered.push('"');
     for character in text.chars() {
-        if matches!(character, '\\' | '"') {
+        if matches!(character, '\\' | '"' | '$' | '~') {
             rendered.push('\\');
         }
         rendered.push(character);
@@ -681,7 +690,8 @@ impl CommandSummary {
     /// ```
     /// use libtmux_core::Command;
     ///
-    /// let summary = Command::new("set-option").arg("-g").arg("mouse").summary();
+    /// let summary =
+    ///     Command::new("set-option").arg("-g").arg("mouse").summary();
     /// assert_eq!(summary.argument_count(), 2);
     /// ```
     #[must_use]
@@ -711,7 +721,9 @@ impl CommandSummary {
     /// ```
     /// use libtmux_core::Command;
     ///
-    /// let summary = Command::new("set-environment").sensitive_arg("secret").summary();
+    /// let summary = Command::new("set-environment")
+    ///     .sensitive_arg("secret")
+    ///     .summary();
     /// assert_eq!(summary.sensitive_argument_count(), 1);
     /// ```
     #[must_use]

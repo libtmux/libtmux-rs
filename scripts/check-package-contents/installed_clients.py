@@ -465,7 +465,7 @@ def registry_patches(staged: Mapping[str, Path]) -> str:
 
 
 def readme_program(crate: Path, client: str) -> str:
-    """Copy a complete reader from its staged crate README."""
+    """Copy the Rust block as it appears in the packaged Markdown."""
     blocks = re.findall(
         rf"<!-- {re.escape(client)}-example -->\s*```rust,no_run\n(.*?)\n```\s*"
         rf"<!-- /{re.escape(client)}-example -->",
@@ -474,17 +474,21 @@ def readme_program(crate: Path, client: str) -> str:
     )
     if len(blocks) != 1:
         raise ValueError(f"expected one complete {client} README program")
-    return (
-        "\n".join(
-            line for line in blocks[0].splitlines() if line != "#" and not line.startswith("# ")
-        )
-        + "\n"
+    return blocks[0] + "\n"
+
+
+def rustdoc_program(crate: Path, client: str) -> str:
+    """Copy the rendered feature-gated program, omitting Rustdoc's hidden lines."""
+    return "".join(
+        line
+        for line in readme_program(crate, client).splitlines(keepends=True)
+        if line != "#\n" and not line.startswith("# ")
     )
 
 
 def native_workflow_program(crate: Path) -> str:
     """Require the published README workflow to match its complete example file."""
-    source = readme_program(crate, "native-workflow")
+    source = rustdoc_program(crate, "native-workflow")
     if source != (crate / "examples/native_workflow.rs").read_text():
         raise ValueError("native workflow README and example source differ")
     return source
@@ -699,6 +703,8 @@ def consume(
     patches = registry_patches(staged)
     facade = staged["libtmux"]
     blocking = readme_program(facade, "blocking")
+    if blocking != readme_program(ROOT, "blocking"):
+        raise ValueError("the repository and facade blocking README programs differ")
     mixed = tomllib.loads((facade / "examples/api/consumer.toml").read_text())["dependencies"]
     extras = "\n".join(
         f"{name} = {{ version = {json.dumps(spec['version'])}, features = {json.dumps(spec['features'])} }}"
@@ -706,6 +712,7 @@ def consume(
         if name != "libtmux"
     )
     session_output = b"created and cleaned one session\n"
+    cli_test_output = b"greeting test passed\n"
     workflow_output = b"native workflow\n"
     lanes = [
         (
@@ -715,7 +722,7 @@ def consume(
             'fn main() { let _ = libtmux_core::NewSession::new("work"); }\n',
             b"",
         ),
-        ("blocking", "libtmux", [], blocking, session_output),
+        ("blocking", "libtmux", [], blocking, cli_test_output),
         (
             "blocking-direct",
             "libtmux-blocking",
@@ -723,12 +730,12 @@ def consume(
             readme_program(staged["libtmux-blocking"], "blocking"),
             session_output,
         ),
-        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking, session_output),
+        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking, cli_test_output),
         (
             "blocking-query",
             "libtmux-blocking",
             [],
-            readme_program(staged["libtmux-blocking"], "blocking-query"),
+            rustdoc_program(staged["libtmux-blocking"], "blocking-query"),
             b"wide active panes: 1 of 2\nsession contains build: true\n",
         ),
         (

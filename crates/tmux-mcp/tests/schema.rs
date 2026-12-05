@@ -15,6 +15,7 @@ const INSPECT: &[&str] = &[
     "list_windows",
     "list_panes",
     "get_server_info",
+    "get_tmux_capabilities",
     "get_session_info",
     "get_window_info",
     "get_pane_info",
@@ -189,6 +190,28 @@ fn every_advertised_schema_is_valid_and_closed() -> TestResult {
 /// Whole-call hints cover configured tmux behavior for every toolset,
 /// including inspect tools whose direct operation only observes.
 #[test]
+fn capability_schema_descriptions_exclude_rustdoc_examples() -> TestResult {
+    let tool = tools("inspect")?
+        .offered()
+        .into_iter()
+        .find(|tool| tool.name == "get_tmux_capabilities")
+        .expect("the capability tool");
+    let output = tool.output_schema.expect("typed capability output");
+    for name in ["CapabilityHandling", "CapabilitySupport"] {
+        let description = output["$defs"][name]["description"]
+            .as_str()
+            .expect("a schema description");
+        assert!(
+            !description
+                .lines()
+                .any(|line| line.starts_with('#') || line.starts_with("```")),
+            "{name} copies Rust examples into the MCP schema: {description}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn every_toolset_carries_configurable_tmux_whole_call_hints() -> TestResult {
     for tool in tools("inspect,manage,execute,teardown")?.offered() {
         let name = tool.name.as_ref();
@@ -257,7 +280,9 @@ fn every_input_property_carries_a_description() -> TestResult {
 /// any schema.
 #[test]
 fn default_tool_list_stays_under_its_byte_ceiling() -> TestResult {
-    const CEILING: usize = 120_000;
+    // The daemon feature report adds one 3.9 kB schema and one inspect route.
+    // Keep the first download bounded as each new tool joins the default set.
+    const CEILING: usize = 124_100;
     let tools = TmuxTools::builder(libtmux_tokio::Server::new()?)
         .selection(Selection::parse_for_socket(None, None, None, true)?)
         .build();
@@ -654,7 +679,7 @@ fn aggregate_only_selection_keeps_native_pruned_operation_schemas() -> TestResul
         .iter()
         .map(|name| name.as_str().expect("nested name"))
         .collect();
-    assert_eq!(authority.len(), 15);
+    assert_eq!(authority.len(), 16);
     assert!(!authority.contains("capture_pane"));
 
     let schema = serde_json::Value::Object((*batch.input_schema).clone());

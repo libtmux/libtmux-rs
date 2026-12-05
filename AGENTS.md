@@ -40,8 +40,9 @@ Cargo commands.
 - For changes to documentation or any user-facing text — `README.md`,
   `CHANGELOG.md` (the root file and the one in each crate), release notes,
   commit messages, CLI and help text, error messages, rustdoc, or source
-  comments — follow
-  [`.github/WRITING.md`](.github/WRITING.md).
+  comments — follow [`.github/WRITING.md`](.github/WRITING.md).
+  Its [Examples](.github/WRITING.md#examples) section covers example
+  programs, doctests, and Markdown code blocks.
 - Support scripts: what may stay, their language, layout and checks:
   [`.github/SCRIPTS.md`](.github/SCRIPTS.md).
 - For building, testing, the gates a change must pass, the language floor,

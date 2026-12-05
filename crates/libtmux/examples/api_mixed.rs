@@ -13,15 +13,11 @@ enum CaptureOutcome {
     Captured(Vec<u8>),
 }
 
-async fn capture(server: &Server, receipt: &CreatedSession) -> Result<CaptureOutcome, Error> {
-    let key = receipt.pane();
-    let session = server.inspect_session(receipt).await?;
-    let Some(pane) = session
-        .panes()
-        .await?
-        .into_iter()
-        .find(|pane| pane.key() == key)
-    else {
+async fn capture(
+    server: &Server,
+    receipt: &CreatedSession,
+) -> Result<CaptureOutcome, Error> {
+    let Some(pane) = server.pane_by_key(receipt.pane()).await? else {
         return Ok(CaptureOutcome::PaneAbsent);
     };
     let readiness = pane
@@ -30,7 +26,9 @@ async fn capture(server: &Server, receipt: &CreatedSession) -> Result<CaptureOut
     if readiness != PaneWait::Arrived {
         return Ok(CaptureOutcome::NotReady(readiness));
     }
-    Ok(CaptureOutcome::Captured(server.capture(key).await?))
+    Ok(CaptureOutcome::Captured(
+        server.capture(receipt.pane()).await?,
+    ))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -66,14 +64,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Error::after_cleanup(Err(error), cleanup)
         }
     };
-    let captured = Error::after_cleanup(captured, blocking.close_ordinary().map_err(Error::from));
-    let captured = Error::after_cleanup(captured, runtime.block_on(server.shutdown()));
+    let captured = Error::after_cleanup(
+        captured,
+        blocking.close_ordinary().map_err(Error::from),
+    );
+    let captured =
+        Error::after_cleanup(captured, runtime.block_on(server.shutdown()));
     match captured? {
         CaptureOutcome::Captured(bytes) => {
             io::stdout().lock().write_all(&bytes)?;
             Ok(())
         }
-        CaptureOutcome::PaneAbsent => Err("the created pane was absent from its session".into()),
+        CaptureOutcome::PaneAbsent => Err("the created pane is gone".into()),
         CaptureOutcome::NotReady(readiness) => {
             Err(format!("pane readiness returned {readiness:?}").into())
         }

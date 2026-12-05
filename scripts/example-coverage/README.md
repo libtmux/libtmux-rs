@@ -14,7 +14,8 @@ for every visible type, including aliases.
 To inspect one crate from a directory containing the sibling rustdoc files:
 
 ```console
-$ uv run scripts/example-coverage/example_coverage.py --nested target/doc/libtmux.json
+$ uv run scripts/example-coverage/example_coverage.py \
+    --nested target/doc/libtmux.json
 ```
 
 Run its tests:

@@ -1,7 +1,8 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
-use crate::{Command, CreationNonce, SessionKey, TmuxArg};
+use crate::pane_program::PaneCommand;
+use crate::{Command, CreationNonce, PaneProgram, SessionKey, TmuxArg};
 
 /// A detached window request shared by plans and native clients.
 ///
@@ -20,7 +21,7 @@ use crate::{Command, CreationNonce, SessionKey, TmuxArg};
 pub struct NewWindow {
     name: Option<TmuxArg>,
     start_directory: Option<TmuxArg>,
-    command: Option<OsString>,
+    pub(crate) command: Option<PaneCommand>,
     index: Option<i64>,
     placement: Option<WindowPlacement>,
     environment: Vec<(OsString, OsString)>,
@@ -37,7 +38,9 @@ pub struct NewWindow {
 ///
 /// let created = NewSession::new("work")
 ///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
-/// let request = NewWindow::new("editor").index(2).placement(WindowPlacement::Before);
+/// let request = NewWindow::new("editor")
+///     .index(2)
+///     .placement(WindowPlacement::Before);
 /// let arguments = request.ordinary_arguments(
 ///     &created.session_key(), CreationNonce::from_bytes([0x42; 16]),
 /// );
@@ -83,8 +86,18 @@ impl NewWindow {
     }
 
     /// Run a sensitive shell command instead of the default shell.
+    ///
+    /// Use [`Self::program`] to pass a literal executable and arguments.
     pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
+        self.command = Some(PaneCommand::Shell(command.into()));
+        self
+    }
+
+    /// Run an executable with literal arguments in the new window's first pane.
+    ///
+    /// Replaces a previous [shell command](Self::command) or program.
+    pub fn program(mut self, program: PaneProgram) -> Self {
+        self.command = Some(PaneCommand::Program(program));
         self
     }
 
@@ -154,8 +167,8 @@ impl NewWindow {
                 .arg("-e")
                 .sensitive_arg(crate::assignment(name, value));
         }
-        if let Some(shell) = &self.command {
-            command = command.arg("--").sensitive_arg(shell);
+        if let Some(process) = &self.command {
+            command = process.append_to(command);
         }
         command
     }

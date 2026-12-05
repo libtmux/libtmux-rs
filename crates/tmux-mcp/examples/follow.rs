@@ -26,60 +26,63 @@ fn args<T: serde::de::DeserializeOwned>(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
+    let session = NewSession::new(format!("mcp-follow-{}", std::process::id()))
+        .command("exec /bin/sh");
     server
-        .with_session(
-            NewSession::new(format!("mcp-follow-{}", std::process::id())).command("exec /bin/sh"),
-            async |session| {
-                let tools = TmuxTools::builder(server.clone())
-                    .selection(Selection::parse(
-                        Some("inspect,manage,execute"),
-                        None,
-                        None,
-                    )?)
-                    .build();
+        .with_session(session, async |session| {
+            let tools = TmuxTools::builder(server.clone())
+                .selection(Selection::parse(
+                    Some("inspect,manage,execute"),
+                    None,
+                    None,
+                )?)
+                .build();
 
-                let pane = session
-                    .panes()
-                    .await?
-                    .into_iter()
-                    .next()
-                    .ok_or("session has no pane")?
-                    .id()
-                    .to_string();
+            let pane = session
+                .panes()
+                .await?
+                .into_iter()
+                .next()
+                .ok_or("session has no pane")?
+                .id()
+                .to_string();
 
-                // The first call starts watching and returns the screen and a cursor.
-                let start = tools.capture_since(args(json!({"pane": pane}))?).await?.0;
+            // The first call returns the screen and starts a cursor.
+            let request = args(json!({"pane": pane}))?;
+            let start = tools.capture_since(request).await?.0;
 
-                tools
-                    .send_keys(args(json!({
-                        "pane": pane,
-                        "text": "for i in $(seq 1 200); do echo line-$i; done",
-                        "enter": true
-                    }))?)
-                    .await?;
-                tools
-                    .wait_for_text(
-                        args(json!({"pane": pane, "patterns": ["line-200"], "seconds": 10}))?,
-                        CancellationToken::new(),
-                        Reporter::none(),
-                    )
-                    .await?;
+            tools
+                .send_keys(args(json!({
+                    "pane": pane,
+                    "text": "for i in $(seq 1 200); do echo line-$i; done",
+                    "enter": true
+                }))?)
+                .await?;
+            let request = args(json!({
+                "pane": pane,
+                "patterns": ["line-200"],
+                "seconds": 10,
+            }))?;
+            tools
+                .wait_for_text(
+                    request,
+                    CancellationToken::new(),
+                    Reporter::none(),
+                )
+                .await?;
 
-                // The next call, with that cursor, returns everything written since.
-                let since = tools
-                    .capture_since(args(json!({"pane": pane, "cursor": start.cursor}))?)
-                    .await?
-                    .0;
-                let lines = since
-                    .text
-                    .lines()
-                    .filter(|line| line.starts_with("line-"))
-                    .count();
-                println!("saw {lines} of 200 lines, missed: {}", since.missed);
+            // The cursor resumes capture from the previous call.
+            let request = args(json!({"pane": pane, "cursor": start.cursor}))?;
+            let since = tools.capture_since(request).await?.0;
+            let lines = since
+                .text
+                .lines()
+                .filter(|line| line.starts_with("line-"))
+                .count();
+            println!("saw {lines} of 200 lines, missed: {}", since.missed);
 
-                Ok::<_, Box<dyn std::error::Error>>(())
-            },
-        )
+            Ok::<_, Box<dyn std::error::Error>>(())
+        })
         .await?;
     server.shutdown().await?;
     Ok(())

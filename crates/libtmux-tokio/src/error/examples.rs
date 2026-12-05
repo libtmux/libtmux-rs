@@ -27,7 +27,9 @@
 //!         Error::ServerGone { kind, .. } => match kind {
 //!             ServerGoneKind::NotRunning => "start one",
 //!             ServerGoneKind::Unreachable => "check the socket path",
-//!             ServerGoneKind::Lost | ServerGoneKind::Stopped => "it went away mid-command",
+//!             ServerGoneKind::Lost | ServerGoneKind::Stopped => {
+//!                 "it went away mid-command"
+//!             }
 //!             _ => "there is no server",
 //!         },
 //!         _ => "not a server problem",
@@ -57,8 +59,13 @@
 //!                 .command("exec sleep 30"),
 //!             async |doomed| Ok::<_, Error>(doomed.clone()),
 //!         ).await?;
-//!         // The inner scope killed the session; this clone still holds its snapshot.
-//!         let failure = stale.rename("renamed").await.err().ok_or("the scoped session should be gone")?;
+//!         // The inner scope killed the session; this clone still holds its
+//!         // snapshot.
+//!         let failure = stale
+//!             .rename("renamed")
+//!             .await
+//!             .err()
+//!             .ok_or("the scoped session should be gone")?;
 //!         assert!(failure.is_object_gone());
 //!         assert_eq!(failure.kind(), ErrorKind::ObjectGone);
 //!         Ok::<_, Box<dyn std::error::Error>>(())
@@ -111,19 +118,24 @@
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let name = format!("error-window-{}", std::process::id());
 //! let server = Server::builder().socket_name(name.as_str()).build()?;
-//! server.with_session(
-//!     NewSession::new(name)
-//!         .command("exec sleep 30"),
-//!     async |session| {
-//!         let window = session.new_window("doomed").await?;
-//!         let mut stale = window.clone();
-//!         window.kill().await?;
-//!         let error = stale.rename("gone").await.err().ok_or("the window should be gone")?;
-//!         assert_eq!(error.kind(), ErrorKind::ObjectGone);
-//!         assert!(error.is_object_gone());
-//!         Ok::<_, Box<dyn std::error::Error>>(())
-//!     },
-//! ).await?;
+//! server
+//!     .with_session(
+//!         NewSession::new(name).command("exec sleep 30"),
+//!         async |session| {
+//!             let window = session.new_window("doomed").await?;
+//!             let mut stale = window.clone();
+//!             window.kill().await?;
+//!             let error = stale
+//!                 .rename("gone")
+//!                 .await
+//!                 .err()
+//!                 .ok_or("the window should be gone")?;
+//!             assert_eq!(error.kind(), ErrorKind::ObjectGone);
+//!             assert!(error.is_object_gone());
+//!             Ok::<_, Box<dyn std::error::Error>>(())
+//!         },
+//!     )
+//!     .await?;
 //! server.shutdown().await?;
 //! # Ok(())
 //! # }

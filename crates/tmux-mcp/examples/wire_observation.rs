@@ -1,10 +1,14 @@
 //! Inspect sample deadline and capped-search replies without contacting tmux.
 
 use serde_json::{from_value, json, to_value};
-use tmux_mcp::{ChannelArgs, ChannelSignal, ChannelWait, MatchView, Matches, SearchPanesArgs};
+use tmux_mcp::{
+    ChannelArgs, ChannelSignal, ChannelWait, MatchView, Matches,
+    SearchPanesArgs,
+};
 
 fn main() -> serde_json::Result<()> {
-    let request: ChannelArgs = from_value(json!({"channel": "build-done", "seconds": 5}))?;
+    let request: ChannelArgs =
+        from_value(json!({"channel": "build-done", "seconds": 5}))?;
     assert_eq!(request.seconds, Some(5));
     let waited = ChannelWait {
         channel: request.channel.clone(),
@@ -35,6 +39,8 @@ fn main() -> serde_json::Result<()> {
     assert_eq!(wire["matches"][0]["pane"], "%3");
     assert_eq!(wire["panes_searched"], 2);
     assert_eq!(wire["capped"], true);
-    println!("wire observation: deadline and a capped search are incomplete outcomes");
+    println!(
+        "wire observation: deadline and a capped search are incomplete outcomes"
+    );
     Ok(())
 }

@@ -287,7 +287,8 @@ impl ControlMode {
 /// use libtmux_core::Command;
 /// use libtmux_blocking::control::ControlSender;
 /// # fn example(sender: &ControlSender) -> Result<(), Box<dyn std::error::Error>> {
-/// let reply = sender.send(Command::new("list-sessions").arg("-F").arg("#{session_id}"))?;
+/// let reply = sender
+///     .send(Command::new("list-sessions").arg("-F").arg("#{session_id}"))?;
 /// # let _ = reply;
 /// # Ok(())
 /// # }

@@ -75,11 +75,17 @@ windows:
     panes: [/bin/sh, /bin/sh]
 ",
     )?;
-    workspace.session_name = format!("workspace-build-{}", std::process::id());
+    workspace.session_name =
+        format!("workspace-build-{}", std::process::id());
     let server = Server::new()?;
-    let session = WorkspaceBuilder::new(&server).build_or_cleanup(&workspace).await?;
+    let session = WorkspaceBuilder::new(&server)
+        .build_or_cleanup(&workspace)
+        .await?;
     let observed = session.windows().await.map(|windows| {
-        assert_eq!(session.name().as_bytes(), workspace.session_name.as_bytes());
+        assert_eq!(
+            session.name().as_bytes(),
+            workspace.session_name.as_bytes()
+        );
         assert_eq!(windows.len(), 1);
     });
     let observed = Error::after_cleanup(observed, session.kill().await);

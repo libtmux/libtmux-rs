@@ -27,11 +27,16 @@ pub use libtmux_core::{
     Availability, ClientSnapshot, Command, CommandChain, CommandKind, CommandSummary, CreatedPane,
     CreatedSession, CreatedWindow, CreationReceipt, Effect, Error as OperationError,
     FormatCodecError, IdParseError, NewSession, NewWindow, ObjectKey, OptionScope, PaneId, PaneKey,
-    PaneProgressState, PaneSize, PaneSnapshot, PaneTarget, ReleaseSuffix, ReleaseVersion,
-    ServerGeneration, ServerIdentity, SessionId, SessionKey, SessionName, SessionNameError,
-    SessionSnapshot, SessionTarget, Snapshot, SnapshotList, SplitDirection, SplitPane, TmuxArg,
-    TmuxText, TmuxVersion, VersionError, WindowId, WindowKey, WindowLinkSnapshot, WindowPlacement,
-    WindowSnapshot, WindowTarget, escape_format, options, since,
+    PaneProgram, PaneProgressState, PaneSize, PaneSnapshot, PaneTarget, ReleaseSuffix,
+    ReleaseVersion, ServerGeneration, ServerIdentity, SessionId, SessionKey, SessionName,
+    SessionNameError, SessionSnapshot, SessionTarget, Snapshot, SnapshotList, SplitDirection,
+    SplitPane, TmuxArg, TmuxText, TmuxVersion, VersionError, WindowId, WindowKey,
+    WindowLinkSnapshot, WindowPlacement, WindowSnapshot, WindowTarget, escape_format, options,
+    since,
+};
+pub use libtmux_core::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
 };
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};

@@ -11,10 +11,16 @@
 use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux_tokio::{Pane, Server};
 
+#[path = "common/arena.rs"]
+mod arena;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    arena::run_reader("rust-find", find).await
+}
+
+async fn find(server: &Server) -> Result<(), Box<dyn std::error::Error>> {
     let wanted = std::env::args().nth(1).unwrap_or_else(|| "sh".to_owned());
-    let server = Server::from_env().or_else(|_| Server::new())?;
 
     // A typed field handle: comparing this text field to a number would not
     // compile, so the only expressible predicates are ones tmux can answer.
@@ -37,7 +43,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A search that matches nothing is the likeliest first run, so say what to
     // search for instead of leaving the reader with a cardinality error.
     if found == 0 {
-        println!("\nnothing here is running {wanted:?}. This server is running:");
+        println!(
+            "\nnothing here is running {wanted:?}. This server is running:"
+        );
         let mut commands: Vec<_> = panes
             .iter()
             .filter_map(|pane| pane.current_command())
@@ -49,10 +57,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("  {command}");
         }
         if let Some(command) = commands.first() {
-            println!("\n  cargo run --example find --features query -- {command}");
+            println!(
+                "\n  cargo run --example find --features query -- {command}"
+            );
         }
     }
 
-    server.shutdown().await?;
     Ok(())
 }

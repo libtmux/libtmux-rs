@@ -33,7 +33,8 @@ It reads Rust doc comments and the Markdown files `include_str!` pulls in.
 adapter, and so does `just check` in CI.
 
 ```console
-$ uv run scripts/check-doctests-run/check_doctests_run.py crates tools/readme-tests
+$ uv run scripts/check-doctests-run/check_doctests_run.py \
+    crates tools/readme-tests
 ```
 
 Run its tests:

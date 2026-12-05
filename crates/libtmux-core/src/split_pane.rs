@@ -1,7 +1,8 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
-use crate::{Command, CreationNonce, PaneKey, SplitDirection, TmuxArg, WindowKey};
+use crate::pane_program::PaneCommand;
+use crate::{Command, CreationNonce, PaneKey, PaneProgram, SplitDirection, TmuxArg, WindowKey};
 
 /// A detached pane split shared by plans and native clients.
 ///
@@ -9,7 +10,8 @@ use crate::{Command, CreationNonce, PaneKey, SplitDirection, TmuxArg, WindowKey}
 ///
 /// ```
 /// use libtmux_core::{SplitDirection, SplitPane};
-/// let request = SplitPane::new(SplitDirection::Right).command("exec sleep 30");
+/// let request =
+///     SplitPane::new(SplitDirection::Right).command("exec sleep 30");
 /// assert!(!format!("{request:?}").contains("sleep"));
 /// ```
 #[derive(Clone, Eq, PartialEq)]
@@ -17,7 +19,7 @@ use crate::{Command, CreationNonce, PaneKey, SplitDirection, TmuxArg, WindowKey}
 pub struct SplitPane {
     direction: SplitDirection,
     start_directory: Option<TmuxArg>,
-    command: Option<OsString>,
+    pub(crate) command: Option<PaneCommand>,
     size: Option<PaneSize>,
     environment: Vec<(OsString, OsString)>,
     full: bool,
@@ -30,13 +32,17 @@ pub struct SplitPane {
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::{CreationNonce, NewSession, PaneSize, SplitDirection, SplitPane};
+/// use libtmux_core::{
+///     CreationNonce, NewSession, PaneSize, SplitDirection, SplitPane,
+/// };
 ///
 /// let created = NewSession::new("work")
 ///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
-/// let request = SplitPane::new(SplitDirection::Right).size(PaneSize::Percent(35));
+/// let request =
+///     SplitPane::new(SplitDirection::Right).size(PaneSize::Percent(35));
 /// let arguments = request.ordinary_arguments(
-///     created.pane(), CreationNonce::from_bytes([0x42; 16]),
+///     created.pane(),
+///     CreationNonce::from_bytes([0x42; 16]),
 /// );
 /// assert!(arguments.iter().any(|argument| argument == "35%"));
 /// # Ok::<(), libtmux_core::Error>(())
@@ -80,8 +86,18 @@ impl SplitPane {
     }
 
     /// Run a sensitive shell command instead of the default shell.
+    ///
+    /// Use [`Self::program`] to pass a literal executable and arguments.
     pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
+        self.command = Some(PaneCommand::Shell(command.into()));
+        self
+    }
+
+    /// Run an executable with literal arguments in the new pane.
+    ///
+    /// Replaces a previous [shell command](Self::command) or program.
+    pub fn program(mut self, program: PaneProgram) -> Self {
+        self.command = Some(PaneCommand::Program(program));
         self
     }
 
@@ -149,8 +165,8 @@ impl SplitPane {
                 .arg("-e")
                 .sensitive_arg(crate::assignment(name, value));
         }
-        if let Some(shell) = &self.command {
-            command = command.arg("--").sensitive_arg(shell);
+        if let Some(process) = &self.command {
+            command = process.append_to(command);
         }
         command
     }

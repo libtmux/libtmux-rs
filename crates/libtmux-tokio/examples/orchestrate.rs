@@ -46,18 +46,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut channels = Vec::new();
 
                 for (name, work) in JOBS {
-                    // The channel name has to be unique on the server, not just in
-                    // this session: a channel is a name the whole server shares.
-                    let channel = format!("libtmux-done-{}-{name}", std::process::id());
+                    // A channel name must be unique across the server.
+                    let channel =
+                        format!("libtmux-done-{}-{name}", std::process::id());
 
-                    // `wait-for -S` runs inside the pane, where tmux finds its own
-                    // server through `$TMUX`. Held together with `;` rather than
-                    // `&&` so a failing job still reports that it ended -- an
-                    // orchestrator wants to hear about a failure, not wait out its
-                    // deadline.
-                    // The pane can have a different PATH from the launching process.
-                    let script = format!(r#"{work}; "$JOB_TMUX" wait-for -S "$JOB_CHANNEL""#);
-                    // A quick job can exit before a second command inspects its window.
+                    // In the pane, `wait-for -S` finds its server in `$TMUX`.
+                    // Use `;` so a failed job still signals completion. Give
+                    // the pane the executable because its PATH may differ.
+                    let script = format!(
+                        r#"{work}; "$JOB_TMUX" wait-for -S "$JOB_CHANNEL""#
+                    );
+                    // A quick job can exit before its window can be queried.
                     let created = server
                         .new_window(
                             session.key(),
@@ -85,15 +84,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             println!("  {name} finished");
                             finished += 1;
                         }
-                        // A deadline is an outcome rather than an error, so an
-                        // orchestrator can report the job that hung and still act
-                        // on the ones that did not.
+                        // A deadline is an outcome. Report it and keep
+                        // collecting the other jobs.
                         _ => println!("  {name} did not finish in time"),
                     }
                 }
 
-                // `with_session` is generic over the body's error, so the body
-                // has to name one. Everything here fails as a `libtmux_tokio::Error`.
+                // Name the error type that the scope can return.
                 Ok::<_, libtmux_tokio::Error>(finished)
             },
         )

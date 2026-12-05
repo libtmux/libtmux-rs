@@ -9,10 +9,10 @@ use crate::{Command, CommandChain, SessionId, WindowKey};
 ///
 /// ```
 /// use libtmux_core::{NewSession, WindowLinkSnapshot};
-/// let created = NewSession::new("work").decode(
-///     "/example/socket".as_ref(), b"123 456 %7 $8 @9\n"
-/// )?;
-/// let link = WindowLinkSnapshot::new(created.session(), 1, created.window_key());
+/// let created = NewSession::new("work")
+///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// let link =
+///     WindowLinkSnapshot::new(created.session(), 1, created.window_key());
 /// assert_eq!(link.window().id(), created.window());
 /// assert_eq!(link.index(), 1);
 /// # Ok::<(), libtmux_core::Error>(())
