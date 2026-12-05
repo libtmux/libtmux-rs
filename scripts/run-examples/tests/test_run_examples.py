@@ -10,10 +10,11 @@ import pytest
 import run_examples
 
 
-def test_a_row_is_seven_fields_and_a_short_row_is_padded() -> None:
+def test_a_row_is_eight_fields_and_a_short_row_is_padded() -> None:
     (row,) = run_examples.parse_table("libtmux | scratch | test-support | | | hello from tmux\n")
     assert (row.crate, row.example, row.features) == ("libtmux", "scratch", "test-support")
     assert (row.arguments, row.driver, row.expect, row.needs) == ("", "", "hello from tmux", "")
+    assert row.arena_artifact == ""
 
 
 def test_comments_and_blank_lines_are_dropped() -> None:
@@ -69,6 +70,30 @@ def test_only_a_pane_example_is_handed_the_fixture_server(tmp_path: Path) -> Non
     assert "LIBTMUX_SANDBOX_TMUX" not in run_examples.run_environment(plain, fixture)
 
 
+def test_the_arena_readers_have_distinct_artifacts() -> None:
+    rows = run_examples.parse_table(run_examples.TABLE)
+    assert {row.key: row.arena_artifact for row in rows if row.arena_artifact} == {
+        "libtmux-tokio|inspect": "rust-inspect",
+        "libtmux-tokio|find": "rust-find",
+    }
+
+
+def test_an_ordinary_row_does_not_inherit_the_arena_contract(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (row,) = run_examples.parse_table("libtmux | scratch")
+    names = {
+        "LIBTMUX_ARENA_DESCRIPTOR",
+        "LIBTMUX_ARENA_ARTIFACT",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_TMUX_BIN",
+    }
+    for name in names:
+        monkeypatch.setenv(name, "ambient")
+    environment = run_examples.run_environment(row, run_examples.Fixture(tmp_path))
+    assert names.isdisjoint(environment)
+
+
 def test_a_cargo_example_command_names_its_crate_features_and_arguments(tmp_path: Path) -> None:
     (row,) = run_examples.parse_table("libtmux | find | query | sh | | in window | pane\n")
     command = run_examples.cargo_run(row, run_examples.Fixture(tmp_path))
@@ -121,10 +146,12 @@ def test_build_output_selects_the_example_executable_not_a_dependency(tmp_path: 
     assert run_examples.example_executable(output, row) == binary
 
 
-def test_native_fixture_readers_use_copied_builds() -> None:
+def test_only_the_native_and_arena_readers_need_copied_builds() -> None:
     rows = run_examples.parse_table(run_examples.TABLE)
     readers = run_examples.native_reader_keys(rows)
     assert readers == {
+        "libtmux-tokio|find",
+        "libtmux-tokio|inspect",
         "libtmux-blocking|native_workflow",
         "libtmux|native_workflow",
         "libtmux|api_mixed",

@@ -7,9 +7,9 @@ compiles an example and never runs it, so an example that fails at runtime
 passes every other gate.
 
 `TABLE` in the script has one row for each example: its crate, features,
-arguments, a driver for its standard input, the line it must print, and what
-it needs. The script checks the table against `cargo metadata` in both
-directions before it runs anything, so an added example with no row fails and
+arguments, a driver for its standard input, the line it must print, what
+it needs, and its arena artifact ID. The script checks the table against
+`cargo metadata` in both directions, so an added example with no row fails and
 so does a row naming an example that is gone. A `pane` example reads `$TMUX`
 as a process inside a pane does, and is handed the fixture server by name.
 A `socket` example receives the same private socket path as an argument.
@@ -20,7 +20,27 @@ one crate's `native_workflow` with the other's.
 Before the table, the script runs `inspect` with every variable that selects a
 server aimed at the fixture and requires that it finds none.
 
-`just examples` runs it, and so does `just check` in CI.
+## Documentation arena
+
+Run the built `libtmux-tokio` examples `inspect` and `find` directly when
+the documentation supervisor lends them a server. A nonempty
+`LIBTMUX_ARENA_DESCRIPTOR` requires `LIBTMUX_ARENA_ARTIFACT` to be
+`rust-inspect` or `rust-find` for the respective binary. Supply the lent
+socket in `LIBTMUX_SOCKET_PATH` and the tmux client in `LIBTMUX_TMUX_BIN`.
+The named endpoint takes precedence over `$TMUX` and the default socket.
+With the descriptor unset or empty, the examples use their ordinary socket
+selection.
+
+An arena run that succeeds exits zero and appends one
+`LIBTMUX_ARENA_EVIDENCE=` line to its usual output. Its JSON has schema
+`1` and contains `artifact`, `challenge`, `server_pid` and `socket_path`.
+The examples read the live challenge from `@libtmux_arena_challenge`.
+An incomplete contract, unreachable server or missing challenge exits
+nonzero with a diagnostic on stderr. The supervisor owns daemon cleanup.
+
+`just examples` runs both modes for each reader and tests that withholding
+the socket fails even when `$TMUX` names a live server. `just check` runs
+the same gate in CI.
 
 ```console
 $ uv run scripts/run-examples/run_examples.py
