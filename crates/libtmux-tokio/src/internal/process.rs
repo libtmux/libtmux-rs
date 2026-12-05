@@ -211,6 +211,18 @@ struct PersistentLifecycle {
 #[cfg(feature = "control-mode")]
 impl PersistentClients {
     pub(crate) fn new(limits: ControlClientLimits) -> Self {
+        Self::with_admission(ProcessAdmission::new(
+            limits.clients(),
+            limits.admission_timeout(),
+        ))
+    }
+
+    /// A routed server shares the client limit and owns the children it starts.
+    pub(crate) fn for_routed_server(&self) -> Self {
+        Self::with_admission(self.admission.clone())
+    }
+
+    fn with_admission(admission: ProcessAdmission) -> Self {
         let (stopped, _) = watch::channel(false);
         Self {
             shared: Arc::new(PersistentShared {
@@ -221,7 +233,7 @@ impl PersistentClients {
                 stopped,
                 empty: Notify::new(),
             }),
-            admission: ProcessAdmission::new(limits.clients(), limits.admission_timeout()),
+            admission,
         }
     }
 
