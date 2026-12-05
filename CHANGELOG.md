@@ -31,6 +31,9 @@ version to avoid one.
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+- `just examples` bounds each run and gives its process group time to clean up
+  before killing survivors. The format coverage and option schema generators
+  live in `scripts/format-coverage/` and `scripts/generate-option-schema/`. (#160)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
