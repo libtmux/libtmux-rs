@@ -35,8 +35,10 @@ archives. It requires exact sibling versions and checks that every native
 dependency resolves to its extracted archive. The pure, blocking,
 blocking-control, Tokio and mixed configurations each run separately.
 The blocking readers compile and run the programs copied from the native
-client and facade READMEs. The blocking facade lanes run the interactive CLI
-test shared with the repository README. The report retains the program's
+client and facade READMEs. The blocking facade lanes compile the interactive
+CLI test verbatim from the packaged Markdown and compare its source with the
+repository README. The query and native workflow lanes use the program shown
+by Rustdoc with the corresponding features enabled. The report retains the program's
 digest and checks its stdout and owned-endpoint cleanup.
 
 The ordinary Tokio consumer comes from its archived README and lists the

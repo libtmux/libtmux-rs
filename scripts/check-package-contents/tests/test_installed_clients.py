@@ -97,9 +97,10 @@ def test_blocking_reader_uses_the_archive_readme_bytes(tmp_path: Path) -> None:
         + "```\n\n<!-- /blocking-example -->\n"
     )
     (tmp_path / "README.md").write_text(readme)
-    assert clients.readme_program(tmp_path, "blocking") == program
+    assert clients.readme_program(tmp_path, "blocking") == hidden
+    assert clients.rustdoc_program(tmp_path, "blocking") == program
     (tmp_path / "README.md").write_text(readme.replace("README reader", "changed reader"))
-    assert clients.readme_program(tmp_path, "blocking") == program.replace(
+    assert clients.readme_program(tmp_path, "blocking") == hidden.replace(
         "README reader", "changed reader"
     )
 
