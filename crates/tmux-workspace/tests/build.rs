@@ -776,8 +776,7 @@ fn strict_parsing_refuses_an_unrecognized_key_but_accepts_tmuxps_own_and_x_prefi
 }
 
 /// A workspace with no windows renders `windows: []`, which parses back into
-/// the same workspace. A bare `windows:` would read back as `null`, which
-/// `Workspace::from_yaml` refuses.
+/// the same workspace. A bare `windows:` reads back as a default window.
 #[test]
 fn a_workspace_with_no_windows_round_trips() {
     let workspace = Workspace::from_yaml("session_name: empty\nwindows: []\n")
@@ -792,20 +791,86 @@ fn a_workspace_with_no_windows_round_trips() {
     );
 }
 
-/// tmuxp refuses a document missing `windows`; a null one crashes its
-/// builder the same way, so both are refused here too.
-#[test]
-fn a_windows_key_that_is_missing_or_null_is_refused() {
-    for source in [
-        "session_name: no-windows\n",
-        "session_name: no-windows\nwindows:\n",
+#[tokio::test]
+async fn workspace_shorthand_windows_and_panes_run_inherited_commands() {
+    let guard = TestServer::new().await.unwrap();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let cwd = directory.path().canonicalize().unwrap();
+    for (name, windows, count) in [
+        ("omitted", "", 1),
+        ("null-windows", "windows: null\n", 1),
+        (
+            "mixed",
+            "windows:\n  -\n  - window_name: null-panes\n    panes: null\n  - window_name: empty-panes\n    panes: []\n",
+            3,
+        ),
     ] {
-        let Err(ConfigError::Invalid { path, reason, .. }) = Workspace::from_yaml(source) else {
-            panic!("{source:?} should have been refused");
-        };
-        assert_eq!(path, "windows");
-        assert!(reason.contains("list"), "{reason}");
+        let source = format!(
+            "session_name: {name}\nstart_directory: {}\nsuppress_history: false\nshell_command_before: {{cmd: 'echo STARTUP-SHORTHAND'}}\n{windows}",
+            cwd.display()
+        );
+        let workspace = Workspace::from_yaml(&source).expect("shorthand workspace parses");
+        assert_eq!(workspace.windows.len(), count);
+        let session = WorkspaceBuilder::new(guard.server())
+            .build(&workspace)
+            .await
+            .unwrap();
+        let panes = session.panes().await.unwrap();
+        assert_eq!(panes.len(), count);
+        for pane in panes {
+            assert_eq!(text_optional(pane.current_path()), cwd.to_string_lossy());
+            let ready =
+                libtmux_tokio::test::retry_until(std::time::Duration::from_secs(5), async || {
+                    pane.capture().await.is_ok_and(|lines| {
+                        lines
+                            .iter()
+                            .any(|line| line.as_bytes() == b"STARTUP-SHORTHAND")
+                    })
+                })
+                .await;
+            assert!(ready.is_ok(), "{name}: inherited command did not run");
+        }
     }
+    guard.shutdown().await.unwrap();
+}
+
+#[test]
+fn workspace_shorthand_unwrapped_pane_command_preserves_pane_and_command_options() {
+    let workspace = Workspace::from_yaml_strict(
+        "session_name: shape\nwindows:\n  - panes:\n      - cmd: echo queued\n        focus: true\n        enter: false\n        sleep_before: 0.125\n        sleep_after: 0.25\n        environment: {PANE_VARIABLE: kept}\n        shell_command_before: {cmd: echo earlier}\n",
+    )
+    .unwrap();
+    let pane = &workspace.windows[0].panes[0];
+    assert!(pane.focus);
+    assert!(
+        pane.enter,
+        "earlier commands inherit the normal pane default"
+    );
+    assert_eq!(
+        pane.shell_command_before,
+        [ShellCommand::new("echo earlier")]
+    );
+    let [command] = pane.shell_commands.as_slice() else {
+        panic!("expected one command: {pane:?}");
+    };
+    assert_eq!(command.cmd, "echo queued");
+    assert_eq!(command.enter, Some(false));
+    assert_eq!(
+        command.sleep_before,
+        Some(std::time::Duration::from_millis(125))
+    );
+    assert_eq!(
+        command.sleep_after,
+        Some(std::time::Duration::from_millis(250))
+    );
+    assert_eq!(
+        pane.environment.as_deref(),
+        Some(&[("PANE_VARIABLE".into(), "kept".into())][..])
+    );
+    assert_eq!(
+        Workspace::from_yaml(&workspace.to_yaml()).unwrap(),
+        workspace
+    );
 }
 
 #[test]
@@ -1841,11 +1906,9 @@ fn an_error_names_the_line_and_column_to_fix() {
         ),
         // A missing key is reported at the mapping that should hold it.
         ("windows: []\n", "at line 1, column 1: session_name must be"),
-        // The parser marks an entry with nothing after its `-` at whatever
-        // token follows, two lines down here, rather than at the `-`.
         (
-            "session_name: s\nwindows:\n  - window_name: a\n  -\n  -\n  - window_name: b\n",
-            "at line 4, column 3: windows[1] must be a mapping",
+            "session_name: s\nwindows:\n  - window_name: a\n  - false\n",
+            "at line 4, column 5: windows[1] must be a mapping",
         ),
     ] {
         let message = Workspace::from_yaml(source)

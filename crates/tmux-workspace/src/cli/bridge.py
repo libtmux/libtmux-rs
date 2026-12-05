@@ -14,9 +14,16 @@ from tmuxp.workspace.builder import prepended_sys_path, resolve_builder_class, r
 # path and session name, while /proc/<pid>/environ is not.
 request = json.loads(os.environ["TMUX_WORKSPACE_BRIDGE_REQUEST"])
 path = Path(request["path"])
-config = loader.trickle(
-    loader.expand(config_reader.ConfigReader._from_file(path), cwd=os.path.dirname(path))
-)
+config = config_reader.ConfigReader._from_file(path)
+custom_windows = "windows" not in config and bool(config.get("workspace_builder"))
+if not custom_windows:
+    windows = config.get("windows")
+    config["windows"] = (
+        [{}] if windows is None else [{} if window is None else window for window in windows]
+    )
+config = loader.expand(config, cwd=os.path.dirname(path))
+if not custom_windows:
+    config = loader.trickle(config)
 config["session_name"] = request["session_name"]
 server = Server(
     socket_path=request["socket"],

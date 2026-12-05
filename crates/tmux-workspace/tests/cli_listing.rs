@@ -103,7 +103,7 @@ fn tree_groups_discovered_workspaces_by_directory() {
 }
 
 #[test]
-fn tree_preserves_full_content_and_machine_records() {
+fn tree_preserves_machine_records_and_shows_panes_in_human_full_output() {
     let fixture = Listing::new();
     for mode in ["--json", "--ndjson"] {
         for full in [false, true] {
@@ -135,19 +135,10 @@ fn tree_preserves_full_content_and_machine_records() {
             }
         }
     }
-    for tree in [false, true] {
-        let mut args = vec!["--color", "never", "ls", "--full"];
-        if tree {
-            args.push("--tree");
-        }
-        assert_eq!(
-            fixture
-                .run(&args)
-                .matches("session_name: listed-session")
-                .count(),
-            4
-        );
-    }
+    let flat = fixture.run(&["--color", "never", "ls", "--full"]);
+    assert_eq!(flat.matches("session_name: listed-session").count(), 4);
+    let tree = fixture.run(&["--color", "never", "ls", "--full", "--tree"]);
+    assert_eq!(tree.matches("pane 0").count(), 4);
 }
 
 #[cfg(unix)]

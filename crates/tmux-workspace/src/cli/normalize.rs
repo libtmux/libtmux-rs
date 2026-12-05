@@ -46,6 +46,8 @@ pub(super) struct TypedCommand {
     pub(super) after: Duration,
 }
 
+const COMMAND_KEYS: &[&str] = &["cmd", "enter", "sleep_before", "sleep_after"];
+
 fn boolean(value: &Value, default: bool, name: &str) -> Result<bool> {
     match value {
         Value::Null => Ok(default),
@@ -159,25 +161,6 @@ fn keys(value: &Value, names: &[&str], scope: &str) -> Result<()> {
     Ok(())
 }
 
-fn entries(value: &Value) -> Vec<Value> {
-    match value {
-        Value::Null => Vec::new(),
-        Value::Array(values)
-            if values.len() == 1
-                && (values[0].is_null()
-                    || matches!(values[0].as_str(), Some("blank" | "pane"))) =>
-        {
-            Vec::new()
-        }
-        Value::Array(values) => values.clone(),
-        Value::String(value) if matches!(value.as_str(), "blank" | "pane") => Vec::new(),
-        Value::Object(value) if value.contains_key("shell_command") => {
-            entries(&value["shell_command"])
-        }
-        value => vec![value.clone()],
-    }
-}
-
 fn delay(value: &Value, default: Duration, name: &str) -> Result<Duration> {
     if value.is_null() {
         return Ok(default);
@@ -197,11 +180,7 @@ fn commands(values: Vec<Value>, pane: &Value, suppress: bool) -> Result<Vec<Type
     let mut result = Vec::new();
     for value in values {
         let value = if value.is_object() {
-            keys(
-                &value,
-                &["cmd", "enter", "sleep_before", "sleep_after"],
-                "command",
-            )?;
+            keys(&value, COMMAND_KEYS, "command")?;
             enter = boolean(&value["enter"], enter, "enter")?;
             if let Some(value) = value.get("sleep_before") {
                 before = delay(value, Duration::ZERO, "sleep_before")?;
@@ -259,7 +238,7 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
             "session_name must not contain {separator:?}; tmux reads it as a target separator and the session could not be addressed afterward"
         )));
     }
-    let bridge = extension_bridge(value)?;
+    let (bridge, custom_builder) = extension_bridge(value)?;
     if !bridge {
         for key in ["config", "socket_name"] {
             if value.get(key).is_some() {
@@ -291,12 +270,15 @@ pub(super) fn workspace(value: &Value, path: &Path) -> Result<Workspace> {
         std::env::current_dir()?
     };
     let suppress = boolean(&value["suppress_history"], true, "suppress_history")?;
-    let source_windows = value["windows"]
-        .as_array()
-        .ok_or_else(|| CliError::invalid("windows must be a list"))?;
-    if source_windows.is_empty() {
-        return Err(CliError::invalid("workspace requires at least one window"));
-    }
+    let source_windows: &[Value] = match value.get("windows") {
+        None if custom_builder => &[],
+        None | Some(Value::Null) => &[Value::Null],
+        Some(Value::Array(windows)) if windows.is_empty() => {
+            return Err(CliError::invalid("workspace requires at least one window"));
+        }
+        Some(Value::Array(windows)) => windows.as_slice(),
+        Some(_) => return Err(CliError::invalid("windows must be a list")),
+    };
     let mut options = pairs(&value["options"], true)?;
     let inherited = window_scoped(&mut options);
     let mut indexes = BTreeSet::new();
@@ -346,7 +328,7 @@ fn unknown_builder_options(value: &Value) -> Result<Vec<String>> {
     Ok(unknown)
 }
 
-fn extension_bridge(value: &Value) -> Result<bool> {
+fn extension_bridge(value: &Value) -> Result<(bool, bool)> {
     let plugins = match value.get("plugins") {
         None => false,
         Some(Value::Array(plugins)) => {
@@ -370,7 +352,7 @@ fn extension_bridge(value: &Value) -> Result<bool> {
             ));
         }
     };
-    Ok(plugins || builder)
+    Ok((plugins || builder, builder))
 }
 
 fn readiness(options: &Value) -> Result<Option<bool>> {
@@ -401,24 +383,26 @@ fn window(
     indexes: &mut BTreeSet<i32>,
     inherited: &[(String, String)],
 ) -> Result<Window> {
-    keys(
-        window,
-        &[
-            "window_name",
-            "window_index",
-            "window_shell",
-            "start_directory",
-            "environment",
-            "options",
-            "options_after",
-            "layout",
-            "focus",
-            "shell_command_before",
-            "suppress_history",
-            "panes",
-        ],
-        "window",
-    )?;
+    if !window.is_null() {
+        keys(
+            window,
+            &[
+                "window_name",
+                "window_index",
+                "window_shell",
+                "start_directory",
+                "environment",
+                "options",
+                "options_after",
+                "layout",
+                "focus",
+                "shell_command_before",
+                "suppress_history",
+                "panes",
+            ],
+            "window",
+        )?;
+    }
     let window_directory = self::directory(&window["start_directory"], directory)?;
     let environment = pairs(&window["environment"], false)?;
     let window_suppress = boolean(&window["suppress_history"], suppress, "suppress_history")?;
@@ -490,6 +474,7 @@ fn pane(
     keys(
         &pane,
         &[
+            "cmd",
             "shell_command",
             "shell_command_before",
             "environment",
@@ -503,10 +488,30 @@ fn pane(
         ],
         "pane",
     )?;
-    let mut sequence = entries(&value["shell_command_before"]);
-    sequence.extend(entries(&window["shell_command_before"]));
-    sequence.extend(entries(&pane["shell_command_before"]));
-    sequence.extend(entries(&pane["shell_command"]));
+    let mut sequence = document::command_entries(&value["shell_command_before"]).to_vec();
+    sequence.extend_from_slice(document::command_entries(&window["shell_command_before"]));
+    sequence.extend_from_slice(document::command_entries(&pane["shell_command_before"]));
+    let inline = pane.get("cmd").is_some();
+    if inline {
+        if pane.get("shell_command").is_some() {
+            return Err(CliError::invalid(
+                "pane.cmd cannot be used with shell_command",
+            ));
+        }
+        if !pane["cmd"].is_string() {
+            return Err(CliError::invalid("pane.cmd must be a string"));
+        }
+        let command = COMMAND_KEYS
+            .iter()
+            .filter_map(|key| {
+                pane.get(*key)
+                    .map(|value| ((*key).to_owned(), value.clone()))
+            })
+            .collect();
+        sequence.push(Value::Object(command));
+    } else {
+        sequence.extend_from_slice(document::command_entries(&pane["shell_command"]));
+    }
     let suppress = boolean(
         &pane["suppress_history"],
         window_suppress,
@@ -516,7 +521,8 @@ fn pane(
         pane.get("shell").unwrap_or(&window["window_shell"]),
         "shell",
     )?;
-    let commands = commands(sequence, &pane, suppress)?;
+    let defaults = if inline { &Value::Null } else { &pane };
+    let commands = commands(sequence, defaults, suppress)?;
     let mut environment = if pane.get("environment").is_some() {
         pairs(&pane["environment"], false)?
     } else {

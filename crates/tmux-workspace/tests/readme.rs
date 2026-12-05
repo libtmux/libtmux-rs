@@ -69,8 +69,7 @@ fn the_readme_check_finds_blocks_and_refuses_what_the_library_refuses() {
     let blocks = yaml_blocks(document);
     assert_eq!(blocks.len(), 2);
     assert_eq!(loads(&blocks[0]), Ok(1));
-    // A workspace needs `windows`, and a key the library does not know is
-    // refused rather than ignored.
-    assert!(loads(&blocks[1]).is_err());
+    assert_eq!(loads(&blocks[1]), Ok(1));
+    assert!(loads("windows: []\n").is_err());
     assert!(loads("session_name: dev\nwindows: []\nno_such_key: 1\n").is_err());
 }

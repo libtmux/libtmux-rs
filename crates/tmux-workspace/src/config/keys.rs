@@ -48,6 +48,7 @@ pub(super) const WINDOW_RECOGNIZED: &[&str] = &["options_after"];
 
 /// Keys this parser understands on a pane.
 pub(super) const PANE_KEYS: &[&str] = &[
+    "cmd",
     "shell_command",
     "shell_command_before",
     "environment",

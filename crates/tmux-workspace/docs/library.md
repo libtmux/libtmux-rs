@@ -172,10 +172,16 @@ where tmuxp's behaviour is surprising:
   it, as tmuxp's builder does.
 - `shell_command_before` trickles down through the workspace, the window
   and the pane, in that order, ahead of the pane's own `shell_command`.
+- `shell_command` and `shell_command_before` accept a single string,
+  a command mapping or a list. A pane can put `cmd` alongside its directory,
+  environment or focus. In that form its `enter` and delay settings
+  belong to the command itself. Use one of `cmd` and `shell_command`.
 - `<<: *anchor` and `<<: [*a, *b]` merge keys resolve at every level, as
   `PyYAML`'s safe loader does.
-- A missing or null `windows` key is refused, as tmuxp's own schema
-  validation requires; an empty list is not, and keeps the window tmux made.
+- An omitted or null `windows` key gives the workspace one blank window.
+  Null entries in a window list give blank windows in those positions.
+  Omitted, null and empty `panes` open one pane with inherited startup
+  settings. An explicit empty `windows` list keeps the window tmux makes.
 
 It differs where following tmuxp would be unsafe or impossible:
 

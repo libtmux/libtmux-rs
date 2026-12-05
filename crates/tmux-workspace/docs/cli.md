@@ -26,15 +26,17 @@ Write `./dev` to mean the local file; when only a local one exists, the error
 says so.
 
 `ls` lists the project files from the current directory up to your home
-directory, then the files in that workspace directory. `--tree` groups them by
-directory, and `--full` includes each configuration beneath its file. Human
-labels and paths escape control characters; JSON and NDJSON keep the original
-values.
+directory, then the files in that workspace directory. `--tree` groups them
+by directory. In the human tree, `--full` shows windows and the first command
+in each pane. Use `--full` without `--tree` to display the authored document, or
+with `--json` to read that document from the `config` field. Human labels and
+paths escape control characters. JSON and NDJSON keep the original values.
 
 `search` matches regular expressions against those same files. A term written
 `FIELD:PATTERN` is limited to one field -- `name`, `session` (`s`), `path`
 (`p`), `window` (`w`) or `pane` -- and terms combine with AND unless `--any`
-is given. Both workspaces whose session is `api` and has a `logs` window:
+is given. The `pane` field searches each authored command string, including
+`cmd` in a command mapping.
 
 ```console
 $ tmux-workspace search session:api window:logs
@@ -67,7 +69,9 @@ uses the `TMUX` socket inside tmux.
 switches to it when run inside tmux. `-d` builds without attaching and `-s`
 names the last session. `-a` adds the windows to the session of the pane
 `load` runs in instead of creating one, and moves the client only to a window
-that sets `focus: true`; `-d` wins over `-a`.
+that sets `focus: true`. All inputs go to that session. `--append` returns
+a usage error outside tmux. `-d` takes precedence over `-a` and builds each
+input as a separate detached session.
 
 `--dry-run` prints what `load` would build, read from the same normalized
 workspace it builds from: each session, window, layout, pane directory and
@@ -111,6 +115,14 @@ An append that fails names the windows it kept.
   refusal names the `x-` prefix.
 - `<<: *anchor` and `<<: [*a, *b]` merge keys resolve at every level, and
   explicit keys override merged ones.
+- Leave out `windows` or write `windows: null` to open one blank window.
+  A null entry in a window list opens a blank window in that position.
+  Omitted, null and empty `panes` give that window one pane. The pane
+  inherits its directory, history setting and startup commands.
+- `shell_command` and `shell_command_before` accept a single string,
+  a command mapping or a list. A pane can also put `cmd` beside its options.
+  In that form `enter`, `sleep_before` and `sleep_after` belong to the command.
+  Use either `cmd` or `shell_command` on a pane.
 - `global_options` applies through tmux's global session table
   (`set-option -g`). An option tmux keeps only per window, such as
   `pane-base-index`, is applied to every window when listed under the
@@ -177,6 +189,13 @@ requirements are checked before tmuxp imports. An absent or empty plugin or
 builder value keeps the native builder. The bridge's request travels in an
 environment variable, not the child's command line, and `shell` also runs
 tmuxp's Python shell.
+
+A custom `workspace_builder` receives an omitted `windows` key as authored
+and can supply its own windows. For pane commands consumed by the pinned
+Python bridge, use a list under `shell_command` or `shell_command_before`.
+The Python shell requires a running daemon and an existing session. Create
+the session with `load -d` before opening it. `shell --yes` returns a usage
+error.
 
 The backend depends on two Python libtmux changes that are not released: the
 [tmux-support change](https://github.com/tmux-python/libtmux/pull/779) and the
@@ -278,13 +297,13 @@ artifact's exact bytes arrive in `artifact.content`.
 
 The package ships the command and a library with separate builders, and both
 read a document the way tmuxp does: merge keys, `window_shell` for every pane,
-a pane's `environment` replacing its window's, and a missing `windows`
-refused. Both also leave `$NAME` in a command to the pane's shell, with the
-loader's value in the pane's environment, where tmuxp pastes the value into
-the command. They differ only here:
+a pane's `environment` replacing its window's, and a blank window when
+`windows` is omitted. Both also leave `$NAME` in a command to the pane's
+shell, with the loader's value in the pane's environment.
 
 | | Library | `tmux-workspace` command |
 | --- | --- | --- |
 | An unknown key | recorded in `unsupported_keys`; `Workspace::from_yaml_strict` refuses it unless it starts with `x-` | refused, unless it starts with `x-` |
 | An empty `windows` list | keeps the window tmux made, as tmuxp does | refused |
 | `before_script`, `plugins`, `options_after`, `workspace_builder_options` | not modelled | modelled |
+| Omitted `windows` with a `workspace_builder` | builds a blank window | leaves window creation to the custom Python builder |

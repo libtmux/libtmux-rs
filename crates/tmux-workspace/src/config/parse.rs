@@ -12,7 +12,8 @@ use super::keys::{
 };
 use super::merge::resolve_merges;
 use super::values::{
-    commands, is_true, optional_bool, optional_index, optional_seconds, optional_text, pairs,
+    command, commands, is_true, optional_bool, optional_index, optional_seconds, optional_text,
+    pairs,
 };
 use super::{ConfigError, PaneConfig, Problem, WindowConfig, Workspace};
 
@@ -32,6 +33,9 @@ impl Workspace {
     /// current directory at the top: [`Self::from_file`] uses the file's
     /// directory instead.
     ///
+    /// Omit `windows` or set it to null for one window with a single pane.
+    /// The pane inherits the workspace's directory and startup commands.
+    ///
     /// # Errors
     ///
     /// Returns an error when the document is not valid YAML, does not hold
@@ -50,13 +54,14 @@ impl Workspace {
     ///   - window_name: editor
     ///     panes:
     ///       - echo one
-    ///       - shell_command: echo two
+    ///       - cmd: echo two
     /// ",
     /// )?;
     ///
     /// assert_eq!(workspace.session_name, "demo");
     /// assert_eq!(workspace.windows.len(), 1);
     /// assert_eq!(workspace.windows[0].panes.len(), 2);
+    /// assert_eq!(workspace.windows[0].panes[1].shell_commands[0].cmd, "echo two");
     /// # Ok::<(), tmux_workspace::ConfigError>(())
     /// ```
     pub fn from_yaml(source: &str) -> Result<Self, ConfigError> {
@@ -175,25 +180,24 @@ impl Workspace {
             ));
         }
 
-        // tmuxp refuses a document missing `windows`; a null one would crash
-        // its builder the same way, so both are refused here too. An empty
-        // list is a list, so it keeps the window tmux made, as tmuxp does.
-        let windows = match &document["windows"] {
-            Yaml::Array(entries) => entries
-                .iter()
-                .enumerate()
-                .map(|(index, window)| {
-                    WindowConfig::from_yaml(
-                        window,
-                        index,
-                        directories,
-                        start_directory.as_deref(),
-                        strictness,
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?,
+        let entries = match &document["windows"] {
+            Yaml::BadValue | Yaml::Null => &[Yaml::Null],
+            Yaml::Array(entries) => entries.as_slice(),
             _ => return Err(Problem::new("windows", "must be a list")),
         };
+        let windows = entries
+            .iter()
+            .enumerate()
+            .map(|(index, window)| {
+                WindowConfig::from_yaml(
+                    window,
+                    index,
+                    directories,
+                    start_directory.as_deref(),
+                    strictness,
+                )
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(Self {
             session_name,
@@ -223,7 +227,7 @@ impl WindowConfig {
         strictness: Strictness,
     ) -> Result<Self, Problem> {
         let at = format!("windows[{index}]");
-        if !matches!(value, Yaml::Hash(_)) {
+        if !matches!(value, Yaml::Null | Yaml::Hash(_)) {
             return Err(Problem::new(at, "must be a mapping"));
         }
         check_known(value, WINDOW_KEYS, WINDOW_RECOGNIZED, strictness, &at)?;
@@ -307,13 +311,26 @@ impl PaneConfig {
             }
         }
         check_known(value, PANE_KEYS, &[], strictness, &at)?;
+        let inline = has_key(value, "cmd");
+        let shell_commands = if inline {
+            if has_key(value, "shell_command") {
+                return Err(Problem::new(
+                    format!("{at}.cmd"),
+                    "cannot be used with shell_command",
+                ));
+            }
+            vec![command(value, &at)?]
+        } else {
+            commands(&value["shell_command"], &format!("{at}.shell_command"))?
+        };
+        let defaults = if inline { &Yaml::Null } else { value };
 
         Ok(Self {
             shell_command_before: commands(
                 &value["shell_command_before"],
                 &format!("{at}.shell_command_before"),
             )?,
-            shell_commands: commands(&value["shell_command"], &format!("{at}.shell_command"))?,
+            shell_commands,
             // tmuxp's builder replaces the window's environment with the
             // pane's own when the pane sets the key at all, even to an empty
             // mapping, rather than adding to it; presence is what decides it.
@@ -333,9 +350,12 @@ impl PaneConfig {
             // back to the window's, the same way it resolves environment.
             shell: value["shell"].as_str().map(ToOwned::to_owned),
             // tmuxp presses Enter unless a file says otherwise.
-            enter: optional_bool(&value["enter"], &format!("{at}.enter"))?.unwrap_or(true),
-            sleep_before: optional_seconds(&value["sleep_before"], &format!("{at}.sleep_before"))?,
-            sleep_after: optional_seconds(&value["sleep_after"], &format!("{at}.sleep_after"))?,
+            enter: optional_bool(&defaults["enter"], &format!("{at}.enter"))?.unwrap_or(true),
+            sleep_before: optional_seconds(
+                &defaults["sleep_before"],
+                &format!("{at}.sleep_before"),
+            )?,
+            sleep_after: optional_seconds(&defaults["sleep_after"], &format!("{at}.sleep_after"))?,
             suppress_history: optional_bool(
                 &value["suppress_history"],
                 &format!("{at}.suppress_history"),

@@ -5,7 +5,7 @@ use std::path::Path;
 use clap::ArgMatches;
 use serde_json::{Value, json};
 
-use super::{Result, logging::Logger, progress::Progress};
+use super::{Result, document, logging::Logger, progress::Progress};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
@@ -209,7 +209,7 @@ impl Reporter {
                     self.tree(&mut output, records)?;
                 } else {
                     for record in records {
-                        self.record(&mut output, record, "", "")?;
+                        self.record(&mut output, record, "", "", false)?;
                     }
                 }
                 output.flush()?;
@@ -238,7 +238,7 @@ impl Reporter {
                 } else {
                     ("├── ", "│   ")
                 };
-                self.record(output, record, branch, indent)?;
+                self.record(output, record, branch, indent, true)?;
             }
         }
         Ok(())
@@ -250,6 +250,7 @@ impl Reporter {
         record: &Value,
         branch: &str,
         indent: &str,
+        tree: bool,
     ) -> Result<()> {
         write!(output, "{branch}")?;
         self.write_line(
@@ -260,8 +261,46 @@ impl Reporter {
             "  ",
         )?;
         if let Some(config) = record.get("config") {
-            for line in super::document::encode(config, "yaml")?.lines() {
-                writeln!(output, "{indent}{}", terminal_text(line))?;
+            if tree {
+                self.config_tree(output, config, indent)?;
+            } else {
+                for line in document::encode(config, "yaml")?.lines() {
+                    writeln!(output, "{indent}{}", terminal_text(line))?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn config_tree(&self, output: &mut impl Write, config: &Value, indent: &str) -> Result<()> {
+        let Some(windows) = config["windows"].as_array() else {
+            return Ok(());
+        };
+        for (index, window) in windows.iter().enumerate() {
+            let (branch, child) = if index + 1 == windows.len() {
+                ("└── ", "    ")
+            } else {
+                ("├── ", "│   ")
+            };
+            let fallback = format!("window {index}");
+            let name = window["window_name"].as_str().unwrap_or(&fallback);
+            let layout = window["layout"].as_str().unwrap_or("");
+            write!(output, "{indent}{branch}")?;
+            self.write_line(output, "subject", name, layout, "  ")?;
+            let panes = window["panes"]
+                .as_array()
+                .filter(|panes| !panes.is_empty())
+                .map_or(&[Value::Null][..], Vec::as_slice);
+            for (index, pane) in panes.iter().enumerate() {
+                let branch = if index + 1 == panes.len() {
+                    "└── "
+                } else {
+                    "├── "
+                };
+                let command = document::pane_commands(pane).next().unwrap_or("");
+                let gap = if command.is_empty() { "" } else { ": " };
+                write!(output, "{indent}{child}{branch}")?;
+                self.write_line(output, "detail", &format!("pane {index}"), command, gap)?;
             }
         }
         Ok(())

@@ -517,11 +517,7 @@ fn build(declarations: &mut Declarations) -> Command {
                 .about("List local and global workspace files")
                 .after_help(examples(LS_EXAMPLES))
                 .arg(flag("tree", None, "Group workspaces by their directory"))
-                .arg(flag(
-                    "full",
-                    None,
-                    "Include complete workspace configuration",
-                )),
+                .arg(flag("full", None, "Show workspace configuration details")),
         )
         .subcommand(search())
         .subcommand(shell(declarations))

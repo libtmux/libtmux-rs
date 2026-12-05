@@ -161,12 +161,12 @@ async fn qualified_python_bridge_builds_on_the_minimum_daemon() {
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
     std::fs::write(
         directory.path().join("extension.py"),
-        "from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder\nclass Builder(ClassicWorkspaceBuilder):\n    def build(self, *args, **kwargs):\n        super().build(*args, **kwargs)\n        self.session.set_environment('BRIDGE_CALLED', 'yes')\n",
+        "from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder\nclass Builder(ClassicWorkspaceBuilder):\n    def __init__(self, *args, **kwargs):\n        config = kwargs['session_config']\n        assert 'windows' not in config\n        config['windows'] = [{'window_name': 'custom', 'panes': [{'shell_command': []}]}]\n        super().__init__(*args, **kwargs)\n    def build(self, *args, **kwargs):\n        super().build(*args, **kwargs)\n        self.session.set_environment('BRIDGE_CALLED', 'yes')\n",
     )
     .unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
-        serde_json::json!({"session_name":"qualified","workspace_builder":"extension:Builder","workspace_builder_paths":[directory.path()],"windows":[{"panes":["blank"]}]}).to_string(),
+        serde_json::json!({"session_name":"qualified","workspace_builder":"extension:Builder","workspace_builder_paths":[directory.path()]}).to_string(),
     )
     .unwrap();
     let output = command_at(
@@ -184,6 +184,7 @@ async fn qualified_python_bridge_builds_on_the_minimum_daemon() {
     .unwrap();
     assert!(output.status.success(), "{output:?}");
     let session = guard.server().session("qualified").await.unwrap().unwrap();
+    assert!(session.window("custom").await.unwrap().is_some());
     assert_eq!(
         session
             .environment_all()
@@ -2667,6 +2668,167 @@ fn discovery_and_search_use_workspace_fields_and_case_modes() {
     }
 }
 
+#[test]
+fn workspace_shorthand_search_and_tree_show_command_text() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join(".tmuxp");
+    std::fs::create_dir(&config).unwrap();
+    std::fs::write(
+        config.join("shorthand.yaml"),
+        "session_name: shortcuts\nwindows:\n  -\n  - window_name: commands\n    panes:\n      - cmd: echo needle-inline\n        environment: {PANE_ONLY: needle-metadata}\n      - shell_command: {cmd: echo needle-wrapped, sleep_after: 0.1}\n      - [echo needle-list, {cmd: echo needle-final, enter: false}]\n      - shell_command: {shell_command: {cmd: echo needle-nested}}\n",
+    )
+    .unwrap();
+    std::fs::write(config.join("blank.yaml"), "session_name: no-windows\n").unwrap();
+    let preview = at(
+        &["load", "--dry-run", "--json", "./.tmuxp/shorthand.yaml"],
+        directory.path(),
+    );
+    assert!(preview.status.success(), "{preview:?}");
+    let plan: serde_json::Value = serde_json::from_slice(&preview.stdout).unwrap();
+    assert_eq!(
+        plan["sessions"][0]["windows"][1]["panes"][3]["commands"][0]["text"]
+            .as_str()
+            .unwrap()
+            .trim_start(),
+        "echo needle-nested"
+    );
+    let output = at(&["search", "--json", "pane:^echo needle"], directory.path());
+    assert!(output.status.success(), "{output:?}");
+    let matches: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(matches.as_array().unwrap().len(), 1, "{matches}");
+    assert_eq!(
+        matches[0]["matches"]["pane"],
+        serde_json::json!([
+            "echo needle-inline",
+            "echo needle-wrapped",
+            "echo needle-list",
+            "echo needle-final",
+            "echo needle-nested"
+        ])
+    );
+    let output = at(
+        &["ls", "--tree", "--full", "--color", "never"],
+        directory.path(),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let tree = String::from_utf8(output.stdout).unwrap();
+    assert!(tree.contains("pane 0: echo needle-inline"), "{tree}");
+    assert!(tree.contains("pane 1: echo needle-wrapped"), "{tree}");
+    assert!(tree.contains("pane 2: echo needle-list"), "{tree}");
+    assert!(tree.contains("pane 3: echo needle-nested"), "{tree}");
+    assert!(!tree.contains("needle-metadata"), "{tree}");
+}
+
+#[test]
+fn workspace_shorthand_inline_command_keeps_inherited_defaults_until_it_runs() {
+    let directory = tempfile::tempdir().unwrap();
+    std::fs::write(
+        directory.path().join("shortcuts.yaml"),
+        "session_name: shortcuts\nsuppress_history: false\nshell_command_before: {cmd: echo first}\nwindows:\n  - panes:\n      - cmd: echo queued\n        shell_command_before: {cmd: echo second}\n        environment: {PANE_ONLY: retained}\n        focus: true\n        enter: false\n        sleep_before: 0.125\n        sleep_after: 0.25\n      - shell_command: {cmd: echo wrapped, enter: false}\n",
+    )
+    .unwrap();
+    let output = at(
+        &["load", "-d", "--dry-run", "--json", "shortcuts.yaml"],
+        directory.path(),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let preview: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let panes = &preview["sessions"][0]["windows"][0]["panes"];
+    assert_eq!(panes[0]["focus"], true);
+    assert_eq!(panes[0]["environment"], serde_json::json!(["PANE_ONLY"]));
+    assert_eq!(
+        panes[0]["commands"],
+        serde_json::json!([
+            {"text": "echo first", "enter": true, "sleep_before_ms": 0, "sleep_after_ms": 0},
+            {"text": "echo second", "enter": true, "sleep_before_ms": 0, "sleep_after_ms": 0},
+            {"text": "echo queued", "enter": false, "sleep_before_ms": 125, "sleep_after_ms": 250},
+        ])
+    );
+    assert_eq!(panes[1]["commands"][1]["text"], "echo wrapped");
+    assert_eq!(panes[1]["commands"][1]["enter"], false);
+}
+
+#[test]
+fn workspace_shorthand_custom_builder_preview_preserves_omitted_windows() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("shortcuts.yaml");
+    for (windows, count) in [("", 0), ("windows: null\n", 1)] {
+        std::fs::write(
+            &file,
+            format!("session_name: custom\nworkspace_builder: extension:Builder\n{windows}"),
+        )
+        .unwrap();
+        let output = at(
+            &["load", "-d", "--dry-run", "--json", "shortcuts.yaml"],
+            directory.path(),
+        );
+        assert!(output.status.success(), "{output:?}");
+        let preview: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let session = &preview["sessions"][0];
+        assert_eq!(session["python_bridge"], true);
+        assert_eq!(session["windows"].as_array().unwrap().len(), count);
+    }
+}
+
+#[tokio::test]
+async fn workspace_shorthand_cli_defaults_windows_and_runs_startup_commands() {
+    let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let cwd = directory.path().canonicalize().unwrap();
+    let socket = guard.socket_path().to_str().unwrap();
+    for (name, windows, count) in [
+        ("omitted", "", 1),
+        ("null-windows", "windows: null\n", 1),
+        (
+            "mixed",
+            "windows:\n  -\n  - window_name: null-panes\n    panes: null\n  - window_name: empty-panes\n    panes: []\n  - window_name: inline\n    panes:\n      - cmd: echo INLINE-RAN\n",
+            4,
+        ),
+    ] {
+        let source = format!(
+            "session_name: {name}\nstart_directory: .\nsuppress_history: false\nshell_command_before: {{cmd: 'echo STARTUP-SHORTHAND'}}\n{windows}"
+        );
+        std::fs::write(cwd.join("shortcuts.yaml"), source).unwrap();
+        let output = at(
+            &["load", "-d", "--json", "-S", socket, "shortcuts.yaml"],
+            &cwd,
+        );
+        assert!(output.status.success(), "{name}: {output:?}");
+        let session = guard.server().session(name).await.unwrap().unwrap();
+        let panes = session.panes().await.unwrap();
+        assert_eq!(panes.len(), count);
+        for pane in panes {
+            assert_eq!(
+                pane.current_path().unwrap().to_string_lossy(),
+                cwd.to_string_lossy()
+            );
+            let ready =
+                libtmux_tokio::test::retry_until(std::time::Duration::from_secs(5), async || {
+                    pane.capture().await.is_ok_and(|lines| {
+                        lines
+                            .iter()
+                            .any(|line| line.as_bytes() == b"STARTUP-SHORTHAND")
+                    })
+                })
+                .await;
+            assert!(ready.is_ok(), "{name}: inherited command did not run");
+        }
+        if name == "mixed" {
+            let window = session.window("inline").await.unwrap().unwrap();
+            let pane = window.panes().await.unwrap().remove(0);
+            let ready =
+                libtmux_tokio::test::retry_until(std::time::Duration::from_secs(5), async || {
+                    pane.capture().await.is_ok_and(|lines| {
+                        lines.iter().any(|line| line.as_bytes() == b"INLINE-RAN")
+                    })
+                })
+                .await;
+            assert!(ready.is_ok(), "inline command did not run");
+        }
+    }
+    guard.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn bootstrap_resolves_only_its_executable_from_the_config_directory() {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
@@ -5002,7 +5164,7 @@ async fn refusals_report_only_shared_machine_codes() {
             "session_name: ok\nwindows:\n  - panes: [echo A]\n",
         ),
         ("broken.yaml", "a: [\n"),
-        ("missing.yaml", "session_name: m\n"),
+        ("missing.yaml", "windows: []\n"),
     ] {
         std::fs::write(directory.path().join(name), body).unwrap();
     }
@@ -5018,7 +5180,7 @@ async fn refusals_report_only_shared_machine_codes() {
             "tmux_failed",
         ),
         (
-            "no windows",
+            "no session name",
             vec!["load", "-S", &socket, "-d", "--json", "missing.yaml"],
             "invalid_workspace",
         ),

@@ -103,12 +103,12 @@ impl Query {
                         fields.entry("window").or_default().push(name.into());
                     }
                     if let Some(panes) = window["panes"].as_array() {
-                        for pane in panes {
-                            fields
-                                .entry("pane")
-                                .or_default()
-                                .push(document::scalar(pane.get("shell_command").unwrap_or(pane)));
-                        }
+                        fields.entry("pane").or_default().extend(
+                            panes
+                                .iter()
+                                .flat_map(document::pane_commands)
+                                .map(str::to_owned),
+                        );
                     }
                 }
             }

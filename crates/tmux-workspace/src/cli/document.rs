@@ -131,6 +131,31 @@ pub(super) fn scalar(value: &Value) -> String {
         .map_or_else(|| value.to_string(), str::to_owned)
 }
 
+pub(super) fn command_entries(value: &Value) -> &[Value] {
+    match value {
+        Value::Null => &[],
+        Value::Array(values)
+            if values.len() == 1
+                && (values[0].is_null()
+                    || matches!(values[0].as_str(), Some("blank" | "pane"))) =>
+        {
+            &[]
+        }
+        Value::Array(values) => values,
+        Value::String(value) if matches!(value.as_str(), "blank" | "pane") => &[],
+        Value::Object(value) if value.contains_key("shell_command") => {
+            command_entries(&value["shell_command"])
+        }
+        value => std::slice::from_ref(value),
+    }
+}
+
+pub(super) fn pane_commands(pane: &Value) -> impl Iterator<Item = &str> {
+    command_entries(pane)
+        .iter()
+        .filter_map(|command| command.as_str().or_else(|| command["cmd"].as_str()))
+}
+
 pub(super) fn object(value: &Value) -> Result<&Map<String, Value>> {
     value
         .as_object()
