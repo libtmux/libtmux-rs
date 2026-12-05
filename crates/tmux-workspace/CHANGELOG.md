@@ -16,7 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Fixed
+
+- `load` checks both the requested window name and index before reusing a
+  running session. An unnamed window in the workspace uses a placement
+  left over after the more specific matches. ([libtmux/libtmux-java#223](https://github.com/libtmux/libtmux-java/issues/223))
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
