@@ -19,3 +19,18 @@ reason = "The example shows a call that exceeds the width limit"
 path = "crates/libtmux-core/docs/snapshots/client.md"
 line = '    r#"client-342000=1795880365===1=1795880365=0=attached,focused,control-mode,UTF-8="#,'
 reason = "Recorded tmux reply preserved as bytes in the parser example"
+
+[[allow]]
+path = "crates/libtmux/README.md"
+line = "  trap 'status=$?; cleanup || { echo \"cleanup failed: $directory\" >&2; exit 1; }; exit \"$status\"' EXIT"
+reason = "The pinned docs reader at fe829527 requires this mixed-client recipe verbatim"
+
+[[allow]]
+path = "crates/libtmux/README.md"
+line = "  before=$(tmux -S \"$socket\" list-sessions -F '#{pid} #{start_time} #{session_id}')"
+reason = "The pinned docs reader at fe829527 requires this mixed-client recipe verbatim"
+
+[[allow]]
+path = "crates/libtmux/README.md"
+line = "  [ \"$(tmux -S \"$socket\" list-sessions -F '#{pid} #{start_time} #{session_id}')\" = \"$before\" ]"
+reason = "The pinned docs reader at fe829527 requires this mixed-client recipe verbatim"

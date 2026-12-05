@@ -180,20 +180,11 @@ checks that the reader preserved them, then stops that daemon.
     rm -f "$socket"
     rmdir "$directory"
   }
-  finish() {
-    run_status=$?
-    if ! cleanup; then
-      echo "cleanup failed: $directory" >&2
-      exit 1
-    fi
-    exit "$run_status"
-  }
-  trap finish EXIT
-  format='#{pid} #{start_time} #{session_id}'
+  trap 'status=$?; cleanup || { echo "cleanup failed: $directory" >&2; exit 1; }; exit "$status"' EXIT
   tmux -S "$socket" -f /dev/null new-session -d -s fixture
-  before=$(tmux -S "$socket" list-sessions -F "$format")
+  before=$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')
   cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"
-  [ "$(tmux -S "$socket" list-sessions -F "$format")" = "$before" ]
+  [ "$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')" = "$before" ]
 )
 ```
 
