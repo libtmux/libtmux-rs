@@ -26,6 +26,9 @@ version to avoid one.
 
 ### Changed
 
+- The native compatibility matrix runs the clipboard-query test on tmux
+  3.6a. The regression checks refusal on earlier releases and confirms
+  the native reply and daemon liveness on the supported release. (#98)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
