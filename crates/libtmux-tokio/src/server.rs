@@ -974,8 +974,23 @@ impl Server {
                 crate::internal::operation::OperationContext::observation(deadline),
             )
             .await?;
+        if let Some(error) = CommandResult::server_gone_for_observation(
+            self.socket_path(),
+            "server generation",
+            &result,
+            late,
+        ) {
+            return Err(error);
+        }
         if !late {
-            if let Some(error @ Error::ServerGone { .. }) = result.refusal_for("server generation")
+            use crate::ServerGoneKind::{Lost, Stopped, Unreachable};
+
+            if let Some(
+                error @ Error::ServerGone {
+                    kind: Unreachable | Lost | Stopped,
+                    ..
+                },
+            ) = result.refusal_for("server generation")
             {
                 return Err(error);
             }
@@ -1020,7 +1035,13 @@ impl Server {
             return Ok(());
         }
 
-        Err(Error::from_refused_result("list-sessions", &result, None))
+        Err(CommandResult::server_gone_for_observation(
+            self.socket_path(),
+            "list-sessions",
+            &result,
+            false,
+        )
+        .unwrap_or_else(|| Error::from_refused_result("list-sessions", &result, None)))
     }
 
     #[cfg(test)]

@@ -8,7 +8,7 @@
 //! pane. Changes nothing. Run from a checkout of this repository, `cargo run`
 //! hides both behind the test sandbox; run the built binary to see a real one.
 
-use libtmux_tokio::{Server, TmuxText};
+use libtmux_tokio::{Error, Server, ServerGoneKind, TmuxText};
 
 fn show(value: &TmuxText) -> String {
     value.to_string_lossy().into_owned()
@@ -25,13 +25,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Outside one, fall back to the default socket.
     let server = Server::from_env().or_else(|_| Server::new())?;
 
-    if !server.is_alive().await {
-        println!("no tmux server at {}", server.socket_path().display());
-        return Ok(());
-    }
-
     // One generation probe and three listings, regardless of object count.
-    for branch in server.hierarchy().await? {
+    let hierarchy = match server.hierarchy().await {
+        Ok(hierarchy) => hierarchy,
+        Err(Error::ServerGone {
+            kind: ServerGoneKind::NotRunning,
+            ..
+        }) => {
+            println!("no tmux server at {}", server.socket_path().display());
+            Vec::new()
+        }
+        Err(error) => return Err(error.into()),
+    };
+    for branch in hierarchy {
         let session = &branch.session;
         println!(
             "{session} {} ({} windows{})",

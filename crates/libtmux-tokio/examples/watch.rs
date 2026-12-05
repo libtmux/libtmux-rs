@@ -31,7 +31,7 @@ async fn watch(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let control = match ControlMode::attach(server, session.id()).await {
         Ok(control) => control,
-        Err(error @ libtmux_tokio::Error::UnsupportedCapability { .. }) => {
+        Err(error) if error.minimum_version().is_some() => {
             println!("{error}");
             return Ok(());
         }

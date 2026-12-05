@@ -436,6 +436,16 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
     if not re.search(r"^no tmux server at .*/default$", text, re.MULTILINE):
         print("the example did not look on the sandbox default socket", file=sys.stderr)
         return "sandbox/default"
+    missing = subprocess.run(
+        [fixture.examples["libtmux-tokio|inspect"]],
+        env={**fixture.environ, "LIBTMUX_SOCKET_PATH": str(fixture.socket), "PATH": ""},
+        cwd=fixture.directory,
+        capture_output=True,
+        check=False,
+    )
+    if missing.returncode == 0 or b"no tmux server" in missing.stdout:
+        print("inspect reported an absent server with tmux missing from PATH", file=sys.stderr)
+        return "inspect/executable"
     print("no server found on the sandbox default socket")
     return None
 
@@ -470,7 +480,7 @@ def main() -> int:
         # cost. A driven example measures how long its server takes to answer,
         # and a cold build inside that window reads as a server that never did.
         print(f"building {len(rows)} examples")
-        readers = native_reader_keys(rows)
+        readers = native_reader_keys(rows) | {"libtmux-tokio|inspect"}
         for row in rows:
             built = subprocess.run(
                 cargo_build(row, readers),
@@ -497,9 +507,13 @@ def main() -> int:
 
         for row in rows:
             print(f"\n=== example {row.crate}/{row.example}")
+            expected = row.expect
             if row.needs_word("control") and not qualified:
-                print("positive control example requires a daemon ranking at or above tmux 3.7")
-                continue
+                if row.key == "libtmux-tokio|watch":
+                    expected = "needs tmux 3.7"
+                else:
+                    print("positive control example requires a daemon ranking at or above tmux 3.7")
+                    continue
             out = run_dir / f"{row.crate}.{row.example}.out"
             if row.driver:
                 ran = run_driven(row, fixture, out)
@@ -513,8 +527,8 @@ def main() -> int:
                     print(
                         "\n".join(out.read_text(errors="replace").splitlines()[:5]), file=sys.stderr
                     )
-            elif row.expect and row.expect not in out.read_text(errors="replace"):
-                print(f"did not print {row.expect}", file=sys.stderr)
+            elif expected and expected not in out.read_text(errors="replace"):
+                print(f"did not print {expected}", file=sys.stderr)
                 failures.append(row.key.replace("|", "/"))
     finally:
         fixture.stop()

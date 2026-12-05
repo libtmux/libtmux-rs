@@ -43,6 +43,32 @@ async fn new_session(server: &Server, name: &str) {
 }
 
 #[tokio::test]
+async fn hierarchy_identifies_an_absent_socket() {
+    let guard = TestServer::new().await.unwrap();
+    for name in ["absent", "absent\nsocket"] {
+        let endpoint = guard.socket_path().with_file_name(name);
+        let server = Server::builder()
+            .socket_path(&endpoint)
+            .tmux_executable(guard.server().tmux_executable())
+            .build()
+            .unwrap();
+        let result = server.hierarchy().await;
+        server.shutdown().await.unwrap();
+        assert!(
+            matches!(
+                result,
+                Err(libtmux_tokio::Error::ServerGone {
+                    kind: ServerGoneKind::NotRunning,
+                    ..
+                })
+            ),
+            "{name:?}: {result:?}"
+        );
+    }
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn empty_server_lists_nothing_across_the_hierarchy() {
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let server = guard.server();
@@ -662,7 +688,7 @@ async fn an_absent_daemon_is_empty_to_one_form_and_a_reason_to_the_other() {
         matches!(
             &error,
             libtmux_tokio::Error::ServerGone {
-                kind: ServerGoneKind::Unreachable,
+                kind: ServerGoneKind::NotRunning,
                 ..
             }
         ),
