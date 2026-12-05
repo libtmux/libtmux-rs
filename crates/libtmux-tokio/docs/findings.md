@@ -966,8 +966,10 @@ then sleeps between captures while it waits for the marker.
 
 The flood cases print 20,000 or 200,000 lines with `seq`. The shell prints
 a unique marker after `seq` succeeds. The polled case captures the pane
-until it finds the marker. The streamed case reads output notifications.
-Both streaming benchmarks stop after 20 seconds if the marker never arrives.
+until it finds the marker. The streamed case reads output while tmux
+processes the input. The sample ends when tmux has acknowledged the command
+and the reader has seen its marker. A gap in the output invalidates the sample.
+Both streaming benchmarks stop after 20 seconds if either is still pending.
 
 Earlier flood samples could finish on the terminal's echo of the typed
 command while `seq` was still running. Use the benchmark above to compare

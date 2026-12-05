@@ -91,27 +91,6 @@ async fn polled(pane: &Pane) -> Duration {
     waited
 }
 
-/// Dispatch a marker and read the doorbell until it carries the marker.
-///
-/// The connection is already open, so this times the notification path alone.
-async fn streamed(pane: &Pane, output: &mut PaneOutput) -> Duration {
-    let (command, needle) = dispatch();
-
-    let started = Instant::now();
-    pane.send_line(command).await.expect("keys are sent");
-
-    let mut seen = Vec::new();
-    while let Some(chunk) = output.next_chunk().await {
-        let chunk = chunk.expect("pane output retains continuity");
-        seen.extend_from_slice(&chunk);
-        if contains(&seen, needle.as_bytes()) {
-            return started.elapsed();
-        }
-    }
-
-    panic!("the stream ended before the marker arrived");
-}
-
 /// The command that floods a pane with `lines` lines, and the marker printed
 /// after the last of them.
 ///
@@ -148,32 +127,26 @@ async fn flooded(pane: &Pane, lines: u64) -> Duration {
     waited
 }
 
-/// Print `lines` lines and read the doorbell until the marker arrives.
-///
-/// This is the case the doorbell was expected to lose: polling costs one
-/// capture per interval whatever the pane is doing, while a notification path
-/// is handed every byte.
-async fn flooded_stream(pane: &Pane, output: &mut PaneOutput, lines: u64) -> Duration {
-    let (command, needle) = flood(lines);
-
+/// Time input dispatch and delivery of its printed marker on the open stream.
+async fn streamed(pane: &Pane, output: &mut PaneOutput, sample: (String, String)) -> Duration {
+    let (command, needle) = sample;
     let started = Instant::now();
-    pane.send_line(command).await.expect("keys are sent");
 
-    // Only the tail can hold the marker, and keeping the whole flood would
-    // measure this bench's own reallocation. A window twice the needle
-    // catches it however tmux splits the chunks.
-    let mut tail = Vec::new();
-    while let Some(chunk) = output.next_chunk().await {
-        let chunk = chunk.expect("pane output retains continuity");
-        tail.extend_from_slice(&chunk);
-        if contains(&tail, needle.as_bytes()) {
-            return started.elapsed();
+    // The shell can print while send-keys is still waiting for its reply.
+    let marker = async {
+        let mut tail = Vec::new();
+        while let Some(chunk) = output.next_chunk().await {
+            tail.extend_from_slice(&chunk?);
+            if contains(&tail, needle.as_bytes()) {
+                return Ok(());
+            }
+            let keep = needle.len().saturating_sub(1);
+            tail.drain(..tail.len().saturating_sub(keep));
         }
-        let stale = tail.len().saturating_sub(needle.len() * 2);
-        tail.drain(..stale);
-    }
-
-    panic!("the stream ended before the flood's marker arrived");
+        panic!("the stream ended before the marker arrived");
+    };
+    tokio::try_join!(pane.send_line(command), marker).expect("dispatch and pane output succeed");
+    started.elapsed()
 }
 
 fn waits(criterion: &mut Criterion) {
@@ -212,12 +185,8 @@ fn waits(criterion: &mut Criterion) {
             });
     });
 
-    // Subscribed inside the batch and closed at the end of it, never held
-    // across another lane: a subscription nobody is reading holds tmux back,
-    // because the actor stops reading the connection once its queue fills and
-    // the pane it watches stops producing. Left open across the polled lanes
-    // that turns them into timeouts rather than measurements. Attaching is
-    // outside the accumulated span, so it costs wall-clock, not the number.
+    // Each streamed batch gets its own subscription. Close it before polling
+    // the same pane again. Attachment and shutdown are outside the timed span.
     if eligible {
         group.bench_function("streamed", |bench| {
             bench
@@ -226,7 +195,7 @@ fn waits(criterion: &mut Criterion) {
                     let mut output = subscribe(pane).await;
                     let mut total = Duration::ZERO;
                     for _ in 0..iterations {
-                        total += bounded_sample(streamed(pane, &mut output)).await;
+                        total += bounded_sample(streamed(pane, &mut output, dispatch())).await;
                     }
                     unsubscribe(output).await;
                     total
@@ -269,7 +238,7 @@ fn waits(criterion: &mut Criterion) {
                             let mut total = Duration::ZERO;
                             for _ in 0..iterations {
                                 total +=
-                                    bounded_sample(flooded_stream(pane, &mut output, lines)).await;
+                                    bounded_sample(streamed(pane, &mut output, flood(lines))).await;
                             }
                             unsubscribe(output).await;
                             total
@@ -303,7 +272,7 @@ async fn unsubscribe(output: PaneOutput) {
 async fn bounded_sample(wait: impl Future<Output = Duration>) -> Duration {
     tokio::time::timeout(CEILING, wait)
         .await
-        .expect("the marker did not arrive before the deadline")
+        .expect("input acknowledgement or marker did not arrive before the deadline")
 }
 
 /// Register the group. Generated by the macro, so it is documented here.
