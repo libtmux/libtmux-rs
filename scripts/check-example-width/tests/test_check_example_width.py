@@ -55,6 +55,25 @@ def test_rustdoc_keeps_the_source_indent_and_skips_hidden_setup() -> None:
     ]
 
 
+@pytest.mark.parametrize(
+    ("tag", "hides_setup"),
+    [
+        ("edition2015", True),
+        ("edition2018", True),
+        ("edition2021", True),
+        ("edition2024", True),
+        ("custom-language", False),
+        ("python", False),
+    ],
+)
+def test_rustdoc_edition_fences_hide_rust_setup(tag: str, hides_setup: bool) -> None:
+    hidden = f'/// # let hidden = "{WIDE}";'
+    visible = f'/// let visible = "{WIDE}";'
+    source = f"/// ```{tag}\n{hidden}\n{visible}\n/// ```\nstruct Witness;"
+    expected = [(3, visible)] if hides_setup else [(2, hidden), (3, visible)]
+    assert list(check.rustdoc_lines(source)) == expected
+
+
 def test_fences_inside_block_quotes_keep_source_positions() -> None:
     page = f"""> ~~~rust
 > let quoted = "{WIDE}";
@@ -121,6 +140,70 @@ def test_block_rustdoc_ignores_markup_in_strings_and_ordinary_comments() -> None
 */
 """
     assert list(check.rustdoc_lines(source)) == []
+
+
+def test_rustdoc_ignores_doc_shaped_text_outside_doc_tokens() -> None:
+    source = f"""const RAW: &str = r##"
+/// ```rust
+/// {WIDE}
+/// ```
+#[doc = r#"
+```rust
+{WIDE}
+```
+"#]
+"##;
+
+const COOKED: &str = "
+//! ```rust
+//! {WIDE}
+//! ```
+";
+
+/* Outer comment /* nested comment */
+/// ```rust
+/// {WIDE}
+/// ```
+*/
+fn assignment() {{
+    let doc;
+    doc = r#"
+```rust
+{WIDE}
+```
+"#;
+    let _ = doc;
+}}
+
+/// ```rust
+/// let visible = true;
+/// ```
+#[cfg_attr(all(), doc = r#"
+```rust
+let visible_in_attribute = true;
+```
+"#)]
+struct Witness;
+"""
+    assert list(check.rustdoc_lines(source)) == [
+        (34, "/// let visible = true;"),
+        (38, "let visible_in_attribute = true;"),
+    ]
+
+
+@pytest.mark.parametrize(("start", "end"), [('r#"', '"#'), ('"', '"')])
+@pytest.mark.parametrize("before_name", ["", "/* leading trivia */ "])
+def test_doc_literals_keep_physical_lines_with_comments_in_the_attribute(
+    start: str, end: str, before_name: str
+) -> None:
+    source = f"""#[{before_name}doc /* nested /* comment */ here */ = {start}
+```rust
+let visible = true;
+```
+{end}]
+struct Witness;
+"""
+    assert list(check.rustdoc_lines(source)) == [(3, "let visible = true;")]
 
 
 def test_allow_matches_exact_source_and_cannot_go_stale(tmp_path: Path) -> None:

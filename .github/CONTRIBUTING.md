@@ -490,8 +490,9 @@ the manifest check alone does not establish native execution.
 The gates worth explaining:
 
 **Fit example code to the rendered width.** `just example-width` checks
-published examples, Rust doc comments, and Markdown code blocks for lines
-over 80 columns. Wrap the code or document an exact exception in
+example programs, Markdown code blocks, and physical Rust example lines
+within a single doc comment block or literal `doc` attribute. Wrap lines
+over 80 columns or document an exact exception in
 [`example-width.toml`](example-width.toml).
 
 **Run the feature that an example teaches.** A feature guard inside a doctest
