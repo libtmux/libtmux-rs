@@ -946,7 +946,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "22909acf1c2a20c2510e1c03924d3304b6973af873433a69bcae0dbaa4f26010"
+    "sha256": "47233b58b1108201c8a06d246908f457a020fdb9a08ea9d47285d7144c826b95"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -956,9 +956,9 @@
   },
   "coverage": {
     "libtmux": 74,
-    "libtmux-blocking": 730,
-    "libtmux-core": 2936,
-    "libtmux-tokio": 659
+    "libtmux-blocking": 731,
+    "libtmux-core": 2964,
+    "libtmux-tokio": 660
   },
   "declared_function_counts": {
     "matching": 141,
@@ -1067,6 +1067,7 @@
       "libtmux_blocking::control::PaneOutputEnd": "libtmux_core::control::PaneOutputEnd",
       "libtmux_blocking::control::Subscription": "libtmux_core::control::Subscription",
       "libtmux_blocking::escape_format": "libtmux_core::target::escape_format",
+      "libtmux_blocking::hook_schemas": "libtmux_core::options::hook_schemas",
       "libtmux_blocking::hooks::IndexedHooks": "libtmux_core::hooks::IndexedHooks",
       "libtmux_blocking::hooks::ReplaceMode": "libtmux_core::hooks::ReplaceMode",
       "libtmux_blocking::hooks::SparseValues": "libtmux_core::hooks::SparseValues",
@@ -1170,6 +1171,7 @@
       "libtmux_tokio::control::PaneOutputEnd": "libtmux_core::control::PaneOutputEnd",
       "libtmux_tokio::control::Subscription": "libtmux_core::control::Subscription",
       "libtmux_tokio::escape_format": "libtmux_core::target::escape_format",
+      "libtmux_tokio::hook_schemas": "libtmux_core::options::hook_schemas",
       "libtmux_tokio::hooks::IndexedHooks": "libtmux_core::hooks::IndexedHooks",
       "libtmux_tokio::hooks::ReplaceMode": "libtmux_core::hooks::ReplaceMode",
       "libtmux_tokio::hooks::SparseValues": "libtmux_core::hooks::SparseValues",
@@ -1182,7 +1184,7 @@
     }
   },
   "driver_status_counts": {
-    "matching": 395,
+    "matching": 396,
     "native-addition": 73,
     "runtime-async-only": 257,
     "verified-adapter": 7
@@ -12349,6 +12351,13 @@
           "tokio": "function libtmux_tokio::escape_format = libtmux_core::target::escape_format"
         },
         {
+          "blocking": "function libtmux_blocking::hook_schemas = libtmux_core::options::hook_schemas",
+          "key": "function hook_schemas",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "function libtmux_tokio::hook_schemas = libtmux_core::options::hook_schemas"
+        },
+        {
           "blocking": "function libtmux_blocking::option_schema = libtmux_core::options::option_schema",
           "key": "function option_schema",
           "raw_surface_status": "matching",
@@ -12840,6 +12849,7 @@
         "constant libtmux_core::options::names::AFTER_SHOW_MESSAGES: &str",
         "constant libtmux_core::options::names::AFTER_SHOW_OPTIONS: &str",
         "constant libtmux_core::options::names::AFTER_SPLIT_WINDOW: &str",
+        "constant libtmux_core::options::names::AFTER_SWAP_WINDOW: &str",
         "constant libtmux_core::options::names::AFTER_UNBIND_KEY: &str",
         "constant libtmux_core::options::names::AGGRESSIVE_RESIZE: &str",
         "constant libtmux_core::options::names::ALERT_ACTIVITY: &str",
@@ -12858,6 +12868,8 @@
         "constant libtmux_core::options::names::BUFFER_LIMIT: &str",
         "constant libtmux_core::options::names::CLIENT_ACTIVE: &str",
         "constant libtmux_core::options::names::CLIENT_ATTACHED: &str",
+        "constant libtmux_core::options::names::CLIENT_CLOSED: &str",
+        "constant libtmux_core::options::names::CLIENT_CREATED: &str",
         "constant libtmux_core::options::names::CLIENT_DARK_THEME: &str",
         "constant libtmux_core::options::names::CLIENT_DETACHED: &str",
         "constant libtmux_core::options::names::CLIENT_FOCUS_IN: &str",
@@ -12912,6 +12924,7 @@
         "constant libtmux_core::options::names::LOCK_COMMAND: &str",
         "constant libtmux_core::options::names::MAIN_PANE_HEIGHT: &str",
         "constant libtmux_core::options::names::MAIN_PANE_WIDTH: &str",
+        "constant libtmux_core::options::names::MARKED_PANE_CHANGED: &str",
         "constant libtmux_core::options::names::MENU_BORDER_LINES: &str",
         "constant libtmux_core::options::names::MENU_BORDER_STYLE: &str",
         "constant libtmux_core::options::names::MENU_SELECTED_STYLE: &str",
@@ -12930,22 +12943,34 @@
         "constant libtmux_core::options::names::OTHER_PANE_HEIGHT: &str",
         "constant libtmux_core::options::names::OTHER_PANE_WIDTH: &str",
         "constant libtmux_core::options::names::PANE_ACTIVE_BORDER_STYLE: &str",
+        "constant libtmux_core::options::names::PANE_ACTIVITY: &str",
         "constant libtmux_core::options::names::PANE_BASE_INDEX: &str",
+        "constant libtmux_core::options::names::PANE_BELL: &str",
         "constant libtmux_core::options::names::PANE_BORDER_FORMAT: &str",
         "constant libtmux_core::options::names::PANE_BORDER_INDICATORS: &str",
         "constant libtmux_core::options::names::PANE_BORDER_LINES: &str",
         "constant libtmux_core::options::names::PANE_BORDER_STATUS: &str",
         "constant libtmux_core::options::names::PANE_BORDER_STYLE: &str",
         "constant libtmux_core::options::names::PANE_COLOURS: &str",
+        "constant libtmux_core::options::names::PANE_COMMAND_FINISHED: &str",
+        "constant libtmux_core::options::names::PANE_COMMAND_STARTED: &str",
+        "constant libtmux_core::options::names::PANE_CREATED: &str",
         "constant libtmux_core::options::names::PANE_DIED: &str",
         "constant libtmux_core::options::names::PANE_EXITED: &str",
         "constant libtmux_core::options::names::PANE_FOCUS_IN: &str",
         "constant libtmux_core::options::names::PANE_FOCUS_OUT: &str",
         "constant libtmux_core::options::names::PANE_MODE_CHANGED: &str",
+        "constant libtmux_core::options::names::PANE_MODE_ENTERED: &str",
+        "constant libtmux_core::options::names::PANE_MODE_EXITED: &str",
+        "constant libtmux_core::options::names::PANE_MOVED: &str",
+        "constant libtmux_core::options::names::PANE_PROMPT_CLOSED: &str",
+        "constant libtmux_core::options::names::PANE_PROMPT_OPENED: &str",
+        "constant libtmux_core::options::names::PANE_RESIZED: &str",
         "constant libtmux_core::options::names::PANE_SCROLLBARS: &str",
         "constant libtmux_core::options::names::PANE_SCROLLBARS_POSITION: &str",
         "constant libtmux_core::options::names::PANE_SCROLLBARS_STYLE: &str",
         "constant libtmux_core::options::names::PANE_SET_CLIPBOARD: &str",
+        "constant libtmux_core::options::names::PANE_SHELL_PROMPT: &str",
         "constant libtmux_core::options::names::PANE_STATUS_CURRENT_STYLE: &str",
         "constant libtmux_core::options::names::PANE_STATUS_STYLE: &str",
         "constant libtmux_core::options::names::PANE_TITLE_CHANGED: &str",
@@ -12964,8 +12989,10 @@
         "constant libtmux_core::options::names::RENUMBER_WINDOWS: &str",
         "constant libtmux_core::options::names::REPEAT_TIME: &str",
         "constant libtmux_core::options::names::SCROLL_ON_CLEAR: &str",
+        "constant libtmux_core::options::names::SESSION_ADDED_TO_GROUP: &str",
         "constant libtmux_core::options::names::SESSION_CLOSED: &str",
         "constant libtmux_core::options::names::SESSION_CREATED: &str",
+        "constant libtmux_core::options::names::SESSION_REMOVED_FROM_GROUP: &str",
         "constant libtmux_core::options::names::SESSION_RENAMED: &str",
         "constant libtmux_core::options::names::SESSION_STATUS_CURRENT_STYLE: &str",
         "constant libtmux_core::options::names::SESSION_STATUS_STYLE: &str",
@@ -13002,9 +13029,15 @@
         "constant libtmux_core::options::names::VISUAL_BELL: &str",
         "constant libtmux_core::options::names::VISUAL_SILENCE: &str",
         "constant libtmux_core::options::names::WINDOW_ACTIVE_STYLE: &str",
+        "constant libtmux_core::options::names::WINDOW_CLOSED: &str",
+        "constant libtmux_core::options::names::WINDOW_CREATED: &str",
+        "constant libtmux_core::options::names::WINDOW_LAYOUT_CHANGED: &str",
         "constant libtmux_core::options::names::WINDOW_LINKED: &str",
+        "constant libtmux_core::options::names::WINDOW_PANE_CHANGED: &str",
         "constant libtmux_core::options::names::WINDOW_PANE_CURRENT_STATUS_FORMAT: &str",
         "constant libtmux_core::options::names::WINDOW_PANE_STATUS_FORMAT: &str",
+        "constant libtmux_core::options::names::WINDOW_RENAMED: &str",
+        "constant libtmux_core::options::names::WINDOW_RESIZED: &str",
         "constant libtmux_core::options::names::WINDOW_SIZE: &str",
         "constant libtmux_core::options::names::WINDOW_STATUS_ACTIVITY_STYLE: &str",
         "constant libtmux_core::options::names::WINDOW_STATUS_BELL_STYLE: &str",
@@ -13016,6 +13049,8 @@
         "constant libtmux_core::options::names::WINDOW_STATUS_STYLE: &str",
         "constant libtmux_core::options::names::WINDOW_STYLE: &str",
         "constant libtmux_core::options::names::WINDOW_UNLINKED: &str",
+        "constant libtmux_core::options::names::WINDOW_UNZOOMED: &str",
+        "constant libtmux_core::options::names::WINDOW_ZOOMED: &str",
         "constant libtmux_core::options::names::WORD_SEPARATORS: &str",
         "constant libtmux_core::options::names::WRAP_SEARCH: &str",
         "constant libtmux_core::options::names::XTERM_KEYS: &str",
@@ -13215,12 +13250,14 @@
         "function libtmux_core::options::OptionSchema::accepts: fn(&self, scope: libtmux_core::OptionScope) -> bool",
         "function libtmux_core::options::OptionSchema::check: fn(&self, value: &libtmux_core::options::OptionValue) -> Result<(), libtmux_core::options::OptionValueRefusal>",
         "function libtmux_core::options::OptionSchema::choices: const fn(&self) -> &'static [&'static str]",
+        "function libtmux_core::options::OptionSchema::is_hook: const fn(&self) -> bool",
         "function libtmux_core::options::OptionSchema::kind: const fn(&self) -> libtmux_core::options::OptionKind",
         "function libtmux_core::options::OptionSchema::name: const fn(&self) -> &'static str",
         "function libtmux_core::options::OptionSchema::range: fn(&self) -> Option<RangeInclusive<i64>>",
         "function libtmux_core::options::OptionSchema::required_version: fn(&self, scope: libtmux_core::OptionScope) -> Option<libtmux_core::ReleaseVersion>",
         "function libtmux_core::options::OptionSchema::scopes: const fn(&self) -> &'static [libtmux_core::OptionScope]",
         "function libtmux_core::options::OptionValue::decode: fn(name: &str, value: libtmux_core::TmuxText) -> Self",
+        "function libtmux_core::options::hook_schemas: fn() -> impl Iterator<Item = &'static libtmux_core::options::OptionSchema>",
         "function libtmux_core::options::option_schema: fn(name: &str) -> Option<&'static libtmux_core::options::OptionSchema>",
         "function libtmux_core::server_types::AccessRule::mode: const fn(&self) -> libtmux_core::server_types::AccessMode",
         "function libtmux_core::server_types::AccessRule::name: fn(&self) -> &str",
@@ -14729,18 +14766,18 @@
     },
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
-      "records": 730,
-      "sha256": "5f7dfa9fa5d894ae06e8ddd21d78443e94061e90087c81f316c4e6ab9f40ae4d"
+      "records": 731,
+      "sha256": "de3ea74ae3c11ac8c5e8d2ba776c7e6983313a62f2b2063d4af900aa62ec2739"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 2936,
-      "sha256": "7918953def48d233be3c6a07ead563a201f884d331883585b857aaecec1d2e80"
+      "records": 2964,
+      "sha256": "ba0107c004f84d5834c19e244655af0ca15eb4eb716417ba62cef4b72321b242"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
-      "records": 659,
-      "sha256": "344872a2f1a60faacfddf161fe511e9dfe192c33430d67c3f5801c0a0c80ea28"
+      "records": 660,
+      "sha256": "62d21903dc3f45409235238d41895a36c304b80de746a44b8d5609fd9aa2809e"
     }
   },
   "mapping_policy": {
@@ -14751,120 +14788,120 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 730,
+      "blocking_records": 731,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 659,
+      "tokio_records": 660,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 599,
+      "blocking_records": 600,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 528,
+      "tokio_records": 529,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 621,
+      "blocking_records": 622,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 550,
-      "uncovered": []
-    },
-    {
-      "associated_type_differences": [],
-      "blocking_records": 552,
-      "platform": "linux",
-      "profile": "default",
-      "tokio_records": 514,
+      "tokio_records": 551,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
       "blocking_records": 553,
       "platform": "linux",
-      "profile": "derive",
+      "profile": "default",
       "tokio_records": 515,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 659,
+      "blocking_records": 554,
+      "platform": "linux",
+      "profile": "derive",
+      "tokio_records": 516,
+      "uncovered": []
+    },
+    {
+      "associated_type_differences": [],
+      "blocking_records": 660,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 588,
+      "tokio_records": 589,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 516,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 536,
+      "blocking_records": 537,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 498,
+      "tokio_records": 499,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 552,
+      "blocking_records": 553,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 514,
+      "tokio_records": 515,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 516,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 516,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 585,
+      "blocking_records": 586,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 547,
+      "tokio_records": 548,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 515,
+      "blocking_records": 516,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 477,
+      "tokio_records": 478,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 636,
+      "blocking_records": 637,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 565,
+      "tokio_records": 566,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 5,
-    "matching": 395,
+    "matching": 396,
     "missing-blocking": 2,
     "missing-tokio": 73,
     "runtime-async-only": 257
@@ -14940,8 +14977,8 @@
     "driver::ScopeError": 3,
     "formats::FormatDescriptor": 8,
     "formats::row::ParsedSlot": 4,
-    "options": 1,
-    "options::OptionSchema": 8,
+    "options": 2,
+    "options::OptionSchema": 9,
     "options::OptionValue": 1,
     "plan": 1,
     "plan::CapturePane": 2,
@@ -14987,9 +15024,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 659,
+    "covered_records": 660,
     "native_additions": 73,
-    "source_records": 659,
+    "source_records": 660,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

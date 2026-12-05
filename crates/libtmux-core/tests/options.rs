@@ -23,6 +23,53 @@ fn catalog_resolves_aliases_indices_and_unambiguous_prefixes() {
 }
 
 #[test]
+fn window_hook_catalogue_matches_the_native_scope() {
+    use libtmux_core::options::{OptionSchema, hook_schemas, names};
+    let hooks: Vec<_> = hook_schemas().map(OptionSchema::name).collect();
+    assert!(hooks.windows(2).all(|pair| pair[0] < pair[1]));
+    for name in [
+        names::WINDOW_LAYOUT_CHANGED,
+        names::WINDOW_PANE_CHANGED,
+        names::WINDOW_RENAMED,
+        names::WINDOW_RESIZED,
+    ] {
+        let schema = option_schema(name).unwrap();
+        assert_eq!(schema.scopes(), &[OptionScope::Window]);
+        assert!(schema.is_hook() && hooks.contains(&name));
+    }
+    assert!(option_schema("after-new-window[2]").unwrap().is_hook());
+    let command = option_schema("default-client-command").unwrap();
+    assert_eq!(command.kind(), OptionKind::Command);
+    assert!(!command.is_hook());
+    assert!(!option_schema("mouse").unwrap().is_hook());
+}
+
+#[test]
+fn hook_catalogue_matches_the_pinned_3_8_declarations() {
+    use libtmux_core::options::{OptionSchema, hook_schemas};
+
+    for (name, scopes) in [
+        ("after-new-window", &[OptionScope::Session][..]),
+        ("after-swap-window", &[OptionScope::Session]),
+        ("client-created", &[OptionScope::Session]),
+        ("pane-activity", &[OptionScope::Window, OptionScope::Pane]),
+        ("window-created", &[OptionScope::Window]),
+    ] {
+        let schema = option_schema(name).unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(schema.name(), name);
+        assert_eq!(schema.kind(), OptionKind::Command);
+        assert_eq!(schema.scopes(), scopes);
+        assert!(schema.is_hook());
+    }
+    let hooks: Vec<_> = hook_schemas().map(OptionSchema::name).collect();
+    assert!(!hooks.contains(&"after-"));
+    assert!(!hooks.contains(&"after-queue"));
+    let legacy = option_schema("after-queue").expect("retain the older hook's scope");
+    assert!(legacy.is_hook());
+    assert_eq!(legacy.scopes(), &[OptionScope::Session]);
+}
+
+#[test]
 fn catalog_preserves_declared_scopes_and_value_kinds() {
     let mouse = option_schema("mouse").unwrap();
     assert_eq!(mouse.kind(), OptionKind::Flag);

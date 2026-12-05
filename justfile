@@ -412,8 +412,8 @@ package:
 
 # Regenerate the tmux option schema from tmux's own source
 [group: 'release']
-option-schema path:
-    uv run scripts/generate-option-schema/generate_option_schema.py {{ path }}
+option-schema path hooks="":
+    uv run scripts/generate-option-schema/generate_option_schema.py {{ quote(path) }} {{ if hooks == "" { "" } else { quote(hooks) } }}
 
 # Run every gate CI runs
 [group: 'check']

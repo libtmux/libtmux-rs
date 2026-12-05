@@ -1,15 +1,16 @@
 //! What tmux declares about each of its options.
 //!
-//! tmux knows every option's type, but reports none of it over the command
-//! line: `show-options` prints values and nothing else. The schema is
-//! therefore generated from tmux's own `options-table.c` rather than guessed
-//! from a value's shape, which would read `on` as a flag and `2` as a number
-//! whatever the option actually is.
+//! The source table supplies the option types, choices and numeric bounds.
+//! A value printed by `show-options` can have several meanings. For
+//! example, `on` is valid for a flag, a choice and a string option.
 //!
-//! The catalogue is generated from [tmux 3.7's option table][table]. Later
-//! scope requirements are reported separately by [`OptionSchema::required_version`].
+//! Ordinary option metadata comes from [tmux 3.7][options]. The hook list
+//! comes from [tmux 3.8][hooks]. Option lookup keeps older hook declarations
+//! available for scope checks on older daemons. Later scope requirements
+//! for ordinary options are reported by [`OptionSchema::required_version`].
 //!
-//! [table]: https://github.com/tmux/tmux/blob/94cb3cec6a39aadefe7b1e81068caa72c9345952/options-table.c
+//! [options]: https://github.com/tmux/tmux/blob/81f88f8517c9fc5371b56cf117530c6b477c96ac/options-table.c
+//! [hooks]: https://github.com/tmux/tmux/blob/7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53/options-table.c
 
 mod generated;
 
@@ -56,6 +57,12 @@ pub enum OptionKind {
 
 pub use crate::OptionScope;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum HookDeclaration {
+    Listed,
+    Legacy,
+}
+
 /// Options tmux started keeping at a second scope after the supported floor.
 ///
 /// Gating on the current table alone would allow a write that an older tmux
@@ -97,6 +104,7 @@ pub struct OptionSchema {
     kind: OptionKind,
     scopes: &'static [OptionScope],
     choices: &'static [&'static str],
+    hook: Option<HookDeclaration>,
     range: Option<(i64, i64)>,
 }
 
@@ -111,8 +119,25 @@ impl OptionSchema {
             kind,
             scopes,
             choices: &[],
+            hook: None,
             range: None,
         }
+    }
+
+    pub(crate) const fn with_hook(mut self) -> Self {
+        self.hook = Some(HookDeclaration::Listed);
+        self
+    }
+
+    pub(crate) const fn with_legacy_hook(mut self) -> Self {
+        self.hook = Some(HookDeclaration::Legacy);
+        self
+    }
+
+    /// Return whether a source table declares this option as a hook.
+    #[must_use]
+    pub const fn is_hook(&self) -> bool {
+        self.hook.is_some()
     }
 
     pub(crate) const fn with_choices(mut self, choices: &'static [&'static str]) -> Self {
@@ -338,10 +363,30 @@ impl fmt::Display for OptionValueRefusal {
     }
 }
 
+/// Iterate over the hooks declared by tmux 3.8 in name order.
+///
+/// The catalogue needs no daemon. The connected daemon decides which hook
+/// names it accepts when a client reads or writes one.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::options::{OptionScope, hook_schemas};
+///
+/// assert!(hook_schemas().any(|hook|
+///     hook.name() == "window-renamed" && hook.accepts(OptionScope::Window)
+/// ));
+/// ```
+pub fn hook_schemas() -> impl Iterator<Item = &'static OptionSchema> {
+    generated::OPTION_SCHEMA
+        .iter()
+        .filter(|schema| matches!(schema.hook, Some(HookDeclaration::Listed)))
+}
+
 /// Look up what tmux declares about one option.
 ///
-/// An option tmux does not declare, such as a user option beginning with `@`,
-/// returns `None`: it has no type beyond the text stored in it.
+/// Returns `None` when a name cannot be resolved in the source tables. A
+/// user option beginning with `@` has no type beyond the text stored in it.
 ///
 /// The name may carry an array index, as `after-new-window[0]` does, which is
 /// ignored for the lookup because every element of an array option shares one

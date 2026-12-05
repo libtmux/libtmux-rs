@@ -445,6 +445,7 @@ function libtmux_blocking::control::PaneOutput::sender: const fn(&self) -> &libt
 function libtmux_blocking::control::PaneOutput::shutdown: fn(self) -> Result<(), libtmux_blocking::Error>
 function libtmux_blocking::control::PaneOutput::snapshot: fn(&mut self, on_output: impl FnMut(&[u8])) -> Result<Vec<libtmux_blocking::TmuxText>, libtmux_blocking::Error>
 function libtmux_blocking::escape_format = libtmux_core::target::escape_format
+function libtmux_blocking::hook_schemas = libtmux_core::options::hook_schemas
 function libtmux_blocking::option_schema = libtmux_core::options::option_schema
 function libtmux_blocking::plan::PlanResult::created: fn(&self, step: usize) -> Option<&OsString>
 function libtmux_blocking::plan::PlanResult::dispatches: const fn(&self) -> usize

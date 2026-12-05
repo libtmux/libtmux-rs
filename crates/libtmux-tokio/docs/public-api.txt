@@ -411,6 +411,7 @@ function libtmux_tokio::control::PaneOutput::sender: const fn(&self) -> &libtmux
 function libtmux_tokio::control::PaneOutput::shutdown: async fn(self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::control::PaneOutput::snapshot: async fn(&mut self, on_output: impl FnMut(&[u8])) -> Result<Vec<libtmux_tokio::TmuxText>, libtmux_tokio::Error>
 function libtmux_tokio::escape_format = libtmux_core::target::escape_format
+function libtmux_tokio::hook_schemas = libtmux_core::options::hook_schemas
 function libtmux_tokio::option_schema = libtmux_core::options::option_schema
 function libtmux_tokio::plan::PlanResult::created: fn(&self, step: usize) -> Option<&OsString>
 function libtmux_tokio::plan::PlanResult::dispatches: const fn(&self) -> usize
