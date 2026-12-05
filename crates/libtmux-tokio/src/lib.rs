@@ -382,15 +382,19 @@ pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 #[doc(hidden)]
 pub use internal::environment::__fuzz_environment_listing;
 pub use libtmux_core::options::{
-    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, names as option_names,
-    option_schema,
+    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, ResolvedOption,
+    names as option_names, option_schema,
 };
 pub use libtmux_core::{
     Availability, ClientSnapshot, PaneProgressState, PaneSnapshot, SessionSnapshot, WindowSnapshot,
 };
 pub use libtmux_core::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
+};
+pub use libtmux_core::{
     CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewSession, NewWindow, PaneKey,
-    SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
+    PaneProgram, SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
 };
 #[cfg(feature = "control-mode")]
 pub use limits::{ControlClientLimits, ControlLimits};

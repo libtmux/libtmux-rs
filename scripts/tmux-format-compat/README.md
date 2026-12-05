@@ -16,10 +16,16 @@ The manifest pins each lane by the commit its tag must name, and the build
 checks the tag is annotated, peels to that commit and that the installed
 binary reports the lane's version. A lane the manifest does not hold, named in
 `LIBTMUX_COMPAT_LANES`, is resolved to a commit and built as a development
-build. The `compat` CI job takes its lanes from `scripts/ci-plan`. The shared
-`build-tmux` action pins a release by the SHA256 of its archive and installs a
-binary only, so it does not keep these commit pins, and the `format-catalog`
-lane needs the source tree.
+build. The `compat` CI job takes its lanes from `scripts/ci-plan`.
+The bridge uses [libtmux/setup-tmux](https://github.com/libtmux/setup-tmux)
+to install its minimum daemon. For a Git build the action reports the resolved
+commit and the installed binary path. The compatibility harness checks each
+annotated tag against the manifest and uses the checked-out source tree for
+the `format-catalog` lane.
+
+The 3.8 lane also builds 3.3a. It checks discovery with different client and
+daemon versions, checks mutation admission after socket replacement, and
+compares the MCP report with the native decisions.
 
 `just compat` runs it. It is slow, builds every lane it is given and needs
 Linux, a `C.UTF-8` locale and `uv`.

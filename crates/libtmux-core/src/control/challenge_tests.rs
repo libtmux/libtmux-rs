@@ -61,3 +61,19 @@ fn deferred_challenge_payload_proves_the_same_identity() {
         Some(Completion::Reply { token: 1, .. })
     ));
 }
+
+#[test]
+fn deferred_fence_closes_the_request_after_a_success_terminator() {
+    let mut tracker = opened(ControlLimits::default());
+    let (probe, identity) = challenge();
+    tracker
+        .register_challenge(1, FIRST, probe, identity)
+        .unwrap();
+    tracker.feed(b"%begin 0 2 1\nunknown command: libtmux-control-challenge:abababababababababababababababab:3.8,123,456,$0\n%end 0 2 1\n").unwrap();
+    tracker.feed(b"%begin 0 3 1\nunknown command: libtmux-control-fence:10101010101010101010101010101010\n%end 0 3 1\n").unwrap();
+    assert!(tracker.is_qualified());
+    assert!(matches!(
+        tracker.next_completion(),
+        Some(Completion::Reply { token: 1, .. })
+    ));
+}

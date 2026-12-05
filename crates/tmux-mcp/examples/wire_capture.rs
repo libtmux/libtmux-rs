@@ -2,7 +2,8 @@
 
 use serde_json::{from_value, json, to_value};
 use tmux_mcp::{
-    Capture, CapturePaneArgs, Marks, PaneArgs, PaneView, Panes, Relation, Snapshot, SnapshotArgs,
+    Capture, CapturePaneArgs, Marks, PaneArgs, PaneView, Panes, Relation,
+    Snapshot, SnapshotArgs,
 };
 
 fn main() -> serde_json::Result<()> {
@@ -23,7 +24,8 @@ fn main() -> serde_json::Result<()> {
     assert_eq!(wire["marks"], "absent");
     assert_eq!(wire["lines"], 24);
 
-    let request: SnapshotArgs = from_value(json!({"pane": "%3", "max_lines": 1}))?;
+    let request: SnapshotArgs =
+        from_value(json!({"pane": "%3", "max_lines": 1}))?;
     assert_eq!(request.max_lines, Some(1));
     let snapshot = Snapshot {
         pane: PaneView {

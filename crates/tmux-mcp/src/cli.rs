@@ -19,7 +19,8 @@ use std::path::PathBuf;
 /// use std::ffi::{OsStr, OsString};
 /// use tmux_mcp::cli::{Options, Stop};
 ///
-/// let options = Options::parse(["--socket-name", "work"].map(OsString::from))?;
+/// let options =
+///     Options::parse(["--socket-name", "work"].map(OsString::from))?;
 /// assert_eq!(options.socket_name.as_deref(), Some(OsStr::new("work")));
 /// assert!(options.socket_path.is_none());
 /// # Ok::<(), Stop>(())
@@ -43,7 +44,10 @@ pub struct Options {
 /// use tmux_mcp::cli::{Options, Stop};
 ///
 /// assert_eq!(Options::parse([OsString::from("--help")]), Err(Stop::Help));
-/// assert!(matches!(Options::parse([OsString::from("--socket")]), Err(Stop::Misuse(_))));
+/// assert!(matches!(
+///     Options::parse([OsString::from("--socket")]),
+///     Err(Stop::Misuse(_))
+/// ));
 /// ```
 #[derive(Debug, Eq, PartialEq)]
 pub enum Stop {

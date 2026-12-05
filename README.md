@@ -59,54 +59,143 @@ Add `libtmux` to your project to use the default blocking client.
 $ cargo add libtmux@0.2.0-alpha.1
 ```
 
-Save this as `src/main.rs`. [`blocking::Server::at`][blocking-server-at] selects
-the socket. The program creates a session, reads its panes and kills
-the session:
+Save this as `src/main.rs` to list the sessions on an existing tmux server.
 
-[blocking-server-at]: https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-at/
+<!-- blocking-inspect-example -->
+
+```rust,no_run
+use libtmux::{Error, blocking::Server};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+    let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
+
+    for session in sessions {
+        println!("{}", session.name().to_string_lossy());
+    }
+    Ok(())
+}
+```
+
+<!-- /blocking-inspect-example -->
+
+Run it inside tmux to pass the current server's socket.
+
+```console
+$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+```
+
+It prints one session name per line and leaves the daemon and sessions running.
+
+### Test an interactive CLI
+
+Save this as `src/main.rs`. The test waits for the greeter to ask for a
+name, types `Ada $HOME` and checks the whole reply. It presses Enter once the
+reply appears, then checks the greeter's exit status.
 
 <!-- blocking-example -->
 
 ```rust,no_run
-use libtmux::{NewSession, blocking::Server};
+use libtmux::blocking::{PaneWait, Server};
+use libtmux::{Availability, NewSession};
+use std::error::Error;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
-    server.with_session(
-        NewSession::new("readme").command("exec sleep 30"),
-        |session| {
-            assert_eq!(session.name().as_bytes(), b"readme");
-            assert_eq!(session.panes()?.len(), 1);
-            Ok::<_, libtmux::Error>(())
-        },
-    )?;
-    server.shutdown()?;
-    println!("created and cleaned one session");
+fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or("pass an absolute socket path in a private directory")?;
+    let timeout = Duration::from_secs(5);
+    let server = Server::builder()
+        .socket_path(socket)
+        .config_file("/dev/null")
+        .default_timeout(timeout)
+        .build()?;
+    let greeter = concat!(
+        r#"exec /bin/sh -c 'printf "Name?\n"; IFS= read -r name || exit 1; "#,
+        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; "#,
+        "read -r done || exit 1; exit 37'",
+    );
+
+    let request = NewSession::new("greeting-test").command(greeter);
+    let test = server.with_session(request, |session| {
+        let mut pane = session.panes()?.pop().ok_or("session has no pane")?;
+        pane.set_option("remain-on-exit", "on")?;
+        for (prompt, input) in [
+            ("Name?", "Ada $HOME"),
+            ("Hello, Ada $HOME! Press Enter to exit.", ""),
+        ] {
+            let seen = pane.wait_until(timeout, |lines| {
+                lines.iter().any(|line| line == prompt)
+            })?;
+            if seen != PaneWait::Arrived {
+                return Err(
+                    format!("waiting for {prompt:?} returned {seen:?}").into()
+                );
+            }
+            pane.send_line(input)?;
+        }
+
+        let deadline = Instant::now() + timeout;
+        loop {
+            let status = pane.refresh()?.snapshot().pane_dead_status().copied();
+            if status != Availability::Absent || Instant::now() >= deadline {
+                return Ok::<_, Box<dyn Error>>(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    let status = match (test, server.shutdown()) {
+        (Ok(status), Ok(())) => status,
+        failures => {
+            let message = format!("CLI test and client shutdown {failures:?}");
+            return Err(message.into());
+        }
+    };
+    assert_eq!(status, Availability::Available(37));
+    println!("greeting test passed");
     Ok(())
 }
 ```
 
 <!-- /blocking-example -->
 
-Pass an absolute socket path in a private directory you own. These commands
-choose a separate endpoint for this program:
+Run it with a socket path in a fresh private directory.
 
-```console
-$ mkdir -p /tmp/libtmux-rs-dev
+```sh
+(
+  set -eu
+  mkdir -p /tmp/libtmux-rs-dev
+  directory=$(mktemp -d /tmp/libtmux-rs-dev/greeter.XXXXXX)
+  socket="$directory/greeter"
+  cleanup() {
+    attempts=0
+    while [ -S "$socket" ] &&
+      tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1
+    do
+      attempts=$((attempts + 1))
+      if [ "$attempts" -ge 100 ]; then
+        printf 'tmux is still running at %s\n' "$socket" >&2
+        return 1
+      fi
+      sleep 0.02
+    done
+    rm -f -- "$socket" && rmdir "$directory"
+  }
+  trap 'status=$?; cleanup || exit 1; exit "$status"' EXIT
+  cargo run -- "$socket"
+)
 ```
 
-```console
-$ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
-```
-
-```console
-$ cargo run -- "$directory/socket"
-```
-
-It prints `created and cleaned one session`. The scope kills its session even
-if reading the panes fails. It also cleans up a verified creation receipt
-when creation reports a later failure.
+It prints `greeting test passed`. `with_session` handles session cleanup, and
+`remain-on-exit` keeps the pane until the test reads its exit status.
 
 ### Use the Tokio client
 
@@ -145,12 +234,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-create-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(format!(
+                "libtmux-create-{}",
+                std::process::id()
+            ))
+            .size(120, 40)
+            .command("exec /bin/sh"),
             async |session| {
                 let window = session.new_window("editor").await?;
-                let pane = window.active_pane().await?.ok_or("window has no pane")?;
+                let pane = window
+                    .active_pane()
+                    .await?
+                    .ok_or("window has no pane")?;
                 pane.send_line("echo built").await?;
                 assert_eq!(session.windows().await?.len(), 2);
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -200,7 +295,9 @@ Not for you if you need Windows without WSL, because tmux does not run there.
 you name, and [`Pane::resize`] and [`Window::resize`] set a size in cells:
 
 ```rust
-use libtmux::tokio::{NewSession, PaneWait, Server, SplitDirection, SplitOptions};
+use libtmux::tokio::{
+    NewSession, PaneWait, Server, SplitDirection, SplitOptions,
+};
 use std::time::Duration;
 
 #[tokio::main]
@@ -208,9 +305,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-panes-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(format!(
+                "libtmux-panes-{}",
+                std::process::id()
+            ))
+            .size(120, 40)
+            .command("exec /bin/sh"),
             async |session| {
                 let mut window = session
                     .active_window()
@@ -218,14 +318,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .ok_or("session has no window")?;
                 window.resize(100, 40).await?;
                 let mut pane = window
-                    .split(SplitOptions::new(SplitDirection::Below).command("exec /bin/sh"))
+                    .split(
+                        SplitOptions::new(SplitDirection::Below)
+                            .command("exec /bin/sh"),
+                    )
                     .await?;
                 pane.resize(100, 10).await?;
                 assert_eq!((pane.width(), pane.height()), (100, 10));
 
                 pane.send_line("echo $((6 * 7))").await?;
                 assert_eq!(
-                    pane.wait_for_text("42", Duration::from_secs(5)).await?,
+                    pane.wait_for_text("42", Duration::from_secs(5))
+                        .await?,
                     PaneWait::Arrived
                 );
                 assert!(
@@ -250,6 +354,50 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - Set and read an option with [`Session::set_option`] and
   [`Session::typed_option`], and set a hook with [`Session::set_hook`].
 
+### [`PaneProgram`](crates/libtmux-core/src/pane_program.rs) runs a program with literal arguments
+
+Pass one operating-system string per argument. The pane prints
+`build #{pane_id}`. The Rust program checks that line and exits quietly.
+Add the checkout's `crates/libtmux` as a path dependency, then save the example
+as `src/main.rs`.
+
+```rust
+use libtmux::blocking::{PaneWait, Server};
+use libtmux::{NewSession, PaneProgram};
+use std::time::Duration;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let message = "build #{pane_id}";
+    let program = PaneProgram::new("awk")?.args([
+        r#"BEGIN { print ARGV[1]; ARGV[1] = ""; fflush() } {}"#,
+        message,
+    ]);
+    let server = Server::builder().config_file("/dev/null").build()?;
+    let name = format!("libtmux-argv-{}", std::process::id());
+    let request = NewSession::new(name).program(program);
+    let seen = server.with_session(request, |session| {
+        let pane = session.panes()?.pop().ok_or("session has no pane")?;
+        Ok::<_, Box<dyn std::error::Error>>(
+            pane.wait_until(Duration::from_secs(5), |lines| {
+                lines.iter().any(|line| line.as_bytes() == message.as_bytes())
+            })?,
+        )
+    })?;
+    server.shutdown()?;
+    assert_eq!(seen, PaneWait::Arrived);
+    Ok(())
+}
+```
+
+Choose an absolute socket path in a fresh private directory. Run
+`LIBTMUX_SOCKET_PATH="$socket" cargo run`. Remove the socket and directory
+afterward. [Private socket setup and cleanup](crates/libtmux/README.md#create-and-clean-a-session)
+
+Use `.program(program)` on `NewSession`, `NewWindow` and `SplitPane` in either
+client. Plans accept it on `NewSession`, `NewWindow` and `SplitWindow`.
+`Pane::respawn_program` and `Window::respawn_program` reuse the same builder.
+Use `.command("…")` when the pane should interpret shell syntax.
+
 ## Query what is there
 
 ### [`Filterable::filter_fields`]: a comparison that means nothing does not compile
@@ -266,12 +414,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-query-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(format!(
+                "libtmux-query-{}",
+                std::process::id()
+            ))
+            .size(120, 40)
+            .command("exec /bin/sh"),
             async |session| {
                 let fields = Pane::filter_fields();
-                let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
+                let active = fields
+                    .pane_width
+                    .gte(80)
+                    .and(fields.pane_active.eq(true));
                 let panes = session.panes().await?;
                 assert_eq!(panes.iter().matching(&active).count(), 1);
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -296,19 +450,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-relations-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(format!(
+                "libtmux-relations-{}",
+                std::process::id()
+            ))
+            .size(120, 40)
+            .command("exec /bin/sh"),
             async |session| {
                 session.new_window("build").await?;
                 server
                     .with_session(
-                        NewSession::new(format!("libtmux-idle-{}", std::process::id())),
+                        NewSession::new(format!(
+                            "libtmux-idle-{}",
+                            std::process::id()
+                        )),
                         async |idle| {
                             let sessions = SessionTree::filter_fields();
                             let windows = WindowTree::filter_fields();
-                            let has_build =
-                                sessions.windows.any(windows.window.window_name.eq("build"));
+                            let has_build = sessions.windows.any(
+                                windows.window.window_name.eq("build"),
+                            );
                             let tree = server.hierarchy().await?;
                             let matched: Vec<_> = tree
                                 .iter()
@@ -399,7 +560,9 @@ planner how it would group them before anything runs:
 - [`Planner::Marked`] also folds in the first commands sent to a new pane.
 
 ```rust
-use libtmux::tokio::plan::{NewWindow, Plan, Planner, SendKeys, SplitWindow, StepReason};
+use libtmux::tokio::plan::{
+    NewWindow, Plan, Planner, SendKeys, SplitWindow, StepReason,
+};
 use libtmux::tokio::{NewSession, Server};
 
 #[tokio::main]
@@ -412,7 +575,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .command("exec /bin/sh"),
             async |session| {
                 let mut plan = Plan::new();
-                let window = plan.add(NewWindow::new(session.id().clone()).name("build"));
+                let window = plan.add(
+                    NewWindow::new(session.id().clone()).name("build"),
+                );
                 let pane = plan.add(SplitWindow::new(window).focus());
                 plan.add(SendKeys::new(pane).text("echo one").enter());
                 plan.add(SendKeys::new(pane).text("echo two").enter());
@@ -433,7 +598,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ]
                 );
 
-                let result = server.run_plan(&plan, Planner::Marked).await?;
+                let result =
+                    server.run_plan(&plan, Planner::Marked).await?;
                 assert!(result.is_complete());
                 assert_eq!(result.dispatches(), 2);
                 Ok::<_, Box<dyn std::error::Error>>(())
@@ -466,32 +632,53 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
         .with_session(
-            NewSession::new(format!("libtmux-watch-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
+            NewSession::new(format!(
+                "libtmux-watch-{}",
+                std::process::id()
+            ))
+            .size(120, 40)
+            .command("exec /bin/sh"),
             async |session| {
                 let version = server.daemon_version().await?;
-                if !version.has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION) {
+                if !version.has_behavior(
+                    &libtmux::tokio::since::CONTROL_ACQUISITION,
+                ) {
                     return Ok(());
                 }
                 let (commands, mut events) =
-                    ControlMode::attach(&server, session.id()).await?.split();
+                    ControlMode::attach(&server, session.id())
+                        .await?
+                        .split();
                 commands
-                    .subscribe("windows", &Subscription::Session, "#{session_windows}")
+                    .subscribe(
+                        "windows",
+                        &Subscription::Session,
+                        "#{session_windows}",
+                    )
                     .await?;
 
                 let mut observed = false;
                 while let Some(event) = events.next_event().await {
-                    if let Event::SubscriptionChanged { name, value, .. } = event? {
+                    if let Event::SubscriptionChanged {
+                        name, value, ..
+                    } = event?
+                    {
                         assert_eq!(name.as_bytes(), b"windows");
                         assert_eq!(value.as_bytes(), b"1");
-                        println!("{} = {}", name.to_string_lossy(), value.to_string_lossy());
+                        println!(
+                            "{} = {}",
+                            name.to_string_lossy(),
+                            value.to_string_lossy()
+                        );
                         observed = true;
                         break;
                     }
                 }
 
-                assert!(observed, "the subscription ended before its first report");
+                assert!(
+                    observed,
+                    "the subscription ended before its first report"
+                );
                 commands.unsubscribe("windows").await?;
                 events.shutdown().await?;
                 Ok::<_, Box<dyn std::error::Error>>(())

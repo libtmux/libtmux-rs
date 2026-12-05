@@ -64,8 +64,12 @@ pub fn templates() -> ListResourceTemplatesResult {
 /// let tools = TmuxTools::builder(Server::new()?)
 ///     .selection(Selection::parse(Some("inspect"), None, None)?)
 ///     .try_build()?;
-/// let resource = serde_json::to_value(resources::capabilities(tools.capability_report())?)?;
-/// let text = resource["contents"][0]["text"].as_str().ok_or("missing resource text")?;
+/// let resource = serde_json::to_value(resources::capabilities(
+///     tools.capability_report(),
+/// )?)?;
+/// let text = resource["contents"][0]["text"]
+///     .as_str()
+///     .ok_or("missing resource text")?;
 /// let report: serde_json::Value = serde_json::from_str(text)?;
 /// assert_eq!(report["frozen"], true);
 /// assert_eq!(report["toolsets"], serde_json::json!(["inspect"]));

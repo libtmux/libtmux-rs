@@ -503,7 +503,9 @@ impl Tracker {
             self.consume_challenge(&block.bytes)?;
         }
         let request = self.pending.front_mut().ok_or(ControlFault::UnownedReply)?;
-        if !succeeded && block.bytes == request.fence {
+        // Deferred run-shell guards can terminate with %end after a parse
+        // diagnostic. The complete nonce still identifies the fence.
+        if block.bytes == request.fence {
             if request.input_blocks == 0 {
                 return Err(ControlFault::InvalidFence);
             }

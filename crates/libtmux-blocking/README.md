@@ -58,7 +58,9 @@ failure when both occur.
 use libtmux_blocking::{NewSession, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute socket path")?;
     let server = Server::at(socket)?;
     server.with_session(
         NewSession::new("readme").command("exec sleep 30"),
@@ -118,7 +120,10 @@ result. The session scope cleans up both panes.
 # #[cfg(feature = "query")]
 # mod example {
 use libtmux_blocking::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux_blocking::{Error, NewSession, Pane, Server, SessionTree, SplitDirection, WindowTree};
+use libtmux_blocking::{
+    Error, NewSession, Pane, Server, SessionTree, SplitDirection,
+    WindowTree,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -137,14 +142,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let panes = session.panes()?;
             let fields = Pane::filter_fields();
-            let wide_active = fields.pane_active.eq(true).and(fields.pane_width.gte(80));
+            let wide_active =
+                fields.pane_active.eq(true).and(fields.pane_width.gte(80));
             let count = panes.iter().matching(&wide_active).count();
             println!("wide active panes: {count} of {}", panes.len());
 
             let tree = server.hierarchy()?;
             let sessions = SessionTree::filter_fields();
             let windows = WindowTree::filter_fields();
-            let has_build = sessions.windows.any(windows.window.window_name.eq("build"));
+            let has_build = sessions
+                .windows
+                .any(windows.window.window_name.eq("build"));
             let found = tree
                 .iter()
                 .matching(&has_build)
@@ -273,9 +281,12 @@ supports generation-guarded cleanup.
 
 use std::time::Duration;
 
-use libtmux_blocking::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
+use libtmux_blocking::plan::{
+    OperationValue, Plan, Planner, SendKeys, SplitWindow,
+};
 use libtmux_blocking::{
-    CreatedPane, NewSession, NewWindow, ObjectError, PaneWait, Server, SplitDirection, SplitPane,
+    CreatedPane, NewSession, NewWindow, ObjectError, PaneWait, Server,
+    SplitDirection, SplitPane,
 };
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -288,13 +299,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .size(120, 40)
             .command("exec sleep 30"),
         |session| -> Result<(), ObjectError> {
-            let window = session
-                .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
-            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
-            let pane = window.split(
-                SplitPane::new(SplitDirection::Right)
-                    .command("printf 'typed pane ready\\n'; exec sleep 30"),
+            let window = session.new_window(
+                NewWindow::new("literal#{window_id}").command("exec sleep 30"),
             )?;
+            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+            let pane =
+                window
+                    .split(SplitPane::new(SplitDirection::Right).command(
+                        "printf 'typed pane ready\\n'; exec sleep 30",
+                    ))?;
             assert_eq!(
                 pane.wait_for_text("typed pane ready", Duration::from_secs(5))?,
                 PaneWait::Arrived

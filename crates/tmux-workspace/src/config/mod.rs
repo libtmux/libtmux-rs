@@ -151,9 +151,12 @@ pub struct Workspace {
 /// ```
 /// use tmux_workspace::Workspace;
 ///
-/// let workspace = Workspace::from_yaml(
-///     "session_name: build\nwindows:\n  - window_name: tests\n    panes: [cargo test]\n",
-/// )?;
+/// let workspace = Workspace::from_yaml(concat!(
+///     "session_name: build\n",
+///     "windows:\n",
+///     "  - window_name: tests\n",
+///     "    panes: [cargo test]\n",
+/// ))?;
 /// let window = &workspace.windows[0];
 /// assert_eq!(window.window_name.as_deref(), Some("tests"));
 /// assert_eq!(window.panes.len(), 1);

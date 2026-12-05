@@ -22,7 +22,7 @@ use crate::session::Session;
 use crate::snapshot::{Availability, FieldRef, WindowFields, WindowInfo};
 use crate::snapshot::{WindowProjection, stored_time};
 use crate::target::{SessionId, WindowId};
-use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
+use crate::{Command, CommandResult, Error, ObjectKind, PaneProgram, TmuxArg};
 
 mod link;
 mod navigation;
@@ -225,11 +225,18 @@ mod settings;
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     async |session| {
-///         let window = session.active_window().await?.ok_or("session has no window")?;
-///         let original = window.active_pane().await?.ok_or("window has no pane")?;
+///         let window = session
+///             .active_window()
+///             .await?
+///             .ok_or("session has no window")?;
+///         let original =
+///             window.active_pane().await?.ok_or("window has no pane")?;
 ///         window.split(SplitDirection::Below).await?;
 ///         assert_eq!(window.panes().await?.len(), 2);
-///         assert_eq!(window.active_pane().await?.as_ref().map(|pane| pane.id()), Some(original.id()));
+///         assert_eq!(
+///             window.active_pane().await?.as_ref().map(|pane| pane.id()),
+///             Some(original.id())
+///         );
 ///         Ok::<_, Box<dyn std::error::Error>>(())
 ///     },
 /// ).await?;
@@ -327,7 +334,8 @@ impl Window {
     /// let pane = session.panes().await?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
-    /// let found = Window::from_env_value(server, Some(pane.id().as_ref())).await?;
+    /// let found =
+    ///     Window::from_env_value(server, Some(pane.id().as_ref())).await?;
     ///
     /// assert_eq!(found.expect("the window exists").id(), pane.window_id());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -706,16 +714,53 @@ impl Window {
         command: Option<impl Into<OsString>>,
         respawn_mode: Respawn,
     ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| {
+            respawn.pane_shell_command(command.map(Into::into))
+        })
+        .await
+    }
+
+    /// Restart the window with an executable and literal arguments.
+    ///
+    /// The effect on the window is the same as [`Self::respawn`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the restart, including a live
+    /// process under [`Respawn::OnlyIfDead`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{PaneProgram, Respawn, Window};
+    ///
+    /// # async fn example(window: &mut Window) -> Result<(), Box<dyn std::error::Error>> {
+    /// let program = PaneProgram::new("tail")?.args(["-f", "build log"]);
+    /// window.respawn_program(program, Respawn::OnlyIfDead).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn respawn_program(
+        &mut self,
+        program: PaneProgram,
+        respawn_mode: Respawn,
+    ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| respawn.pane_program(program))
+            .await
+    }
+
+    async fn respawn_with(
+        &mut self,
+        respawn_mode: Respawn,
+        append_command: impl FnOnce(Command) -> Command,
+    ) -> Result<&mut Self, Error> {
         let mut respawn = Command::new("respawn-window")
             .arg("-t")
             .arg(self.id().to_string());
         if respawn_mode.kills() {
             respawn = respawn.arg("-k");
         }
-        if let Some(command) = command {
-            respawn = respawn.arg("--").arg(command.into());
-        }
-
+        let respawn = append_command(respawn);
         listing::mutate(&self.core, "respawn-window", respawn).await?;
         self.refresh()
             .await
@@ -787,13 +832,28 @@ impl Window {
     /// let mut window = session.active_window().await?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below)).await?;
     ///
-    /// let before: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
+    /// let before: Vec<_> = window
+    ///     .panes()
+    ///     .await?
+    ///     .iter()
+    ///     .map(|p| p.id().clone())
+    ///     .collect();
     /// window.rotate(Rotation::Up).await?;
-    /// let after: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
+    /// let after: Vec<_> = window
+    ///     .panes()
+    ///     .await?
+    ///     .iter()
+    ///     .map(|p| p.id().clone())
+    ///     .collect();
     ///
     /// assert_ne!(before, after, "the panes moved");
     /// window.rotate(Rotation::Down).await?;
-    /// let back: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
+    /// let back: Vec<_> = window
+    ///     .panes()
+    ///     .await?
+    ///     .iter()
+    ///     .map(|p| p.id().clone())
+    ///     .collect();
     /// assert_eq!(before, back, "and the other way undoes it");
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -861,7 +921,8 @@ impl Window {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let result = window
-    ///     .cmd(libtmux_tokio::Command::new("display-message").arg("-p").arg("#{window_id}"))
+    ///     .cmd(libtmux_tokio::Command::new("display-message").arg("-p")
+    ///         .arg("#{window_id}"))
     ///     .await?;
     /// assert_eq!(result.stdout_lossy().trim(), window.id().to_string());
     ///
@@ -1121,6 +1182,47 @@ impl Window {
     /// # }
     /// ```
     pub async fn link_to(&self, session: &Session, index: Option<i32>) -> Result<(), Error> {
+        self.link_with(session, index, Command::new("link-window"))
+            .await
+    }
+
+    /// Link this window into `session` and leave its current window selected.
+    ///
+    /// This is tmux's `link-window -d`. Use an explicit index to choose the
+    /// placement, or `None` to let tmux choose a free index.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Window::link_to`], including refusal
+    /// when another window occupies the requested index.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{Session, Window};
+    ///
+    /// # async fn example(build: &Window, review: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// build.link_to_detached(review, Some(4)).await?;
+    /// let shared = review.window_at(4).await?.ok_or("missing build link")?;
+    /// assert_eq!(shared.id(), build.id());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn link_to_detached(
+        &self,
+        session: &Session,
+        index: Option<i32>,
+    ) -> Result<(), Error> {
+        self.link_with(session, index, Command::new("link-window").arg("-d"))
+            .await
+    }
+
+    async fn link_with(
+        &self,
+        session: &Session,
+        index: Option<i32>,
+        command: Command,
+    ) -> Result<(), Error> {
         self.core
             .require_same_instance(&session.core, "link-window")?;
         let target = index.map_or_else(
@@ -1131,7 +1233,7 @@ impl Window {
         listing::mutate(
             &self.core,
             "link-window",
-            Command::new("link-window")
+            command
                 .arg("-s")
                 .arg(self.id().to_string())
                 .arg("-t")
@@ -1294,7 +1396,10 @@ impl Window {
     /// # let name = format!("doc-window-get-{}", std::process::id());
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// let window = session.active_window().await?.expect("a session has a window");
+    /// let window = session
+    ///     .active_window()
+    ///     .await?
+    ///     .expect("a session has a window");
     /// let fields = Window::filter_fields();
     ///
     /// // The layout as shown, which only differs from the layout while zoomed.
@@ -1302,7 +1407,10 @@ impl Window {
     ///     window.get(fields.window_visible_layout),
     ///     Availability::Available(window.layout()),
     /// );
-    /// assert_eq!(window.get(fields.window_id), Availability::Available(window.id()));
+    /// assert_eq!(
+    ///     window.get(fields.window_id),
+    ///     Availability::Available(window.id())
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # }).await?;

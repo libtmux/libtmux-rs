@@ -959,15 +959,19 @@ fn successful_completion_stops_descendants_before_reaping_the_leader() {
 #[cfg(target_os = "linux")]
 #[test]
 fn pipe_setup_failure_after_spawn_reclaims_the_process() {
-    let fixture = fixture::Fixture::new();
-    let command = fixture.child(fixture::PARKED);
+    let (spawned, receiver) = std::sync::mpsc::channel();
     let children = Children {
-        reject_pipe_setup: Some(fixture.path("pid")),
+        reject_pipe_setup: Some(spawned),
         ..Children::default()
     };
+    let mut command = Command::new("sleep");
+    command.arg("30");
     let result = children.dispatch(command, options(Duration::from_secs(3), 4096), None);
     assert!(matches!(result, Err(Error::LostReply(_))), "{result:?}");
-    fixture.assert_reaped("pid");
+    let pid = receiver
+        .try_recv()
+        .expect("pipe setup received a spawned child");
+    fixture::assert_pid_reaped(pid);
 }
 
 #[test]
@@ -1004,6 +1008,35 @@ fn clones_share_admission_and_release_a_completed_slot() {
             .success()
     );
     assert!(fixture.path("ran").exists());
+}
+
+#[test]
+fn an_elapsed_budget_preserves_stdout_already_in_the_pipe() {
+    use std::os::unix::process::CommandExt as _;
+    use std::process::Stdio;
+
+    let fixture = fixture::Fixture::new();
+    let child = fixture
+        .child("import os,pathlib,time; os.write(1,b'already written'); pathlib.Path('wrote').write_text('1'); time.sleep(30)")
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("writer starts");
+    let mut child = super::OwnedChild::new(child);
+    fixture.wait_for("wrote");
+    let mut stdout = Vec::new();
+    let result = super::drain(
+        &mut child,
+        &options(Duration::ZERO, 4096),
+        &mut stdout,
+        &mut Vec::new(),
+        super::StdioMode::Collect,
+        None,
+    );
+    child.finish().expect("writer reaped");
+    assert!(matches!(result, Err(Error::Deadline)));
+    assert_eq!(stdout, b"already written");
 }
 
 #[test]

@@ -51,12 +51,7 @@ impl Fixture {
     #[cfg(target_os = "linux")]
     pub(super) fn assert_reaped(&self, name: &str) {
         let pid = std::fs::read_to_string(self.path(name)).expect("child published PID");
-        let process = Path::new("/proc").join(pid.trim());
-        let end = Instant::now() + Duration::from_secs(2);
-        while process.exists() {
-            assert!(Instant::now() < end, "owned direct child was not reaped");
-            std::thread::sleep(Duration::from_millis(2));
-        }
+        assert_pid_reaped(pid.trim().parse().expect("child published a numeric PID"));
     }
 
     #[cfg(target_os = "linux")]
@@ -80,6 +75,19 @@ impl Fixture {
                 }
             }
         }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(super) fn assert_pid_reaped(pid: u32) {
+    let process = Path::new("/proc").join(pid.to_string());
+    let end = Instant::now() + Duration::from_secs(2);
+    while process.exists() {
+        assert!(
+            Instant::now() < end,
+            "owned direct child {pid} was not reaped"
+        );
+        std::thread::sleep(Duration::from_millis(2));
     }
 }
 

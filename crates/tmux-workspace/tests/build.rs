@@ -4,9 +4,9 @@
 // in-test exemptions, and these files have them.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use libtmux_tokio::TmuxText;
 use libtmux_tokio::plan::Planner;
 use libtmux_tokio::test::TestServer;
+use libtmux_tokio::{Pane, TmuxText};
 use tmux_workspace::{
     BuildError, ConfigError, PaneConfig, ShellCommand, Workspace, WorkspaceBuilder,
 };
@@ -57,6 +57,26 @@ fn text(value: &TmuxText) -> String {
 /// The same, for a field tmux may genuinely not report.
 fn text_optional(value: Option<&TmuxText>) -> String {
     text(value.expect("tmux reports the value"))
+}
+
+async fn assert_foreground_command(mut pane: Pane, expected: &str) {
+    use std::time::Duration;
+
+    use libtmux_tokio::test::retry_until;
+
+    // tmux acknowledges pane creation before the shell execs its command.
+    let settled = retry_until(Duration::from_secs(10), async || {
+        pane.refresh().await.expect("refresh the pane");
+        pane.current_command()
+            .is_some_and(|name| name.as_bytes() == expected.as_bytes())
+    })
+    .await;
+    assert!(
+        settled.is_ok(),
+        "expected pane {} to run {expected}, last command was {:?}",
+        pane.id(),
+        pane.current_command().map(text),
+    );
 }
 
 #[test]
@@ -477,7 +497,7 @@ windows:
         .find(|window| window.index() == 1)
         .expect("the first window");
     let pane = first.panes().await.expect("panes").remove(0);
-    assert_eq!(pane.current_command().map(text).as_deref(), Some("sleep"));
+    assert_foreground_command(pane, "sleep").await;
 
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
@@ -508,12 +528,8 @@ windows:
     let window = session.windows().await.expect("windows").remove(0);
     let panes = window.panes().await.expect("panes");
     assert_eq!(panes.len(), 2);
-    for (index, pane) in panes.iter().enumerate() {
-        assert_eq!(
-            pane.current_command().map(text).as_deref(),
-            Some("sleep"),
-            "pane {index} should run the window's shell too",
-        );
+    for pane in panes {
+        assert_foreground_command(pane, "sleep").await;
     }
 
     guard.shutdown().await.expect("tmux fixture shuts down");
@@ -549,18 +565,9 @@ windows:
         .expect("the workspace builds");
     let panes = session.panes().await.expect("panes");
     assert_eq!(panes.len(), 3);
-    for (index, pane) in panes.iter().take(2).enumerate() {
-        assert_eq!(
-            pane.current_command().map(text).as_deref(),
-            Some("sleep"),
-            "pane {index}, with no shell of its own, still gets window_shell",
-        );
+    for (pane, expected) in panes.into_iter().zip(["sleep", "sleep", "cat"]) {
+        assert_foreground_command(pane, expected).await;
     }
-    assert_eq!(
-        panes[2].current_command().map(text).as_deref(),
-        Some("cat"),
-        "a pane's own shell overrides window_shell",
-    );
 
     guard.shutdown().await.expect("tmux fixture shuts down");
 }

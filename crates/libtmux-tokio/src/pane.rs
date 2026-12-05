@@ -20,7 +20,7 @@ use crate::snapshot::{Availability, FieldRef, PaneFields, PaneInfo};
 use crate::target::{PaneId, SessionId, WindowId};
 use crate::window::Respawn;
 use crate::window::Window;
-use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
+use crate::{Command, CommandResult, Error, ObjectKind, PaneProgram, TmuxArg};
 
 mod observe;
 mod settings;
@@ -259,11 +259,24 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     async |session| {
-///         let pane = session.panes().await?.into_iter().next().ok_or("session has no pane")?;
-///         // Print on a new row even when the first shell prompt arrives after the input.
+///         let pane = session
+///             .panes()
+///             .await?
+///             .into_iter()
+///             .next()
+///             .ok_or("session has no pane")?;
+///         // Start on a fresh row even if the first prompt arrives late.
 ///         pane.send_line("printf '\\n%s\\n' rea''dy").await?;
-///         assert_eq!(pane.wait_for_text("ready", Duration::from_secs(5)).await?, PaneWait::Arrived);
-///         assert!(pane.capture().await?.iter().any(|line| line.as_bytes() == b"ready"));
+///         assert_eq!(
+///             pane.wait_for_text("ready", Duration::from_secs(5)).await?,
+///             PaneWait::Arrived
+///         );
+///         assert!(
+///             pane.capture()
+///                 .await?
+///                 .iter()
+///                 .any(|line| line.as_bytes() == b"ready")
+///         );
 ///         Ok::<_, Box<dyn std::error::Error>>(())
 ///     },
 /// ).await?;
@@ -356,7 +369,8 @@ impl Pane {
     /// let expected = session.panes().await?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
-    /// let found = Pane::from_env_value(server, Some(expected.id().as_ref())).await?;
+    /// let found =
+    ///     Pane::from_env_value(server, Some(expected.id().as_ref())).await?;
     ///
     /// assert_eq!(found.expect("the pane exists").id(), expected.id());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -516,7 +530,9 @@ impl Pane {
     ///
     /// // Splitting below leaves the original touching the top and not the
     /// // bottom, and the new one the other way round.
-    /// let lower = window.split(SplitOptions::new(SplitDirection::Below)).await?;
+    /// let lower = window
+    ///     .split(SplitOptions::new(SplitDirection::Below))
+    ///     .await?;
     /// let upper = window
     ///     .panes()
     ///     .await?
@@ -790,7 +806,10 @@ impl Pane {
     /// use libtmux_tokio::{ResizeDirection, SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes().await?.remove(0);
-    /// pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300")).await?;
+    /// pane.split(
+    ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
+    /// )
+    /// .await?;
     ///
     /// let mut pane = pane.refreshed().await?;
     /// let before = pane.height();
@@ -848,7 +867,10 @@ impl Pane {
     /// use libtmux_tokio::{SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes().await?.remove(0);
-    /// pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300")).await?;
+    /// pane.split(
+    ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
+    /// )
+    /// .await?;
     ///
     /// let mut pane = pane.refreshed().await?;
     /// pane.toggle_zoom().await?;
@@ -1042,7 +1064,8 @@ impl Pane {
     /// let pane = window.active_pane().await?.expect("a pane");
     ///
     /// let result = pane
-    ///     .cmd(libtmux_tokio::Command::new("display-message").arg("-p").arg("#{pane_id}"))
+    ///     .cmd(libtmux_tokio::Command::new("display-message").arg("-p")
+    ///         .arg("#{pane_id}"))
     ///     .await?;
     /// assert_eq!(result.stdout_lossy().trim(), pane.id().to_string());
     ///
@@ -1244,16 +1267,53 @@ impl Pane {
         command: Option<impl Into<OsString>>,
         respawn_mode: Respawn,
     ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| {
+            respawn.pane_shell_command(command.map(Into::into))
+        })
+        .await
+    }
+
+    /// Restart the pane with an executable and literal arguments.
+    ///
+    /// The effect on the pane is the same as [`Self::respawn`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the restart, including a live
+    /// process under [`Respawn::OnlyIfDead`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{Pane, PaneProgram, Respawn};
+    ///
+    /// # async fn example(pane: &mut Pane) -> Result<(), Box<dyn std::error::Error>> {
+    /// let program = PaneProgram::new("cargo")?.args(["test", "--workspace"]);
+    /// pane.respawn_program(program, Respawn::OnlyIfDead).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn respawn_program(
+        &mut self,
+        program: PaneProgram,
+        respawn_mode: Respawn,
+    ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| respawn.pane_program(program))
+            .await
+    }
+
+    async fn respawn_with(
+        &mut self,
+        respawn_mode: Respawn,
+        append_command: impl FnOnce(Command) -> Command,
+    ) -> Result<&mut Self, Error> {
         let mut respawn = Command::new("respawn-pane")
             .arg("-t")
             .arg(self.id().to_string());
         if respawn_mode.kills() {
             respawn = respawn.arg("-k");
         }
-        if let Some(command) = command {
-            respawn = respawn.arg("--").arg(command.into());
-        }
-
+        let respawn = append_command(respawn);
         listing::mutate(&self.core, "respawn-pane", respawn).await?;
         self.refresh()
             .await
@@ -1557,12 +1617,18 @@ impl Pane {
     ///
     /// pane.copy_mode().await?;
     /// pane.refresh().await?;
-    /// assert_eq!(pane.get(fields.scroll_position), Availability::Available(0));
+    /// assert_eq!(
+    ///     pane.get(fields.scroll_position),
+    ///     Availability::Available(0)
+    /// );
     /// assert_eq!(
     ///     pane.get(fields.pane_mode),
     ///     Availability::Available(&TmuxText::from("copy-mode")),
     /// );
-    /// assert_eq!(pane.get(fields.pane_id), Availability::Available(pane.id()));
+    /// assert_eq!(
+    ///     pane.get(fields.pane_id),
+    ///     Availability::Available(pane.id())
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # }).await?;

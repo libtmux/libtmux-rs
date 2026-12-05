@@ -29,8 +29,8 @@ struct Active {
 
 pub(super) fn run(
     mut command: Command,
-    _endpoint: PinnedEndpoint,
-    _permit: Permit,
+    endpoint: PinnedEndpoint,
+    permit: Permit,
     shared: &Shared,
     rx: &mpsc::Receiver<Request>,
     options: &ActiveRequest,
@@ -46,7 +46,9 @@ pub(super) fn run(
     let mut child = match opened {
         Ok(child) => child,
         Err(error) => {
-            publish(shared, Some(error), Ok(()));
+            drop(endpoint);
+            drop(permit);
+            publish(shared, Some(error), Some(Ok(())));
             return;
         }
     };
@@ -72,7 +74,8 @@ pub(super) fn run(
         }
         (Err(error), Err(errors)) => Some(error.cleanup(errors)),
     };
-    let cleanup = terminal.as_ref().map_or(Ok(()), |error| Err(error.clone()));
+    // Seal submissions and report faults while cleanup can still be pending.
+    let cleanup = terminal.as_ref().map(|error| Err(error.clone()));
     publish(shared, terminal.clone(), cleanup);
     if let Some(active) = active {
         if let Some(request) = active.request {
@@ -93,6 +96,13 @@ pub(super) fn run(
     }
     drop(child);
     drop(registration);
+    drop(endpoint);
+    drop(permit);
+
+    if terminal.is_none() {
+        shared.lock().cleanup = Some(Ok(()));
+        shared.changed.notify_all();
+    }
 }
 
 fn start_client(
@@ -123,7 +133,11 @@ fn pipes(child: &mut OwnedChild) -> Result<Pipes, ControlError> {
     })
 }
 
-fn publish(shared: &Shared, terminal: Option<ControlError>, cleanup: Result<(), ControlError>) {
+fn publish(
+    shared: &Shared,
+    terminal: Option<ControlError>,
+    cleanup: Option<Result<(), ControlError>>,
+) {
     let mut state = shared.lock();
     state.tracker.close(
         terminal
@@ -132,7 +146,7 @@ fn publish(shared: &Shared, terminal: Option<ControlError>, cleanup: Result<(), 
             .unwrap_or(ControlFault::Closed),
     );
     state.terminal = terminal;
-    state.cleanup = Some(cleanup);
+    state.cleanup = cleanup;
     shared.stop.store(true, Ordering::Release);
     shared.changed.notify_all();
 }

@@ -8,8 +8,13 @@ use std::fmt;
 /// ```
 /// use libtmux_core::{NewSession, OperandKind};
 ///
-/// let operands = NewSession::new("work").command("private-command").operands("format");
-/// assert_eq!(operands.last().map(|operand| operand.kind()), Some(OperandKind::Sensitive));
+/// let operands = NewSession::new("work")
+///     .command("private-command")
+///     .operands("format");
+/// assert_eq!(
+///     operands.last().map(|operand| operand.kind()),
+///     Some(OperandKind::Sensitive)
+/// );
 /// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum OperandKind {
@@ -32,8 +37,12 @@ pub enum OperandKind {
 /// ```
 /// use libtmux_core::NewSession;
 ///
-/// let operands = NewSession::new("work").command("secret").operands("format");
-/// assert_eq!(operands.last().map(|operand| operand.as_os_str()), Some(std::ffi::OsStr::new("secret")));
+/// let operands =
+///     NewSession::new("work").command("secret").operands("format");
+/// assert_eq!(
+///     operands.last().map(|operand| operand.as_os_str()),
+///     Some(std::ffi::OsStr::new("secret"))
+/// );
 /// assert!(!format!("{operands:?}").contains("secret"));
 /// ```
 #[derive(Clone, Eq, PartialEq)]

@@ -13,7 +13,13 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 fn main() {
-    for name in ["TMUX", "TMUX_PANE", "LIBTMUX_SOCKET", "LIBTMUX_SOCKET_PATH", "LIBTMUX_SOCKET_NAME"] {
+    for name in [
+        "TMUX",
+        "TMUX_PANE",
+        "LIBTMUX_SOCKET",
+        "LIBTMUX_SOCKET_PATH",
+        "LIBTMUX_SOCKET_NAME",
+    ] {
         assert!(
             std::env::var_os(name).is_none(),
             "{name} is set; this doctest is not in the tmux sandbox",

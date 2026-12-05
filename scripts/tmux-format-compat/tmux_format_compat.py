@@ -393,6 +393,24 @@ class Harness:
                 )
             )
 
+        if tag == "3.8":
+            environment = {
+                "LIBTMUX_TEST_TMUX": str(binary),
+                "LIBTMUX_TEST_MINIMUM_TMUX": str(current),
+                "LIBTMUX_REQUIRE_NATIVE": "LIBTMUX_TEST_MINIMUM_TMUX",
+                "PATH": f"{self.install_prefix(tag) / 'bin'}{os.pathsep}{os.environ['PATH']}",
+            }
+            for package, target, name in (
+                ("libtmux-tokio", "daemon_version_check", "real_tmux_compat_capability_discovery"),
+                ("tmux-mcp", "protocol", "daemon_capability_tool_"),
+            ):
+                self.run_step(
+                    Step(
+                        cargo_test(package, "--test", target, name, "--", "--test-threads=1"),
+                        environment,
+                    )
+                )
+
         self.run_workspace(tag, lane, binary)
 
     def run_workspace(self, tag: str, lane: Lane | None, binary: Path) -> None:

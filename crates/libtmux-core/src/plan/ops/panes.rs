@@ -11,10 +11,11 @@ use super::{
     Chainable, Effects, Op, Operation, PaneSlot, PaneTarget, Safety, Scope, Slot, WindowTarget,
 };
 use super::{PANE_FORMAT, Resolver};
+use crate::pane_program::PaneCommand;
 #[cfg(feature = "serde")]
 use crate::plan::ProducerIdentity;
 use crate::plan::SlotUse;
-use crate::{Command, SplitDirection};
+use crate::{Command, PaneProgram, SplitDirection};
 
 /// `split-window`'s `-t`: a window (its active pane divides) or an exact
 /// pane. `-t <window>` always resolves to the active pane, which a
@@ -29,7 +30,9 @@ use crate::{Command, SplitDirection};
 ///
 /// let pane: PaneId = "%7".parse()?;
 /// let target = SplitTarget::Pane(PaneTarget::from(pane.clone()));
-/// assert!(matches!(target, SplitTarget::Pane(PaneTarget::Id(id)) if id == pane));
+/// assert!(
+///     matches!(target, SplitTarget::Pane(PaneTarget::Id(id)) if id == pane)
+/// );
 /// # Ok::<(), libtmux_core::IdParseError>(())
 /// ```
 #[derive(Clone, Debug)]
@@ -149,18 +152,7 @@ pub struct SplitWindow {
         schemars(with = "Option<crate::plan::wire::Argument>")
     )]
     start_directory: Option<OsString>,
-    #[cfg_attr(
-        feature = "serde",
-        serde(
-            serialize_with = "crate::plan::wire::optional_argument",
-            deserialize_with = "crate::plan::wire::parse_optional_argument"
-        )
-    )]
-    #[cfg_attr(
-        feature = "schema",
-        schemars(with = "Option<crate::plan::wire::Argument>")
-    )]
-    command: Option<OsString>,
+    command: Option<PaneCommand>,
     #[cfg_attr(
         feature = "serde",
         serde(
@@ -249,7 +241,9 @@ impl SplitWindow {
     ///
     /// let mut plan = Plan::new();
     /// let session = plan.add(NewSession::new("above"));
-    /// plan.add(SplitWindow::new(session.window()).direction(SplitDirection::Above));
+    /// plan.add(
+    ///     SplitWindow::new(session.window()).direction(SplitDirection::Above),
+    /// );
     ///
     /// assert_eq!(plan.len(), 2);
     /// ```
@@ -270,10 +264,19 @@ impl SplitWindow {
         self
     }
 
-    /// Run this instead of a shell in the new pane.
+    /// Run a shell command in the new pane.
     #[must_use]
     pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
+        self.command = Some(PaneCommand::Shell(command.into()));
+        self
+    }
+
+    /// Run an executable with literal arguments in the new pane.
+    ///
+    /// Replaces a previous [shell command](Self::command) or program.
+    #[must_use]
+    pub fn program(mut self, program: PaneProgram) -> Self {
+        self.command = Some(PaneCommand::Program(program));
         self
     }
 
@@ -304,9 +307,7 @@ impl SplitWindow {
         if let Some(directory) = &self.start_directory {
             request = request.start_directory(directory);
         }
-        if let Some(command) = &self.command {
-            request = request.command(command);
-        }
+        request.command.clone_from(&self.command);
         for (name, value) in &self.environment {
             request = request.environment(name, value);
         }

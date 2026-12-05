@@ -655,8 +655,8 @@ impl Server {
                 Command::new("run-shell")
                     .refusing_interval(
                         "run-shell output",
-                        RUN_SHELL_OUTPUT_IN_COPY_MODE.broken_in,
-                        RUN_SHELL_OUTPUT_IN_COPY_MODE.fixed_in,
+                        RUN_SHELL_OUTPUT_IN_COPY_MODE.broken_in(),
+                        RUN_SHELL_OUTPUT_IN_COPY_MODE.fixed_in(),
                     )
                     .arg("--")
                     .sensitive_arg(command.into()),

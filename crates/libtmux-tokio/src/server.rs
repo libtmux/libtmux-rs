@@ -400,7 +400,9 @@ impl Server {
     /// # Examples
     ///
     /// ```
-    /// let server = libtmux_tokio::Server::builder().socket_name("example").build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .socket_name("example")
+    ///     .build()?;
     /// assert_eq!(server.socket_name(), Some(std::ffi::OsStr::new("example")));
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -417,7 +419,10 @@ impl Server {
     /// let server = libtmux_tokio::Server::builder()
     ///     .config_file("/tmp/libtmux-example.conf")
     ///     .build()?;
-    /// assert_eq!(server.config_file(), Some(std::path::Path::new("/tmp/libtmux-example.conf")));
+    /// assert_eq!(
+    ///     server.config_file(),
+    ///     Some(std::path::Path::new("/tmp/libtmux-example.conf"))
+    /// );
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
     #[must_use]
@@ -444,7 +449,9 @@ impl Server {
     /// # Examples
     ///
     /// ```
-    /// let server = libtmux_tokio::Server::builder().tmux_executable("tmux").build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .tmux_executable("tmux")
+    ///     .build()?;
     /// assert_eq!(server.tmux_executable(), std::ffi::OsStr::new("tmux"));
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -493,7 +500,9 @@ impl Server {
     ///
     /// ```
     /// let timeout = std::time::Duration::from_secs(7);
-    /// let server = libtmux_tokio::Server::builder().default_timeout(timeout).build()?;
+    /// let server = libtmux_tokio::Server::builder()
+    ///     .default_timeout(timeout)
+    ///     .build()?;
     /// assert_eq!(server.default_timeout(), timeout);
     /// # Ok::<(), libtmux_tokio::Error>(())
     /// ```
@@ -518,8 +527,9 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
+    /// let socket = "/tmp/libtmux-rs-test/capabilities-example-absent.sock";
     /// let server = libtmux_tokio::Server::builder()
-    ///     .socket_path("/tmp/libtmux-rs-test/capabilities-example-absent.sock")
+    ///     .socket_path(socket)
     ///     .build()?;
     /// assert!(!server.capabilities().await?.tmux_version().raw().is_empty());
     /// server.shutdown().await?;
@@ -570,6 +580,61 @@ impl Server {
         self.core.format_version().await
     }
 
+    /// Discover feature decisions for the existing daemon without starting one.
+    ///
+    /// An absent endpoint returns `None`. A control-routed handle checks its
+    /// attached daemon even if the socket path changes. Discovery uses the
+    /// native `list-commands` command, whose spelling the daemon must leave
+    /// unaliased. The report leaves mutation admission untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the query fails or times out, the transport has
+    /// closed, or the daemon reports an unsupported or unrecognised version.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for this read. It holds no
+    /// mutation admission and the native executor reaps its client.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_tokio::CapabilitySupport;
+    ///
+    /// # use libtmux_tokio::{NewSession, Server};
+    /// # let runtime = tokio::runtime::Builder::new_current_thread()
+    /// #     .enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// # let name = format!("doc-discover-tokio-{}", std::process::id());
+    /// # let server = Server::builder().config_file("/dev/null")
+    /// #     .socket_name(name.as_str()).build()?;
+    /// # let session = NewSession::new("discovery").command("cat");
+    /// # let result = server.with_session(session, async |_| {
+    /// let report = server.daemon_capabilities().await?
+    ///     .ok_or("absent daemon")?;
+    /// let feature = report.feature("buffer-delete-named")
+    ///     .ok_or("missing feature")?;
+    /// let since = feature.definition().since();
+    /// assert_eq!(
+    ///     feature.support() == CapabilitySupport::Available,
+    ///     report.tmux_version().has_behavior(&since),
+    /// );
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # }).await;
+    /// # server.shutdown().await?;
+    /// # result?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub async fn daemon_capabilities(&self) -> Result<Option<crate::DaemonCapabilities>, Error> {
+        self.core
+            .discover_daemon_version()
+            .await
+            .map(|version| version.map(crate::DaemonCapabilities::from_tmux_version))
+    }
+
     /// Execute one raw logical tmux command.
     ///
     /// A non-zero process exit status is returned in [`CommandResult`]. The
@@ -594,7 +659,9 @@ impl Server {
     /// let server = libtmux_tokio::Server::builder()
     ///     .socket_path("/tmp/libtmux-rs-test/command-example-absent.sock")
     ///     .build()?;
-    /// let result = server.cmd(libtmux_tokio::Command::new("list-sessions")).await?;
+    /// let result = server
+    ///     .cmd(libtmux_tokio::Command::new("list-sessions"))
+    ///     .await?;
     /// assert!(result.exit_code().is_some());
     /// server.shutdown().await?;
     /// # Ok::<(), libtmux_tokio::Error>(())
@@ -1082,8 +1149,16 @@ impl Server {
     ///     .split();
     /// let routed = server.over_control_mode(&sender).await?;
     ///
-    /// let same = routed.session_by_id(session.id()).await?.ok_or("session disappeared")?;
-    /// let pane = same.panes().await?.into_iter().next().ok_or("session has no pane")?;
+    /// let same = routed
+    ///     .session_by_id(session.id())
+    ///     .await?
+    ///     .ok_or("session disappeared")?;
+    /// let pane = same
+    ///     .panes()
+    ///     .await?
+    ///     .into_iter()
+    ///     .next()
+    ///     .ok_or("session has no pane")?;
     /// pane.send_line("true").await?;
     ///
     /// events.shutdown().await?;

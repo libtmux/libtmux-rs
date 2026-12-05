@@ -26,13 +26,14 @@ import contextlib
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -44,19 +45,21 @@ from sandbox_runner import clean_environment
 
 ROOT = Path(__file__).resolve().parents[2]
 DEV_ROOT = Path("/tmp/libtmux-rs-dev")
+SANDBOX_RUNNER = ROOT / "scripts/sandbox/sandbox_runner.py"
+ARENA_PREFIX = "LIBTMUX_ARENA_EVIDENCE="
 
-# crate | example | features | arguments | stdin driver | must print | needs
+# crate | example | features | arguments | stdin driver | must print | needs | arena artifact
 #
 # Blank lines and `#` comments are ignored; every other row must name an
 # example that exists, and every example must have a row.
 #
-# The last column is a list of words: `control` for an example that needs
+# The needs column is a list of words: `control` for an example that needs
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
 # pane does and is handed this script's server by name, and `socket` for one
 # that takes the fixture socket as a command-line argument. `copied` runs the example binary retained at build time.
 #
-# The column before it is what the example must print, and it answers two
-# questions a leak check cannot.
+# The output column names what the example must print. A leak check alone
+# cannot tell whether an example addressed the fixture or demonstrated its API.
 #
 # Containment: `inspect` and `find` resolve their server with
 # `Server::from_env().or_else(|_| Server::new())`, so a `$TMUX` this script
@@ -77,8 +80,8 @@ libtmux-tokio | api_query | query | | | query: prod-api
 libtmux-tokio | api_cardinality | query | | | cardinality: none, one, multiple
 libtmux-tokio | api_input | query | | | input: C-c is text
 libtmux-tokio | api_capture | query | | | capture: first line, second line
-libtmux-tokio | inspect  |                                               |    |               | examples | pane
-libtmux-tokio | find     | query                                         | sh |               | in window | pane
+libtmux-tokio | inspect  |       |    | | examples | pane | rust-inspect
+libtmux-tokio | find     | query | sh | | in window | pane | rust-find
 libtmux-tokio | scratch  |  |    |               | hello from tmux
 libtmux-tokio | sweep    | test-support                                  |    |               | fixture
 libtmux-tokio | watch    | control-mode |    |               | on the same socket | control
@@ -88,6 +91,8 @@ libtmux-tokio | recover  |  |    |               | is_object_gone: false
 libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
 libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
 libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
+libtmux | shared_window | blocking | | | build pane survived the review link | socket copied
+libtmux | session_palette | blocking | examples | | Session palette restored | socket copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
@@ -133,6 +138,7 @@ class Row:
     driver: str
     expect: str
     needs: str
+    arena_artifact: str
 
     @property
     def key(self) -> str:
@@ -146,7 +152,7 @@ def parse_table(text: str) -> list[Row]:
     """The rows of `text`: `#` comments and blank lines dropped, fields trimmed.
 
     >>> parse_table("# note\\nlibtmux-tokio | scratch | | | | hello # why\\n")
-    [Row(crate='libtmux-tokio', example='scratch', features='', arguments='', driver='', expect='hello', needs='')]
+    [Row(crate='libtmux-tokio', example='scratch', features='', arguments='', driver='', expect='hello', needs='', arena_artifact='')]
     """
     rows = []
     for raw in text.splitlines():
@@ -154,8 +160,8 @@ def parse_table(text: str) -> list[Row]:
         if not line:
             continue
         fields = [field.strip() for field in line.split("|")]
-        fields += [""] * (7 - len(fields))
-        rows.append(Row(*fields[:7]))
+        fields += [""] * (8 - len(fields))
+        rows.append(Row(*fields[:8]))
     return rows
 
 
@@ -223,7 +229,7 @@ def cargo_options(row: Row) -> list[str]:
 
 def native_reader_keys(rows: Iterable[Row]) -> set[str]:
     """Readers exercised as external programs against the owned private socket."""
-    return {row.key for row in rows if row.needs_word("copied")}
+    return {row.key for row in rows if row.needs_word("copied") or row.arena_artifact}
 
 
 def cargo_build(row: Row, readers: set[str]) -> list[str]:
@@ -321,7 +327,7 @@ def cargo_run(row: Row, fixture: Fixture) -> list[str]:
     if row.needs_word("copied"):
         return [
             sys.executable,
-            str(ROOT / "scripts/sandbox/sandbox_runner.py"),
+            str(SANDBOX_RUNNER),
             str(fixture.examples[row.key]),
             *arguments,
         ]
@@ -331,15 +337,22 @@ def cargo_run(row: Row, fixture: Fixture) -> list[str]:
 def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
     """`cargo run`, naming the fixture server for a `pane` example and no other."""
     environ = clean_environment(os.environ)
+    clear_arena(environ)
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
     if row.needs_word("pane"):
         environ["LIBTMUX_SANDBOX_TMUX"] = fixture.tmux_value
     return environ
 
 
+def clear_arena(environ: dict[str, str]) -> None:
+    for name in ("LIBTMUX_ARENA_DESCRIPTOR", "LIBTMUX_ARENA_ARTIFACT", "LIBTMUX_TMUX_BIN"):
+        environ.pop(name, None)
+
+
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
     listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
-    original = fixture.tmux(*listing) if row.needs_word("copied") else None
+    borrowed = row.needs_word("copied") or row.arena_artifact
+    original = fixture.tmux(*listing) if borrowed else None
     with (
         out.open("wb") as log,
         subprocess.Popen(
@@ -403,6 +416,7 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
     is the control. Returns the name of the failure, or `None`.
     """
     environ = dict(os.environ)
+    clear_arena(environ)
     environ.update(
         TMUX=fixture.tmux_value,
         TMUX_PANE="%0",
@@ -440,6 +454,128 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def arena_decoy(fixture: Fixture, challenge: str) -> Generator[tuple[Fixture, Path]]:
+    """Supply an ambient daemon and a client that redirects the loan to it."""
+    directory = Path(tempfile.mkdtemp(prefix="arena-decoy.", dir=fixture.directory))
+    decoy = Fixture(directory)
+    try:
+        decoy.start()
+        decoy.tmux("set-option", "-g", "@libtmux_arena_challenge", challenge)
+        redirect = directory / "redirect-tmux"
+        redirect.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "args = sys.argv[1:]\n"
+            "if '-S' in args:\n"
+            f"    args[args.index('-S') + 1] = {str(decoy.socket)!r}\n"
+            f"os.execvp({fixture.executable!r}, [{fixture.executable!r}, *args])\n"
+        )
+        redirect.chmod(0o700)
+        yield decoy, redirect
+    finally:
+        decoy.stop()
+        shutil.rmtree(directory)
+
+
+def arena_probe(row: Row, fixture: Fixture, challenge: str) -> bool:
+    """Verify one arena reader against both the loan and a different daemon."""
+    with arena_decoy(fixture, challenge) as (decoy, redirect):
+        return check_arena_reader(row, fixture, decoy, redirect, challenge)
+
+
+def check_arena_reader(
+    row: Row, fixture: Fixture, decoy: Fixture, redirect: Path, challenge: str
+) -> bool:
+    listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
+    before = fixture.tmux(*listing)
+    decoy_before = decoy.tmux(*listing)
+    expected = {
+        "artifact": row.arena_artifact,
+        "challenge": challenge,
+        "schema": 1,
+        "server_pid": int(fixture.tmux("display-message", "-p", "#{pid}")),
+        "socket_path": str(fixture.socket),
+    }
+    # The sandbox removes inherited selectors. Set the loan's socket only
+    # in the built reader, after the sandbox has chosen its private default.
+    command = [
+        sys.executable,
+        str(SANDBOX_RUNNER),
+        "env",
+        f"LIBTMUX_ARENA_DESCRIPTOR={fixture.directory}",
+        f"LIBTMUX_ARENA_ARTIFACT={row.arena_artifact}",
+    ]
+    program = [str(fixture.examples[row.key]), *row.arguments.split()]
+    environment = run_environment(row, fixture)
+    environment["LIBTMUX_SANDBOX_TMUX"] = decoy.tmux_value
+
+    def read(executable: str, *selectors: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [*command, f"LIBTMUX_TMUX_BIN={executable}", *selectors, *program],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+
+    socket_selector = f"LIBTMUX_SOCKET_PATH={fixture.socket}"
+    complete = read(fixture.executable, socket_selector)
+    proofs = [
+        line.removeprefix(ARENA_PREFIX)
+        for line in complete.stdout.splitlines()
+        if line.startswith(ARENA_PREFIX)
+    ]
+    try:
+        proof: object = json.loads(proofs[0]) if len(proofs) == 1 else None
+    except json.JSONDecodeError:
+        proof = None
+    if complete.returncode != 0 or proof != expected or row.expect not in complete.stdout:
+        print(f"{row.key} did not prove the arena loan", file=sys.stderr)
+        print(complete.stdout + complete.stderr, file=sys.stderr)
+        return False
+
+    incomplete = read(fixture.executable)
+    if (
+        incomplete.returncode == 0
+        or ARENA_PREFIX in incomplete.stdout
+        or "arena descriptor requires LIBTMUX_SOCKET_PATH" not in incomplete.stderr
+    ):
+        print(f"{row.key} accepted an arena loan without a socket", file=sys.stderr)
+        print(incomplete.stdout + incomplete.stderr, file=sys.stderr)
+        return False
+    wrong = read(str(redirect), socket_selector)
+    if (
+        wrong.returncode == 0
+        or wrong.stdout
+        or "arena server answered from a different socket" not in wrong.stderr
+    ):
+        print(f"{row.key} accepted a reply from a different daemon", file=sys.stderr)
+        print(wrong.stdout + wrong.stderr, file=sys.stderr)
+        return False
+
+    hook = "after-list-sessions" if row.example == "inspect" else "after-list-panes"
+    fixture.tmux("set-hook", "-g", hook, "select-pane -t %4294967295")
+    try:
+        refused = read(fixture.executable, socket_selector)
+    finally:
+        fixture.tmux("set-hook", "-gu", hook)
+    if (
+        refused.returncode == 0
+        or ARENA_PREFIX in refused.stdout
+        or "%4294967295" not in refused.stderr
+    ):
+        print(f"{row.key} did not report a refused arena listing", file=sys.stderr)
+        print(refused.stdout + refused.stderr, file=sys.stderr)
+        return False
+    if fixture.tmux(*listing) != before or decoy.tmux(*listing) != decoy_before:
+        print(f"{row.key} changed the arena sessions or daemon", file=sys.stderr)
+        return False
+    print(f"{row.arena_artifact} proved the loan and refused incomplete or failed reads")
+    return True
+
+
 def main() -> int:
     os.chdir(ROOT)
     rows = parse_table(TABLE)
@@ -465,6 +601,8 @@ def main() -> int:
     try:
         fixture.start()
         qualified = control_qualified(fixture.version)
+        challenge = secrets.token_hex(32)
+        fixture.tmux("set-option", "-g", "@libtmux_arena_challenge", challenge)
 
         # Built before any of them runs, so the run phase is the example's own
         # cost. A driven example measures how long its server takes to answer,
@@ -516,6 +654,8 @@ def main() -> int:
             elif row.expect and row.expect not in out.read_text(errors="replace"):
                 print(f"did not print {row.expect}", file=sys.stderr)
                 failures.append(row.key.replace("|", "/"))
+            if row.arena_artifact and not arena_probe(row, fixture, challenge):
+                failures.append(f"{row.crate}/{row.example}/arena")
     finally:
         fixture.stop()
         shutil.rmtree(run_dir)

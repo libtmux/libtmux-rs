@@ -196,6 +196,38 @@ impl Server {
             .transpose()
     }
 
+    /// Find a pane using the endpoint, daemon and pane ID in its key.
+    ///
+    /// A key from session creation or another client addresses the same pane.
+    /// If its window is linked into several sessions, the returned handle uses
+    /// one of those placements. Use a session's pane listing to select a placement.
+    ///
+    /// Returns `Ok(None)` if the bound daemon is running and no longer has the pane.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a key from a different endpoint or daemon. Listing and decoding
+    /// errors also reach the caller.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{CreatedSession, Server};
+    ///
+    /// # async fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
+    /// if let Some(pane) = server.pane_by_key(receipt.pane()).await? {
+    ///     println!("{}", pane.id());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn pane_by_key(&self, key: &crate::PaneKey) -> Result<Option<Pane>, Error> {
+        self.core
+            .require_same_server(key.server_identity(), "pane-by-key")?;
+        let server = self.for_discovery().await?.bound_to(key.generation())?;
+        server.pane_by_id(&key.id()).await
+    }
+
     /// Find the client attached to this terminal.
     ///
     /// # Errors
@@ -395,7 +427,10 @@ pub struct SessionTree {
 /// # let name = format!("doc-server-window-tree-{}", std::process::id());
 /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
 /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
-/// let window = session.active_window().await?.expect("a session has a window");
+/// let window = session
+///     .active_window()
+///     .await?
+///     .expect("a session has a window");
 /// window.split(SplitDirection::Below).await?;
 ///
 /// let tree = server.hierarchy().await?;
@@ -442,8 +477,7 @@ pub struct WindowTree {
 /// let sessions = SessionTree::filter_fields();
 /// let windows = WindowTree::filter_fields();
 ///
-/// // The session's own fields sit beside the relation rather than behind it, so
-/// // a question about the session and a question about what it contains compose.
+/// // Combine session fields with conditions on their windows.
 /// let building = sessions
 ///     .session
 ///     .session_name

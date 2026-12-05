@@ -153,7 +153,8 @@ impl Pane {
     /// let everything = pane.capture_with(CaptureOptions::history())?;
     /// assert!(everything.len() >= visible.len());
     ///
-    /// let last_ten = pane.capture_with(CaptureOptions::visible().start(-10))?;
+    /// let last_ten = pane
+    ///     .capture_with(CaptureOptions::visible().start(-10))?;
     /// assert!(last_ten.len() >= visible.len());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
@@ -283,10 +284,12 @@ impl Pane {
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let pane = session.panes()?.remove(0);
     ///
-    /// if server.capabilities()?.tmux_version().has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
+    /// if server.capabilities()?.tmux_version()
+    ///     .has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
     ///     let lines = pane.capture_lines(CaptureOptions::history())?;
     ///     // Without shell integration nothing is marked, which is an answer.
-    ///     let prompts = lines.iter().filter(|line| line.starts_prompt).count();
+    ///     let prompts =
+    ///         lines.iter().filter(|line| line.starts_prompt).count();
     ///     assert!(prompts <= lines.len());
     /// }
     ///
@@ -401,9 +404,10 @@ impl Pane {
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// # let pane = session.panes()?.remove(0);
-    /// let settled = pane
-    ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
-    ///     ?;
+    /// let settled = pane.wait_for_quiet(
+    ///     Duration::from_millis(300),
+    ///     Duration::from_secs(10),
+    /// )?;
     /// assert_eq!(settled, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
@@ -466,12 +470,11 @@ impl Pane {
     /// // before the shell's first prompt would otherwise print `$ tick`.
     /// pane.send_line("echo; for n in 1 2 3; do echo tick; done")?;
     ///
-    /// // The echoed command contains `tick`; only the output is a line equal to it.
+    /// // The shell echoes the command. Count only lines equal to `tick`.
     /// let ticked = pane
     ///     .wait_until(Duration::from_secs(10), |lines| {
     ///         lines.iter().filter(|line| **line == "tick").count() == 3
-    ///     })
-    ///     ?;
+    ///     })?;
     /// assert_eq!(ticked, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;

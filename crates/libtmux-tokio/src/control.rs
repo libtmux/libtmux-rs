@@ -16,8 +16,15 @@
 //! let observed = async {
 //!     while let Some(notice) = events.next_notice().await {
 //!         match notice? {
-//!             ControlNotice::Event(Event::WindowAdded { .. }) | ControlNotice::Gap { .. } => {
-//!                 let reply = commands.send(Command::new("list-windows").arg("-F").arg("#{window_id}")).await?;
+//!             ControlNotice::Event(Event::WindowAdded {
+//!                 .. }) | ControlNotice::Gap { .. } => {
+//!                 let reply = commands
+//!                     .send(
+//!                         Command::new("list-windows")
+//!                             .arg("-F")
+//!                             .arg("#{window_id}"),
+//!                     )
+//!                     .await?;
 //!                 if let Some(error) = reply.refusal_for("list-windows") {
 //!                     return Err(error);
 //!                 }
@@ -74,10 +81,12 @@ pub use libtmux_core::control::{BlockResult, ControlNotice, Event};
 /// use libtmux_tokio::control::ControlMode;
 ///
 /// # async fn example(server: &Server, session: &SessionId) -> Result<(), Error> {
-/// let (commands, events) = ControlMode::attach(server, session).await?.split();
+/// let (commands, events) =
+///     ControlMode::attach(server, session).await?.split();
 /// let observed = async {
 ///     let reply = commands.send(Command::new("list-windows")
-///         .arg("-t").arg(session.to_string()).arg("-F").arg("#{window_id}")).await?;
+///         .arg("-t").arg(session.to_string()).arg("-F").arg("#{window_id}"))
+///             .await?;
 ///     if let Some(error) = reply.refusal_for("list-windows") {
 ///         return Err(error);
 ///     }
@@ -315,7 +324,8 @@ fn check_subscription_name(name: &str) -> Result<(), Error> {
 ///
 /// # async fn example(sender: &ControlSender, session: &SessionId) -> Result<(), Error> {
 /// let reply = sender.send(Command::new("list-windows")
-///     .arg("-t").arg(session.to_string()).arg("-F").arg("#{window_id}")).await?;
+///     .arg("-t").arg(session.to_string()).arg("-F").arg("#{window_id}"))
+///         .await?;
 /// if let Some(error) = reply.refusal_for("list-windows") {
 ///     return Err(error);
 /// }
@@ -1068,7 +1078,8 @@ fn retain_cleanup(mut primary: Error, terminal: Error) -> Error {
 /// let read = async {
 ///     while let Some(notice) = events.next_notice().await {
 ///         match notice? {
-///             ControlNotice::Gap { .. } => println!("refresh the server snapshot"),
+///             ControlNotice::Gap { .. } =>
+///                 println!("refresh the server snapshot"),
 ///             ControlNotice::Event(event) => println!("{event:?}"),
 ///             _ => {},
 ///         }

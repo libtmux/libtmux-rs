@@ -100,6 +100,15 @@ Every test runs against whatever `tmux` resolves to, unless
 $ LIBTMUX_TEST_TMUX=/path/to/tmux-3.5a just test
 ```
 
+To install local tmux matrix releases (`3.0a` through `3.8`, `preview`, or git
+refs) on Linux or macOS, use
+[libtmux/mise-tmux](https://github.com/libtmux/mise-tmux) (`v0.1.0`) with
+`mise`, for example:
+
+```console
+$ mise use vfox:libtmux/mise-tmux@3.8
+```
+
 Fixture deadlines bound a tmux that starts with a core to spare. On a machine
 running several times its cores in work -- a shared runner, or a laptop with
 another suite on it -- five seconds stops bounding startup and starts deciding
@@ -207,7 +216,8 @@ held and `fork` failing with `No space left on device` in an unrelated build.
 Run one suite against an installed tmux by naming its executable:
 
 ```console
-$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux cargo test -p libtmux-blocking --all-features
+$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux \
+    cargo test -p libtmux-blocking --all-features
 ```
 
 The test harness reads `LIBTMUX_TEST_TMUX` first. An empty or
@@ -390,7 +400,7 @@ $ just check
 That runs, in order: `fmt-check`, `scripts`, `native-api-check`, `clippy`,
 `test`, `swap-test`,
 `doctest`, `doctest-sandbox`,
-`api-examples`, `examples`, `example-tables`, `fixture-root`,
+`api-examples`, `examples`, `example-tables`, `example-width`, `fixture-root`,
 `docs`, `doc-blocks`, `doc-contents`, `changelogs`, `doctests-run`,
 `format-coverage-check`, `features`, `deny`, `msrv`, `package`.
 Clippy runs with `-D warnings`, `docs` with `RUSTDOCFLAGS='-D warnings'`, and
@@ -478,6 +488,12 @@ unknown targets, hidden source helpers and incomplete file boundaries.
 the manifest check alone does not establish native execution.
 
 The gates worth explaining:
+
+**Fit example code to the rendered width.** `just example-width` checks
+example programs, Markdown code blocks, and physical Rust example lines
+within a single doc comment block or literal `doc` attribute. Wrap lines
+over 80 columns or document an exact exception in
+[`example-width.toml`](example-width.toml).
 
 **Run the feature that an example teaches.** A feature guard inside a doctest
 can remove its body in a minimal build. The pinned Cargo toolchain passes the

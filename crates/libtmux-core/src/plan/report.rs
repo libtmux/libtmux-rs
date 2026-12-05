@@ -44,10 +44,17 @@ impl Outcome {
 /// A failed merged invocation cannot establish which operation ran:
 ///
 /// ```
-/// use libtmux_core::plan::{Attribution, OperationKind, OperationReport, Outcome};
+/// use libtmux_core::plan::{
+///     Attribution, OperationKind, OperationReport, Outcome,
+/// };
 ///
-/// let report = OperationReport::new(0, OperationKind::SendKeys, Outcome::Unknown,
-///     Some(Attribution::Merged), None);
+/// let report = OperationReport::new(
+///     0,
+///     OperationKind::SendKeys,
+///     Outcome::Unknown,
+///     Some(Attribution::Merged),
+///     None,
+/// );
 /// assert_eq!(report.attribution(), Some(Attribution::Merged));
 /// assert!(!report.outcome().is_complete());
 /// ```
@@ -66,7 +73,8 @@ pub enum Attribution {
 /// ```
 /// use libtmux_core::{TmuxText, plan::OperationValue};
 ///
-/// let captured = OperationValue::CapturedPane(TmuxText::from(vec![0xff, b'\n']));
+/// let captured =
+///     OperationValue::CapturedPane(TmuxText::from(vec![0xff, b'\n']));
 /// if let OperationValue::CapturedPane(text) = captured {
 ///     assert_eq!(text.as_bytes(), &[0xff, b'\n']);
 /// }
@@ -96,10 +104,18 @@ pub enum OperationValue {
 /// Inspect a recorded acknowledgement in its original plan position:
 ///
 /// ```
-/// use libtmux_core::plan::{Attribution, OperationKind, OperationReport, OperationValue, Outcome};
+/// use libtmux_core::plan::{
+///     Attribution, OperationKind, OperationReport, OperationValue,
+///     Outcome,
+/// };
 ///
-/// let report = OperationReport::new(0, OperationKind::SendKeys, Outcome::Complete,
-///     Some(Attribution::PerCommand), Some(OperationValue::Acknowledged));
+/// let report = OperationReport::new(
+///     0,
+///     OperationKind::SendKeys,
+///     Outcome::Complete,
+///     Some(Attribution::PerCommand),
+///     Some(OperationValue::Acknowledged),
+/// );
 /// assert_eq!(report.index(), 0);
 /// assert!(report.outcome().is_complete());
 /// assert_eq!(report.value(), Some(&OperationValue::Acknowledged));

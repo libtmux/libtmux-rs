@@ -125,10 +125,21 @@ impl Toolset {
 /// use libtmux_tokio::Server;
 /// use tmux_mcp::{Selection, TmuxTools, Toolset};
 ///
-/// let selection = Selection::parse(Some("inspect"), Some("send_keys"), Some("send_keys"))?;
+/// let selection = Selection::parse(
+///     Some("inspect"),
+///     Some("send_keys"),
+///     Some("send_keys"),
+/// )?;
 /// assert_eq!(selection.toolsets(), &[Toolset::Inspect]);
-/// let tools = TmuxTools::builder(Server::new()?).selection(selection).build();
-/// assert!(tools.offered().iter().any(|tool| tool.name == "capture_pane"));
+/// let tools = TmuxTools::builder(Server::new()?)
+///     .selection(selection)
+///     .build();
+/// assert!(
+///     tools
+///         .offered()
+///         .iter()
+///         .any(|tool| tool.name == "capture_pane")
+/// );
 /// assert!(!tools.offered().iter().any(|tool| tool.name == "send_keys"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -523,7 +534,8 @@ struct Progress {
 ///
 /// # async fn example(tools: &TmuxTools, pane: String) -> Result<RunView, ToolError> {
 /// let request = RunCommandArgs {
-///     pane, command: "printf ready".to_owned(), seconds: Some(10), suppress_history: true,
+///     pane, command: "printf ready".to_owned(), seconds: Some(10),
+///         suppress_history: true,
 /// };
 /// let result = tools.run_command(
 ///     Parameters(request), CancellationToken::new(), Reporter::none(),

@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::ops::Range;
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::ToTokens as _;
 use syn::parse::Parser as _;
 use syn::spanned::Spanned as _;
@@ -262,6 +262,7 @@ pub fn native_documentation(source: &str) -> String {
         }
         if (doc.is_some() || raw_doc) && content.trim_start().starts_with("```") {
             if in_fence {
+                rewrite_doc_awaits(&mut fence);
                 fence.push(content.to_owned());
                 let rendered = fence.join("\n");
                 let indent = &line[..line.len() - stripped.len()];
@@ -297,7 +298,6 @@ pub fn native_documentation(source: &str) -> String {
         }
         if in_fence {
             match content.trim() {
-                ".await" => continue,
                 "# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;" =>
                 {
                     runtime_wrapper = true;
@@ -316,8 +316,7 @@ pub fn native_documentation(source: &str) -> String {
                 content
                     .replace("libtmux_tokio", "libtmux_blocking")
                     .replace("# async fn ", "# fn ")
-                    .replace("async |", "|")
-                    .replace(".await", ""),
+                    .replace("async |", "|"),
             );
         } else if doc.is_some() {
             let updated = line
@@ -332,6 +331,84 @@ pub fn native_documentation(source: &str) -> String {
         }
     }
     output
+}
+
+fn await_tokens(tokens: TokenStream, operators: &mut Vec<(Range<usize>, Range<usize>)>) {
+    let mut dot = None;
+    for token in tokens {
+        let previous = dot.take();
+        match token {
+            TokenTree::Group(group) => await_tokens(group.stream(), operators),
+            TokenTree::Punct(punct) if punct.as_char() == '.' => {
+                dot = Some(punct.span().byte_range());
+            }
+            TokenTree::Ident(ident) if ident == "await" => {
+                if let Some(dot) = previous {
+                    operators.push((dot, ident.span().byte_range()));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn rewrite_doc_awaits(fence: &mut Vec<String>) {
+    let source = fence[1..].join("\n");
+    let Ok(tokens) = source.parse::<TokenStream>() else {
+        return;
+    };
+    let mut operators = Vec::new();
+    await_tokens(tokens, &mut operators);
+    if operators.is_empty() {
+        return;
+    }
+
+    let mut continuations = Vec::new();
+    let mut adapted = String::with_capacity(source.len());
+    let mut position = 0;
+    for (dot, keyword) in operators {
+        let line = source[..dot.start].rfind('\n').map_or(0, |start| start + 1);
+        let gap = &source[dot.end..keyword.start];
+        if source[line..dot.start].trim().is_empty() && gap.trim().is_empty() && !gap.contains('\n')
+        {
+            continuations.push(source[..line].lines().count());
+        }
+        adapted.push_str(&source[position..dot.start]);
+        adapted.push_str(gap);
+        position = keyword.end;
+    }
+    adapted.push_str(&source[position..]);
+
+    fence.truncate(1);
+    for (number, line) in adapted.split('\n').enumerate() {
+        if continuations.contains(&number) {
+            let suffix = line.trim();
+            if suffix.is_empty() || join_await_punctuation(fence, suffix) {
+                continue;
+            }
+        }
+        fence.push(line.to_owned());
+    }
+}
+
+fn join_await_punctuation(fence: &mut [String], suffix: &str) -> bool {
+    if !suffix
+        .chars()
+        .all(|character| matches!(character, '?' | ';' | ',' | ')' | ']' | '}'))
+    {
+        return false;
+    }
+    let Some(previous) = fence.last_mut() else {
+        return false;
+    };
+    // Moving punctuation into a comment or hidden setup would change the example.
+    let preceding = previous.trim();
+    if preceding.is_empty() || preceding.starts_with(['#', '`']) || preceding.contains("//") {
+        return false;
+    }
+    previous.truncate(previous.trim_end().len());
+    previous.push_str(suffix);
+    true
 }
 
 #[cfg(test)]
@@ -398,6 +475,10 @@ async fn send() -> Result<(), Error> {
 /// server.command()
 ///     .await
 ///     .expect(\"reply\");
+/// server.send()
+///     .await?;
+/// server.flush()
+///     .await;
 /// ```
 ";
         let native = native_documentation(source);
@@ -405,6 +486,24 @@ async fn send() -> Result<(), Error> {
             "/// server.command()
 ///     .expect("
         ));
+        assert!(native.contains("/// server.send()?;"));
+        assert!(native.contains("/// server.flush();"));
+    }
+
+    #[test]
+    fn native_examples_preserve_await_spelling_inside_strings_and_comments() {
+        let docs = r##"/// ```
+/// let value = "first
+///     .await?;
+/// ";
+/// let raw = r#"
+/// .await
+/// "#;
+/// // Describe `.await` for the reader.
+/// ```
+pub struct Witness;
+"##;
+        assert_eq!(native_documentation(docs), docs);
     }
 
     #[test]

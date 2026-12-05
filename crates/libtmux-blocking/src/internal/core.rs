@@ -184,6 +184,27 @@ impl Core {
         self.format_version_until(self.operation_deadline())
     }
 
+    pub(crate) fn discover_daemon_version(&self) -> Result<Option<TmuxVersion>, ObjectError> {
+        let id = self.next_request_id();
+        let options = self.request(self.operation_deadline())?;
+        let probe = libtmux_core::OrdinaryVersionProbe::new(crate::fresh_nonce(&options)?);
+        let command = probe.query_command();
+        let summary = command.summary();
+
+        #[cfg(feature = "control-mode")]
+        if let Some(sender) = &self.control {
+            let result = self
+                .execute_control(&CommandChain::new(command), &options, id, summary)?
+                .ok_or_else(ObjectError::control_mode_unrepresentable)?;
+            return probe.decode_query(&result, self.socket_path(), Some(sender.version()));
+        }
+
+        let mut args = vec!["-N".into()];
+        command.extend_argv(&mut args);
+        let result = self.collect_command(id, summary, args, options)?;
+        probe.decode_query(&result, self.socket_path(), None)
+    }
+
     pub(crate) fn capabilities_until(
         &self,
         deadline: Option<Instant>,

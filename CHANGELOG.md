@@ -24,13 +24,42 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `PaneProgram` passes literal arguments when creating sessions, windows or
+  panes, respawning a pane or window, or building a plan. Empty arguments
+  stay empty. (#251)
+- `Server::pane_by_key` lets either native client look up a pane using a
+  key from the same daemon, including the key in a creation receipt. (#251)
+- `Window::link_to_detached` and `WindowLink::move_to_detached` link or move
+  a window to another session without selecting it there. (#251)
+- `Session::effective_option` distinguishes an inherited value from a local
+  override, including an empty one. The palette restores saved local bytes
+  or removes its override so the session inherits the current value. (#251)
+- `Server::daemon_capabilities` reports features and workarounds for the
+  running daemon’s tmux version. MCP exposes the same decisions through
+  `get_tmux_capabilities`. (#251)
+
 ### Changed
 
+- The Rust quick start lists sessions on a running tmux server. The next
+  example runs a greeter on a private socket and checks its greeting and
+  exit status. (#251)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+
+### Fixed
+
+- Command diagnostics from either native client redact the shell command
+  passed to `Pane::respawn` or `Window::respawn`. (#251)
+- Control-mode requests finish when tmux confirms a deferred command
+  with a successful reply. Previously the caller could wait until its
+  deadline. (#251)
+- Daemon discovery preserves the tmux error when it names a different
+  socket whose path starts with the requested socket path. (#251)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 

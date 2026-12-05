@@ -32,7 +32,7 @@ Enable `plan` to run a plan through that client. For async applications, enable
 keys and creation receipts. Disabling default features leaves the shared
 domain types available on their own.
 
-## Create and clean a session
+## Inspect a running server
 
 Add `libtmux` to use the default blocking client.
 
@@ -40,67 +40,158 @@ Add `libtmux` to use the default blocking client.
 $ cargo add libtmux@0.2.0-alpha.1
 ```
 
-[`blocking::Server::at`][server-at] binds the client to your socket. Save this
-as `src/main.rs`; it creates a detached session, reads its panes and
-kills the session. The reader code and its normal dependencies need no Tokio.
+Save this as `src/main.rs` to list the sessions on an existing tmux server.
 
-[server-at]: https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-at/
+<!-- blocking-inspect-example -->
+
+```rust,no_run
+use libtmux::{Error, blocking::Server};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+    let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
+
+    for session in sessions {
+        println!("{}", session.name().to_string_lossy());
+    }
+    Ok(())
+}
+```
+
+<!-- /blocking-inspect-example -->
+
+Run it inside tmux to pass the current server's socket.
+
+```console
+$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+```
+
+It prints one session name per line and leaves the daemon and sessions running.
+
+## Test an interactive CLI
+
+Save this as `src/main.rs`. The test waits for the greeter to ask for a
+name, types `Ada $HOME` and checks the whole reply. It presses Enter once the
+reply appears, then checks the greeter's exit status.
 
 <!-- blocking-example -->
 
 ```rust,no_run
-use libtmux::{NewSession, blocking::Server};
+use libtmux::blocking::{PaneWait, Server};
+use libtmux::{Availability, NewSession};
+use std::error::Error;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
-    server.with_session(
-        NewSession::new("readme").command("exec sleep 30"),
-        |session| {
-            assert_eq!(session.name().as_bytes(), b"readme");
-            assert_eq!(session.panes()?.len(), 1);
-            Ok::<_, libtmux::Error>(())
-        },
-    )?;
-    server.shutdown()?;
-    println!("created and cleaned one session");
+fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or("pass an absolute socket path in a private directory")?;
+    let timeout = Duration::from_secs(5);
+    let server = Server::builder()
+        .socket_path(socket)
+        .config_file("/dev/null")
+        .default_timeout(timeout)
+        .build()?;
+    let greeter = concat!(
+        r#"exec /bin/sh -c 'printf "Name?\n"; IFS= read -r name || exit 1; "#,
+        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; "#,
+        "read -r done || exit 1; exit 37'",
+    );
+
+    let request = NewSession::new("greeting-test").command(greeter);
+    let test = server.with_session(request, |session| {
+        let mut pane = session.panes()?.pop().ok_or("session has no pane")?;
+        pane.set_option("remain-on-exit", "on")?;
+        for (prompt, input) in [
+            ("Name?", "Ada $HOME"),
+            ("Hello, Ada $HOME! Press Enter to exit.", ""),
+        ] {
+            let seen = pane.wait_until(timeout, |lines| {
+                lines.iter().any(|line| line == prompt)
+            })?;
+            if seen != PaneWait::Arrived {
+                return Err(
+                    format!("waiting for {prompt:?} returned {seen:?}").into()
+                );
+            }
+            pane.send_line(input)?;
+        }
+
+        let deadline = Instant::now() + timeout;
+        loop {
+            let status = pane.refresh()?.snapshot().pane_dead_status().copied();
+            if status != Availability::Absent || Instant::now() >= deadline {
+                return Ok::<_, Box<dyn Error>>(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    let status = match (test, server.shutdown()) {
+        (Ok(status), Ok(())) => status,
+        failures => {
+            let message = format!("CLI test and client shutdown {failures:?}");
+            return Err(message.into());
+        }
+    };
+    assert_eq!(status, Availability::Available(37));
+    println!("greeting test passed");
     Ok(())
 }
 ```
 
 <!-- /blocking-example -->
 
-Pass an absolute socket path in a private directory you own. These commands
-choose a separate endpoint for this program:
+Run it with a socket path in a fresh private directory.
 
-```console
-$ mkdir -p /tmp/libtmux-rs-dev
+```sh
+(
+  set -eu
+  mkdir -p /tmp/libtmux-rs-dev
+  directory=$(mktemp -d /tmp/libtmux-rs-dev/greeter.XXXXXX)
+  socket="$directory/greeter"
+  cleanup() {
+    attempts=0
+    while [ -S "$socket" ] &&
+      tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1
+    do
+      attempts=$((attempts + 1))
+      if [ "$attempts" -ge 100 ]; then
+        printf 'tmux is still running at %s\n' "$socket" >&2
+        return 1
+      fi
+      sleep 0.02
+    done
+    rm -f -- "$socket" && rmdir "$directory"
+  }
+  trap 'status=$?; cleanup || exit 1; exit "$status"' EXIT
+  cargo run -- "$socket"
+)
 ```
 
-```console
-$ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
-```
-
-```console
-$ cargo run -- "$directory/socket"
-```
-
-It prints `created and cleaned one session`. The scope kills its session even
-if reading the panes fails. It also cleans up a verified creation receipt
-when creation reports a later failure. After the example succeeds, remove
-the socket left by tmux and its private directory:
-
-```console
-$ rm -f -- "$directory/socket" && rmdir -- "$directory"
-```
+It prints `greeting test passed`. `with_session` handles session cleanup, and
+`remain-on-exit` keeps the pane until the test reads its exit status.
 
 ### Capture with both clients
 
-The [mixed-client program](examples/api_mixed.rs) creates a session with the
-blocking client and passes its pane key to Tokio for capture. The program
-accepts an absolute socket path and removes only its own verified session.
-It also recovers a verified receipt from a creation error before cleanup.
-It preserves an operation failure together with any cleanup failure.
+Session creation gives you the key of its first pane. Pass it directly to
+`capture` for the visible bytes. For input or a wait, look up a live pane
+using the same key. Both calls check the daemon that supplied the key.
+
+| Task | Blocking | Tokio |
+| --- | --- | --- |
+| Capture the screen | `server.capture(created.pane())?` | `server.capture(created.pane()).await?` |
+| Get a pane handle | `server.pane_by_key(created.pane())?` | `server.pane_by_key(created.pane()).await?` |
+
+The [mixed-client program](examples/api_mixed.rs) creates the session with
+the blocking client. Tokio waits for its first pane to print `mixed runtime`
+and captures the screen. The program cleans up the session it created.
 
 Run the reader on a private socket. The shell records the daemon and session IDs,
 checks that the reader preserved them, then stops that daemon.
@@ -178,7 +269,9 @@ use std::time::Duration;
 
 use libtmux::blocking::{PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{
+    CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -190,13 +283,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .size(120, 40)
             .command("exec sleep 30"),
         |session| -> Result<(), Error> {
-            let window = session
-                .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
-            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
-            let pane = window.split(
-                SplitPane::new(SplitDirection::Right)
-                    .command("printf 'typed pane ready\\n'; exec sleep 30"),
+            let window = session.new_window(
+                NewWindow::new("literal#{window_id}").command("exec sleep 30"),
             )?;
+            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+            let pane =
+                window
+                    .split(SplitPane::new(SplitDirection::Right).command(
+                        "printf 'typed pane ready\\n'; exec sleep 30",
+                    ))?;
             assert_eq!(
                 pane.wait_for_text("typed pane ready", Duration::from_secs(5))?,
                 PaneWait::Arrived
@@ -236,6 +331,73 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <!-- /native-workflow-example -->
 
 It prints `native workflow`. The reader has no Tokio or test-support dependency.
+
+## Share a build pane between sessions
+
+A tmux window can appear at different indexes in two sessions. The
+[shared-window example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/shared_window.rs)
+links a build window into a review session, moves that link to the next
+index, then unlinks it. The reviewer stays on their original window. The
+build pane keeps running in the work session after the unlink. The example
+then cleans up both of its sessions.
+
+From a checkout, run it on a private socket:
+
+```sh
+(
+set -eu
+mkdir -p /tmp/libtmux-rs-dev
+directory=$(mktemp -d /tmp/libtmux-rs-dev/shared.XXXXXX)
+socket="$directory/socket"
+cleanup() {
+    tmux -N -S "$socket" kill-server >/dev/null 2>&1 || :
+    rm -f -- "$socket"
+    rmdir "$directory"
+}
+trap cleanup EXIT
+cargo run -p libtmux --example shared_window -- "$socket"
+)
+```
+
+## Preview a session palette
+
+Run [the session palette example](examples/session_palette.rs) with the name
+and absolute socket path of an existing session.
+
+```console
+$ cargo run -p libtmux --example session_palette -- work "$socket"
+```
+
+The example changes the status bar on that session. Press Enter or close
+stdin to restore it. The example prints `Session palette restored` once
+restoration succeeds. A failed operation exits with status 1.
+
+Both clients expose `Session::effective_option`. The example saves the
+values and their origins before applying the palette. It writes back each
+local value, including empty strings, and unsets each option that inherited.
+An unset option follows the global value in effect at restore time.
+Restoring a local override overwrites edits to that same option made during
+the preview. Use a session where you control these two settings.
+
+The example runs `tmux` from `PATH`. The prompt and errors go to stderr.
+Terminating the process during the preview can leave the palette in place.
+
+## Find a feature's tmux version
+
+Look up a release rule offline or ask either native client for the rules that
+apply to its running daemon. `Server::daemon_capabilities` returns `None` on
+an empty socket. On an ordinary handle, `Server::capabilities` reports the
+configured executable's version.
+
+```rust
+use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
+
+let release = TmuxVersion::parse_output(b"tmux 3.3a\n")?;
+let feature = CapabilityDefinition::find("buffer-delete-named")
+    .ok_or("unknown feature")?;
+assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 ## Isolate a native test
 

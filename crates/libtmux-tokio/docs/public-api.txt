@@ -1,5 +1,7 @@
 enum libtmux_tokio::AccessMode = libtmux_core::server_types::AccessMode
 enum libtmux_tokio::Availability = libtmux_core::snapshot::Availability
+enum libtmux_tokio::CapabilityHandling = libtmux_core::capabilities::CapabilityHandling
+enum libtmux_tokio::CapabilitySupport = libtmux_core::capabilities::CapabilitySupport
 enum libtmux_tokio::ChannelWait = libtmux_core::server_types::ChannelWait
 enum libtmux_tokio::Chooser = libtmux_core::server_types::Chooser
 enum libtmux_tokio::ControlModeErrorKind = libtmux_core::driver::ControlModeErrorKind
@@ -24,6 +26,7 @@ enum libtmux_tokio::Principal = libtmux_core::server_types::Principal
 enum libtmux_tokio::PromptKind = libtmux_core::server_types::PromptKind
 enum libtmux_tokio::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux_tokio::ResizeDirection = libtmux_core::window_values::ResizeDirection
+enum libtmux_tokio::ResolvedOption = libtmux_core::options::ResolvedOption
 enum libtmux_tokio::Respawn = libtmux_core::window_values::Respawn
 enum libtmux_tokio::Rotation = libtmux_core::window_values::Rotation
 enum libtmux_tokio::ScopeError = libtmux_core::driver::scoped::ScopeError
@@ -119,6 +122,7 @@ function libtmux_tokio::Pane::refreshed: async fn(&self) -> Result<Self, libtmux
 function libtmux_tokio::Pane::resize: async fn(&mut self, width: u32, height: u32) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Pane::resize_by: async fn(&mut self, direction: libtmux_tokio::ResizeDirection, cells: u32) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Pane::respawn: async fn(&mut self, command: Option<impl Into<OsString>>, respawn_mode: libtmux_tokio::Respawn) -> Result<&mut Self, libtmux_tokio::Error>
+function libtmux_tokio::Pane::respawn_program: async fn(&mut self, program: libtmux_tokio::PaneProgram, respawn_mode: libtmux_tokio::Respawn) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Pane::select: async fn(&mut self) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Pane::send_key_names: async fn<I, K>(&self, keys: I) -> Result<(), libtmux_tokio::Error> where I: IntoIterator<Item = K>, K: Into<OsString>
 function libtmux_tokio::Pane::send_keys: async fn(&self, keys: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
@@ -169,6 +173,7 @@ function libtmux_tokio::Server::cmd: async fn(&self, command: libtmux_tokio::Com
 function libtmux_tokio::Server::colors: fn(&self) -> Option<u16>
 function libtmux_tokio::Server::command_prompt: async fn(&self, client: Option<&libtmux_tokio::Client>, prompt: Option<&str>, command: impl Into<OsString>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Server::config_file: fn(&self) -> Option<&Path>
+function libtmux_tokio::Server::daemon_capabilities: async fn(&self) -> Result<Option<libtmux_tokio::DaemonCapabilities>, libtmux_tokio::Error>
 function libtmux_tokio::Server::daemon_version: async fn(&self) -> Result<libtmux_tokio::TmuxVersion, libtmux_tokio::Error>
 function libtmux_tokio::Server::default_timeout: fn(&self) -> Duration
 function libtmux_tokio::Server::delete_buffer: async fn(&self, name: impl AsRef<[u8]>) -> Result<(), libtmux_tokio::Error>
@@ -210,6 +215,7 @@ function libtmux_tokio::Server::options: async fn(&self) -> Result<BTreeMap<Stri
 function libtmux_tokio::Server::over_control_mode: async fn(&self, sender: &libtmux_tokio::control::ControlSender) -> Result<Self, libtmux_tokio::Error>
 function libtmux_tokio::Server::owns_control_client: fn(&self, pid: u32) -> bool
 function libtmux_tokio::Server::pane_by_id: async fn(&self, id: &libtmux_tokio::PaneId) -> Result<Option<libtmux_tokio::Pane>, libtmux_tokio::Error>
+function libtmux_tokio::Server::pane_by_key: async fn(&self, key: &libtmux_tokio::PaneKey) -> Result<Option<libtmux_tokio::Pane>, libtmux_tokio::Error>
 function libtmux_tokio::Server::panes: async fn(&self) -> Result<Vec<libtmux_tokio::Pane>, libtmux_tokio::Error>
 function libtmux_tokio::Server::prompt_history: async fn(&self, kind: libtmux_tokio::PromptKind) -> Result<Vec<libtmux_tokio::TmuxText>, libtmux_tokio::Error>
 function libtmux_tokio::Server::require_generation: async fn(&self, expected: libtmux_tokio::ServerGeneration) -> Result<(), libtmux_tokio::Error>
@@ -277,6 +283,7 @@ function libtmux_tokio::Session::cmd: async fn(&self, command: libtmux_tokio::Co
 function libtmux_tokio::Session::created: fn(&self) -> SystemTime
 function libtmux_tokio::Session::detach_clients: async fn(&self) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Session::display: async fn(&self, message: &str) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Session::effective_option: async fn(&self, name: &str) -> Result<Option<libtmux_tokio::ResolvedOption>, libtmux_tokio::Error>
 function libtmux_tokio::Session::environment: async fn(&self, name: &str) -> Result<Option<libtmux_tokio::EnvironmentEntry>, libtmux_tokio::Error>
 function libtmux_tokio::Session::environment_all: async fn(&self) -> Result<BTreeMap<String, libtmux_tokio::EnvironmentEntry>, libtmux_tokio::Error>
 function libtmux_tokio::Session::format: async fn(&self, template: &str) -> Result<libtmux_tokio::TmuxText, libtmux_tokio::Error>
@@ -346,6 +353,7 @@ function libtmux_tokio::Window::last_pane: async fn(&self) -> Result<Option<libt
 function libtmux_tokio::Window::layout: fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::Window::link: fn(&self) -> libtmux_tokio::WindowLink
 function libtmux_tokio::Window::link_to: async fn(&self, session: &libtmux_tokio::Session, index: Option<i32>) -> Result<(), libtmux_tokio::Error>
+function libtmux_tokio::Window::link_to_detached: async fn(&self, session: &libtmux_tokio::Session, index: Option<i32>) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Window::linked_sessions: async fn(&self) -> Result<Vec<libtmux_tokio::Session>, libtmux_tokio::Error>
 function libtmux_tokio::Window::name: fn(&self) -> &libtmux_tokio::TmuxText
 function libtmux_tokio::Window::next_layout: async fn(&mut self) -> Result<&mut Self, libtmux_tokio::Error>
@@ -361,6 +369,7 @@ function libtmux_tokio::Window::rename: async fn(&mut self, name: impl Into<libt
 function libtmux_tokio::Window::resize: async fn(&mut self, width: u32, height: u32) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Window::resize_by: async fn(&mut self, direction: libtmux_tokio::ResizeDirection, cells: u32) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Window::respawn: async fn(&mut self, command: Option<impl Into<OsString>>, respawn_mode: libtmux_tokio::Respawn) -> Result<&mut Self, libtmux_tokio::Error>
+function libtmux_tokio::Window::respawn_program: async fn(&mut self, program: libtmux_tokio::PaneProgram, respawn_mode: libtmux_tokio::Respawn) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::Window::rotate: async fn(&self, rotation: libtmux_tokio::Rotation) -> Result<(), libtmux_tokio::Error>
 function libtmux_tokio::Window::search_panes: async fn<M: crate::query::Matcher<libtmux_tokio::Pane>>(&self, matcher: M) -> Result<Vec<libtmux_tokio::Pane>, libtmux_tokio::Error>
 function libtmux_tokio::Window::select_layout: async fn(&mut self, layout: impl Into<libtmux_tokio::LayoutSpec>) -> Result<&mut Self, libtmux_tokio::Error>
@@ -379,6 +388,7 @@ function libtmux_tokio::Window::width: fn(&self) -> u32
 function libtmux_tokio::Window::with_pane: async fn<T, E>(&self, options: impl Into<libtmux_tokio::SplitPane>, operation: impl AsyncFnOnce(&libtmux_tokio::Pane) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>
 function libtmux_tokio::WindowLink::into_window: fn(self) -> libtmux_tokio::Window
 function libtmux_tokio::WindowLink::move_to: async fn(&mut self, session: &libtmux_tokio::Session, index: i32) -> Result<&mut Self, libtmux_tokio::Error>
+function libtmux_tokio::WindowLink::move_to_detached: async fn(&mut self, session: &libtmux_tokio::Session, index: i32) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::WindowLink::select: async fn(&mut self) -> Result<&mut Self, libtmux_tokio::Error>
 function libtmux_tokio::WindowLink::snapshot: const fn(&self) -> &libtmux_tokio::WindowLinkSnapshot
 function libtmux_tokio::WindowLink::swap_with: async fn(&mut self, other: &Self) -> Result<&mut Self, libtmux_tokio::Error>
@@ -558,6 +568,8 @@ module libtmux_tokio::since = libtmux_core::version::since
 module libtmux_tokio::test
 proc_macro libtmux_tokio::Filterable = libtmux_macros::Filterable
 struct libtmux_tokio::AccessRule = libtmux_core::server_types::AccessRule
+struct libtmux_tokio::CapabilityDefinition = libtmux_core::capabilities::CapabilityDefinition
+struct libtmux_tokio::CapabilityStatus = libtmux_core::capabilities::CapabilityStatus
 struct libtmux_tokio::CaptureOptions = libtmux_core::pane_values::CaptureOptions
 struct libtmux_tokio::CapturedLine = libtmux_core::pane_values::CapturedLine
 struct libtmux_tokio::Client
@@ -572,6 +584,7 @@ struct libtmux_tokio::ControlLimits = libtmux_core::limits::ControlLimits
 struct libtmux_tokio::CreatedPane = libtmux_core::receipt::CreatedPane
 struct libtmux_tokio::CreatedSession = libtmux_core::receipt::CreatedSession
 struct libtmux_tokio::CreatedWindow = libtmux_core::receipt::CreatedWindow
+struct libtmux_tokio::DaemonCapabilities = libtmux_core::capabilities::DaemonCapabilities
 struct libtmux_tokio::DispatchLimits = libtmux_core::limits::DispatchLimits
 struct libtmux_tokio::EngineCapabilities = libtmux_core::capabilities::EngineCapabilities
 struct libtmux_tokio::IdParseError = libtmux_core::target::IdParseError
@@ -587,6 +600,7 @@ struct libtmux_tokio::OutputLimits = libtmux_core::limits::OutputLimits
 struct libtmux_tokio::Pane
 struct libtmux_tokio::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux_tokio::PaneId = libtmux_core::target::PaneId
+struct libtmux_tokio::PaneProgram = libtmux_core::pane_program::PaneProgram
 struct libtmux_tokio::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
 struct libtmux_tokio::ReleaseSuffix = libtmux_core::version::ReleaseSuffix
 struct libtmux_tokio::ReleaseVersion = libtmux_core::version::ReleaseVersion
@@ -615,6 +629,8 @@ struct libtmux_tokio::WindowLinkSnapshot = libtmux_core::window_link::WindowLink
 struct libtmux_tokio::WindowSnapshot = libtmux_core::snapshot::WindowSnapshot
 struct libtmux_tokio::WindowTree
 struct libtmux_tokio::WindowTreeFields
+struct libtmux_tokio::WorkaroundDefinition = libtmux_core::capabilities::WorkaroundDefinition
+struct libtmux_tokio::WorkaroundStatus = libtmux_core::capabilities::WorkaroundStatus
 struct libtmux_tokio::control::BlockResult = libtmux_core::control::result::BlockResult
 struct libtmux_tokio::control::ControlEvents
 struct libtmux_tokio::control::ControlMode

@@ -1,13 +1,14 @@
 use std::ffi::OsString;
 use std::fmt;
 
-use crate::{Operand, TmuxArg};
+use crate::pane_program::PaneCommand;
+use crate::{Operand, PaneProgram, TmuxArg};
 
 /// A request to create a detached session and its first window and pane.
 ///
 /// Names and start directories are literal unless supplied through
-/// [`TmuxArg::format`]. Environment values and the shell command are passed
-/// unchanged and marked sensitive in the encoded operands. Construction and
+/// [`TmuxArg::format`]. Environment values, shell commands and program arguments
+/// are marked sensitive in the encoded operands. Construction and
 /// encoding perform no I/O.
 ///
 /// # Examples
@@ -28,7 +29,7 @@ pub struct NewSession {
     pub(crate) name: TmuxArg,
     pub(crate) start_directory: Option<TmuxArg>,
     pub(crate) window_name: Option<TmuxArg>,
-    pub(crate) command: Option<OsString>,
+    pub(crate) command: Option<PaneCommand>,
     pub(crate) environment: Vec<(OsString, OsString)>,
     pub(crate) width: Option<u32>,
     pub(crate) height: Option<u32>,
@@ -70,8 +71,18 @@ impl NewSession {
     }
 
     /// Run a sensitive shell command instead of the default shell.
+    ///
+    /// Use [`Self::program`] to pass a literal executable and arguments.
     pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
+        self.command = Some(PaneCommand::Shell(command.into()));
+        self
+    }
+
+    /// Run an executable with literal arguments in the first pane.
+    ///
+    /// Replaces a previous [shell command](Self::command) or program.
+    pub fn program(mut self, program: PaneProgram) -> Self {
+        self.command = Some(PaneCommand::Program(program));
         self
     }
 
@@ -94,8 +105,8 @@ impl NewSession {
     /// Encode logical operands for a caller-selected creation projection.
     ///
     /// The subcommand is `new-session`. All switches precede the optional
-    /// shell command, which follows `--`. The values preserve operating-system
-    /// strings; each transport must quote them once for its own protocol.
+    /// shell command or program, which follows `--`. The values preserve
+    /// operating-system strings. Each transport quotes them for its protocol.
     #[must_use]
     pub fn operands(&self, print_format: &str) -> Vec<Operand> {
         let mut operands = vec![
@@ -125,8 +136,7 @@ impl NewSession {
             operands.push(Operand::sensitive(crate::assignment(name, value)));
         }
         if let Some(command) = &self.command {
-            operands.push(Operand::flag("--"));
-            operands.push(Operand::sensitive(command));
+            operands.extend(command.operands());
         }
         operands
     }
@@ -175,6 +185,37 @@ mod tests {
 
     use super::*;
     use crate::{OperandKind, TmuxArg};
+
+    #[test]
+    fn literal_program_keeps_argv_boundaries_and_redacts_payloads() -> std::io::Result<()> {
+        let operands = NewSession::new("work")
+            .command("shell command to replace")
+            .program(PaneProgram::new("/program #{$HOME}")?.args(["", "two words", "#{pane_id}"]))
+            .operands("format");
+        let values: Vec<_> = operands[6..].iter().map(Operand::as_os_str).collect();
+        assert_eq!(
+            values,
+            ["--", "/program #{$HOME}", "", "two words", "#{pane_id}"].map(OsStr::new)
+        );
+        assert!(
+            operands[7..]
+                .iter()
+                .all(|word| word.kind() == OperandKind::Sensitive)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn executable_only_uses_a_fixed_launcher_and_no_added_child_arguments() -> std::io::Result<()> {
+        let program = PaneProgram::new("/program #{$HOME}")?;
+        let operands = NewSession::new("work").program(program).operands("format");
+        let values: Vec<_> = operands[6..].iter().map(Operand::as_os_str).collect();
+        assert_eq!(
+            values,
+            ["--", "/bin/sh", "-c", r#"exec "$0""#, "/program #{$HOME}"].map(OsStr::new)
+        );
+        Ok(())
+    }
 
     #[test]
     fn session_operands_keep_options_before_the_sensitive_shell_command() {
