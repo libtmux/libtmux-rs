@@ -483,6 +483,15 @@ impl Core {
         }
     }
 
+    pub(crate) async fn discover_daemon_version(&self) -> Result<Option<TmuxVersion>, Error> {
+        crate::internal::support::versions::discover_daemon_version(
+            &self.driver.executor,
+            &self.driver.configuration,
+            self.next_request_id(),
+        )
+        .await
+    }
+
     pub(crate) async fn endpoint_version(&self) -> Result<TmuxVersion, Error> {
         #[cfg(test)]
         if !self.check_versions {

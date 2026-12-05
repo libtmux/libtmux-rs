@@ -18,7 +18,7 @@
     {
       "id": "rust-construction",
       "title": "Construct a private server",
-      "description": "Construct a handle without starting tmux, then create a session on its own socket.",
+      "description": "Construct a private daemon and check its capabilities before deleting a named buffer.",
       "sourceFile": "crates/libtmux-tokio/examples/api_construction.rs",
       "cargoExample": "api_construction",
       "targets": [
@@ -27,7 +27,11 @@
         "libtmux_tokio::ServerBuilder::socket_path",
         "libtmux_tokio::ServerBuilder::config_file",
         "libtmux_tokio::ServerBuilder::default_timeout",
-        "libtmux_tokio::ServerBuilder::build"
+        "libtmux_tokio::ServerBuilder::build",
+        "libtmux_tokio::Server::daemon_capabilities",
+        "libtmux_tokio::DaemonCapabilities",
+        "libtmux_tokio::DaemonCapabilities::feature",
+        "libtmux_tokio::CapabilitySupport"
       ],
       "expectedOutput": "construction: private daemon started by new_session"
     },
