@@ -42,8 +42,9 @@ version to avoid one.
 
 ### Changed
 
-- The Rust quick start runs an interactive greeter on a private tmux
-  socket and checks its greeting and exit status. (#251)
+- The Rust quick start lists sessions on a running tmux server. The next
+  example runs a greeter on a private socket and checks its greeting and
+  exit status. (#251)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux
@@ -52,6 +53,8 @@ version to avoid one.
 
 ### Fixed
 
+- Command diagnostics from either native client redact the shell command
+  passed to `Pane::respawn` or `Window::respawn`. (#251)
 - Control-mode requests finish when tmux confirms a deferred command
   with a successful reply. Previously the caller could wait until its
   deadline. (#251)
