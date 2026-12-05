@@ -954,7 +954,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "b79153285ca1987f39d07a15606e63e22aff67e2b33aa6383fdcfbb2812e500d"
+    "sha256": "8ec1df436fad8fabef9c93841806a7add2e14d5c7f3e4d9bf1cd39bc1c12e84a"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1410,7 +1410,7 @@
         ]
       },
       "manifest": "crates/libtmux/Cargo.toml",
-      "manifest_sha256": "8b3ff51228ee8b5e61b547c453e789e3113478a2b50a639951646f1bcef4fca5",
+      "manifest_sha256": "a886f1a6df6ffe0f6593bdf96418dbd3823294a3378d1b3a1cd15762774724b7",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {

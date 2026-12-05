@@ -19,9 +19,11 @@ use crate::hooks::IndexedHooks;
 use crate::hooks::ReplaceMode;
 use crate::internal::core::Core;
 use crate::{Command, CommandChain, Error};
-use crate::{OptionKind, OptionScope, OptionValue, ResolvedOption, option_schema};
+use crate::{OptionScope, OptionValue, ResolvedOption, option_schema};
 use libtmux_core::formats::TransportDialect;
-use libtmux_core::options::wire::{decode_option_string, listed_option, split_slot};
+use libtmux_core::options::wire::{
+    decode_option_string, is_text_option, listed_option, listed_text, split_slot,
+};
 
 /// Which option table an operation reads or writes.
 #[derive(Clone, Copy, Debug)]
@@ -70,21 +72,20 @@ pub(crate) async fn get(
     scope: Scope<'_>,
     name: &str,
 ) -> Result<Option<TmuxText>, Error> {
-    let Some(result) = show(core, scope, name, Some("-v")).await? else {
+    let quoted = is_text_option(name)
+        && TransportDialect::for_version(&core.format_version().await?) == TransportDialect::Vis;
+    let flag = (!quoted).then_some("-v");
+    let Some(result) = show(core, scope, name, flag).await? else {
         return Ok(None);
     };
     let stdout = result.stdout();
+    if quoted {
+        return listed_text(stdout, name).map_err(|_| unreadable_option(name));
+    }
     let value = stdout.strip_suffix(b"\n").unwrap_or(stdout);
     // Some tmux releases also print LF for an unset array index.
     if stdout.is_empty() || (value.is_empty() && name.contains('[')) {
         return Ok(None);
-    }
-
-    if value.contains(&b'\\')
-        && is_string_option(name)
-        && TransportDialect::for_version(&core.format_version().await?) == TransportDialect::Vis
-    {
-        return legacy_text(core, scope, name).await;
     }
     Ok(Some(TmuxText::from_bytes(value)))
 }
@@ -114,7 +115,7 @@ pub(crate) async fn effective(
         .filter(|(label, _, bytes)| !label.contains('[') && !bytes.contains(&b'\n'))
         .ok_or_else(|| unreadable_option(name))?;
     ensure_scope(core, scope, effective_name).await?;
-    let value = if is_string_option(effective_name) {
+    let value = if is_text_option(effective_name) {
         decode_option_string(value).ok_or_else(|| unreadable_option(name))?
     } else {
         if option_schema(effective_name).is_none() {
@@ -163,46 +164,6 @@ async fn show(
     }
 
     Err(failure)
-}
-
-fn is_string_option(name: &str) -> bool {
-    name.starts_with('@')
-        || option_schema(name).is_some_and(|schema| schema.kind() == OptionKind::Text)
-}
-
-/// Read the quoted spelling when the plain value cannot distinguish escapes.
-async fn legacy_text(core: &Core, scope: Scope<'_>, name: &str) -> Result<Option<TmuxText>, Error> {
-    let Some(result) = show(core, scope, name, None).await? else {
-        return Ok(None);
-    };
-    if result.stdout().is_empty() {
-        return Ok(None);
-    }
-    let rows = result
-        .stdout()
-        .strip_suffix(b"\n")
-        .ok_or_else(|| unreadable_option(name))?;
-
-    let decode_row = |row| {
-        listed_option(row, name)
-            .filter(|(_, _, value)| !value.contains(&b'\n'))
-            .and_then(|(_, _, value)| decode_option_string(value))
-            .ok_or_else(|| unreadable_option(name))
-    };
-    if name.starts_with('@') {
-        return decode_row(rows).map(Some);
-    }
-
-    // An unindexed array can print multiple values. Preserve the line
-    // separator of the usual value-only read.
-    let mut bytes = Vec::new();
-    for (index, row) in rows.split(|byte| *byte == b'\n').enumerate() {
-        if index > 0 {
-            bytes.push(b'\n');
-        }
-        bytes.extend_from_slice(decode_row(row)?.as_bytes());
-    }
-    Ok(Some(TmuxText::from(bytes)))
 }
 
 fn unreadable_option(name: &str) -> Error {

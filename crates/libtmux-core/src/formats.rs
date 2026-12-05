@@ -22,8 +22,13 @@ pub use row::FIELD_SEPARATOR;
 pub(crate) use row::decode_ascii;
 pub use row::{FormatCodecError, FormatCodecErrorKind, ParsedRow, ParsedSlot, decode_text};
 pub use row::{FormatCodecPhase, split_quoted_rows};
+
 #[cfg(test)]
 use row::{QUOTE_SHELL_SPECIALS, encode_like_tmux};
+
+pub(crate) fn starts_variable(next: Option<u8>) -> bool {
+    next.is_some_and(|byte| byte.is_ascii_alphabetic() || matches!(byte, b'_' | b'{'))
+}
 
 /// Decoder applied to a parsed format slot.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

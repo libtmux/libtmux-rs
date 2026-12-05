@@ -2,6 +2,49 @@
 //! `show-options`; transport selection and command execution stay with the client.
 
 use crate::TmuxText;
+use crate::formats::starts_variable;
+
+use super::{OptionKind, option_schema};
+
+/// Whether tmux stores and quotes this option as text.
+#[must_use]
+pub fn is_text_option(name: &str) -> bool {
+    name.starts_with('@')
+        || option_schema(name).is_some_and(|schema| schema.kind() == OptionKind::Text)
+}
+
+/// Decode a complete named text option reply, including unindexed arrays.
+///
+/// # Errors
+///
+/// Identifies the first malformed row by its zero-based index.
+pub fn listed_text(stdout: &[u8], name: &str) -> Result<Option<TmuxText>, usize> {
+    if stdout.is_empty() {
+        return Ok(None);
+    }
+    let rows = stdout.strip_suffix(b"\n").ok_or(0_usize)?;
+    let decode_row = |row| {
+        listed_option(row, name)
+            .filter(|(_, _, value)| !value.contains(&b'\n'))
+            .and_then(|(_, _, value)| decode_option_string(value))
+    };
+    if name.starts_with('@') {
+        return decode_row(rows).map(Some).ok_or(0);
+    }
+    // Some tmux releases print only the label for an empty array.
+    if !rows.contains(&b' ') && !rows.contains(&b'\n') {
+        return Ok(None);
+    }
+    let mut text = Vec::new();
+    for (index, row) in rows.split(|byte| *byte == b'\n').enumerate() {
+        let value = decode_row(row).ok_or(index)?;
+        if index > 0 {
+            text.push(b'\n');
+        }
+        text.extend_from_slice(value.as_bytes());
+    }
+    Ok(Some(TmuxText::from(text)))
+}
 
 /// Split a `name[index]` slot into its parts.
 #[must_use]
@@ -18,12 +61,28 @@ pub fn split_slot(slot: &str) -> Option<(&str, u32)> {
 pub fn listed_option<'a>(row: &'a [u8], requested: &'a str) -> Option<(&'a str, bool, &'a [u8])> {
     if requested.starts_with('@') {
         // A user name can contain whitespace or end in a star.
-        let normalized = split_slot(requested).map(|(name, index)| format!("{name}[{index}]"));
-        let label = normalized.as_deref().unwrap_or(requested);
-        let remainder = row
-            .strip_prefix(label.as_bytes())
-            .or_else(|| row.strip_prefix(&*visible_name(label, false)))
-            .or_else(|| row.strip_prefix(&*visible_name(label, true)))?;
+        let after_label = |label: &str| {
+            row.strip_prefix(label.as_bytes())
+                .or_else(|| row.strip_prefix(&*visible_name(label, false)))
+                .or_else(|| row.strip_prefix(&*visible_name(label, true)))
+        };
+        let remainder = after_label(requested).or_else(|| {
+            // Older daemons print a decimal index even for selectors such as [-0].
+            let (name, selector) = requested.strip_suffix(']')?.split_once('[')?;
+            let slot = after_label(name)?.strip_prefix(b"[")?;
+            let end = slot.iter().position(|&byte| byte == b']')?;
+            let index = std::str::from_utf8(&slot[..end])
+                .ok()?
+                .parse::<u32>()
+                .ok()?;
+            if selector
+                .parse::<u32>()
+                .is_ok_and(|expected| index != expected)
+            {
+                return None;
+            }
+            Some(&slot[end + 1..])
+        })?;
         let (inherited, value) = if let Some(value) = remainder.strip_prefix(b"* ") {
             (true, value)
         } else {
@@ -61,10 +120,6 @@ fn visible_name(name: &str, quote_dollars: bool) -> Vec<u8> {
         }
     }
     encoded
-}
-
-fn starts_variable(next: Option<u8>) -> bool {
-    next.is_some_and(|byte| byte.is_ascii_alphabetic() || matches!(byte, b'_' | b'{'))
 }
 
 /// Reverse tmux's `args_escape` spelling, including its C-style and octal escapes.
