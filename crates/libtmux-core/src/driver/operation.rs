@@ -134,9 +134,9 @@ pub(super) fn core_version(error: &crate::Error) -> Option<&crate::VersionError>
     use crate::Error as CoreError;
     match error {
         CoreError::Version(version) => Some(version),
-        CoreError::Cleanup { primary, .. } | CoreError::CleanupPending(primary) => {
-            core_version(primary)
-        }
+        CoreError::CollectionInterrupted { primary, .. }
+        | CoreError::Cleanup { primary, .. }
+        | CoreError::CleanupPending(primary) => core_version(primary),
         CoreError::AdmissionFailed { source }
         | CoreError::ObservationFailed { source, .. }
         | CoreError::CreationInterrupted { source, .. } => core_version(source),
@@ -177,9 +177,9 @@ pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
         CoreError::ObservationFailed { source, .. } | CoreError::AdmissionFailed { source } => {
             core_kind(source)
         }
-        CoreError::Cleanup { primary, .. } | CoreError::CleanupPending(primary) => {
-            core_kind(primary)
-        }
+        CoreError::CollectionInterrupted { primary, .. }
+        | CoreError::Cleanup { primary, .. }
+        | CoreError::CleanupPending(primary) => core_kind(primary),
         _ => ErrorKind::Transport,
     }
 }

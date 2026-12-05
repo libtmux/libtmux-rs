@@ -250,6 +250,18 @@ pub enum Error {
     /// The caller cancelled after dispatch.
     #[error("caller cancelled after dispatch")]
     Cancelled,
+    /// A dispatched request stopped and output collection also failed.
+    ///
+    /// [`std::error::Error::source`] follows the stop. The `read` field
+    /// preserves the byte-limit or I/O failure.
+    #[error("{primary}; output collection failed: {read}")]
+    CollectionInterrupted {
+        /// The original cancellation or deadline.
+        #[source]
+        primary: Box<Error>,
+        /// The byte limit or I/O failure from the collector.
+        read: Box<Error>,
+    },
     /// Cleanup failed after an earlier request failure.
     #[error("{primary}; child cleanup failed: {errors}")]
     Cleanup {
@@ -411,9 +423,9 @@ impl Error {
             Self::LateCreation { receipt } | Self::CreationFollowup { receipt, .. } => {
                 receipt.as_deref()
             }
-            Self::Cleanup { primary, .. } | Self::CleanupPending(primary) => {
-                primary.creation_evidence()
-            }
+            Self::CollectionInterrupted { primary, .. }
+            | Self::Cleanup { primary, .. }
+            | Self::CleanupPending(primary) => primary.creation_evidence(),
             Self::AdmissionFailed { source } | Self::ObservationFailed { source, .. } => {
                 source.creation_evidence()
             }
@@ -452,7 +464,9 @@ impl Error {
     #[must_use]
     pub fn effect(&self) -> Effect {
         match self {
-            Self::Cleanup { primary, .. } | Self::CleanupPending(primary) => primary.effect(),
+            Self::CollectionInterrupted { primary, .. }
+            | Self::Cleanup { primary, .. }
+            | Self::CleanupPending(primary) => primary.effect(),
             Self::Busy { .. }
             | Self::Closed
             | Self::InvalidRequestTimeout

@@ -2235,6 +2235,8 @@ struct_field libtmux_core::Error::Busy::limit: usize
 struct_field libtmux_core::Error::Cleanup::errors: libtmux_core::supervision::CleanupErrors
 struct_field libtmux_core::Error::Cleanup::primary: Box<libtmux_core::Error>
 struct_field libtmux_core::Error::CleanupPending::0: Box<libtmux_core::Error>
+struct_field libtmux_core::Error::CollectionInterrupted::primary: Box<libtmux_core::Error>
+struct_field libtmux_core::Error::CollectionInterrupted::read: Box<libtmux_core::Error>
 struct_field libtmux_core::Error::Command::diagnostic_len: usize
 struct_field libtmux_core::Error::Command::late: bool
 struct_field libtmux_core::Error::Command::operation: libtmux_core::CommandKind
@@ -2638,6 +2640,7 @@ variant libtmux_core::Error::CancelledBeforeSpawn
 variant libtmux_core::Error::Cleanup
 variant libtmux_core::Error::CleanupPending
 variant libtmux_core::Error::Closed
+variant libtmux_core::Error::CollectionInterrupted
 variant libtmux_core::Error::Command
 variant libtmux_core::Error::CreationFollowup
 variant libtmux_core::Error::CreationInterrupted
