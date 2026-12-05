@@ -75,7 +75,9 @@ pub use report::{Attribution, OperationReport, OperationValue, Outcome};
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::plan::{CapturePane, KillPane, NewWindow, Operation, Scope};
+/// use libtmux_core::plan::{
+///     CapturePane, KillPane, NewWindow, Operation, Scope,
+/// };
 ///
 /// assert!(CapturePane::EFFECTS.read_only);
 /// assert!(CapturePane::EFFECTS.reads_output);
@@ -147,8 +149,15 @@ pub enum Scope {
 /// use libtmux_core::plan::{Plan, PlanValidationErrorKind, SendKeys};
 ///
 /// let mut plan = Plan::new();
-/// plan.add(SendKeys::new("%0".parse::<PaneId>()?).text("C-c").keys(["Enter"]));
-/// let error = plan.validate().err().ok_or("mixed literal text and keys should fail")?;
+/// plan.add(
+///     SendKeys::new("%0".parse::<PaneId>()?)
+///         .text("C-c")
+///         .keys(["Enter"]),
+/// );
+/// let error = plan
+///     .validate()
+///     .err()
+///     .ok_or("mixed literal text and keys should fail")?;
 /// assert_eq!(error.kind(), PlanValidationErrorKind::SendKeysTextWithKeys);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -183,15 +192,23 @@ pub enum PlanValidationErrorKind {
 /// A slot from another plan is refused before anything reaches tmux:
 ///
 /// ```
-/// use libtmux_core::plan::{NewSession, Plan, PlanValidationErrorKind, SendKeys};
+/// use libtmux_core::plan::{
+///     NewSession, Plan, PlanValidationErrorKind, SendKeys,
+/// };
 ///
 /// let mut first = Plan::new();
 /// let pane = first.add(NewSession::new("first")).pane();
 /// let mut second = Plan::new();
 /// second.add(NewSession::new("second"));
 /// second.add(SendKeys::new(pane).text("build"));
-/// let error = second.validate().err().ok_or("a foreign slot should fail")?;
-/// assert_eq!(error.kind(), PlanValidationErrorKind::SourceProvenanceMismatch);
+/// let error = second
+///     .validate()
+///     .err()
+///     .ok_or("a foreign slot should fail")?;
+/// assert_eq!(
+///     error.kind(),
+///     PlanValidationErrorKind::SourceProvenanceMismatch
+/// );
 /// assert_eq!((error.step(), error.source_step()), (1, 0));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
@@ -338,7 +355,9 @@ impl ProducerIdentity {
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::plan::{CapturePane, KillWindow, Operation, Safety, SendKeys};
+/// use libtmux_core::plan::{
+///     CapturePane, KillWindow, Operation, Safety, SendKeys,
+/// };
 ///
 /// assert_eq!(CapturePane::SAFETY, Safety::ReadOnly);
 /// assert_eq!(SendKeys::SAFETY, Safety::Mutating);
@@ -371,7 +390,8 @@ pub enum Safety {
 /// use libtmux_core::SessionId;
 ///
 /// let mut plan = Plan::new();
-/// let window = plan.add(NewWindow::new("$0".parse::<SessionId>()?).name("build"));
+/// let window =
+///     plan.add(NewWindow::new("$0".parse::<SessionId>()?).name("build"));
 /// // A new window owns a first pane, reachable without listing anything.
 /// plan.add(SendKeys::new(window.pane()).text("just check").enter());
 /// # Ok::<(), libtmux_core::IdParseError>(())
@@ -480,7 +500,8 @@ pub struct SessionSlot;
 /// use libtmux_core::plan::{NewWindow, Plan, SendKeys, Slot, WindowSlot};
 ///
 /// let mut plan = Plan::new();
-/// let window: Slot<WindowSlot> = plan.add(NewWindow::new("$0".parse::<SessionId>()?));
+/// let window: Slot<WindowSlot> =
+///     plan.add(NewWindow::new("$0".parse::<SessionId>()?));
 /// plan.add(SendKeys::new(window.pane()).text("cargo test").enter());
 /// assert!(plan.validate().is_ok());
 /// # Ok::<(), libtmux_core::IdParseError>(())
@@ -498,7 +519,8 @@ pub struct WindowSlot;
 /// use libtmux_core::plan::{PaneSlot, Plan, SendKeys, Slot, SplitWindow};
 ///
 /// let mut plan = Plan::new();
-/// let pane: Slot<PaneSlot> = plan.add(SplitWindow::new("@0".parse::<WindowId>()?));
+/// let pane: Slot<PaneSlot> =
+///     plan.add(SplitWindow::new("@0".parse::<WindowId>()?));
 /// plan.add(SendKeys::new(pane).text("cargo test").enter());
 /// assert!(plan.validate().is_ok());
 /// # Ok::<(), libtmux_core::IdParseError>(())
@@ -856,8 +878,14 @@ macro_rules! operation_set {
             /// ```
             /// use libtmux_core::plan::{OperationKind, Safety};
             ///
-            /// assert_eq!(OperationKind::CapturePane.safety(), Safety::ReadOnly);
-            /// assert_eq!(OperationKind::KillPane.safety(), Safety::Destructive);
+            /// assert_eq!(
+            ///     OperationKind::CapturePane.safety(),
+            ///     Safety::ReadOnly
+            /// );
+            /// assert_eq!(
+            ///     OperationKind::KillPane.safety(),
+            ///     Safety::Destructive
+            /// );
             /// ```
             #[must_use]
             pub const fn safety(self) -> Safety {
@@ -1126,7 +1154,11 @@ impl Op {
 /// // Nothing has run: the plan can be read first.
 /// let rendered = plan.preview();
 /// assert_eq!(rendered.len(), 2);
-/// assert!(rendered[0].as_ref().is_some_and(|c| c.summary().to_string().contains("send-keys")));
+/// assert!(
+///     rendered[0]
+///         .as_ref()
+///         .is_some_and(|c| c.summary().to_string().contains("send-keys"))
+/// );
 /// # Ok::<(), libtmux_core::IdParseError>(())
 /// ```
 #[derive(Clone, Default)]

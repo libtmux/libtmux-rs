@@ -52,7 +52,8 @@ pub struct TmuxCapabilities {
 /// use tmux_mcp::{TmuxCapabilities, TmuxCapability};
 ///
 /// let version = TmuxVersion::parse_output(b"tmux 3.6\n")?;
-/// let report = TmuxCapabilities::from(Some(DaemonCapabilities::from_tmux_version(version)));
+/// let capabilities = DaemonCapabilities::from_tmux_version(version);
+/// let report = TmuxCapabilities::from(Some(capabilities));
 /// let decision: &TmuxCapability = report.capabilities.iter()
 ///     .find(|feature| feature.id == "control-pane-off")
 ///     .ok_or("control pane decision")?;
@@ -89,7 +90,8 @@ pub struct TmuxCapability {
 ///
 /// for (output, active) in [("tmux 3.7\n", true), ("tmux 3.7a\n", false)] {
 ///     let version = TmuxVersion::parse_output(output.as_bytes())?;
-///     let report = TmuxCapabilities::from(Some(DaemonCapabilities::from_tmux_version(version)));
+///     let capabilities = DaemonCapabilities::from_tmux_version(version);
+///     let report = TmuxCapabilities::from(Some(capabilities));
 ///     let decision: &TmuxWorkaround = report.workarounds.iter()
 ///         .find(|workaround| workaround.id == "break-pane-misnames-windows")
 ///         .ok_or("break-pane workaround decision")?;

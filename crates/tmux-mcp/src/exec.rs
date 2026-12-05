@@ -63,8 +63,12 @@ pub(crate) use run::{
 ///     run.outcome == RunOutcome::Completed && run.exit_status == Some(0)
 /// }
 /// let recorded = RunView {
-///     pane: "%7".to_owned(), outcome: RunOutcome::Completed, exit_status: Some(1),
-///     output: String::new(), bytes: 0, truncated: false,
+///     pane: "%7".to_owned(),
+///     outcome: RunOutcome::Completed,
+///     exit_status: Some(1),
+///     output: String::new(),
+///     bytes: 0,
+///     truncated: false,
 /// };
 /// assert!(!succeeded(&recorded), "a completed command can still fail");
 /// ```
@@ -171,8 +175,12 @@ pub enum WaitOutcome {
 /// use tmux_mcp::{RunOutcome, RunView};
 ///
 /// let recorded = RunView {
-///     pane: "%7".to_owned(), outcome: RunOutcome::Completed, exit_status: Some(0),
-///     output: "tail\n".to_owned(), bytes: 100, truncated: true,
+///     pane: "%7".to_owned(),
+///     outcome: RunOutcome::Completed,
+///     exit_status: Some(0),
+///     output: "tail\n".to_owned(),
+///     bytes: 100,
+///     truncated: true,
 /// };
 /// assert!(recorded.truncated, "success does not imply complete output");
 /// let response = serde_json::to_value(&recorded)?;
@@ -215,8 +223,12 @@ pub struct RunView {
 /// fn describe(waited: &WaitView) -> &'static str {
 ///     match waited.outcome {
 ///         WaitOutcome::Matched => "new matching output arrived",
-///         WaitOutcome::PresentAtEntry => "matching text was already present",
-///         WaitOutcome::Pending => "submit the text before waiting for its result",
+///         WaitOutcome::PresentAtEntry => {
+///             "matching text was already present"
+///         }
+///         WaitOutcome::Pending => {
+///             "submit the text before waiting for its result"
+///         }
 ///         _ => "the wait ended without a match",
 ///     }
 /// }

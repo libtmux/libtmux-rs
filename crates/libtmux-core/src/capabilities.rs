@@ -88,7 +88,9 @@ impl CapabilitySupport {
 /// # Examples
 ///
 /// ```
-/// let feature = libtmux_core::CapabilityDefinition::find("buffer-delete-named")
+/// use libtmux_core::CapabilityDefinition;
+///
+/// let feature = CapabilityDefinition::find("buffer-delete-named")
 ///     .ok_or("buffer-delete-named is not in the registry")?;
 /// assert_eq!(feature.since.to_string(), "3.4");
 /// assert!(!feature.apis.is_empty());
@@ -219,7 +221,9 @@ pub struct CapabilityStatus {
 /// ```
 /// let version = libtmux_core::TmuxVersion::parse_output(b"tmux 3.8\n")?;
 /// let report = libtmux_core::DaemonCapabilities::from_tmux_version(version);
-/// let entry = report.workaround("split-window-percent-size").ok_or("unknown workaround")?;
+/// let entry = report
+///     .workaround("split-window-percent-size")
+///     .ok_or("unknown workaround")?;
 /// assert!(!entry.active);
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```

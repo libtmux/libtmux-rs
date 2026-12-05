@@ -89,7 +89,9 @@ impl ProcessStatus {
 /// use libtmux_core::driver::CommandResult;
 /// use std::io::{self, Write};
 ///
-/// fn print_capture(result: CommandResult) -> Result<(), Box<dyn std::error::Error>> {
+/// fn print_capture(
+///     result: CommandResult,
+/// ) -> Result<(), Box<dyn std::error::Error>> {
 ///     if let Some(error) = result.refusal_for("capture-pane") {
 ///         return Err(error.into());
 ///     }

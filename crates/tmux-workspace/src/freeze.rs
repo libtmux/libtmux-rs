@@ -40,18 +40,32 @@ use crate::config::{PaneConfig, ShellCommand, WindowConfig, Workspace};
 /// # #[tokio::main]
 /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let server = Server::new()?;
-/// server.with_session(
-///     NewSession::new(format!("freeze-example-{}", std::process::id())).size(120, 40),
-///     async |session| {
-///         let window = session.active_window().await?.ok_or("session has no window")?;
-///         window.split(SplitOptions::new(SplitDirection::Below)).await?;
-///         let workspace = freeze(session).await?;
-///         assert_eq!(workspace.windows.len(), 1);
-///         assert_eq!(workspace.windows[0].panes.len(), 2);
-///         assert_eq!(Workspace::from_yaml(&workspace.to_yaml())?, workspace);
-///         Ok::<_, Box<dyn std::error::Error>>(())
-///     },
-/// ).await?;
+/// server
+///     .with_session(
+///         NewSession::new(format!(
+///             "freeze-example-{}",
+///             std::process::id()
+///         ))
+///         .size(120, 40),
+///         async |session| {
+///             let window = session
+///                 .active_window()
+///                 .await?
+///                 .ok_or("session has no window")?;
+///             window
+///                 .split(SplitOptions::new(SplitDirection::Below))
+///                 .await?;
+///             let workspace = freeze(session).await?;
+///             assert_eq!(workspace.windows.len(), 1);
+///             assert_eq!(workspace.windows[0].panes.len(), 2);
+///             assert_eq!(
+///                 Workspace::from_yaml(&workspace.to_yaml())?,
+///                 workspace
+///             );
+///             Ok::<_, Box<dyn std::error::Error>>(())
+///         },
+///     )
+///     .await?;
 /// server.shutdown().await?;
 /// # Ok(())
 /// # }

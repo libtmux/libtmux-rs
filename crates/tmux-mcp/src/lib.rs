@@ -149,12 +149,21 @@ impl TmuxTools {
     /// use tmux_mcp::{Selection, TmuxTools};
     ///
     /// let tools = TmuxTools::builder(Server::new()?)
-    ///     .selection(Selection::parse(Some("inspect"), None, Some("capture_pane"))?)
+    ///     .selection(Selection::parse(
+    ///         Some("inspect"),
+    ///         None,
+    ///         Some("capture_pane"),
+    ///     )?)
     ///     .try_build()?;
     /// let report = serde_json::to_value(tools.capability_report())?;
     /// assert_eq!(report["frozen"], true);
-    /// assert!(!report["effectiveTools"].as_array().ok_or("missing tool list")?
-    ///     .iter().any(|name| name == "capture_pane"));
+    /// assert!(
+    ///     !report["effectiveTools"]
+    ///         .as_array()
+    ///         .ok_or("missing tool list")?
+    ///         .iter()
+    ///         .any(|name| name == "capture_pane")
+    /// );
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     #[must_use]

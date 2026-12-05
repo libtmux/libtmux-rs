@@ -38,7 +38,9 @@ pub struct NewWindow {
 ///
 /// let created = NewSession::new("work")
 ///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
-/// let request = NewWindow::new("editor").index(2).placement(WindowPlacement::Before);
+/// let request = NewWindow::new("editor")
+///     .index(2)
+///     .placement(WindowPlacement::Before);
 /// let arguments = request.ordinary_arguments(
 ///     &created.session_key(), CreationNonce::from_bytes([0x42; 16]),
 /// );

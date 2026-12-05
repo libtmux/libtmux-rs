@@ -67,7 +67,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .build()?;
     let greeter = concat!(
         r#"exec /bin/sh -c 'printf "Name?\n"; IFS= read -r name || exit 1; "#,
-        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; read -r done || exit 1; exit 37'"#,
+        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; "#,
+        "read -r done || exit 1; exit 37'",
     );
 
     let request = NewSession::new("greeting-test").command(greeter);
@@ -78,9 +79,13 @@ fn main() -> Result<(), Box<dyn Error>> {
             ("Name?", "Ada $HOME"),
             ("Hello, Ada $HOME! Press Enter to exit.", ""),
         ] {
-            let seen = pane.wait_until(timeout, |lines| lines.iter().any(|line| line == prompt))?;
+            let seen = pane.wait_until(timeout, |lines| {
+                lines.iter().any(|line| line == prompt)
+            })?;
             if seen != PaneWait::Arrived {
-                return Err(format!("waiting for {prompt:?} returned {seen:?}").into());
+                return Err(
+                    format!("waiting for {prompt:?} returned {seen:?}").into()
+                );
             }
             pane.send_line(input)?;
         }
@@ -97,7 +102,10 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let status = match (test, server.shutdown()) {
         (Ok(status), Ok(())) => status,
-        failures => return Err(format!("CLI test and client shutdown {failures:?}").into()),
+        failures => {
+            let message = format!("CLI test and client shutdown {failures:?}");
+            return Err(message.into());
+        }
     };
     assert_eq!(status, Availability::Available(37));
     println!("greeting test passed");
@@ -117,7 +125,9 @@ Run it with a socket path in a fresh private directory.
   socket="$directory/greeter"
   cleanup() {
     attempts=0
-    while [ -S "$socket" ] && tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1; do
+    while [ -S "$socket" ] &&
+      tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1
+    do
       attempts=$((attempts + 1))
       if [ "$attempts" -ge 100 ]; then
         printf 'tmux is still running at %s\n' "$socket" >&2
@@ -170,11 +180,20 @@ checks that the reader preserved them, then stops that daemon.
     rm -f "$socket"
     rmdir "$directory"
   }
-  trap 'status=$?; cleanup || { echo "cleanup failed: $directory" >&2; exit 1; }; exit "$status"' EXIT
+  finish() {
+    run_status=$?
+    if ! cleanup; then
+      echo "cleanup failed: $directory" >&2
+      exit 1
+    fi
+    exit "$run_status"
+  }
+  trap finish EXIT
+  format='#{pid} #{start_time} #{session_id}'
   tmux -S "$socket" -f /dev/null new-session -d -s fixture
-  before=$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')
+  before=$(tmux -S "$socket" list-sessions -F "$format")
   cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"
-  [ "$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')" = "$before" ]
+  [ "$(tmux -S "$socket" list-sessions -F "$format")" = "$before" ]
 )
 ```
 
@@ -226,7 +245,9 @@ use std::time::Duration;
 
 use libtmux::blocking::{PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{
+    CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane,
+};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -238,15 +259,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .size(120, 40)
             .command("exec sleep 30"),
         |session| -> Result<(), Error> {
-            let window = session
-                .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
-            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
-            let pane = window.split(
-                SplitPane::new(SplitDirection::Right)
-                    .command("printf 'typed pane ready\\n'; exec sleep 30"),
+            let window = session.new_window(
+                NewWindow::new("literal#{window_id}")
+                    .command("exec sleep 30"),
             )?;
+            assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+            let pane = window
+                .split(SplitPane::new(SplitDirection::Right).command(
+                    "printf 'typed pane ready\\n'; exec sleep 30",
+                ))?;
             assert_eq!(
-                pane.wait_for_text("typed pane ready", Duration::from_secs(5))?,
+                pane.wait_for_text(
+                    "typed pane ready",
+                    Duration::from_secs(5)
+                )?,
                 PaneWait::Arrived
             );
             assert_eq!(
@@ -265,7 +291,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let result = server.run_plan(&plan, Planner::Marked)?;
             assert!(result.is_complete());
             let receipt = result.operations()[0].value();
-            assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));
+            assert!(matches!(
+                receipt,
+                Some(OperationValue::CreatedPane(_))
+            ));
             if let Some(OperationValue::CreatedPane(receipt)) = receipt {
                 let _ = server.capture(receipt.pane())?;
                 server.kill_created_pane(receipt)?;
@@ -302,7 +331,12 @@ set -eu
 mkdir -p /tmp/libtmux-rs-dev
 directory=$(mktemp -d /tmp/libtmux-rs-dev/shared.XXXXXX)
 socket="$directory/socket"
-trap 'tmux -N -S "$socket" kill-server >/dev/null 2>&1 || :; rm -f -- "$socket"; rmdir "$directory"' EXIT
+cleanup() {
+    tmux -N -S "$socket" kill-server >/dev/null 2>&1 || :
+    rm -f -- "$socket"
+    rmdir "$directory"
+}
+trap cleanup EXIT
 cargo run -p libtmux --example shared_window -- "$socket"
 )
 ```
@@ -341,7 +375,8 @@ configured executable's version.
 use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
 
 let release = TmuxVersion::parse_output(b"tmux 3.3a\n")?;
-let feature = CapabilityDefinition::find("buffer-delete-named").ok_or("unknown feature")?;
+let feature = CapabilityDefinition::find("buffer-delete-named")
+    .ok_or("unknown feature")?;
 assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```

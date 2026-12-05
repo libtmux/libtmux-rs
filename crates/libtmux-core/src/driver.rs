@@ -80,7 +80,13 @@ pub enum ServerConfigurationErrorKind {
 /// ```
 /// use libtmux_core::driver::{ControlModeErrorKind, Error};
 /// let closed = Error::control_mode_closed();
-/// assert!(matches!(closed, Error::ControlMode { kind: ControlModeErrorKind::Closed, .. }));
+/// assert!(matches!(
+///     closed,
+///     Error::ControlMode {
+///         kind: ControlModeErrorKind::Closed,
+///         ..
+///     }
+/// ));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
@@ -1402,9 +1408,10 @@ impl Error {
     /// use libtmux_core::TmuxVersion;
     ///
     /// let output = b"invalid\n";
-    /// let error: libtmux_core::driver::Error = TmuxVersion::parse_output(output)
-    ///     .expect_err("output is invalid")
-    ///     .into();
+    /// let error: libtmux_core::driver::Error =
+    ///     TmuxVersion::parse_output(output)
+    ///         .expect_err("output is invalid")
+    ///         .into();
     /// assert_eq!(error.invalid_version_output_len(), Some(output.len()));
     /// ```
     #[must_use]

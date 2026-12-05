@@ -259,11 +259,23 @@ const fn pane_mode_is_active(count: u32) -> bool {
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     |session| {
-///         let pane = session.panes()?.into_iter().next().ok_or("session has no pane")?;
-///         // Print on a new row even when the first shell prompt arrives after the input.
+///         let pane = session
+///             .panes()?
+///             .into_iter()
+///             .next()
+///             .ok_or("session has no pane")?;
+///         // Print on a new row even when the first shell prompt arrives after
+///         // the input.
 ///         pane.send_line("printf '\\n%s\\n' rea''dy")?;
-///         assert_eq!(pane.wait_for_text("ready", Duration::from_secs(5))?, PaneWait::Arrived);
-///         assert!(pane.capture()?.iter().any(|line| line.as_bytes() == b"ready"));
+///         assert_eq!(
+///             pane.wait_for_text("ready", Duration::from_secs(5))?,
+///             PaneWait::Arrived
+///         );
+///         assert!(
+///             pane.capture()?
+///                 .iter()
+///                 .any(|line| line.as_bytes() == b"ready")
+///         );
 ///         Ok::<_, Box<dyn std::error::Error>>(())
 ///     },
 /// )?;
@@ -768,7 +780,9 @@ impl Pane {
     /// use libtmux_blocking::{ResizeDirection, SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes()?.remove(0);
-    /// pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300"))?;
+    /// pane.split(
+    ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
+    /// )?;
     ///
     /// let mut pane = pane.refreshed()?;
     /// let before = pane.height();
@@ -820,7 +834,9 @@ impl Pane {
     /// use libtmux_blocking::{SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes()?.remove(0);
-    /// pane.split(SplitOptions::new(SplitDirection::Below).command("sleep 300"))?;
+    /// pane.split(
+    ///     SplitOptions::new(SplitDirection::Below).command("sleep 300"),
+    /// )?;
     ///
     /// let mut pane = pane.refreshed()?;
     /// pane.toggle_zoom()?;
@@ -996,7 +1012,8 @@ impl Pane {
     /// let pane = window.active_pane()?.expect("a pane");
     ///
     /// let result = pane
-    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{pane_id}"))
+    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p")
+    ///         .arg("#{pane_id}"))
     ///     ?;
     /// assert_eq!(result.stdout_lossy().trim(), pane.id().to_string());
     ///
@@ -1496,12 +1513,18 @@ impl Pane {
     ///
     /// pane.copy_mode()?;
     /// pane.refresh()?;
-    /// assert_eq!(pane.get(fields.scroll_position), Availability::Available(0));
+    /// assert_eq!(
+    ///     pane.get(fields.scroll_position),
+    ///     Availability::Available(0)
+    /// );
     /// assert_eq!(
     ///     pane.get(fields.pane_mode),
     ///     Availability::Available(&TmuxText::from("copy-mode")),
     /// );
-    /// assert_eq!(pane.get(fields.pane_id), Availability::Available(pane.id()));
+    /// assert_eq!(
+    ///     pane.get(fields.pane_id),
+    ///     Availability::Available(pane.id())
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;

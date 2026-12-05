@@ -10,7 +10,8 @@ use crate::{Command, CreationNonce, PaneKey, PaneProgram, SplitDirection, TmuxAr
 ///
 /// ```
 /// use libtmux_core::{SplitDirection, SplitPane};
-/// let request = SplitPane::new(SplitDirection::Right).command("exec sleep 30");
+/// let request =
+///     SplitPane::new(SplitDirection::Right).command("exec sleep 30");
 /// assert!(!format!("{request:?}").contains("sleep"));
 /// ```
 #[derive(Clone, Eq, PartialEq)]
@@ -31,13 +32,17 @@ pub struct SplitPane {
 /// # Examples
 ///
 /// ```
-/// use libtmux_core::{CreationNonce, NewSession, PaneSize, SplitDirection, SplitPane};
+/// use libtmux_core::{
+///     CreationNonce, NewSession, PaneSize, SplitDirection, SplitPane,
+/// };
 ///
 /// let created = NewSession::new("work")
 ///     .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
-/// let request = SplitPane::new(SplitDirection::Right).size(PaneSize::Percent(35));
+/// let request =
+///     SplitPane::new(SplitDirection::Right).size(PaneSize::Percent(35));
 /// let arguments = request.ordinary_arguments(
-///     created.pane(), CreationNonce::from_bytes([0x42; 16]),
+///     created.pane(),
+///     CreationNonce::from_bytes([0x42; 16]),
 /// );
 /// assert!(arguments.iter().any(|argument| argument == "35%"));
 /// # Ok::<(), libtmux_core::Error>(())

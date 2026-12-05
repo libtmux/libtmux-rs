@@ -9,11 +9,15 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 fn required(name: &str) -> io::Result<OsString> {
     env::var_os(name)
         .filter(|value| !value.is_empty())
-        .ok_or_else(|| io::Error::other(format!("arena descriptor requires {name}")))
+        .ok_or_else(|| {
+            io::Error::other(format!("arena descriptor requires {name}"))
+        })
 }
 
 fn select_server(artifact: &str) -> Result<(Server, Option<String>)> {
-    if env::var_os("LIBTMUX_ARENA_DESCRIPTOR").is_none_or(|value| value.is_empty()) {
+    if env::var_os("LIBTMUX_ARENA_DESCRIPTOR")
+        .is_none_or(|value| value.is_empty())
+    {
         let server = Server::from_env().or_else(|_| Server::new())?;
         return Ok((server, None));
     }
@@ -36,7 +40,10 @@ fn select_server(artifact: &str) -> Result<(Server, Option<String>)> {
         .tmux_executable(tmux)
         .build()?;
     if server.socket_path().as_os_str() != socket.as_os_str() {
-        return Err(io::Error::other("arena server resolved a different socket").into());
+        return Err(io::Error::other(
+            "arena server resolved a different socket",
+        )
+        .into());
     }
     let socket = socket
         .into_os_string()
@@ -45,7 +52,11 @@ fn select_server(artifact: &str) -> Result<(Server, Option<String>)> {
     Ok((server, Some(socket)))
 }
 
-async fn evidence(server: &Server, artifact: &str, socket: &str) -> Result<serde_json::Value> {
+async fn evidence(
+    server: &Server,
+    artifact: &str,
+    socket: &str,
+) -> Result<serde_json::Value> {
     let challenge = server
         .typed_global_option("@libtmux_arena_challenge")
         .await?

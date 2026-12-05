@@ -1,0 +1,21 @@
+[[exclude]]
+path = "crates/tmux-mcp/docs/plans/01-agent-parity.md"
+reason = "Dated implementation plan with recorded command shapes"
+
+[[exclude]]
+path = "crates/libtmux/examples/api/manifest.json"
+reason = "Machine-read inventory of example programs and public API targets"
+
+[[exclude]]
+path = "crates/libtmux-tokio/examples/api/manifest.json"
+reason = "Machine-read inventory of example programs and public API targets"
+
+[[allow]]
+path = ".github/WRITING.md"
+line = 'let control = libtmux_tokio::control::ControlMode::attach(server, session.id()).await?;'
+reason = "The example shows a call that exceeds the width limit"
+
+[[allow]]
+path = "crates/libtmux-core/docs/snapshots/client.md"
+line = '    r#"client-342000=1795880365===1=1795880365=0=attached,focused,control-mode,UTF-8="#,'
+reason = "Recorded tmux reply preserved as bytes in the parser example"

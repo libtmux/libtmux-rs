@@ -283,10 +283,12 @@ impl Pane {
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     /// let pane = session.panes()?.remove(0);
     ///
-    /// if server.capabilities()?.tmux_version().has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
+    /// if server.capabilities()?.tmux_version()
+    ///     .has_behavior(&libtmux_blocking::since::CAPTURE_LINE_FLAGS) {
     ///     let lines = pane.capture_lines(CaptureOptions::history())?;
     ///     // Without shell integration nothing is marked, which is an answer.
-    ///     let prompts = lines.iter().filter(|line| line.starts_prompt).count();
+    ///     let prompts =
+    ///         lines.iter().filter(|line| line.starts_prompt).count();
     ///     assert!(prompts <= lines.len());
     /// }
     ///
@@ -466,7 +468,8 @@ impl Pane {
     /// // before the shell's first prompt would otherwise print `$ tick`.
     /// pane.send_line("echo; for n in 1 2 3; do echo tick; done")?;
     ///
-    /// // The echoed command contains `tick`; only the output is a line equal to it.
+    /// // The echoed command contains `tick`; only the output is a line equal
+    /// // to it.
     /// let ticked = pane
     ///     .wait_until(Duration::from_secs(10), |lines| {
     ///         lines.iter().filter(|line| **line == "tick").count() == 3

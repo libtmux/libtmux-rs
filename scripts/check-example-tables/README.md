@@ -9,7 +9,8 @@ checks instead.
 `just example-tables` checks the Tokio README. CI includes it in `just check`.
 
 ```console
-$ uv run scripts/check-example-tables/check_example_tables.py crates/libtmux-tokio/README.md
+$ uv run scripts/check-example-tables/check_example_tables.py \
+    crates/libtmux-tokio/README.md
 ```
 
 Run its tests, which need no cargo:

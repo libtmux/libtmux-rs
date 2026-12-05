@@ -6,7 +6,9 @@
 
 use std::time::Duration;
 
-use libtmux_tokio::{NewWindowOptions, PaneWait, Server, SplitDirection, SplitOptions};
+use libtmux_tokio::{
+    NewWindowOptions, PaneWait, Server, SplitDirection, SplitOptions,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -28,21 +30,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("  window {} running sh", window.id());
 
                 window
-                    .split(SplitOptions::new(SplitDirection::Below).command("sh"))
+                    .split(
+                        SplitOptions::new(SplitDirection::Below).command("sh"),
+                    )
                     .await?;
                 println!("  split it: {} panes", window.panes().await?.len());
 
-                // A window always has an active pane, but saying so with a panic
-                // would be a worse example than handling it.
+                // Handle the absence that the active-pane query can report.
                 let Some(pane) = window.active_pane().await? else {
                     return Ok(0);
                 };
                 println!("  typing into {}", pane.id());
                 pane.send_line("printf 'hello from tm''ux\\n'").await?;
 
-                // tmux runs the shell asynchronously, so wait for the output
-                // rather than sleeping and hoping. The outcome is checked because
-                // a wait that reached its deadline still returns successfully.
+                // tmux runs the shell asynchronously. Check the wait outcome
+                // because reaching its deadline still returns successfully.
                 match pane
                     .wait_for_text("hello from tmux", Duration::from_secs(5))
                     .await?
@@ -53,7 +55,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 // region: capture
                 let lines = pane.capture().await?;
-                for line in lines.iter().filter(|line| !line.as_bytes().is_empty()) {
+                for line in
+                    lines.iter().filter(|line| !line.as_bytes().is_empty())
+                {
                     println!("  | {}", line.to_string_lossy());
                 }
                 // endregion

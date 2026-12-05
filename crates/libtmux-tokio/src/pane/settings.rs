@@ -50,7 +50,10 @@ impl Pane {
     /// # let name = format!("doc-pane-options-{}", std::process::id());
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// let window = session.active_window().await?.expect("a session has a window");
+    /// let window = session
+    ///     .active_window()
+    ///     .await?
+    ///     .expect("a session has a window");
     /// let pane = window.active_pane().await?.expect("a window has a pane");
     ///
     /// pane.set_option("@marker", "set").await?;
@@ -212,7 +215,10 @@ impl Pane {
     /// # let name = format!("doc-pane-hook-{}", std::process::id());
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// let window = session.active_window().await?.expect("a session has a window");
+    /// let window = session
+    ///     .active_window()
+    ///     .await?
+    ///     .expect("a session has a window");
     /// let pane = window.active_pane().await?.expect("a window has a pane");
     ///
     /// assert!(pane.hook("pane-died").await?.is_none());

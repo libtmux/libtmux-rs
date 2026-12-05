@@ -190,7 +190,8 @@ use crate::{Command, CommandResult, ObjectError as Error, ObjectKind, TmuxArg};
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     |session| {
-///         // The name reads the stored snapshot; listing windows contacts tmux.
+///         // The name reads the stored snapshot; listing windows contacts
+///         // tmux.
 ///         assert!(session.name().as_bytes().starts_with(b"rustdoc-session-"));
 ///         assert_eq!(session.windows()?.len(), 1);
 ///         Ok::<_, Box<dyn std::error::Error>>(())
@@ -658,9 +659,13 @@ impl Session {
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let result = session
-    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{session_name}"))
+    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p")
+    ///         .arg("#{session_name}"))
     ///     ?;
-    /// assert_eq!(result.stdout_lossy().trim(), session.name().to_string_lossy());
+    /// assert_eq!(
+    ///     result.stdout_lossy().trim(),
+    ///     session.name().to_string_lossy()
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
@@ -691,7 +696,10 @@ impl Session {
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let expanded = session.format("#{session_name}")?;
-    /// assert_eq!(expanded.to_string_lossy(), session.name().to_string_lossy());
+    /// assert_eq!(
+    ///     expanded.to_string_lossy(),
+    ///     session.name().to_string_lossy()
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;
@@ -807,7 +815,8 @@ impl Session {
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
     ///
-    /// // The new session is detached, so this succeeds with no clients to detach.
+    /// // The new session is detached, so this succeeds with no clients to
+    /// // detach.
     /// session.detach_clients()?;
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -984,8 +993,14 @@ impl Session {
     /// let fields = Session::filter_fields();
     ///
     /// // Nobody is attached, so nobody is attached twice.
-    /// assert_eq!(session.get(fields.session_many_attached), Availability::Available(false));
-    /// assert_eq!(session.get(fields.session_id), Availability::Available(session.id()));
+    /// assert_eq!(
+    ///     session.get(fields.session_many_attached),
+    ///     Availability::Available(false)
+    /// );
+    /// assert_eq!(
+    ///     session.get(fields.session_id),
+    ///     Availability::Available(session.id())
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;

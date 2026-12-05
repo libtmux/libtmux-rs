@@ -221,15 +221,18 @@ mod settings;
 /// let name = format!("rustdoc-window-{}", std::process::id());
 /// let server = Server::builder().socket_name(name.as_str()).build()?;
 /// server.with_session(
-///     NewSession::new(name)
-///         .size(120, 40)
-///         .command("exec /bin/sh"),
+///     NewSession::new(name).size(120, 40).command("exec /bin/sh"),
 ///     |session| {
-///         let window = session.active_window()?.ok_or("session has no window")?;
-///         let original = window.active_pane()?.ok_or("window has no pane")?;
+///         let window =
+///             session.active_window()?.ok_or("session has no window")?;
+///         let original =
+///             window.active_pane()?.ok_or("window has no pane")?;
 ///         window.split(SplitDirection::Below)?;
 ///         assert_eq!(window.panes()?.len(), 2);
-///         assert_eq!(window.active_pane()?.as_ref().map(|pane| pane.id()), Some(original.id()));
+///         assert_eq!(
+///             window.active_pane()?.as_ref().map(|pane| pane.id()),
+///             Some(original.id())
+///         );
 ///         Ok::<_, Box<dyn std::error::Error>>(())
 ///     },
 /// )?;
@@ -781,13 +784,16 @@ impl Window {
     /// let mut window = session.active_window()?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below))?;
     ///
-    /// let before: Vec<_> = window.panes()?.iter().map(|p| p.id().clone()).collect();
+    /// let before: Vec<_> =
+    ///     window.panes()?.iter().map(|p| p.id().clone()).collect();
     /// window.rotate(Rotation::Up)?;
-    /// let after: Vec<_> = window.panes()?.iter().map(|p| p.id().clone()).collect();
+    /// let after: Vec<_> =
+    ///     window.panes()?.iter().map(|p| p.id().clone()).collect();
     ///
     /// assert_ne!(before, after, "the panes moved");
     /// window.rotate(Rotation::Down)?;
-    /// let back: Vec<_> = window.panes()?.iter().map(|p| p.id().clone()).collect();
+    /// let back: Vec<_> =
+    ///     window.panes()?.iter().map(|p| p.id().clone()).collect();
     /// assert_eq!(before, back, "and the other way undoes it");
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -849,7 +855,8 @@ impl Window {
     /// let window = session.active_window()?.expect("a window");
     ///
     /// let result = window
-    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p").arg("#{window_id}"))
+    ///     .cmd(libtmux_blocking::Command::new("display-message").arg("-p")
+    ///         .arg("#{window_id}"))
     ///     ?;
     /// assert_eq!(result.stdout_lossy().trim(), window.id().to_string());
     ///
@@ -1271,7 +1278,10 @@ impl Window {
     ///     window.get(fields.window_visible_layout),
     ///     Availability::Available(window.layout()),
     /// );
-    /// assert_eq!(window.get(fields.window_id), Availability::Available(window.id()));
+    /// assert_eq!(
+    ///     window.get(fields.window_id),
+    ///     Availability::Available(window.id())
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # })?;

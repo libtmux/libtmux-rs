@@ -28,7 +28,8 @@ use crate::formats::TmuxText;
 /// use std::collections::BTreeMap;
 /// use libtmux_core::SparseValues;
 ///
-/// let values = SparseValues::from(BTreeMap::from([(0, "first"), (4, "fifth")]));
+/// let values =
+///     SparseValues::from(BTreeMap::from([(0, "first"), (4, "fifth")]));
 /// assert_eq!(values.indices().copied().collect::<Vec<_>>(), [0, 4]);
 /// assert_eq!(values.get(1), None);
 /// assert_eq!(values.first(), Some(&"first"));

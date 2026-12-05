@@ -225,11 +225,18 @@ mod settings;
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
 ///     async |session| {
-///         let window = session.active_window().await?.ok_or("session has no window")?;
-///         let original = window.active_pane().await?.ok_or("window has no pane")?;
+///         let window = session
+///             .active_window()
+///             .await?
+///             .ok_or("session has no window")?;
+///         let original =
+///             window.active_pane().await?.ok_or("window has no pane")?;
 ///         window.split(SplitDirection::Below).await?;
 ///         assert_eq!(window.panes().await?.len(), 2);
-///         assert_eq!(window.active_pane().await?.as_ref().map(|pane| pane.id()), Some(original.id()));
+///         assert_eq!(
+///             window.active_pane().await?.as_ref().map(|pane| pane.id()),
+///             Some(original.id())
+///         );
 ///         Ok::<_, Box<dyn std::error::Error>>(())
 ///     },
 /// ).await?;
@@ -327,7 +334,8 @@ impl Window {
     /// let pane = session.panes().await?.remove(0);
     ///
     /// // Standing in for the environment tmux gives a process it starts.
-    /// let found = Window::from_env_value(server, Some(pane.id().as_ref())).await?;
+    /// let found =
+    ///     Window::from_env_value(server, Some(pane.id().as_ref())).await?;
     ///
     /// assert_eq!(found.expect("the window exists").id(), pane.window_id());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -813,13 +821,28 @@ impl Window {
     /// let mut window = session.active_window().await?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below)).await?;
     ///
-    /// let before: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
+    /// let before: Vec<_> = window
+    ///     .panes()
+    ///     .await?
+    ///     .iter()
+    ///     .map(|p| p.id().clone())
+    ///     .collect();
     /// window.rotate(Rotation::Up).await?;
-    /// let after: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
+    /// let after: Vec<_> = window
+    ///     .panes()
+    ///     .await?
+    ///     .iter()
+    ///     .map(|p| p.id().clone())
+    ///     .collect();
     ///
     /// assert_ne!(before, after, "the panes moved");
     /// window.rotate(Rotation::Down).await?;
-    /// let back: Vec<_> = window.panes().await?.iter().map(|p| p.id().clone()).collect();
+    /// let back: Vec<_> = window
+    ///     .panes()
+    ///     .await?
+    ///     .iter()
+    ///     .map(|p| p.id().clone())
+    ///     .collect();
     /// assert_eq!(before, back, "and the other way undoes it");
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -887,7 +910,8 @@ impl Window {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let result = window
-    ///     .cmd(libtmux_tokio::Command::new("display-message").arg("-p").arg("#{window_id}"))
+    ///     .cmd(libtmux_tokio::Command::new("display-message").arg("-p")
+    ///         .arg("#{window_id}"))
     ///     .await?;
     /// assert_eq!(result.stdout_lossy().trim(), window.id().to_string());
     ///
@@ -1348,7 +1372,10 @@ impl Window {
     /// # let name = format!("doc-window-get-{}", std::process::id());
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// let window = session.active_window().await?.expect("a session has a window");
+    /// let window = session
+    ///     .active_window()
+    ///     .await?
+    ///     .expect("a session has a window");
     /// let fields = Window::filter_fields();
     ///
     /// // The layout as shown, which only differs from the layout while zoomed.
@@ -1356,7 +1383,10 @@ impl Window {
     ///     window.get(fields.window_visible_layout),
     ///     Availability::Available(window.layout()),
     /// );
-    /// assert_eq!(window.get(fields.window_id), Availability::Available(window.id()));
+    /// assert_eq!(
+    ///     window.get(fields.window_id),
+    ///     Availability::Available(window.id())
+    /// );
     ///
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # }).await?;

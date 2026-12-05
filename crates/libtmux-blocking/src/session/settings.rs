@@ -242,7 +242,8 @@ impl Session {
     /// entries.insert(3, TmuxText::from(b"display-message fourth".to_vec()));
     ///
     /// session
-    ///     .set_hooks("alert-bell", &IndexedHooks::from(entries), ReplaceMode::Replace)
+    ///     .set_hooks("alert-bell", &IndexedHooks::from(entries),
+    ///         ReplaceMode::Replace)
     ///     ?;
     ///
     /// let written = session.hook("alert-bell")?.expect("the hook is set");
