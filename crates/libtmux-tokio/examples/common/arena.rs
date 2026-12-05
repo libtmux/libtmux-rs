@@ -1,10 +1,24 @@
-//! Run a reader on the tmux server lent by the documentation arena.
+//! Verify a daemon loan from the documentation arena.
 
 use std::{env, ffi::OsString, io, ops::AsyncFnOnce, path::PathBuf};
 
-use libtmux_tokio::{Server, TmuxText};
+use libtmux_tokio::{Command, Error, Server, TmuxText};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+#[derive(Debug, thiserror::Error)]
+#[error("arena read failed ({primary}) and client shutdown failed ({shutdown})")]
+struct ReadAndShutdown {
+    #[source]
+    primary: Box<dyn std::error::Error>,
+    shutdown: Error,
+}
+
+pub(super) struct Loan {
+    artifact: &'static str,
+    socket: PathBuf,
+    tmux: OsString,
+}
 
 fn required(name: &str) -> io::Result<OsString> {
     env::var_os(name)
@@ -12,74 +26,108 @@ fn required(name: &str) -> io::Result<OsString> {
         .ok_or_else(|| io::Error::other(format!("arena descriptor requires {name}")))
 }
 
-fn select_server(artifact: &str) -> Result<(Server, Option<String>)> {
-    if env::var_os("LIBTMUX_ARENA_DESCRIPTOR").is_none_or(|value| value.is_empty()) {
-        let server = Server::from_env().or_else(|_| Server::new())?;
-        return Ok((server, None));
-    }
-
-    if required("LIBTMUX_ARENA_ARTIFACT")? != artifact {
-        return Err(io::Error::other(format!(
-            "arena descriptor requires LIBTMUX_ARENA_ARTIFACT={artifact}"
-        ))
-        .into());
-    }
-    let socket = PathBuf::from(required("LIBTMUX_SOCKET_PATH")?);
-    let tmux = required("LIBTMUX_TMUX_BIN")?;
-    let socket = if socket.is_absolute() {
-        socket
-    } else {
-        env::current_dir()?.join(socket)
-    };
-    let server = Server::builder()
-        .socket_path(&socket)
-        .tmux_executable(tmux)
-        .build()?;
-    if server.socket_path().as_os_str() != socket.as_os_str() {
-        return Err(io::Error::other("arena server resolved a different socket").into());
-    }
-    let socket = socket
-        .into_os_string()
-        .into_string()
-        .map_err(|_| io::Error::other("arena socket path is not UTF-8"))?;
-    Ok((server, Some(socket)))
-}
-
-async fn evidence(server: &Server, artifact: &str, socket: &str) -> Result<serde_json::Value> {
-    let challenge = server
-        .typed_global_option("@libtmux_arena_challenge")
-        .await?
-        .map(TmuxText::from)
-        .filter(|value| !value.as_bytes().is_empty())
-        .ok_or_else(|| io::Error::other("arena challenge is missing"))?;
-    let server_pid = server.generation().await?.pid();
-    Ok(serde_json::json!({
-        "artifact": artifact,
-        "challenge": challenge.as_str()?,
-        "schema": 1,
-        "server_pid": server_pid,
-        "socket_path": socket,
-    }))
-}
-
-pub(super) async fn run_reader(
-    artifact: &str,
-    read: impl AsyncFnOnce(&Server) -> Result<()>,
-) -> Result<()> {
-    let (server, socket) = select_server(artifact)?;
-    let result = async {
-        read(&server).await?;
-        if let Some(socket) = socket {
-            return evidence(&server, artifact, &socket).await.map(Some);
+impl Loan {
+    pub(super) fn from_env(artifact: &'static str) -> Result<Option<Self>> {
+        if env::var_os("LIBTMUX_ARENA_DESCRIPTOR").is_none_or(|value| value.is_empty()) {
+            return Ok(None);
         }
-        Ok(None)
+
+        if required("LIBTMUX_ARENA_ARTIFACT")? != artifact {
+            return Err(io::Error::other(format!(
+                "arena descriptor requires LIBTMUX_ARENA_ARTIFACT={artifact}"
+            ))
+            .into());
+        }
+        let socket = PathBuf::from(required("LIBTMUX_SOCKET_PATH")?);
+        let tmux = required("LIBTMUX_TMUX_BIN")?;
+        let socket = if socket.is_absolute() {
+            socket
+        } else {
+            env::current_dir()?.join(socket)
+        };
+        Ok(Some(Self {
+            artifact,
+            socket,
+            tmux,
+        }))
     }
-    .await;
-    let shutdown = server.shutdown().await;
-    let proof = result?;
-    shutdown?;
-    if let Some(proof) = proof {
+
+    async fn evidence(&self, server: &Server, server_pid: u32) -> Result<serde_json::Value> {
+        let socket = self
+            .socket
+            .to_str()
+            .ok_or_else(|| io::Error::other("arena socket path is not UTF-8"))?;
+        let reply = server
+            .cmd(
+                Command::new("display-message")
+                    .arg("-p")
+                    .arg("#{socket_path}"),
+            )
+            .await?;
+        let live_socket = reply.stdout_utf8()?.strip_suffix('\n');
+        if !reply.success() || live_socket != Some(socket) {
+            return Err(io::Error::other("arena server answered from a different socket").into());
+        }
+        let challenge = server
+            .typed_global_option("@libtmux_arena_challenge")
+            .await?
+            .map(TmuxText::from)
+            .filter(|value| !value.as_bytes().is_empty())
+            .ok_or_else(|| io::Error::other("arena challenge is missing"))?;
+        Ok(serde_json::json!({
+            "artifact": self.artifact,
+            "challenge": challenge.as_str()?,
+            "schema": 1,
+            "server_pid": server_pid,
+            "socket_path": live_socket,
+        }))
+    }
+
+    pub(super) async fn run(
+        self,
+        read: impl AsyncFnOnce(&Server) -> std::result::Result<(), Error>,
+    ) -> Result<()> {
+        let server = Server::builder()
+            .socket_path(&self.socket)
+            .tmux_executable(&self.tmux)
+            .build()?;
+        let result = async {
+            let generation = server.generation().await?;
+            let proof = self.evidence(&server, generation.pid()).await?;
+            read(&server).await?;
+            server.require_generation(generation).await?;
+            Ok::<_, Box<dyn std::error::Error>>(proof)
+        }
+        .await;
+        let proof = after_shutdown(result, server.shutdown().await)?;
         println!("LIBTMUX_ARENA_EVIDENCE={proof}");
+        Ok(())
     }
-    Ok(())
+}
+
+fn after_shutdown<T>(result: Result<T>, shutdown: std::result::Result<(), Error>) -> Result<T> {
+    match (result, shutdown) {
+        (result, Ok(())) => result,
+        (Ok(_), Err(shutdown)) => Err(shutdown.into()),
+        (Err(primary), Err(shutdown)) => Err(Box::new(ReadAndShutdown { primary, shutdown })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retains_both_failures() {
+        let failure = after_shutdown::<()>(
+            Err(io::Error::other("reader refused").into()),
+            Err(Error::ShutdownPending),
+        )
+        .expect_err("the reader and its shutdown failed");
+        let both = failure
+            .downcast_ref::<ReadAndShutdown>()
+            .expect("the error retains both failures");
+        assert_eq!(both.primary.to_string(), "reader refused");
+        assert!(matches!(both.shutdown, Error::ShutdownPending));
+    }
 }

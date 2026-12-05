@@ -33,7 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -349,7 +349,8 @@ def clear_arena(environ: dict[str, str]) -> None:
 
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
     listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
-    original = fixture.tmux(*listing) if row.needs_word("copied") else None
+    borrowed = row.needs_word("copied") or row.arena_artifact
+    original = fixture.tmux(*listing) if borrowed else None
     with (
         out.open("wb") as log,
         subprocess.Popen(
@@ -451,10 +452,42 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def arena_decoy(fixture: Fixture, challenge: str) -> Generator[tuple[Fixture, Path]]:
+    """Supply an ambient daemon and a client that redirects the loan to it."""
+    directory = Path(tempfile.mkdtemp(prefix="arena-decoy.", dir=fixture.directory))
+    decoy = Fixture(directory)
+    try:
+        decoy.start()
+        decoy.tmux("set-option", "-g", "@libtmux_arena_challenge", challenge)
+        redirect = directory / "redirect-tmux"
+        redirect.write_text(
+            f"#!{sys.executable}\n"
+            "import os, sys\n"
+            "args = sys.argv[1:]\n"
+            "if '-S' in args:\n"
+            f"    args[args.index('-S') + 1] = {str(decoy.socket)!r}\n"
+            f"os.execvp({fixture.executable!r}, [{fixture.executable!r}, *args])\n"
+        )
+        redirect.chmod(0o700)
+        yield decoy, redirect
+    finally:
+        decoy.stop()
+        shutil.rmtree(directory)
+
+
 def arena_probe(row: Row, fixture: Fixture, challenge: str) -> bool:
-    """Verify one arena reader and refuse a loan without its socket."""
+    """Verify one arena reader against both the loan and a different daemon."""
+    with arena_decoy(fixture, challenge) as (decoy, redirect):
+        return check_arena_reader(row, fixture, decoy, redirect, challenge)
+
+
+def check_arena_reader(
+    row: Row, fixture: Fixture, decoy: Fixture, redirect: Path, challenge: str
+) -> bool:
     listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
     before = fixture.tmux(*listing)
+    decoy_before = decoy.tmux(*listing)
     expected = {
         "artifact": row.arena_artifact,
         "challenge": challenge,
@@ -470,18 +503,23 @@ def arena_probe(row: Row, fixture: Fixture, challenge: str) -> bool:
         "env",
         f"LIBTMUX_ARENA_DESCRIPTOR={fixture.directory}",
         f"LIBTMUX_ARENA_ARTIFACT={row.arena_artifact}",
-        f"LIBTMUX_TMUX_BIN={fixture.executable}",
     ]
     program = [str(fixture.examples[row.key]), *row.arguments.split()]
     environment = run_environment(row, fixture)
-    complete = subprocess.run(
-        [*command, f"LIBTMUX_SOCKET_PATH={fixture.socket}", *program],
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    environment["LIBTMUX_SANDBOX_TMUX"] = decoy.tmux_value
+
+    def read(executable: str, *selectors: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [*command, f"LIBTMUX_TMUX_BIN={executable}", *selectors, *program],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+
+    socket_selector = f"LIBTMUX_SOCKET_PATH={fixture.socket}"
+    complete = read(fixture.executable, socket_selector)
     proofs = [
         line.removeprefix(ARENA_PREFIX)
         for line in complete.stdout.splitlines()
@@ -496,14 +534,7 @@ def arena_probe(row: Row, fixture: Fixture, challenge: str) -> bool:
         print(complete.stdout + complete.stderr, file=sys.stderr)
         return False
 
-    incomplete = subprocess.run(
-        [*command, *program],
-        env=environment,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    incomplete = read(fixture.executable)
     if (
         incomplete.returncode == 0
         or ARENA_PREFIX in incomplete.stdout
@@ -512,10 +543,34 @@ def arena_probe(row: Row, fixture: Fixture, challenge: str) -> bool:
         print(f"{row.key} accepted an arena loan without a socket", file=sys.stderr)
         print(incomplete.stdout + incomplete.stderr, file=sys.stderr)
         return False
-    if fixture.tmux(*listing) != before:
+    wrong = read(str(redirect), socket_selector)
+    if (
+        wrong.returncode == 0
+        or wrong.stdout
+        or "arena server answered from a different socket" not in wrong.stderr
+    ):
+        print(f"{row.key} accepted a reply from a different daemon", file=sys.stderr)
+        print(wrong.stdout + wrong.stderr, file=sys.stderr)
+        return False
+
+    hook = "after-list-sessions" if row.example == "inspect" else "after-list-panes"
+    fixture.tmux("set-hook", "-g", hook, "select-pane -t %4294967295")
+    try:
+        refused = read(fixture.executable, socket_selector)
+    finally:
+        fixture.tmux("set-hook", "-gu", hook)
+    if (
+        refused.returncode == 0
+        or ARENA_PREFIX in refused.stdout
+        or "%4294967295" not in refused.stderr
+    ):
+        print(f"{row.key} did not report a refused arena listing", file=sys.stderr)
+        print(refused.stdout + refused.stderr, file=sys.stderr)
+        return False
+    if fixture.tmux(*listing) != before or decoy.tmux(*listing) != decoy_before:
         print(f"{row.key} changed the arena sessions or daemon", file=sys.stderr)
         return False
-    print(f"{row.arena_artifact} proved the arena loan and refused an incomplete loan")
+    print(f"{row.arena_artifact} proved the loan and refused incomplete or failed reads")
     return True
 
 
