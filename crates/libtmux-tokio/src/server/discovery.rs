@@ -76,7 +76,11 @@ impl Server {
             .collect()
     }
 
-    /// List every pane on the server, preserving any failure.
+    /// List pane observations for every window link on the server.
+    ///
+    /// A pane appears once per link to its window, in tmux's order. Those
+    /// observations share a [`Pane::key`] and carry their respective session
+    /// and window index.
     ///
     /// # Errors
     ///
@@ -226,7 +230,8 @@ impl Server {
     ///
     /// The three listings are separate tmux commands, so this is not an
     /// atomic capture. Only sessions in the session listing become roots,
-    /// and only windows in the window listing join them. A listed session
+    /// and only windows in the window listing join them. Each pane carries
+    /// the session and index of its parent window link. A listed session
     /// or window can remain with no observed children; empty children do
     /// not prove that the branch was empty at one instant.
     ///
@@ -238,34 +243,26 @@ impl Server {
         let (sessions, windows, panes) =
             tokio::try_join!(server.sessions(), server.windows_by_link(), server.panes(),)?;
 
-        // Grouping is by the numeric part of each ID rather than the ID: it
-        // is Copy and unique among IDs of one kind, so stitching the three
-        // listings together allocates nothing per object.
-        //
-        // `list-panes -a` yields one row per winlink, so a pane in a window
-        // that two sessions link appears twice. A pane belongs to exactly one
-        // window however it was reached, so the duplicate rows describe the
-        // same pane and only the first is kept.
-        let mut seen = HashSet::new();
-        let mut panes_by_window: HashMap<u32, Vec<Pane>> = HashMap::new();
+        // Each row comes from one winlink. The window ID keeps a pane row
+        // from joining a different window that occupied the same index.
+        let mut panes_by_link: HashMap<_, Vec<_>> = HashMap::new();
         for pane in panes {
-            if !seen.insert(pane.id().number()) {
-                continue;
-            }
-            panes_by_window
-                .entry(pane.window_id().number())
-                .or_default()
-                .push(pane);
+            let link = (
+                pane.session_id().number(),
+                pane.window_index(),
+                pane.window_id().number(),
+            );
+            panes_by_link.entry(link).or_default().push(pane);
         }
 
         let mut windows_by_session: HashMap<u32, Vec<WindowTree>> = HashMap::new();
         for window in windows {
-            // Cloned, not moved: a window linked into several sessions appears
-            // under each of them, and it holds the same panes in every one.
-            let panes = panes_by_window
-                .get(&window.id().number())
-                .cloned()
-                .unwrap_or_default();
+            let link = (
+                window.session_id().number(),
+                window.index(),
+                window.id().number(),
+            );
+            let panes = panes_by_link.remove(&link).unwrap_or_default();
             windows_by_session
                 .entry(window.session_id().number())
                 .or_default()
@@ -420,7 +417,7 @@ pub struct SessionTree {
 pub struct WindowTree {
     /// The window, carrying the link it was reached through.
     pub window: Window,
-    /// Its panes, in tmux's order.
+    /// Its panes in tmux's order, reached through the window's link.
     pub panes: Vec<Pane>,
 }
 

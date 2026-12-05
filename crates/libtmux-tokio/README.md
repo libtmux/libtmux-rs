@@ -245,6 +245,9 @@ After the initial version check, an unbound handle uses four dispatches.
 A bound handle reuses its generation and needs three. The count does not
 grow with the number of objects.
 
+A shared window appears at each linked session and index. Its panes carry
+that placement and keep the same physical keys across links.
+
 Use [`Server::sessions`] or [`Session::windows`][session-windows] for a
 narrower listing. This example creates one session so the tree has something
 to display even on a fresh socket. The snapshot remains readable after the
