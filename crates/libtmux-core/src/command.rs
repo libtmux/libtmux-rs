@@ -266,6 +266,15 @@ impl Command {
         Some(line)
     }
 
+    /// Append a shell command to a pane or window respawn, if supplied.
+    #[doc(hidden)]
+    pub fn pane_shell_command(self, command: Option<OsString>) -> Self {
+        match command {
+            Some(command) => crate::pane_program::PaneCommand::Shell(command).append_to(self),
+            None => self,
+        }
+    }
+
     /// Append a literal pane process to a creation or respawn request.
     #[doc(hidden)]
     pub fn pane_program(self, program: crate::PaneProgram) -> Self {

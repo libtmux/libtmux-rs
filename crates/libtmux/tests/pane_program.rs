@@ -104,6 +104,48 @@ fn timeout() -> Duration {
     scaled(Duration::from_secs(5))
 }
 
+macro_rules! check_respawn_diagnostics {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::{Respawn, test::TestServer};
+
+        let guard = TestServer::new()$(.$wait)?.unwrap();
+        let session = guard.session("respawn-diagnostics")$(.$wait)?.unwrap();
+        let mut pane = session.panes()$(.$wait)?.unwrap().remove(0);
+        let mut window = session.windows()$(.$wait)?.unwrap().remove(0);
+        guard.server().shutdown()$(.$wait)?.unwrap();
+
+        let marker = "caller-supplied-respawn-input";
+        for error in [
+            pane.respawn(Some(marker), Respawn::OnlyIfDead)$(.$wait)?.unwrap_err(),
+            window.respawn(Some(marker), Respawn::OnlyIfDead)$(.$wait)?.unwrap_err(),
+            pane.respawn_program(PaneProgram::new(marker)?, Respawn::OnlyIfDead)$(.$wait)?.unwrap_err(),
+            window.respawn_program(PaneProgram::new(marker)?, Respawn::OnlyIfDead)$(.$wait)?.unwrap_err(),
+        ] {
+            let display = error.to_string();
+            let debug = format!("{error:?}");
+            assert!(display.contains("respawn-"), "{display}");
+            assert!(display.contains("<redacted>"), "{display}");
+            assert!(!display.contains(marker), "{display}");
+            assert!(!debug.contains(marker), "{debug}");
+        }
+        guard.shutdown()$(.$wait)?.unwrap();
+    }}
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_respawn_diagnostics_withhold_commands() -> TestResult {
+    check_respawn_diagnostics!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_respawn_diagnostics_withhold_commands() -> TestResult {
+    check_respawn_diagnostics!(tokio.await);
+    Ok(())
+}
+
 #[cfg(feature = "blocking")]
 #[test]
 fn blocking_creation_and_respawn_deliver_exact_argv() -> TestResult {
