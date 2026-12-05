@@ -1404,8 +1404,7 @@ async fn a_wait_attached_before_the_send_matches_output_not_its_submitted_echo()
 
 #[tokio::test]
 async fn a_stalled_pane_lookup_after_detach_obeys_the_wait_budget() {
-    use libtmux_tokio::test::{TestServer, retry_until};
-    use std::os::unix::fs::PermissionsExt as _;
+    use libtmux_tokio::test::{TestServer, install_executable_bytes, retry_until};
 
     let guard = TestServer::new().await.expect("tmux starts");
     let Some(guard) = crate::test_support::control_fixture(guard).await else {
@@ -1434,9 +1433,7 @@ async fn a_stalled_pane_lookup_after_detach_obeys_the_wait_budget() {
             .as_os_str(),
     ));
     script.push(" \"$@\"\n");
-    std::fs::write(&executable, script.as_bytes()).expect("write test client");
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))
-        .expect("executable");
+    install_executable_bytes(&executable, script.as_bytes()).expect("install test client");
     let server = libtmux_tokio::Server::builder()
         .socket_path(guard.socket_path())
         .tmux_executable(&executable)
