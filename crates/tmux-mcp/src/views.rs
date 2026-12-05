@@ -14,6 +14,145 @@ use serde::Serialize;
 use crate::caller::Relation;
 use crate::schema::ChannelWaitOutcomeSchema;
 
+/// Fresh release decisions for the existing tmux daemon.
+///
+/// # Examples
+///
+/// An endpoint without a daemon has a null version and empty decision lists.
+///
+/// ```
+/// use serde_json::{json, to_value};
+/// use tmux_mcp::TmuxCapabilities;
+///
+/// let reply = to_value(TmuxCapabilities::from(None))?;
+/// assert_eq!(reply, json!({
+///     "daemon_version": null, "capabilities": [], "workarounds": [],
+/// }));
+/// # Ok::<(), serde_json::Error>(())
+/// ```
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "Fresh release decisions for the existing tmux daemon.")]
+pub struct TmuxCapabilities {
+    /// Observed daemon version, or null when the endpoint has no daemon.
+    pub daemon_version: Option<String>,
+    /// Named feature decisions; empty when no daemon exists.
+    pub capabilities: Vec<TmuxCapability>,
+    /// Exact-release workaround decisions; empty when no daemon exists.
+    pub workarounds: Vec<TmuxWorkaround>,
+}
+
+/// One canonical core feature projected for the observed daemon.
+///
+/// # Examples
+///
+/// Inspect the fallback decision for muting a pane on tmux 3.6.
+///
+/// ```
+/// use libtmux_tokio::{CapabilitySupport, DaemonCapabilities, TmuxVersion};
+/// use tmux_mcp::{TmuxCapabilities, TmuxCapability};
+///
+/// let version = TmuxVersion::parse_output(b"tmux 3.6\n")?;
+/// let report = TmuxCapabilities::from(Some(DaemonCapabilities::from_tmux_version(version)));
+/// let decision: &TmuxCapability = report.capabilities.iter()
+///     .find(|feature| feature.id == "control-pane-off")
+///     .ok_or("control pane decision")?;
+/// assert_eq!(decision.since, "3.7");
+/// assert_eq!(decision.support, CapabilitySupport::Fallback);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One canonical core feature projected for the observed daemon.")]
+pub struct TmuxCapability {
+    /// Stable kebab-case feature identity.
+    pub id: &'static str,
+    /// Human-readable name.
+    pub name: &'static str,
+    /// Behaviour and any fallback or refusal limits.
+    pub summary: &'static str,
+    /// First release whose behaviour libtmux accepts for this feature.
+    pub since: String,
+    /// What libtmux does below the required release.
+    pub handling: libtmux_tokio::CapabilityHandling,
+    /// Availability or fallback for the observed daemon.
+    pub support: libtmux_tokio::CapabilitySupport,
+}
+
+/// One canonical core workaround projected for the observed daemon.
+///
+/// # Examples
+///
+/// The `break-pane` workaround is active on 3.7 and ends at 3.7a.
+///
+/// ```
+/// use libtmux_tokio::{DaemonCapabilities, TmuxVersion};
+/// use tmux_mcp::{TmuxCapabilities, TmuxWorkaround};
+///
+/// for (output, active) in [("tmux 3.7\n", true), ("tmux 3.7a\n", false)] {
+///     let version = TmuxVersion::parse_output(output.as_bytes())?;
+///     let report = TmuxCapabilities::from(Some(DaemonCapabilities::from_tmux_version(version)));
+///     let decision: &TmuxWorkaround = report.workarounds.iter()
+///         .find(|workaround| workaround.id == "break-pane-misnames-windows")
+///         .ok_or("break-pane workaround decision")?;
+///     assert_eq!(decision.broken_in, "3.7");
+///     assert_eq!(decision.fixed_in, "3.7a");
+///     assert_eq!(decision.active, active);
+/// }
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+#[schemars(description = "One canonical core workaround projected for the observed daemon.")]
+pub struct TmuxWorkaround {
+    /// Stable kebab-case workaround identity.
+    pub id: &'static str,
+    /// Human-readable name.
+    pub name: &'static str,
+    /// Defect and libtmux's handling of it.
+    pub summary: &'static str,
+    /// First affected release, inclusive.
+    pub broken_in: String,
+    /// First fixed release, exclusive.
+    pub fixed_in: String,
+    /// Whether the observed daemon falls in the affected interval.
+    pub active: bool,
+}
+
+impl From<Option<libtmux_tokio::DaemonCapabilities>> for TmuxCapabilities {
+    fn from(report: Option<libtmux_tokio::DaemonCapabilities>) -> Self {
+        let Some(report) = report else {
+            return Self {
+                daemon_version: None,
+                capabilities: Vec::new(),
+                workarounds: Vec::new(),
+            };
+        };
+        Self {
+            daemon_version: Some(report.tmux_version().raw().to_owned()),
+            capabilities: report
+                .features()
+                .map(|entry| TmuxCapability {
+                    id: entry.definition.id,
+                    name: entry.definition.name,
+                    summary: entry.definition.summary,
+                    since: entry.definition.since.to_string(),
+                    handling: entry.definition.handling,
+                    support: entry.support,
+                })
+                .collect(),
+            workarounds: report
+                .workarounds()
+                .map(|entry| TmuxWorkaround {
+                    id: entry.definition.id,
+                    name: entry.definition.name,
+                    summary: entry.definition.summary,
+                    broken_in: entry.definition.broken_in.to_string(),
+                    fixed_in: entry.definition.fixed_in.to_string(),
+                    active: entry.active,
+                })
+                .collect(),
+        }
+    }
+}
+
 /// One session, as the protocol sees it.
 #[doc = concat!("\n\n# Examples\n\nCopy the observed window placement into a focus request, and encode a sample hierarchy. This example performs no I/O.\n\n```rust\n", include_str!("../examples/wire_navigation.rs"), "\n```\n")]
 #[derive(Debug, Serialize, schemars::JsonSchema)]
