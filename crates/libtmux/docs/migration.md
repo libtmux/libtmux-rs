@@ -71,6 +71,11 @@ request options apply to one call. Set `bytes_per_stream` to override both
 pipe limits. `RequestTimeout::After` starts at call entry. `RequestTimeout::At`
 shares an absolute deadline across calls.
 
+When all ordinary dispatch slots are busy, blocking `Server::at` returns an
+overload error immediately. A client built with `Server::builder()` waits for
+a slot until the request deadline. Set `DispatchLimits::acquire_timeout` on
+the builder to give that wait a shorter budget.
+
 Call `blocking::Server::close_ordinary` to close admission and drain ordinary
 commands across clones. Call `Server::shutdown` to stop owned ordinary, parked
 and persistent clients. A borrowed control connection keeps its own lifetime.

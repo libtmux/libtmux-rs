@@ -307,6 +307,10 @@ pub struct Server {
 impl Server {
     /// Bind the client to an absolute socket without connecting to it.
     ///
+    /// The default request timeout is five seconds. When all ordinary dispatch
+    /// slots are busy, admission fails immediately. Use [`Self::builder`] to
+    /// configure either limit.
+    ///
     /// # Errors
     ///
     /// Returns an invalid-input error for a relative socket path.
