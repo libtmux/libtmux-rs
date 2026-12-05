@@ -1,102 +1,55 @@
-//! React to what a tmux server does, as it does it.
+//! Watch tmux report a window rename.
 //!
-//! ```console
-//! $ cargo run --example watch --features control-mode
-//! ```
-//!
-//! A control connection carries both commands and notifications from tmux.
+//! Needs tmux 3.7 or newer and the `control-mode` feature.
 
-#![allow(clippy::print_stdout, reason = "an example")]
-
+use std::error::Error;
 use std::time::Duration;
 
 use libtmux_tokio::control::{ControlMode, Event};
-use libtmux_tokio::{Command, Server};
+use libtmux_tokio::{NewSession, Server};
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
-
-    let name = format!("libtmux-watch-{}", std::process::id());
-    server
-        .with_session(name, async |session| watch(&server, session).await)
+async fn demonstrate(server: &Server) -> Result<(), Box<dyn Error>> {
+    let receipt = server
+        .new_session(
+            NewSession::new("work")
+                .window_name("staging")
+                .command("cat"),
+        )
         .await?;
-    server.shutdown().await?;
+    let session = server.inspect_session(&receipt).await?;
+    let mut window = session
+        .active_window()
+        .await?
+        .ok_or("the session has no window")?;
+    let window_id = window.id().clone();
+    let mut control = ControlMode::attach(server, session.id()).await?;
+
+    let outcome = tokio::time::timeout(Duration::from_secs(5), async {
+        window.rename("review").await?;
+        while let Some(event) = control.next_event().await {
+            match event? {
+                Event::WindowRenamed { window, name }
+                    if window == window_id && name.as_bytes() == b"review" =>
+                {
+                    println!("watch: window renamed to {}", name.to_string_lossy());
+                    return Ok::<_, Box<dyn Error>>(());
+                }
+                _ => {}
+            }
+        }
+        Err("the control connection closed before the rename notification".into())
+    })
+    .await;
+    let closed = control.shutdown().await;
+    outcome??;
+    closed?;
     Ok(())
 }
 
-async fn watch(
-    server: &Server,
-    session: &libtmux_tokio::Session,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let control = match ControlMode::attach(server, session.id()).await {
-        Ok(control) => control,
-        Err(error @ libtmux_tokio::Error::UnsupportedCapability { .. }) => {
-            println!("{error}");
-            return Ok(());
-        }
-        Err(error) => return Err(error.into()),
-    };
-    let (commands, mut events) = control.split();
-    println!("one connection to {}", server.socket_path().display());
-
-    let observe = async {
-        let mut seen = 0;
-        while let Some(event) = events.next_event().await {
-            match event? {
-                Event::WindowAdded { window } => println!("  <- window {window} appeared"),
-                Event::WindowRenamed { window, name } => {
-                    println!("  <- window {window} is now {}", name.to_string_lossy());
-                }
-                Event::Exit { .. } => break,
-                _ => continue,
-            }
-            seen += 1;
-            if seen == 2 {
-                return Ok::<_, Box<dyn std::error::Error>>(seen);
-            }
-        }
-        Err("control stream ended before both window events".into())
-    };
-    let change = async {
-        let create = Command::new("new-window")
-            .arg("-d")
-            .arg("-t")
-            .arg(format!("{}:", session.id()))
-            .arg("-n")
-            .arg("built");
-        let rename = Command::new("rename-window")
-            .arg("-t")
-            .arg(format!("{}:=built", session.id()))
-            .arg("renamed");
-        for (name, command) in [("new-window", create), ("rename-window", rename)] {
-            println!("  -> {name}");
-            if !commands.send(command).await?.succeeded() {
-                return Err::<(), Box<dyn std::error::Error>>(
-                    format!("tmux refused {name}").into(),
-                );
-            }
-        }
-        Ok(())
-    };
-    let outcome = tokio::time::timeout(Duration::from_secs(10), async {
-        tokio::try_join!(observe, change)
-    })
-    .await
-    .map_err(Box::<dyn std::error::Error>::from)
-    .and_then(|result| result);
-    drop(commands);
-    match (outcome, events.shutdown().await) {
-        (Ok((seen, ())), Ok(())) => {
-            println!(
-                "{seen} events arrived while those commands were being sent, on the same socket"
-            );
-            Ok(())
-        }
-        (Err(error), Ok(())) => Err(error),
-        (Ok(_), Err(error)) => Err(error.into()),
-        (Err(error), Err(cleanup)) => {
-            Err(format!("{error}. Control shutdown also failed: {cleanup}").into())
-        }
-    }
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let private = Server::private().await?;
+    tokio::time::timeout(Duration::from_secs(10), demonstrate(private.server())).await??;
+    private.shutdown().await?;
+    Ok(())
 }

@@ -14,23 +14,26 @@
 
 use libtmux_tokio::{NewWindowOptions, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let private = Server::private().await?;
+    let server = private.server();
     println!("server on {}", server.socket_path().display());
 
     let pid = std::process::id();
-    server
+    let outcome = server
         .with_session(format!("libtmux-home-{pid}"), async |home| {
             server
                 .with_session(format!("libtmux-elsewhere-{pid}"), async |elsewhere| {
-                    recover(&server, home, elsewhere).await
+                    recover(server, home, elsewhere).await
                 })
                 .await?;
             Ok::<_, Box<dyn std::error::Error>>(())
         })
-        .await?;
-    server.shutdown().await?;
+        .await;
+
+    outcome?;
+    private.shutdown().await?;
     Ok(())
 }
 

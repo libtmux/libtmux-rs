@@ -730,7 +730,7 @@
     "crates/libtmux-macros/src/lib.rs": "51e54679ec919569f28a5647d3b77b32870668204af97db04ca5f0033f8d9b04",
     "crates/libtmux-macros/src/model.rs": "6fb47206bc26064760470cee8d750424bfd64129f80efe7983960ecd105da68f",
     "crates/libtmux-macros/src/parse.rs": "8048b172d9e7e933cd6a65d151c5a889641f05b6d84a85fd24d5c54983278470",
-    "crates/libtmux-tokio/Cargo.toml": "82dff273597c431bb62405000560e16a9dd210693795414f5e187efffbc4ed8f",
+    "crates/libtmux-tokio/Cargo.toml": "bc45a60b54db020ebfa3420e9ac78cf52c336dfccc970ee5dfd76881b012c8b3",
     "crates/libtmux-tokio/src/capabilities.rs": "17d0b7cb55b05a6fd6a1e31e170850e6d5646585bbdc22411996bb872a09ed31",
     "crates/libtmux-tokio/src/client.rs": "87ba0239f5d3dc5bdc040d24cacb8cd7834ffeaa46fa2a7909bd7c9ef5390d44",
     "crates/libtmux-tokio/src/command.rs": "9d4f10545f109902ac7e5b9fb6ce62124345cd00869f76b191ff666b10347b19",

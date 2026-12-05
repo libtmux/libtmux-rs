@@ -54,6 +54,7 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
 # pane does and is handed this script's server by name, and `socket` for one
 # that takes the fixture socket as a command-line argument. `copied` runs the example binary retained at build time.
+# `line` requires the expected text to match a complete output line.
 #
 # The column before it is what the example must print, and it answers two
 # questions a leak check cannot.
@@ -70,22 +71,25 @@ DEV_ROOT = Path("/tmp/libtmux-rs-dev")
 # matched nothing every time; `scratch` printed a line count and none of the
 # session it built. Naming what each is for makes that a failure.
 TABLE = """
-libtmux-tokio | api_construction | query | | | construction: private daemon started by new_session
-libtmux-tokio | api_listings | query | | | listings: 1 session, 2 windows, 2 panes
-libtmux-tokio | api_creation | query | | | creation: 2 windows, 4 panes
-libtmux-tokio | api_query | query | | | query: prod-api
-libtmux-tokio | api_cardinality | query | | | cardinality: none, one, multiple
-libtmux-tokio | api_input | query | | | input: C-c is text
-libtmux-tokio | api_capture | query | | | capture: first line, second line
+libtmux-tokio | api_construction | query | | | construction: private daemon started by new_session | line
+libtmux-tokio | api_listings | query | | | listings: 1 session, 2 windows, 2 panes | line
+libtmux-tokio | api_creation | query | | | creation: 2 windows, 4 panes | line
+libtmux-tokio | api_rename | | | | rename: staging became review | line
+libtmux-tokio | api_move | | | | move: logs at review:3 | line
+libtmux-tokio | api_layout | | | | layout: two side-by-side panes | line
+libtmux-tokio | api_query | query | | | query: prod-api | line
+libtmux-tokio | api_cardinality | query | | | cardinality: none, one, multiple | line
+libtmux-tokio | api_input | query | | | input: C-c is text | line
+libtmux-tokio | api_capture | query | | | capture: first line, second line | line
 libtmux-tokio | inspect  |                                               |    |               | examples | pane
 libtmux-tokio | find     | query                                         | sh |               | in window | pane
 libtmux-tokio | scratch  |  |    |               | hello from tmux
 libtmux-tokio | sweep    | test-support                                  |    |               | fixture
-libtmux-tokio | watch    | control-mode |    |               | on the same socket | control
+libtmux-tokio | watch    | control-mode |    |               | watch: window renamed to review | control line
 libtmux-tokio | matrix   | plan,control-mode,query |    |               | every mode built the same thing: true
 libtmux-tokio | orchestrate |  |    |               | 3 of 3 jobs finished
 libtmux-tokio | recover  |  |    |               | is_object_gone: false
-libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
+libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied line
 libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
 libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
 libtmux | owned_program | tokio | | | owned program | socket copied
@@ -141,6 +145,11 @@ class Row:
 
     def needs_word(self, word: str) -> bool:
         return word in self.needs.split()
+
+    def matches_output(self, output: str) -> bool:
+        if self.needs_word("line"):
+            return self.expect in output.splitlines()
+        return self.expect in output
 
 
 def parse_table(text: str) -> list[Row]:
@@ -259,6 +268,7 @@ class Fixture:
         self.executable = self.environ.get("LIBTMUX_TEST_TMUX", "tmux")
         self.directory = directory
         self.socket = directory / "server.sock"
+        self.tempdir = directory / "tmp"
         self.tmux_value = ""
         self.version = ""
         self.examples: dict[str, Path] = {}
@@ -279,6 +289,7 @@ class Fixture:
         # whose owner is gone left it behind. `just fixture-root` decides the
         # same way.
         (self.directory / "owner").write_text(f"{os.getpid()}\n")
+        self.tempdir.mkdir(mode=0o700)
         # `inspect` and `find` read `$TMUX`, which is how a process inside a
         # pane finds the server it belongs to. Handing them a socket this
         # script owns keeps them off the reader's own server while still
@@ -313,6 +324,14 @@ class Fixture:
             time.sleep(0.05)
         raise RuntimeError(f"server still listening; retained {self.directory}")
 
+    def finish(self) -> None:
+        self.stop()
+        if self.tempdir.is_dir() and any(
+            entry.is_dir() or entry.is_socket() for entry in self.tempdir.iterdir()
+        ):
+            raise RuntimeError(f"example left a socket or directory in {self.tempdir}")
+        shutil.rmtree(self.directory)
+
 
 def cargo_run(row: Row, fixture: Fixture) -> list[str]:
     """The `cargo run` command for a row; its environment is `run_environment`."""
@@ -332,6 +351,7 @@ def cargo_run(row: Row, fixture: Fixture) -> list[str]:
 def run_environment(row: Row, fixture: Fixture) -> dict[str, str]:
     """`cargo run`, naming the fixture server for a `pane` example and no other."""
     environ = clean_environment(os.environ)
+    environ["TMPDIR"] = str(fixture.tempdir)
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
     if row.needs_word("pane"):
         environ["LIBTMUX_SANDBOX_TMUX"] = fixture.tmux_value
@@ -514,12 +534,11 @@ def main() -> int:
                     print(
                         "\n".join(out.read_text(errors="replace").splitlines()[:5]), file=sys.stderr
                     )
-            elif row.expect and row.expect not in out.read_text(errors="replace"):
+            elif row.expect and not row.matches_output(out.read_text(errors="replace")):
                 print(f"did not print {row.expect}", file=sys.stderr)
                 failures.append(row.key.replace("|", "/"))
     finally:
-        fixture.stop()
-        shutil.rmtree(run_dir)
+        fixture.finish()
 
     leaked = [str(entry) for entry in abandoned(DEV_ROOT)]
     status = 0

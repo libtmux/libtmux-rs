@@ -69,6 +69,59 @@ def test_only_a_pane_example_is_handed_the_fixture_server(tmp_path: Path) -> Non
     assert "LIBTMUX_SANDBOX_TMUX" not in run_examples.run_environment(plain, fixture)
 
 
+def test_portable_examples_get_the_runners_private_temp_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TMPDIR", "/ambient/tmp")
+    fixture = run_examples.Fixture(tmp_path)
+    (row,) = run_examples.parse_table("libtmux-tokio | api_input | | | | input\n")
+    assert run_examples.run_environment(row, fixture)["TMPDIR"] == str(tmp_path / "tmp")
+
+
+def test_example_leftovers_survive_the_cleanup_for_inspection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "example-run"
+    leftovers = run_dir / "tmp" / "unremoved"
+    leftovers.mkdir(parents=True)
+    fixture = run_examples.Fixture(run_dir)
+    monkeypatch.setattr(fixture, "stop", lambda: None)
+    with pytest.raises(RuntimeError, match="example left a socket or directory"):
+        fixture.finish()
+    assert leftovers.is_dir()
+
+
+def test_launcher_lock_files_do_not_count_as_example_leftovers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run_dir = tmp_path / "example-run"
+    fixture = run_examples.Fixture(run_dir)
+    fixture.tempdir.mkdir(parents=True)
+    (fixture.tempdir / "uv-fixture.lock").touch()
+    monkeypatch.setattr(fixture, "stop", lambda: None)
+    fixture.finish()
+    assert not run_dir.exists()
+
+
+def test_api_manifests_name_the_output_ci_requires() -> None:
+    rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
+    for crate in ("libtmux", "libtmux-tokio"):
+        manifest = run_examples.ROOT / "crates" / crate / "examples/api/manifest.json"
+        for example in json.loads(manifest.read_text())["examples"]:
+            key = f"{crate}|{example['cargoExample']}"
+            assert rows[key].expect == example["expectedOutput"], key
+            assert rows[key].needs_word("line"), key
+
+
+def test_watch_requires_the_announced_window_name_on_a_complete_line() -> None:
+    rows = {row.example: row for row in run_examples.parse_table(run_examples.TABLE)}
+    watch = rows["watch"]
+    assert watch.matches_output(f"ready\n{watch.expect}\n")
+    assert not watch.matches_output(f"{watch.expect}-later\n")
+    assert not watch.matches_output(f"previous {watch.expect}\n")
+    assert rows["scratch"].matches_output("saved hello from tmux in the pane\n")
+
+
 def test_a_cargo_example_command_names_its_crate_features_and_arguments(tmp_path: Path) -> None:
     (row,) = run_examples.parse_table("libtmux | find | query | sh | | in window | pane\n")
     command = run_examples.cargo_run(row, run_examples.Fixture(tmp_path))

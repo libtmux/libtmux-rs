@@ -1,19 +1,14 @@
 //! Build a throwaway session, use it, and leave nothing behind.
-//!
-//! ```console
-//! $ cargo run --example scratch
-//! ```
 
 use std::time::Duration;
 
 use libtmux_tokio::{NewWindowOptions, PaneWait, Server, SplitDirection, SplitOptions};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let private = Server::private().await?;
+    let server = private.server();
 
-    // The scope kills the session whether the body succeeds or fails, so a
-    // failure partway through does not leave a session behind.
     println!("server on {}", server.socket_path().display());
 
     let output = server
@@ -32,39 +27,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .await?;
                 println!("  split it: {} panes", window.panes().await?.len());
 
-                // A window always has an active pane, but saying so with a panic
-                // would be a worse example than handling it.
-                let Some(pane) = window.active_pane().await? else {
-                    return Ok(0);
-                };
+                let pane = window
+                    .active_pane()
+                    .await?
+                    .ok_or("the window has no pane")?;
                 println!("  typing into {}", pane.id());
-                pane.send_line("printf 'hello from tm''ux\\n'").await?;
+                pane.send_line("printf 'hello from %s\\n' tmux").await?;
 
-                // tmux runs the shell asynchronously, so wait for the output
-                // rather than sleeping and hoping. The outcome is checked because
-                // a wait that reached its deadline still returns successfully.
-                match pane
+                if pane
                     .wait_for_text("hello from tmux", Duration::from_secs(5))
                     .await?
+                    != PaneWait::Arrived
                 {
-                    PaneWait::Arrived => println!("  the pane printed it"),
-                    other => println!("  gave up: {other:?}"),
+                    return Err("the pane did not print the greeting".into());
                 }
 
-                // region: capture
                 let lines = pane.capture().await?;
                 for line in lines.iter().filter(|line| !line.as_bytes().is_empty()) {
                     println!("  | {}", line.to_string_lossy());
                 }
-                // endregion
 
                 Ok::<_, Box<dyn std::error::Error>>(lines.len())
             },
         )
-        .await?;
+        .await;
 
-    println!("captured {output} lines, then the scope killed the session");
-
-    server.shutdown().await?;
+    let count = output?;
+    private.shutdown().await?;
+    println!("captured {count} lines");
     Ok(())
 }

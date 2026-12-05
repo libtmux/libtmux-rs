@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use libtmux_tokio::{NewSession, Server};
 
-type ExampleError = Box<dyn Error>;
+type ExampleError = Box<dyn Error + Send + Sync>;
 
 fn check(condition: bool, message: &str) -> Result<(), ExampleError> {
     if condition {
@@ -37,24 +37,24 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), ExampleError> {
-    let root = std::path::Path::new("/tmp/libtmux-rs-dev");
-    std::fs::create_dir_all(root)?;
+    // Use a private socket so this program never touches a tmux you already run.
     let directory = tempfile::Builder::new()
-        .prefix("api-construction-")
         .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in(root)?;
-    std::fs::write(
-        directory.path().join("owner"),
-        std::process::id().to_string(),
-    )?;
+        .tempdir()?;
     let server = Server::builder()
         .socket_path(directory.path().join("tmux.sock"))
         .config_file("/dev/null")
         .default_timeout(Duration::from_secs(5))
         .build()?;
-    let outcome = tokio::time::timeout(Duration::from_secs(10), demonstrate(&server)).await;
+    // Keep the cold socket available for cleanup if the demonstration panics.
+    let client = server.clone();
+    let outcome = tokio::spawn(async move {
+        tokio::time::timeout(Duration::from_secs(10), demonstrate(&client)).await??;
+        Ok::<(), ExampleError>(())
+    })
+    .await;
 
-    // Stop the owned daemon before closing the client executor.
+    // Stop the tmux server this program started, then release the client.
     let killed = server.kill().await;
     let closed = server.shutdown().await;
     let cleanup_failed = killed.is_err() || closed.is_err();
@@ -62,23 +62,26 @@ async fn main() -> Result<(), ExampleError> {
     match outcome {
         Ok(Ok(())) => {}
         Ok(Err(error)) => failures.push(format!("example failed: {error}")),
-        Err(error) => failures.push(format!("example deadline: {error}")),
+        Err(error) => failures.push(format!("example task failed: {error}")),
     }
     if let Err(error) = killed {
-        failures.push(format!("daemon cleanup: {error}"));
+        failures.push(format!("could not stop tmux: {error}"));
     }
     if let Err(error) = closed {
-        failures.push(format!("executor cleanup: {error}"));
+        failures.push(format!("could not close the client: {error}"));
     }
     if cleanup_failed {
         let retained = directory.keep();
-        failures.push(format!("inspect retained directory {}", retained.display()));
+        failures.push(format!(
+            "left the temporary directory at {}",
+            retained.display()
+        ));
     } else if let Err(error) = directory.close() {
-        failures.push(format!("directory cleanup: {error}"));
+        failures.push(format!("could not remove the temporary directory: {error}"));
     }
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(failures.join("; ").into())
+        Err(failures.join(". ").into())
     }
 }

@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -110,6 +111,38 @@ def test_the_witness_lane_pins_the_broken_release_between_the_two_it_needs() -> 
 def test_a_workspace_contract_has_no_refusal_steps() -> None:
     with pytest.raises(ValueError, match="not a refusal contract"):
         harness.refusal_steps("workspace", BINARY, CURRENT, NEWER, CONTROL_CLIENT)
+
+
+@pytest.mark.parametrize(("tag", "examples"), [("3.4", False), ("3.8", True)])
+def test_pinned_3_8_runs_the_examples(
+    tag: str, examples: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lanes = load_lanes(harness.MANIFEST)
+    runner = harness.Harness(lanes, Path("/b"), "unused")
+    runs: list[Mapping[str, str]] = []
+
+    def fake_run(
+        argv: Sequence[str],
+        *,
+        cwd: Path | None = None,
+        env: Mapping[str, str] | None = None,
+        capture: bool = False,
+    ) -> str:
+        if list(argv) == ["tmux", "-V"]:
+            return f"tmux {tag}"
+        if "--list" in argv:
+            return "\n".join(harness.REQUIRED_FAMILIES)
+        if any(arg.endswith("/run_examples.py") for arg in argv):
+            assert cwd == harness.ROOT and env is not None
+            runs.append(env)
+        return ""
+
+    monkeypatch.setattr(harness, "run", fake_run)
+    runner.run_workspace(tag, runner.lanes[tag], runner.binary(tag))
+    assert len(runs) == int(examples)
+    if examples:
+        assert runs[0]["LIBTMUX_TEST_TMUX"] == str(BINARY)
+        assert runs[0]["PATH"].split(os.pathsep)[0] == str(BINARY.parent)
 
 
 def test_only_the_minimum_and_the_safe_buffer_releases_provide_a_variable() -> None:

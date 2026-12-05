@@ -67,6 +67,33 @@
       "expectedOutput": "creation: 2 windows, 4 panes"
     },
     {
+      "id": "rust-rename",
+      "title": "Rename a window",
+      "description": "Rename the staging window and confirm the new name still has its original window ID.",
+      "sourceFile": "crates/libtmux-tokio/examples/api_rename.rs",
+      "cargoExample": "api_rename",
+      "targets": ["libtmux_tokio::Window::rename"],
+      "expectedOutput": "rename: staging became review"
+    },
+    {
+      "id": "rust-move",
+      "title": "Move a window to another session",
+      "description": "Move the logs window to index 3 in the review session and check that its pane moved with it.",
+      "sourceFile": "crates/libtmux-tokio/examples/api_move.rs",
+      "cargoExample": "api_move",
+      "targets": ["libtmux_tokio::WindowLink::move_to"],
+      "expectedOutput": "move: logs at review:3"
+    },
+    {
+      "id": "rust-layout",
+      "title": "Arrange panes side by side",
+      "description": "Select the even-horizontal layout and inspect the positions and dimensions of the two panes.",
+      "sourceFile": "crates/libtmux-tokio/examples/api_layout.rs",
+      "cargoExample": "api_layout",
+      "targets": ["libtmux_tokio::Window::select_layout", "libtmux_core::Layout"],
+      "expectedOutput": "layout: two side-by-side panes"
+    },
+    {
       "id": "rust-query",
       "title": "Filter snapshots with typed fields",
       "description": "Match a session name prefix without changing the source snapshot.",

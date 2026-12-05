@@ -29,9 +29,10 @@ const JOBS: [(&str, &str); 3] = [
     ("lint", "printf 'no findings\\n'"),
 ];
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    let private = Server::private().await?;
+    let server = private.server();
     let tmux = server
         .resolved_tmux_executable()
         .ok_or("tmux was not found on PATH")?;
@@ -97,10 +98,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Ok::<_, libtmux_tokio::Error>(finished)
             },
         )
-        .await?;
+        .await;
 
+    let finished = finished?;
+    private.shutdown().await?;
     println!("{finished} of {} jobs finished", JOBS.len());
-
-    server.shutdown().await?;
     Ok(())
 }

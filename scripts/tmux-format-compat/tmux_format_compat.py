@@ -48,6 +48,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / ".github" / "ci-matrix.txt"
 REQUIRE_TESTS = ROOT / "scripts" / "require-tests" / "require_tests.py"
 FORMAT_COVERAGE = ROOT / "scripts" / "format-coverage.py"
+RUN_EXAMPLES = ROOT / "scripts" / "run-examples" / "run_examples.py"
 DEFAULT_REPOSITORY = "https://github.com/tmux/tmux.git"
 LOCALE = {"LC_ALL": "C.UTF-8"}
 REQUIRED_FAMILIES = (
@@ -442,6 +443,12 @@ class Harness:
         for family in REQUIRED_FAMILIES:
             require_family(listing, family)
         run([*compat, "real_tmux_compat_", "--", "--test-threads=1"], cwd=ROOT, env=environment)
+        if tag == "3.8":
+            run(
+                [sys.executable, str(RUN_EXAMPLES)],
+                cwd=ROOT,
+                env={**environment, "PATH": lane_path},
+            )
 
 
 def preflight() -> None:

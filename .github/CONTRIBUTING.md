@@ -476,6 +476,8 @@ the native public API inventory. It rejects missing programs, duplicate or
 unknown targets, hidden source helpers and incomplete file boundaries.
 `just examples` executes these programs along with the other shipped examples;
 the manifest check alone does not establish native execution.
+The pinned tmux 3.8 compatibility lane runs `just examples`' runner
+so the control examples execute even when the main check uses an older tmux.
 
 The gates worth explaining:
 

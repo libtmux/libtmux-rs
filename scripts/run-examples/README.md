@@ -20,6 +20,10 @@ one crate's `native_workflow` with the other's.
 Before the table, the script runs `inspect` with every variable that selects a
 server aimed at the fixture and requires that it finds none.
 
+`TMPDIR` is private to the run. An example that starts its own server can
+use the standard temporary-directory API. The runner reports any socket
+or directory the example leaves there and retains the run for inspection.
+
 `just examples` runs it, and so does `just check` in CI.
 
 ```console

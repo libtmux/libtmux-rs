@@ -21,6 +21,9 @@ build. The `compat` CI job takes its lanes from `scripts/ci-plan`. The shared
 binary only, so it does not keep these commit pins, and the `format-catalog`
 lane needs the source tree.
 
+The pinned tmux 3.8 lane runs the executable example gate too. This
+exercises the control examples when the main check uses an older tmux.
+
 `just compat` runs it. It is slow, builds every lane it is given and needs
 Linux, a `C.UTF-8` locale and `uv`.
 

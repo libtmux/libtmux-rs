@@ -128,7 +128,7 @@ def test_archived_guides_preserve_reader_setup_and_source(tmp_path: Path) -> Non
     source = b'fn main() { println!("compiled guide"); }\n'
     (examples / "api_read.rs").write_bytes(source)
     (examples / "api/consumer.toml").write_text(
-        '[dependencies]\nlibtmux-tokio = { path = "checkout", features = ["query"] }\n'
+        '[dependencies]\nlibtmux-tokio = { version = "=0.2.0-alpha.1", features = ["query"] }\n'
     )
     manifest = examples / "api/manifest.json"
     entry = {
@@ -141,7 +141,11 @@ def test_archived_guides_preserve_reader_setup_and_source(tmp_path: Path) -> Non
     project = tmp_path / "reader"
     programs = clients.prepare_guide_readers(project, staged)
     package = tomllib.loads((project / "Cargo.toml").read_text())
-    assert package["dependencies"]["libtmux-tokio"] == {"path": str(crate), "features": ["query"]}
+    assert package["dependencies"]["libtmux-tokio"] == {
+        "version": "=0.2.0-alpha.1",
+        "features": ["query"],
+    }
+    assert package["patch"]["crates-io"]["libtmux-tokio"] == {"path": str(crate)}
     assert programs["api_read"][0].read_bytes() == source
 
     manifest.write_text(json.dumps({"examples": [{**entry, "sourceFile": "crates/other.rs"}]}))

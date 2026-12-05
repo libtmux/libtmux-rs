@@ -63,6 +63,15 @@ name = "api_listings"
 name = "api_creation"
 
 [[example]]
+name = "api_rename"
+
+[[example]]
+name = "api_move"
+
+[[example]]
+name = "api_layout"
+
+[[example]]
 name = "api_query"
 required-features = ["query"]
 

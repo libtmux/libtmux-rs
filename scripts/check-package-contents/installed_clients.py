@@ -500,12 +500,6 @@ def prepare_guide_readers(
     binaries = project / "src/bin"
     binaries.mkdir(parents=True)
     manifest = (examples / "api/consumer.toml").read_text()
-    path = tomllib.loads(manifest)["dependencies"]["libtmux-tokio"]["path"]
-    # Keep the guide's feature selection and supporting dependencies. Its
-    # source checkout is supplied here by the unpacked crate.
-    manifest = manifest.replace(json.dumps(path), json.dumps(str(crate)))
-    if tomllib.loads(manifest)["dependencies"]["libtmux-tokio"]["path"] != str(crate):
-        raise ValueError("the guide manifest did not resolve the staged Tokio crate")
     (project / "Cargo.toml").write_text(manifest + "\n" + registry_patches(staged))
     programs = {}
     for entry in entries:
