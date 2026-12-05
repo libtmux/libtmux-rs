@@ -976,7 +976,6 @@ impl OrdinaryVersionProbe {
 
     /// Request one marked release report from the native command inventory.
     #[doc(hidden)]
-    #[must_use]
     pub fn query_command(&self) -> crate::Command {
         crate::Command::new("list-commands")
             .arg("-F")
