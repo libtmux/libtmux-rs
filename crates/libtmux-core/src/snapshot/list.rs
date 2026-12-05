@@ -1,6 +1,7 @@
 //! Lists of owned tmux observations.
 
 use std::collections::HashSet;
+#[cfg(any(unix, windows))]
 use std::ffi::OsString;
 use std::fmt;
 use std::marker::PhantomData;
@@ -10,7 +11,9 @@ use super::{
     hydrate_pane_info, hydrate_session_info, hydrate_window_info,
 };
 use crate::formats::{FormatCodecError, FormatPlan, ListProfile, ParsedRow};
-use crate::{Command, CommandChain, CommandKind, CreationNonce, Error, TmuxVersion};
+#[cfg(any(unix, windows))]
+use crate::{Command, CommandChain};
+use crate::{CommandKind, CreationNonce, Error, TmuxVersion};
 
 mod sealed {
     pub trait Sealed {}
@@ -119,6 +122,7 @@ impl<S: Snapshot> SnapshotList<S> {
 
     /// Prepare an ordinary non-starting client and check the version in its command queue.
     #[must_use]
+    #[cfg(any(unix, windows))]
     pub fn arguments(&self) -> Vec<OsString> {
         let mut command = Command::new(S::COMMAND.to_string());
         if matches!(S::PROFILE, ListProfile::Windows | ListProfile::Panes) {

@@ -1,6 +1,7 @@
 use crate::CommandSummary;
 use std::borrow::Cow;
 use std::fmt;
+#[cfg(unix)]
 use std::os::unix::process::ExitStatusExt as _;
 use std::process::ExitStatus;
 
@@ -37,7 +38,10 @@ impl ProcessStatus {
         Self {
             success: status.success(),
             code: status.code(),
+            #[cfg(unix)]
             signal: status.signal(),
+            #[cfg(not(unix))]
+            signal: None,
         }
     }
 
@@ -276,15 +280,14 @@ pub fn validate_argv<'a>(
     args: impl IntoIterator<Item = &'a std::ffi::OsStr>,
     subcommand_index: usize,
 ) -> Result<(), super::Error> {
-    use std::os::unix::ffi::OsStrExt as _;
-    if executable.as_bytes().contains(&0) {
+    if executable.as_encoded_bytes().contains(&0) {
         return Err(super::Error::invalid_command_input(
             request_id.get(),
             "tmux executable",
         ));
     }
     for (index, arg) in args.into_iter().enumerate() {
-        if arg.as_bytes().contains(&0) {
+        if arg.as_encoded_bytes().contains(&0) {
             let field = match index.cmp(&subcommand_index) {
                 std::cmp::Ordering::Less => "tmux global argument",
                 std::cmp::Ordering::Equal => "tmux subcommand",

@@ -38,19 +38,24 @@ pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, qu
 
 /// Command encoding and reply decoding for transport implementers.
 ///
-/// Encode a literal operand before passing it to the tmux executable:
+/// Inspect a session request's logical arguments before encoding them.
 ///
 /// ```
-/// use libtmux::protocol::argv_operand;
-/// use std::ffi::OsStr;
+/// use libtmux::{NewSession, protocol::OperandKind};
 ///
-/// assert_eq!(argv_operand(OsStr::new("done;")), OsStr::new(r"done\;"));
+/// let request = NewSession::new("work").command("exec /bin/sh");
+/// let operands = request.operands(NewSession::RECEIPT_FORMAT);
+/// assert_eq!(
+///     operands.last().map(|operand| operand.kind()),
+///     Some(OperandKind::Sensitive),
+/// );
 /// ```
 pub mod protocol {
+    #[cfg(any(unix, windows))]
+    pub use libtmux_core::argv_operand;
     pub use libtmux_core::{
         Capture, CreationNonce, ObservePane, Operand, OperandKind, OrdinaryGenerationProbe,
-        OrdinaryPaneObservation, OrdinaryPaneProbe, OrdinaryVersionProbe, Reply, argv_operand,
-        control,
+        OrdinaryPaneObservation, OrdinaryPaneProbe, OrdinaryVersionProbe, Reply, control,
     };
 }
 

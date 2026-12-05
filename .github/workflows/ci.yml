@@ -118,6 +118,12 @@ jobs:
           update: "true"
           args: install --yes --no-install-recommends tmux
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        with:
+          target: wasm32-unknown-unknown
+      - name: Compile offline values for WebAssembly
+        run: |
+          cargo check --locked --target wasm32-unknown-unknown --no-default-features -p libtmux-core -p libtmux -p libtmux-macros
+          cargo check --locked --target wasm32-unknown-unknown --no-default-features -p libtmux --features query,plan
       - uses: taiki-e/install-action@v2
         with:
           tool: uv

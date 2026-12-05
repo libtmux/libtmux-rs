@@ -132,6 +132,12 @@ fields and gives you its live `Session` handle.
 If a hook fails after creating the session, the client error’s
 `creation_receipt()` can still give you the created objects' IDs so you can inspect or clean them up.
 
+## Use core without a daemon
+
+`libtmux-core` builds for `wasm32-unknown-unknown` and provides identifiers,
+snapshots and wire decoding without a tmux process. Enable `query` for typed
+filters. The native clients require Unix and a tmux executable.
+
 ## Check an option offline
 
 The shared [option definitions][options-source] say where an option belongs

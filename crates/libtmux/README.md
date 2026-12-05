@@ -32,6 +32,12 @@ Enable `plan` to run a plan through that client. For async applications, enable
 keys and creation receipts. Disabling default features leaves the shared
 domain types available on their own.
 
+To read recorded pane and session data in a WebAssembly application, disable
+the default client with `default-features = false`. Shared IDs, snapshots and
+wire decoders build for `wasm32-unknown-unknown`. Enable `query` for typed
+filters or `plan` for in-memory plan descriptions. Running tmux requires a
+native Unix client.
+
 ## Create and clean a session
 
 Add `libtmux` to use the default blocking client.

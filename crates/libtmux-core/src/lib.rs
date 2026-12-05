@@ -63,7 +63,9 @@ pub use layout::Layout;
 pub use limits::{ControlClientLimits, ControlLimits, DispatchLimits, OutputLimits};
 pub use new_session::NewSession;
 pub use new_window::{NewWindow, WindowPlacement};
-pub use operand::{Operand, OperandKind, argv_operand};
+#[cfg(any(unix, windows))]
+pub use operand::argv_operand;
+pub use operand::{Operand, OperandKind};
 #[doc(hidden)]
 pub use ordinary_capture::OrdinaryCapturePrefix;
 pub use ordinary_creation::CreationNonce;

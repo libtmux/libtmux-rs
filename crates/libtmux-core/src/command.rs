@@ -49,6 +49,7 @@ impl CommandArg {
         }
     }
 
+    #[cfg(any(unix, windows))]
     fn lower(&self) -> OsString {
         crate::argv_operand(&self.value)
     }
@@ -330,6 +331,7 @@ impl Command {
     /// Every token passes through [`crate::argv_operand`], so no argument a
     /// caller supplied can reach tmux as a separator.
     #[doc(hidden)]
+    #[cfg(any(unix, windows))]
     pub fn extend_argv(&self, argv: &mut Vec<OsString>) {
         argv.push(self.subcommand.lower());
         argv.extend(self.arguments.iter().map(CommandArg::lower));
@@ -549,6 +551,7 @@ impl CommandChain {
     /// Render the whole chain as one argv, separators included.
     #[doc(hidden)]
     #[must_use]
+    #[cfg(any(unix, windows))]
     pub fn into_argv(self, global_argv: &[OsString]) -> (Vec<OsString>, usize) {
         let mut argv = Vec::with_capacity(global_argv.len() + 2 * self.command_count());
         argv.extend_from_slice(global_argv);

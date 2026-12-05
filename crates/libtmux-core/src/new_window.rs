@@ -1,7 +1,9 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
-use crate::{Command, CreationNonce, SessionKey, TmuxArg};
+use crate::{Command, TmuxArg};
+#[cfg(any(unix, windows))]
+use crate::{CreationNonce, SessionKey};
 
 /// A detached window request shared by plans and native clients.
 ///

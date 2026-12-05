@@ -1,3 +1,4 @@
+#[cfg(any(unix, windows))]
 use std::ffi::OsString;
 
 use crate::{
@@ -125,6 +126,7 @@ impl ControlProbe {
 
     /// Encode a non-starting ordinary client for the same metadata challenge.
     #[must_use]
+    #[cfg(any(unix, windows))]
     pub fn arguments(&self) -> Vec<OsString> {
         let mut arguments = vec![OsString::from("-N")];
         self.command().extend_argv(&mut arguments);

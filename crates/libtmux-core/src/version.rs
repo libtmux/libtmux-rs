@@ -733,6 +733,7 @@ impl TmuxVersion {
     /// This is shared implementation support for the native drivers.
     #[doc(hidden)]
     #[must_use]
+    #[cfg(any(unix, windows))]
     pub fn fence_ordinary_argv(
         &self,
         mut arguments: Vec<std::ffi::OsString>,

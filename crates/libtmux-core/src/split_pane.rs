@@ -1,7 +1,9 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
-use crate::{Command, CreationNonce, PaneKey, SplitDirection, TmuxArg, WindowKey};
+use crate::{Command, SplitDirection, TmuxArg};
+#[cfg(any(unix, windows))]
+use crate::{CreationNonce, PaneKey, WindowKey};
 
 /// A detached pane split shared by plans and native clients.
 ///
