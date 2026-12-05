@@ -106,6 +106,31 @@ macro_rules! option_bytes {
             assert!(native_equal(socket, &target, source, dest), "{source} keeps its stored bytes");
         }
 
+        seed(socket, &target, "@observed", literal);
+        tmux(
+            socket,
+            &[
+                "set-hook",
+                "-t",
+                &target,
+                "after-show-options",
+                "set-option @observed changed",
+            ]
+            .map(OsStr::new),
+        );
+        assert_eq!(
+            session.typed_option("@observed")$(.$wait)?.unwrap(),
+            Some(TmuxText::from_bytes(literal).into()),
+        );
+        assert_eq!(
+            session.typed_option("@observed")$(.$wait)?.unwrap(),
+            Some("changed".into()),
+        );
+        tmux(
+            socket,
+            &["set-hook", "-u", "-t", &target, "after-show-options"].map(OsStr::new),
+        );
+
         // Use both escape alphabets, quoting, whitespace and a trailing LF.
         let mixed = b" \x1b\"\x81\r$PANE\\$PANE # literal\\033\t\n";
         let name = "@palette$VAR with space*";
