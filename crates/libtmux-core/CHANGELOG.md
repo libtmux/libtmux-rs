@@ -4,7 +4,13 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
-No entries for `libtmux-core`.
+### Changed
+
+- **Breaking.** Read `CapabilityDefinition`, `WorkaroundDefinition`,
+  `CapabilityStatus` and `WorkaroundStatus` through accessors such as
+  `id()` and `support()`. Obtain definitions and statuses from the
+  registry and the daemon report. The documentation manifest carries the
+  error names, API paths and command flags. (#251)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
