@@ -71,6 +71,9 @@ version to avoid one.
   from blocking and Tokio command diagnostics. (#275)
 - Daemon discovery preserves tmux's error when it names a different
   socket whose path starts with the requested socket path. (#259)
+- Pane waits in the blocking and Tokio clients retry a confirmation
+  when tmux closes its client during shutdown. They return
+  `PaneWait::Dead` after the endpoint confirms the daemon has gone. (#278)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
