@@ -637,6 +637,55 @@ fn snapshots_keep_the_observed_session_name_and_count_a_linked_window_once() {
 }
 
 #[test]
+fn hierarchy_panes_keep_their_window_link_placement() {
+    use crate::{NewWindowOptions, Pane, SplitDirection};
+
+    let fixture = Fixture::new();
+    fixture.checked(["new-session", "-d", "-s", "borrower", "sleep 30"]);
+    let origin = fixture.server.session("fixture").unwrap().unwrap();
+    let borrower = fixture.server.session("borrower").unwrap().unwrap();
+    let shared = origin
+        .new_window(NewWindowOptions::new("shared").index(7).command("sleep 30"))
+        .unwrap();
+    shared.split(SplitDirection::Below).unwrap();
+    let physical_panes = shared.panes().unwrap();
+    let keys: Vec<_> = physical_panes.iter().map(Pane::key).collect();
+    assert_eq!(keys.len(), 2);
+
+    for index in [7, 8] {
+        shared.link_to(&borrower, Some(index)).unwrap();
+    }
+
+    let tree = fixture.server.hierarchy().unwrap();
+    for (session, indexes) in [(&origin, &[7][..]), (&borrower, &[7, 8][..])] {
+        let branch = tree
+            .iter()
+            .find(|branch| branch.session.key() == session.key())
+            .unwrap();
+        let links: Vec<_> = branch
+            .windows
+            .iter()
+            .filter(|built| built.window.key() == shared.key())
+            .collect();
+        assert_eq!(
+            links
+                .iter()
+                .map(|built| built.window.index())
+                .collect::<Vec<_>>(),
+            indexes,
+        );
+        for built in links {
+            assert_eq!(built.panes.iter().map(Pane::key).collect::<Vec<_>>(), keys);
+            for pane in &built.panes {
+                assert_eq!(pane.session_id(), session.id());
+                assert_eq!(pane.window_index(), built.window.index());
+                assert_eq!(pane.session().unwrap().unwrap().key(), session.key());
+            }
+        }
+    }
+}
+
+#[test]
 fn ordinary_commands_preserve_status_arguments_and_shared_request_ids() {
     use libtmux_core::{Command, CommandChain};
 

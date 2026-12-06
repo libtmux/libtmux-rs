@@ -1016,47 +1016,69 @@ async fn one_hierarchy_fetch_matches_walking_down() {
 }
 
 #[tokio::test]
-async fn a_linked_window_appears_under_every_session_that_links_it() {
+async fn hierarchy_panes_keep_their_window_link_placement() {
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let server = guard.server();
 
-    let origin = guard.session("origin").await.expect("session");
-    server.new_session("borrower").await.expect("session");
-    let shared = origin
-        .new_window(NewWindowOptions::new("shared").command("sleep 300"))
+    let origin = guard.session("origin").await.expect("source session");
+    let borrower = guard
+        .session("borrower")
         .await
-        .expect("window");
+        .expect("destination session");
+    let shared = origin
+        .new_window(
+            NewWindowOptions::new("shared")
+                .index(7)
+                .command("sleep 300"),
+        )
+        .await
+        .expect("shared window");
+    shared
+        .split(SplitOptions::new(SplitDirection::Below).command("sleep 300"))
+        .await
+        .expect("second pane");
+    let physical_panes = shared.panes().await.expect("window panes");
+    let keys: Vec<_> = physical_panes.iter().map(Pane::key).collect();
+    assert_eq!(keys.len(), 2);
 
-    run(
-        server,
-        Command::new("link-window")
-            .arg("-s")
-            .arg(shared.id().to_string())
-            .arg("-t")
-            .arg("borrower:9"),
-    )
-    .await;
+    for index in [7, 8] {
+        shared
+            .link_to(&borrower, Some(index))
+            .await
+            .expect("window links");
+    }
 
-    // Stitching is by winlink, so a linked window is under both sessions with
-    // the same panes rather than being assigned to one of them.
     let tree = server.hierarchy().await.expect("hierarchy");
-    let holders: Vec<_> = tree
-        .iter()
-        .filter(|branch| {
-            branch
-                .windows
-                .iter()
-                .any(|built| built.window.id() == shared.id())
-        })
-        .collect();
-    assert_eq!(holders.len(), 2);
-    for holder in holders {
-        let built = holder
+    for (session, indexes) in [(&origin, &[7][..]), (&borrower, &[7, 8][..])] {
+        let branch = tree
+            .iter()
+            .find(|branch| branch.session.key() == session.key())
+            .expect("session in hierarchy");
+        let links: Vec<_> = branch
             .windows
             .iter()
-            .find(|built| built.window.id() == shared.id())
-            .expect("the linked window is present");
-        assert_eq!(built.panes.len(), 1);
+            .filter(|built| built.window.key() == shared.key())
+            .collect();
+        assert_eq!(
+            links
+                .iter()
+                .map(|built| built.window.index())
+                .collect::<Vec<_>>(),
+            indexes,
+        );
+        for built in links {
+            assert_eq!(built.panes.iter().map(Pane::key).collect::<Vec<_>>(), keys);
+            for pane in &built.panes {
+                assert_eq!(pane.session_id(), session.id());
+                assert_eq!(pane.window_index(), built.window.index());
+                let parent = pane
+                    .session()
+                    .await
+                    .expect("parent lookup")
+                    .expect("parent session");
+                assert_eq!(parent.key(), session.key());
+            }
+        }
     }
 
     guard.shutdown().await.expect("tmux fixture shuts down");
