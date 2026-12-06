@@ -2465,6 +2465,7 @@ struct_field libtmux_core::driver::Error::ExecutorShutdown::command: libtmux_cor
 struct_field libtmux_core::driver::Error::ExecutorShutdown::request_id: u64
 struct_field libtmux_core::driver::Error::InvalidCommandInput::input: &'static str
 struct_field libtmux_core::driver::Error::InvalidCommandInput::request_id: u64
+struct_field libtmux_core::driver::Error::InvalidKeyName::index: usize
 struct_field libtmux_core::driver::Error::InvalidLayout::reason: &'static str
 struct_field libtmux_core::driver::Error::InvalidPlan::source: libtmux_core::plan::PlanValidationError
 struct_field libtmux_core::driver::Error::InvalidServerConfiguration::kind: libtmux_core::driver::ServerConfigurationErrorKind
@@ -2503,6 +2504,8 @@ struct_field libtmux_core::driver::Error::ReadOutput::command: libtmux_core::Com
 struct_field libtmux_core::driver::Error::ReadOutput::kind: io::ErrorKind
 struct_field libtmux_core::driver::Error::ReadOutput::request_id: u64
 struct_field libtmux_core::driver::Error::ReadOutput::stream: &'static str
+struct_field libtmux_core::driver::Error::ScopedCleanupFailed::cause: libtmux_core::driver::ErrorKind
+struct_field libtmux_core::driver::Error::ScopedCleanupFailed::operation: &'static str
 struct_field libtmux_core::driver::Error::ServerGenerationChanged::expected: libtmux_core::ServerGeneration
 struct_field libtmux_core::driver::Error::ServerGenerationChanged::found: libtmux_core::ServerGeneration
 struct_field libtmux_core::driver::Error::ServerGone::command: &'static str
@@ -2637,6 +2640,7 @@ variant libtmux_core::Error::BeforeSpawn
 variant libtmux_core::Error::Busy
 variant libtmux_core::Error::Cancelled
 variant libtmux_core::Error::CancelledBeforeSpawn
+variant libtmux_core::Error::CaptureRangeChanged
 variant libtmux_core::Error::Cleanup
 variant libtmux_core::Error::CleanupPending
 variant libtmux_core::Error::Closed
@@ -2791,6 +2795,7 @@ variant libtmux_core::driver::ControlModeErrorKind::UnrepresentableCommand
 variant libtmux_core::driver::Error::AfterEffect
 variant libtmux_core::driver::Error::AmbiguousLayout
 variant libtmux_core::driver::Error::CapabilityDefective
+variant libtmux_core::driver::Error::CaptureRangeChanged
 variant libtmux_core::driver::Error::ClientSuspended
 variant libtmux_core::driver::Error::CommandFailed
 variant libtmux_core::driver::Error::ControlGap
@@ -2803,6 +2808,7 @@ variant libtmux_core::driver::Error::DuplicateRequest
 variant libtmux_core::driver::Error::ExecutableNotFound
 variant libtmux_core::driver::Error::ExecutorShutdown
 variant libtmux_core::driver::Error::InvalidCommandInput
+variant libtmux_core::driver::Error::InvalidKeyName
 variant libtmux_core::driver::Error::InvalidLayout
 variant libtmux_core::driver::Error::InvalidPlan
 variant libtmux_core::driver::Error::InvalidServerConfiguration
@@ -2822,6 +2828,7 @@ variant libtmux_core::driver::Error::PaneOutputEnded
 variant libtmux_core::driver::Error::ParkedLimitExceeded
 variant libtmux_core::driver::Error::PlanInterrupted
 variant libtmux_core::driver::Error::ReadOutput
+variant libtmux_core::driver::Error::ScopedCleanupFailed
 variant libtmux_core::driver::Error::ServerGenerationChanged
 variant libtmux_core::driver::Error::ServerGone
 variant libtmux_core::driver::Error::ServerMismatch

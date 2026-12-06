@@ -964,7 +964,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "6e717ba0acbb15afe2e7f66c141e0fed8ce778fa26c91e0efc3dd5c6ddab0be7"
+    "sha256": "4850640247725ad4ff43d83b19db036ada89a88f83798e77698127cf25e80e04"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -973,9 +973,9 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 82,
+    "libtmux": 86,
     "libtmux-blocking": 748,
-    "libtmux-core": 3049,
+    "libtmux-core": 3056,
     "libtmux-tokio": 677
   },
   "declared_function_counts": {
@@ -1218,10 +1218,10 @@
     }
   },
   "driver_status_counts": {
-    "matching": 405,
+    "matching": 404,
     "native-addition": 73,
     "runtime-async-only": 264,
-    "verified-adapter": 8
+    "verified-adapter": 9
   },
   "feature_comparison": [
     {
@@ -1440,7 +1440,7 @@
       "source_feature_directives": [
         {
           "attribute": "#[cfg(feature = \"derive\")]",
-          "following": "pub use libtmux_core::Filterable;",
+          "following": "#[doc(inline)]",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
@@ -1455,12 +1455,22 @@
         },
         {
           "attribute": "#[cfg(feature = \"blocking\")]",
-          "following": "#[doc(inline)]",
+          "following": "pub mod blocking {",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "pub use super::Filterable;",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
           "attribute": "#[cfg(feature = \"tokio\")]",
-          "following": "#[doc(inline)]",
+          "following": "pub mod tokio {",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "pub use super::Filterable;",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
@@ -1692,6 +1702,11 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "if self.control.is_some() {",
+          "source": "crates/libtmux-blocking/src/internal/core.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "if let Some(sender) = &self.control {",
           "source": "crates/libtmux-blocking/src/internal/core.rs"
         },
@@ -1756,13 +1771,13 @@
           "source": "crates/libtmux-blocking/src/lib.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub use libtmux_core::ControlLimits;",
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "#[doc(inline)]",
           "source": "crates/libtmux-blocking/src/lib.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"derive\")]",
-          "following": "#[doc(inline)]",
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub use libtmux_core::ControlLimits;",
           "source": "crates/libtmux-blocking/src/lib.rs"
         },
         {
@@ -1999,6 +2014,11 @@
           "attribute": "#[cfg(feature = \"unstable-fuzzing\")]",
           "following": "#[doc(hidden)]",
           "source": "crates/libtmux-blocking/src/server/keys.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "use crate::internal::scoped;",
+          "source": "crates/libtmux-blocking/src/server/operations.rs"
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
@@ -2447,6 +2467,11 @@
         {
           "attribute": "#[cfg(feature = \"derive\")]",
           "following": "pub use libtmux_macros::Filterable;",
+          "source": "crates/libtmux-core/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"derive\")]",
+          "following": "pub use libtmux_macros::{BlockingFilterable, FacadeFilterable, TokioFilterable};",
           "source": "crates/libtmux-core/src/lib.rs"
         },
         {
@@ -4672,6 +4697,11 @@
           "source": "crates/libtmux-tokio/src/internal/process.rs"
         },
         {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub(crate) fn close(&self) {",
+          "source": "crates/libtmux-tokio/src/internal/process.rs"
+        },
+        {
           "attribute": "#[cfg(feature = \"test-support\")]",
           "following": "pub(crate) const fn is_armed(&self) -> bool {",
           "source": "crates/libtmux-tokio/src/internal/process.rs"
@@ -4757,28 +4787,8 @@
           "source": "crates/libtmux-tokio/src/internal/scoped.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let (observed, observation) = oneshot::channel();",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let failure = match &outcome {",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let delivered = handoff.send(outcome).is_ok();",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "if let Some(error) = failure {",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(not(feature = \"tracing\"))]",
-          "following": "let _ = handoff.send(outcome);",
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub(crate) fn run_owned<R, Owner, T, E, Create, Cleanup, CleanupFuture, Operation>(",
           "source": "crates/libtmux-tokio/src/internal/scoped.rs"
         },
         {
@@ -4793,41 +4803,6 @@
         },
         {
           "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let _ = observed.send(());",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "observed: oneshot::Sender<()>,",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let (observed, observation) = oneshot::channel();",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let failure = outcome.as_ref().err().map(ToString::to_string);",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let delivered = outcome_sender.send(outcome).is_ok();",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(not(feature = \"tracing\"))]",
-          "following": "let _ = outcome_sender.send(outcome);",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "if let Some(error) = failure {",
-          "source": "crates/libtmux-tokio/src/internal/scoped.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"tracing\")]",
           "following": "let supervisor = tokio::spawn(supervisor.with_current_subscriber());",
           "source": "crates/libtmux-tokio/src/internal/scoped.rs"
         },
@@ -4838,17 +4813,17 @@
         },
         {
           "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "observed,",
+          "following": "diagnostic: String,",
           "source": "crates/libtmux-tokio/src/internal/scoped.rs"
         },
         {
           "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "let _ = self.observed.send(());",
+          "following": "diagnostic: error.to_string(),",
           "source": "crates/libtmux-tokio/src/internal/scoped.rs"
         },
         {
           "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "fn trace_cleanup_failure(error: &impl std::fmt::Display) {",
+          "following": "tracing::debug!(error = %failure.diagnostic, \"scoped operation cleanup failed\");",
           "source": "crates/libtmux-tokio/src/internal/scoped.rs"
         },
         {
@@ -5430,6 +5405,11 @@
           "attribute": "#[cfg(feature = \"unstable-fuzzing\")]",
           "following": "#[doc(hidden)]",
           "source": "crates/libtmux-tokio/src/server/keys.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "use crate::internal::scoped;",
+          "source": "crates/libtmux-tokio/src/server/operations.rs"
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
@@ -9741,6 +9721,7 @@
         "struct_field libtmux_core::driver::Error::ExecutorShutdown::request_id: u64",
         "struct_field libtmux_core::driver::Error::InvalidCommandInput::input: &'static str",
         "struct_field libtmux_core::driver::Error::InvalidCommandInput::request_id: u64",
+        "struct_field libtmux_core::driver::Error::InvalidKeyName::index: usize",
         "struct_field libtmux_core::driver::Error::InvalidLayout::reason: &'static str",
         "struct_field libtmux_core::driver::Error::InvalidPlan::source: libtmux_core::plan::PlanValidationError",
         "struct_field libtmux_core::driver::Error::InvalidServerConfiguration::kind: libtmux_core::driver::ServerConfigurationErrorKind",
@@ -9779,6 +9760,8 @@
         "struct_field libtmux_core::driver::Error::ReadOutput::kind: io::ErrorKind",
         "struct_field libtmux_core::driver::Error::ReadOutput::request_id: u64",
         "struct_field libtmux_core::driver::Error::ReadOutput::stream: &'static str",
+        "struct_field libtmux_core::driver::Error::ScopedCleanupFailed::cause: libtmux_core::driver::ErrorKind",
+        "struct_field libtmux_core::driver::Error::ScopedCleanupFailed::operation: &'static str",
         "struct_field libtmux_core::driver::Error::ServerGenerationChanged::expected: libtmux_core::ServerGeneration",
         "struct_field libtmux_core::driver::Error::ServerGenerationChanged::found: libtmux_core::ServerGeneration",
         "struct_field libtmux_core::driver::Error::ServerGone::command: &'static str",
@@ -9829,6 +9812,7 @@
         "variant libtmux_core::Error::Busy",
         "variant libtmux_core::Error::Cancelled",
         "variant libtmux_core::Error::CancelledBeforeSpawn",
+        "variant libtmux_core::Error::CaptureRangeChanged",
         "variant libtmux_core::Error::Cleanup",
         "variant libtmux_core::Error::CleanupPending",
         "variant libtmux_core::Error::Closed",
@@ -9873,6 +9857,7 @@
         "variant libtmux_core::driver::Error::AfterEffect",
         "variant libtmux_core::driver::Error::AmbiguousLayout",
         "variant libtmux_core::driver::Error::CapabilityDefective",
+        "variant libtmux_core::driver::Error::CaptureRangeChanged",
         "variant libtmux_core::driver::Error::ClientSuspended",
         "variant libtmux_core::driver::Error::CommandFailed",
         "variant libtmux_core::driver::Error::CoreOperation",
@@ -9881,6 +9866,7 @@
         "variant libtmux_core::driver::Error::ExecutableNotFound",
         "variant libtmux_core::driver::Error::ExecutorShutdown",
         "variant libtmux_core::driver::Error::InvalidCommandInput",
+        "variant libtmux_core::driver::Error::InvalidKeyName",
         "variant libtmux_core::driver::Error::InvalidLayout",
         "variant libtmux_core::driver::Error::InvalidPlan",
         "variant libtmux_core::driver::Error::InvalidServerConfiguration",
@@ -9900,6 +9886,7 @@
         "variant libtmux_core::driver::Error::ParkedLimitExceeded",
         "variant libtmux_core::driver::Error::PlanInterrupted",
         "variant libtmux_core::driver::Error::ReadOutput",
+        "variant libtmux_core::driver::Error::ScopedCleanupFailed",
         "variant libtmux_core::driver::Error::ServerGenerationChanged",
         "variant libtmux_core::driver::Error::ServerGone",
         "variant libtmux_core::driver::Error::ServerMismatch",
@@ -12730,11 +12717,25 @@
           "tokio": "module libtmux_tokio::since = libtmux_core::version::since"
         },
         {
-          "blocking": "proc_macro libtmux_blocking::Filterable = libtmux_macros::Filterable",
+          "blocking": "proc_macro libtmux_blocking::Filterable = libtmux_macros::BlockingFilterable",
           "key": "proc_macro Filterable",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "proc_macro libtmux_tokio::Filterable = libtmux_macros::Filterable"
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "proc_macro libtmux_tokio::Filterable = libtmux_macros::TokioFilterable",
+          "verified_mappings": [
+            {
+              "id": "filterable-derive-provider",
+              "kind": "derive-provider",
+              "reason": "Both derive entry points call the shared expander with the Cargo package that re-exports the macro. Packaged consumers verify both directions with renamed dependencies.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "filterable-derive-provider",
+              "kind": "derive-provider",
+              "reason": "Both derive entry points call the shared expander with the Cargo package that re-exports the macro. Packaged consumers verify both directions with renamed dependencies.",
+              "status": "verified-adapter"
+            }
+          ]
         },
         {
           "blocking": "struct libtmux_blocking::AccessRule = libtmux_core::server_types::AccessRule",
@@ -13034,12 +13035,14 @@
         "enum libtmux::protocol::OperandKind = libtmux_core::operand::OperandKind",
         "function libtmux::escape_format = libtmux_core::target::escape_format",
         "function libtmux::protocol::argv_operand = libtmux_core::operand::argv_operand",
-        "module libtmux::blocking = libtmux_blocking",
+        "module libtmux::blocking",
         "module libtmux::options = libtmux_core::options",
         "module libtmux::protocol",
         "module libtmux::since = libtmux_core::version::since",
-        "module libtmux::tokio = libtmux_tokio",
-        "proc_macro libtmux::Filterable = libtmux_macros::Filterable",
+        "module libtmux::tokio",
+        "proc_macro libtmux::Filterable = libtmux_macros::FacadeFilterable",
+        "proc_macro libtmux::blocking::Filterable = libtmux_macros::FacadeFilterable",
+        "proc_macro libtmux::tokio::Filterable = libtmux_macros::FacadeFilterable",
         "struct libtmux::CapabilityDefinition = libtmux_core::capabilities::CapabilityDefinition",
         "struct libtmux::CapabilityStatus = libtmux_core::capabilities::CapabilityStatus",
         "struct libtmux::Command = libtmux_core::command::Command",
@@ -13073,7 +13076,9 @@
         "struct libtmux::protocol::OrdinaryPaneObservation = libtmux_core::ordinary_read::OrdinaryPaneObservation",
         "struct libtmux::protocol::OrdinaryPaneProbe = libtmux_core::ordinary_read::OrdinaryPaneProbe",
         "struct libtmux::protocol::OrdinaryVersionProbe = libtmux_core::version::OrdinaryVersionProbe",
-        "struct libtmux::protocol::Reply = libtmux_core::reply::Reply"
+        "struct libtmux::protocol::Reply = libtmux_core::reply::Reply",
+        "use libtmux::blocking::* = libtmux_blocking::*",
+        "use libtmux::tokio::* = libtmux_tokio::*"
       ],
       "shared_core": [
         "assoc_const libtmux_core::ReleaseSuffix::FINAL: Self",
@@ -15115,28 +15120,28 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 82,
-      "sha256": "31768bbdc43e477350f0be1344d7def8b379bc7c4e6792fd6c3cf6b91146c829"
+      "records": 86,
+      "sha256": "47304b39295407433ba24be2775627be7076d158a0877b13a830bcbbb92b3150"
     },
     "libtmux-blocking": {
       "path": "crates/libtmux-blocking/docs/public-api.txt",
       "records": 748,
-      "sha256": "593820946a403286aa540cc00dd50fdd61dd9703593c973304b27a07bb39dc2c"
+      "sha256": "9229080e2bb856beaec40865aba38875344bccb78f3ead88c02eb5d82c389526"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3049,
-      "sha256": "42469368ac472ae2cfef7e87976961d83e8a1138da35e4b36cd9ffd4e5ef7f54"
+      "records": 3056,
+      "sha256": "d1e3528347ede29e0c018fbc6db75f5dcff138d86d12aaef5bcf76c30e547780"
     },
     "libtmux-tokio": {
       "path": "crates/libtmux-tokio/docs/public-api.txt",
       "records": 677,
-      "sha256": "bff8d43fa87348de4dd95cc3d52d15a5ba64ff568b736cecbc67b43bee535b39"
+      "sha256": "129c324f53dcc4e56b1055513b374f741c187992103d2c844e7bb567a8cd4853"
     }
   },
   "mapping_policy": {
     "path": "scripts/api-parity/mappings.json",
-    "sha256": "9ac73013a869f454371c89a44a452ab8410c90048bd99bd4b2b494a7fa4ad2c1"
+    "sha256": "58d9369ceaa0160e6f602c8b11602cef8106668459e4d7c1b6d91ee7d46efab5"
   },
   "parity_status": "declared-complete",
   "profile_comparison": [
@@ -15254,8 +15259,8 @@
     }
   ],
   "raw_driver_record_counts": {
-    "declaration-difference": 6,
-    "matching": 405,
+    "declaration-difference": 7,
+    "matching": 404,
     "missing-blocking": 2,
     "missing-tokio": 73,
     "runtime-async-only": 264

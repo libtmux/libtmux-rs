@@ -21,15 +21,15 @@ need individual positive mappings.
 
 | Package | Public records |
 | --- | ---: |
-| `libtmux-core` | 3049 |
+| `libtmux-core` | 3056 |
 | `libtmux-blocking` | 748 |
 | `libtmux-tokio` | 677 |
-| `libtmux` | 82 |
+| `libtmux` | 86 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
-| declaration-difference | 6 |
-| matching | 405 |
+| declaration-difference | 7 |
+| matching | 404 |
 | missing-blocking | 2 |
 | missing-tokio | 73 |
 | runtime-async-only | 264 |
@@ -40,10 +40,10 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 405 | 142 |
+| matching | 404 | 142 |
 | native-addition | 73 | 29 |
 | runtime-async-only | 264 | 264 |
-| verified-adapter | 8 | 6 |
+| verified-adapter | 9 | 6 |
 
 ## Object and workflow methods
 
@@ -82,11 +82,11 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
 | control-and-streams | 285 | 1 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 461 | 8 | 0 | 3 | 0 |
+| output-and-errors | 468 | 8 | 0 | 3 | 0 |
 | plans | 484 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 0 | 0 | 9 | 0 |
-| shared-and-other-types | 1207 | 56 | 0 | 0 | 0 |
+| shared-and-other-types | 1207 | 60 | 0 | 0 | 0 |
 | snapshots-and-identities | 180 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 
@@ -121,6 +121,12 @@ call/closure traits, all inputs, outputs, bounds and error types are identical.
 
 The native closure completes synchronously; after replacing only async
 call/closure traits, all inputs, outputs, bounds and error types are identical.
+
+### `filterable-derive-provider`
+
+Both derive entry points call the shared expander with the Cargo package that
+re-exports the macro. Packaged consumers verify both directions with renamed
+dependencies.
 
 ### `iteration-controlevents`
 

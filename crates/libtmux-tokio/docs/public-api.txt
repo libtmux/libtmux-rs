@@ -568,7 +568,7 @@ module libtmux_tokio::plan
 module libtmux_tokio::query
 module libtmux_tokio::since = libtmux_core::version::since
 module libtmux_tokio::test
-proc_macro libtmux_tokio::Filterable = libtmux_macros::Filterable
+proc_macro libtmux_tokio::Filterable = libtmux_macros::TokioFilterable
 struct libtmux_tokio::AccessRule = libtmux_core::server_types::AccessRule
 struct libtmux_tokio::CapabilityDefinition = libtmux_core::capabilities::CapabilityDefinition
 struct libtmux_tokio::CapabilityStatus = libtmux_core::capabilities::CapabilityStatus
