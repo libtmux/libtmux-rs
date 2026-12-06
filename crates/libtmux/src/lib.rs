@@ -19,7 +19,8 @@ assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "derive")]
-pub use libtmux_core::Filterable;
+#[doc(inline)]
+pub use libtmux_core::FacadeFilterable as Filterable;
 pub use libtmux_core::driver::Error;
 #[cfg(feature = "plan")]
 pub use libtmux_core::plan;
@@ -59,13 +60,23 @@ pub mod protocol {
     };
 }
 
+/// The native blocking client.
 #[cfg(feature = "blocking")]
-#[doc(inline)]
-pub use libtmux_blocking as blocking;
+pub mod blocking {
+    pub use libtmux_blocking::*;
 
+    #[cfg(feature = "derive")]
+    pub use super::Filterable;
+}
+
+/// The native Tokio client.
 #[cfg(feature = "tokio")]
-#[doc(inline)]
-pub use libtmux_tokio as tokio;
+pub mod tokio {
+    pub use libtmux_tokio::*;
+
+    #[cfg(feature = "derive")]
+    pub use super::Filterable;
+}
 
 /// Retired imports rejected by the facade.
 ///

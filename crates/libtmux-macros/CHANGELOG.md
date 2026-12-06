@@ -16,7 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `libtmux-macros`.
+### Fixed
+
+- `#[derive(Filterable)]` uses the query API of the package that exports it
+  directly or through a facade namespace. Renamed Cargo dependencies retain
+  their provider. (#208)
 
 ## 0.2.0-alpha.2 - 2026-12-06
 

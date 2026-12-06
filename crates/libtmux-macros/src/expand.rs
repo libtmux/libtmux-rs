@@ -9,7 +9,10 @@ use syn::{DeriveInput, Ident, LitStr, Path, parse_quote};
 use crate::model::{Errors, FieldKind, FieldSpec};
 use crate::parse::{named_fields, parse_container_options, parse_field, validate_wire_name};
 
-pub(super) fn expand_filterable(input: &DeriveInput) -> syn::Result<TokenStream2> {
+pub(super) fn expand_filterable(
+    input: &DeriveInput,
+    provider: Option<&str>,
+) -> syn::Result<TokenStream2> {
     let mut errors = Errors::default();
     let container = parse_container_options(&input.attrs, &mut errors);
     let named_fields = named_fields(input, &mut errors);
@@ -52,7 +55,7 @@ pub(super) fn expand_filterable(input: &DeriveInput) -> syn::Result<TokenStream2
             input.ident.span(),
         )
     });
-    let core_path = resolve_core_path(container.crate_path, input.ident.span())?;
+    let core_path = resolve_core_path(container.crate_path, provider, input.ident.span())?;
 
     Ok(generate(
         input,
@@ -63,16 +66,24 @@ pub(super) fn expand_filterable(input: &DeriveInput) -> syn::Result<TokenStream2
     ))
 }
 
-fn resolve_core_path(override_path: Option<Path>, span: Span) -> syn::Result<TokenStream2> {
+fn resolve_core_path(
+    override_path: Option<Path>,
+    provider: Option<&str>,
+    span: Span,
+) -> syn::Result<TokenStream2> {
     if let Some(path) = override_path {
         return Ok(quote!(#path));
     }
-    for package in [
+    let defaults = [
         "libtmux-core",
         "libtmux-blocking",
         "libtmux-tokio",
         "libtmux",
-    ] {
+    ];
+    let providers = provider
+        .as_ref()
+        .map_or(defaults.as_slice(), std::slice::from_ref);
+    for &package in providers {
         let name = match crate_name(package) {
             Ok(FoundCrate::Itself) => package.to_owned(),
             Ok(FoundCrate::Name(name)) => name,

@@ -28,6 +28,9 @@ version to avoid one.
 
 - Pane waits in both clients honour the caller's deadline during capture and
   between polls. A zero timeout still checks the pane once. (#202)
+- `#[derive(Filterable)]` uses the query API of the package that exports it
+  directly or through a facade namespace. Renamed Cargo dependencies retain
+  their provider. (#208)
 - `libtmux-tokio::Server::shutdown` waits for `with_session` cleanup after
   cancellation and reports `Error::ScopedCleanupFailed` if cleanup of an
   abandoned scope fails. (#205)

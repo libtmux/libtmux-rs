@@ -19,6 +19,7 @@ include = [
     "/LICENSE-MIT",
     "/README.md",
     "/src/**/*.rs",
+    "/src/filterable.md",
     "/tests/**/*.rs",
     "/tests/**/*.stderr",
 ]

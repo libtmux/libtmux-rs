@@ -168,6 +168,31 @@
           "contains": "impl Stream for PaneOutput"
         }
       ]
+    },
+    {
+      "id": "filterable-derive-provider",
+      "kind": "derive-provider",
+      "blocking": [
+        "proc_macro libtmux_blocking::Filterable = libtmux_macros::BlockingFilterable"
+      ],
+      "tokio": [
+        "proc_macro libtmux_tokio::Filterable = libtmux_macros::TokioFilterable"
+      ],
+      "reason": "Both derive entry points call the shared expander with the Cargo package that re-exports the macro. Packaged consumers verify both directions with renamed dependencies.",
+      "evidence": [
+        {
+          "source": "crates/libtmux-macros/src/lib.rs",
+          "contains": "derive(input, Some(\"libtmux-blocking\"))"
+        },
+        {
+          "source": "crates/libtmux-macros/src/lib.rs",
+          "contains": "derive(input, Some(\"libtmux-tokio\"))"
+        },
+        {
+          "source": "scripts/check-package-contents/installed_clients.py",
+          "contains": "def check_derive_readers("
+        }
+      ]
     }
   ]
 }
