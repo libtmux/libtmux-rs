@@ -296,3 +296,24 @@ def test_contributing_states_every_release_the_manifest_builds() -> None:
     section = text[start:] if end == -1 else text[start:end]
     bold = " ".join(re.findall(r"\*\*([^*]+)\*\*", section))
     assert set(RELEASE.findall(bold)) == tags("supported", "witness", "refused")
+
+
+def test_ci_uses_the_reusable_verify_workflow_for_the_check_rollup() -> None:
+    assert (WORKFLOWS / "verify.yml").is_file()
+    ci = yaml.safe_load(CI)
+    assert ci["jobs"]["verify"]["uses"] == "./.github/workflows/verify.yml"
+    assert ci["jobs"]["check"]["needs"] == ["verify"]
+
+
+def test_docs_installed_examples_has_no_polling_sleep_loop() -> None:
+    docs = yaml.safe_load((WORKFLOWS / "docs.yml").read_text(encoding="utf-8"))
+    for step in docs["jobs"]["installed-examples"]["steps"]:
+        script = step.get("run", "")
+        assert "sleep " not in script
+
+
+def test_binaries_workflow_skips_dependabot_pull_requests() -> None:
+    binaries = yaml.safe_load((WORKFLOWS / "binaries.yml").read_text(encoding="utf-8"))
+    condition = str(binaries["jobs"]["build"].get("if", ""))
+    assert "dependabot[bot]" in condition
+    assert "pull_request" in condition
