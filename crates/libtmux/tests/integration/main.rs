@@ -1,0 +1,27 @@
+//! Consolidated integration test suite for `libtmux`.
+
+#[cfg(all(feature = "control-mode", feature = "test-support"))]
+mod capability_routes;
+mod client_errors;
+#[cfg(all(
+    feature = "control-mode",
+    feature = "test-support",
+    any(feature = "blocking", feature = "tokio")
+))]
+mod control_clients;
+#[cfg(all(feature = "blocking", feature = "tokio", feature = "test-support"))]
+mod first_pane;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod named_keys;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod pane_program;
+#[cfg(all(
+    feature = "plan",
+    feature = "test-support",
+    any(feature = "blocking", feature = "tokio")
+))]
+mod plan_mark;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod ranged_capture;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod session_options;
