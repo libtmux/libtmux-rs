@@ -346,8 +346,9 @@ impl Pane {
     /// Looks are 120ms apart, keeping a wait under ten looks a second. Each
     /// includes one capture and may include metadata or qualification reads.
     /// The first look comes before the first sleep, so
-    /// text already there when the wait begins is answered at once, and a
-    /// `within` shorter than one interval buys exactly one look.
+    /// text already there when the wait begins is answered at once, and
+    /// a positive `within` shorter than one interval allows at most one look.
+    /// A zero duration checks the current screen once.
     ///
     /// Each look reads the scrollback rather than the visible screen, and
     /// joins lines tmux wrapped. Both matter for correctness rather than
@@ -622,9 +623,22 @@ impl Pane {
         // output that scrolled away would read as absent, and a needle
         // spanning a wrap point would never match.
         let options = CaptureOptions::history().join_wrapped();
-        let mut observation_deadline = self.core.operation_deadline();
         let deadline = Instant::now().checked_add(within);
-        let version = self.capture_version_until(observation_deadline).await?;
+        let wait_limit = deadline.filter(|_| !within.is_zero());
+        let look_limit = || {
+            self.core
+                .operation_deadline()
+                .into_iter()
+                .chain(wait_limit)
+                .min()
+        };
+        let mut observation_deadline = look_limit();
+        let version = match self.capture_version_until(observation_deadline).await {
+            Err(error) if wait_limit_expired(&error, wait_limit, observation_deadline) => {
+                return Ok(PaneWait::TimedOut);
+            }
+            other => other?,
+        };
 
         loop {
             let (dead, text) = match self
@@ -633,6 +647,9 @@ impl Pane {
             {
                 Ok(result) => result,
                 Err(error) if is_gone(&error) => return Ok(PaneWait::Dead),
+                Err(error) if wait_limit_expired(&error, wait_limit, observation_deadline) => {
+                    return Ok(PaneWait::TimedOut);
+                }
                 Err(error) => {
                     if let Some(end) = confirmation_deadline(&error, observation_deadline, deadline)
                     {
@@ -643,10 +660,15 @@ impl Pane {
             };
 
             let now = Instant::now();
-            // Asked before the deadline is checked, so output already there
-            // when the wait began is an answer rather than a timeout.
+            if wait_limit.is_some_and(|end| now >= end) {
+                return Ok(PaneWait::TimedOut);
+            }
             if settled(&text, now) {
-                return Ok(PaneWait::Arrived);
+                return Ok(if wait_limit.is_some_and(|end| Instant::now() >= end) {
+                    PaneWait::TimedOut
+                } else {
+                    PaneWait::Arrived
+                });
             }
 
             // A pane whose process ended will not produce more, so holding it
@@ -655,13 +677,44 @@ impl Pane {
                 return Ok(PaneWait::Dead);
             }
 
-            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            let pause = deadline.map_or(POLL_INTERVAL, |end| {
+                POLL_INTERVAL.min(end.saturating_duration_since(Instant::now()))
+            });
+            if pause.is_zero() {
                 return Ok(PaneWait::TimedOut);
             }
-            sleep(POLL_INTERVAL.min(within)).await;
-            observation_deadline = self.core.operation_deadline();
+            sleep(pause).await;
+            if deadline.is_some_and(|end| Instant::now() >= end) {
+                return Ok(PaneWait::TimedOut);
+            }
+            observation_deadline = look_limit();
         }
     }
+}
+
+fn wait_limit_expired(error: &Error, wait: Option<Instant>, look: Option<Instant>) -> bool {
+    if wait != look || wait.is_none_or(|end| Instant::now() < end) {
+        return false;
+    }
+    let mut cause = error;
+    while let Error::OperationFailure { source, .. } = cause {
+        cause = source;
+    }
+    let Error::CoreOperation { source } = cause else {
+        return matches!(cause, Error::Timeout { .. });
+    };
+    let mut operation = source.as_ref();
+    while let libtmux_core::Error::AdmissionFailed { source }
+    | libtmux_core::Error::ObservationFailed { source, .. } = operation
+    {
+        operation = source;
+    }
+    matches!(
+        operation,
+        libtmux_core::Error::Deadline
+            | libtmux_core::Error::BeforeSpawn
+            | libtmux_core::Error::LateObservation { .. }
+    )
 }
 
 fn finish_confirmation(

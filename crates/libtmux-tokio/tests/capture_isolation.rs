@@ -139,6 +139,49 @@ async fn pending_capture_keeps_nul_and_backslashes_without_hook_bytes() {
 }
 
 #[tokio::test]
+async fn short_waits_cannot_settle_on_a_later_poll() {
+    let guard = TestServer::new().await.expect("tmux starts");
+    let session = guard
+        .session("wait-deadline")
+        .await
+        .expect("session starts");
+    let pane = session.panes().await.expect("panes list").remove(0);
+    let within = Duration::from_millis(100);
+    let mut looks = 0;
+    let outcome = pane
+        .wait_until(within, |_| {
+            looks += 1;
+            looks > 1
+        })
+        .await
+        .expect("bounded predicate wait");
+    assert_eq!(outcome, PaneWait::TimedOut);
+    assert!(looks <= 1, "short wait observed the pane {looks} times");
+    assert_eq!(
+        pane.wait_until(within, |_| {
+            std::thread::sleep(within + Duration::from_millis(10));
+            true
+        })
+        .await
+        .expect("bounded predicate evaluation"),
+        PaneWait::TimedOut
+    );
+    assert_eq!(
+        pane.wait_for_quiet(within + Duration::from_millis(10), within)
+            .await
+            .expect("bounded quiet wait"),
+        PaneWait::TimedOut
+    );
+    assert_eq!(
+        pane.wait_until(Duration::ZERO, |_| true)
+            .await
+            .expect("one immediate look"),
+        PaneWait::Arrived
+    );
+    guard.shutdown().await.expect("fixture stops");
+}
+
+#[tokio::test]
 async fn pane_waits_ignore_capture_and_display_hooks() {
     let guard = TestServer::new().await.expect("tmux starts");
     let server = guard.server();
