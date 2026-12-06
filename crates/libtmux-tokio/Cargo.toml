@@ -146,7 +146,7 @@ test-support = ["dep:tempfile", "rustix/fs", "rustix/net"]
 tracing = ["dep:tracing"]
 
 [dependencies]
-getrandom = "0.3"
+getrandom = "0.4"
 futures-core = { version = "0.3", optional = true }
 libtmux-core.workspace = true
 rustix = { version = "1.1.4", features = ["process"] }
