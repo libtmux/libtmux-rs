@@ -1409,12 +1409,56 @@ async fn strict_version_check_supports_explicit_restarts_on_a_warmed_handle() {
     assert!(explicit_restart.is_ok(), "{explicit_restart:?}");
 }
 
+async fn stop_cold_daemon(binary: &Path, socket: &Path) {
+    use libtmux_tokio::test::retry_until;
+    use rustix::io::Errno;
+    use rustix::process::{Pid, test_kill_process};
+
+    let identity = native(
+        binary,
+        socket,
+        &["-N", "display-message", "-p", "#{pid}"].map(OsStr::new),
+    );
+    assert!(
+        identity.status.success(),
+        "could not read daemon PID at {} via {} ({})",
+        socket.display(),
+        binary.display(),
+        String::from_utf8_lossy(&identity.stderr).trim_end()
+    );
+    let pid = std::str::from_utf8(&identity.stdout)
+        .ok()
+        .and_then(|stdout| stdout.trim().parse().ok())
+        .and_then(Pid::from_raw)
+        .expect("positive tmux daemon PID");
+    let killed = native(binary, socket, &["-N", "kill-server"].map(OsStr::new));
+    assert!(
+        killed.status.success(),
+        "kill-server at {} via {} returned {} ({})",
+        socket.display(),
+        binary.display(),
+        killed.status,
+        String::from_utf8_lossy(&killed.stderr).trim_end()
+    );
+    // The detached daemon's parent collects its exit status.
+    let reaped = retry_until(Duration::from_secs(5), async || {
+        test_kill_process(pid) == Err(Errno::SRCH)
+    })
+    .await;
+    assert!(
+        reaped.is_ok(),
+        "timed out waiting for tmux daemon {pid} at {} to be reaped ({reaped:?})",
+        socket.display(),
+    );
+}
+
 async fn assert_fresh_start_after_cold_metadata(swap: bool) {
     let Some(old) = optional_binary("LIBTMUX_TEST_UNSUPPORTED_TMUX") else {
         return;
     };
+    let current = current_binary();
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::Builder::new()
+    let mut directory = tempfile::Builder::new()
         .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .tempdir_in("/tmp/libtmux-rs-test")
         .expect("owned directory");
@@ -1441,7 +1485,7 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
             "if [ -e {} ]; then exec {} \"$@\"; else exec {} \"$@\"; fi",
             shell_quote(old_mode.as_os_str()),
             shell_quote(old.as_os_str()),
-            shell_quote(current_binary().as_os_str())
+            shell_quote(current.as_os_str())
         ),
     );
     let server = Server::builder()
@@ -1457,11 +1501,25 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
     if swap {
         std::fs::write(&old_mode, "old").expect("executable changes after preflight");
     }
+    std::fs::write(
+        directory.path().join("owner"),
+        std::process::id().to_string(),
+    )
+    .expect("record the fixture owner");
+    // Keep the socket reachable if teardown fails.
+    directory.disable_cleanup(true);
     let result = server.new_session("freshly-checked").await;
+    let shutdown = server.shutdown().await;
     let started = startup.exists();
-    let _ = native(&old, &socket, &[OsStr::new("kill-server")]);
-    server.shutdown().await.expect("client shuts down");
+    let socket_created = socket.try_exists().expect("inspect the fixture socket");
+    if socket_created {
+        let binary = if swap { &old } else { &current };
+        stop_cold_daemon(binary, &socket).await;
+    }
+    directory.close().expect("remove the fixture directory");
+    shutdown.expect("client shuts down");
     if swap {
+        assert!(!socket_created, "the swapped executable started a daemon");
         assert!(!started, "cold metadata granted stale creating permission");
         assert_not_submitted_unsupported(
             &result.expect_err("creating executable is freshly checked"),
@@ -1470,6 +1528,7 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
     } else {
         assert!(result.is_ok(), "{result:?}");
         assert!(started, "fresh supported startup ran its configuration");
+        assert!(socket_created, "fresh startup created a socket");
     }
 }
 
