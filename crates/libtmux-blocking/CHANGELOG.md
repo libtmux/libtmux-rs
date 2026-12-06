@@ -4,6 +4,8 @@ Notable changes to `libtmux-blocking`.
 
 ## Unreleased
 
+## 0.2.0-alpha.2 - 2026-12-06
+
 ### Fixed
 
 - `ControlEvents::shutdown` waits for the client PID registration and

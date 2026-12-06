@@ -7,6 +7,8 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
+## 0.2.0-alpha.2 - 2026-12-06
+
 ### Added
 
 - `inspect` lists the session tree and `find` searches panes on a tmux

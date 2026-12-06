@@ -24,6 +24,15 @@ version to avoid one.
 
 ## Unreleased
 
+## 0.2.0-alpha.2 - 2026-12-06
+
+`libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
+`libtmux-macros`, `tmux-workspace` and `tmux-mcp` are all at `0.2.0-alpha.2`.
+
+Adds literal pane program arguments, byte-preserving scalar option reads
+and restoration, detached window moves, scoped routed control,
+connected-daemon capabilities, and exact prerelease install instructions.
+
 ### Added
 
 - `Server::pane_by_key` resolves a pane key from either client to a handle

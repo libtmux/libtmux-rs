@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.2.0-alpha.2 - 2026-12-06
+
 ### Fixed
 
 - Interactive `tmux-workspace load` preserves a bootstrap script's exit

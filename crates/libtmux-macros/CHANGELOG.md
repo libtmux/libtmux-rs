@@ -18,6 +18,10 @@ which a published crate cannot link by a relative path.
 
 No entries for `libtmux-macros`.
 
+## 0.2.0-alpha.2 - 2026-12-06
+
+No entries for `libtmux-macros`.
+
 ## 0.2.0-alpha.1 - 2026-11-29
 
 ### Changed

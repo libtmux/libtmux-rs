@@ -4,6 +4,8 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+## 0.2.0-alpha.2 - 2026-12-06
+
 ### Added
 
 - `Error::CollectionInterrupted` preserves both the cancellation or deadline

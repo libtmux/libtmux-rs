@@ -20,6 +20,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.2.0-alpha.2 - 2026-12-06
+
 ### Changed
 
 - **Breaking.** `prompts/list` and `completion/complete` return JSON-RPC
