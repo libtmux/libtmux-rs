@@ -241,6 +241,25 @@ fn control_process_helper() {
             }
         } else if fences < 2 {
             block(&mut number, "", true, 1);
+        } else if mode.starts_with("creation-refusal-") && line.contains("new-session") {
+            let diagnostic = "duplicate session: existing\n";
+            match mode.as_str() {
+                "creation-refusal-input" => block(&mut number, diagnostic, false, 1),
+                "creation-refusal-success" => block(&mut number, diagnostic, true, 1),
+                "creation-refusal-hook" => {
+                    block(&mut number, "", false, 1);
+                    block(&mut number, diagnostic, false, 0);
+                }
+                "creation-refusal-multiline" => {
+                    block(
+                        &mut number,
+                        "duplicate session: existing\nextra\n",
+                        false,
+                        1,
+                    );
+                }
+                _ => unreachable!(),
+            }
         } else if mode.starts_with("creation-") && line.contains("new-session") {
             if mode == "creation-before-receipt" {
                 number += 1;
@@ -261,7 +280,14 @@ fn control_process_helper() {
                 1,
             );
             match mode.as_str() {
-                "creation-input-failure" => block(&mut number, "private-later-failure\n", false, 1),
+                "creation-input-failure" => {
+                    block(
+                        &mut number,
+                        "duplicate session: private-later-failure\n",
+                        false,
+                        1,
+                    );
+                }
                 "creation-hook-failure" => block(&mut number, "private-hook-failure\n", false, 0),
                 "creation-bad-tuple" => {
                     number += 1;
@@ -683,6 +709,38 @@ async fn server_shutdown_owns_live_control_clients() {
         Err(Error::ExecutorShutdown { .. })
     ));
     gone(child).await;
+}
+
+#[cfg(feature = "plan")]
+#[tokio::test]
+async fn a_duplicate_session_requires_the_failed_input_block() {
+    for (mode, duplicate) in [
+        ("creation-refusal-input", true),
+        ("creation-refusal-success", false),
+        ("creation-refusal-hook", false),
+        ("creation-refusal-multiline", false),
+    ] {
+        let fixture = Fixture::new(mode, "3.8", TEST_TIMEOUT);
+        let (sender, events) = fixture.attach().await.unwrap().split();
+        let mut plan = crate::plan::Plan::new();
+        plan.add(crate::plan::NewSession::new("existing"));
+        let error = sender.run_plan(&plan).await.unwrap_err();
+        events.shutdown().await.unwrap();
+        fixture.server.shutdown().await.unwrap();
+        let expected = if duplicate {
+            matches!(
+                error.operation_error(),
+                Some(libtmux_core::Error::SessionNameInUse)
+            )
+        } else {
+            matches!(
+                error.operation_error(),
+                Some(libtmux_core::Error::UnconfirmedCreation { .. })
+            )
+        };
+        assert!(expected, "{mode}: {error:?}");
+        assert!(error.creation_receipt().is_none());
+    }
 }
 
 #[cfg(feature = "plan")]
