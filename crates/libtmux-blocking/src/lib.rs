@@ -112,7 +112,7 @@ pub use window::{
 };
 
 mod creation;
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "test/executable.rs"]
 mod executable_fixture;
 mod internal;

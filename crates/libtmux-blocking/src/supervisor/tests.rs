@@ -202,15 +202,13 @@ fn default_public_requests_share_the_builders_deadline() {
 }
 
 fn stalled_native_server(fixture: &fixture::Fixture, timeout: Duration) -> Server {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let executable = fixture.path("tmux-stalled");
-    std::fs::write(
+    crate::executable_fixture::install(
         &executable,
-        b"#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
+        "#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
+        Duration::from_secs(5),
     )
-    .unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    .expect("stalled tmux fixture is executable");
     Server::builder()
         .socket_path(fixture.path("socket"))
         .tmux_executable(executable)
@@ -1115,6 +1113,9 @@ fn raw_requests_report_the_command_and_whether_it_was_submitted() {
         "{error:?}"
     );
 
+    // Reusing a writable inode would make the native command fail to start.
+    #[cfg(target_os = "linux")]
+    let _writable_executable = std::fs::File::create(fixture.path("tmux-stalled")).unwrap();
     let mut server = stalled_native_server(&fixture, Duration::from_millis(90));
     let gate = Arc::new(CleanupGate::default());
     let release = ReleaseCleanup(gate.clone());
