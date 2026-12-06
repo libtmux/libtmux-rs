@@ -54,6 +54,9 @@ version to avoid one.
 - The Rust quick start lists sessions on a running tmux server. The next
   example tests an interactive greeter from its first prompt to its exit
   status on a private socket. (#238, #239)
+- The Cargo guides pin the documented prerelease, including the lockfile for
+  `tmux-mcp` on Rust 1.88. Each native fixture example can be copied verbatim
+  into a Cargo project. (#212, #213, #227)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux

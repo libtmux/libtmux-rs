@@ -95,6 +95,9 @@ exercise typed window creation, waits, marked plans and guarded cleanup.
 The direct blocking query example runs with default features. Its output
 must identify one active pane out of two and find the session containing
 the named window.
+The archive gate also copies each fixture example and its dev-dependencies
+from the facade, blocking and Tokio READMEs and runs it against tmux.
+
 Start from a clean checkout. The app installs keep the external versions and
 checksums from each archived `Cargo.lock`. The MCP check reads its advertised
 capabilities, requires conservative whole-call hints on both discovery
