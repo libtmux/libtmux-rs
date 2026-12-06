@@ -1,4 +1,4 @@
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
 
@@ -12,6 +12,52 @@ pub(super) use libtmux_core::server_types::parse_access_rule;
 pub use libtmux_core::server_types::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 
 impl Server {
+    /// Kill the session recorded in a receipt, including one returned by a failed hook.
+    ///
+    /// # Errors
+    ///
+    /// Refuses another endpoint or daemon generation and reports a missing
+    /// session as [`crate::ErrorKind::ObjectGone`]. Check
+    /// [`Error::operation_effect`] before replaying a failed cleanup.
+    pub async fn kill_created_session(
+        &self,
+        receipt: &libtmux_core::CreatedSession,
+    ) -> Result<(), Error> {
+        self.core
+            .require_same_server(receipt.pane().server_identity(), "kill-session")
+            .map_err(Error::with_mutation_effect)?;
+        let server = self
+            .bound_to(receipt.generation())
+            .map_err(Error::with_mutation_effect)?;
+        let result = server
+            .core
+            .execute_chain(receipt.kill_session_command())
+            .await
+            .map_err(Error::with_mutation_effect)?;
+        if result.success() {
+            return Ok(());
+        }
+
+        let session = receipt.session();
+        let error =
+            Error::from_refused_result("kill-session", &result, Some(OsStr::new(session.as_ref())));
+        if matches!(
+            &error,
+            Error::ObjectGone { kind: crate::ObjectKind::Session, id, .. }
+                if id == session.as_ref()
+        ) || matches!(error, Error::ServerGone { .. })
+        {
+            return Err(error.with_mutation_effect());
+        }
+        Err(libtmux_core::Error::Command {
+            operation: libtmux_core::CommandKind::KillSession,
+            status: result.exit_code(),
+            diagnostic_len: result.stderr().len(),
+            late: false,
+        }
+        .into())
+    }
+
     /// Lock every client on the server.
     ///
     /// Runs each client's `lock-command`, which is `lock -np` unless the

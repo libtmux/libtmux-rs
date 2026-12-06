@@ -45,6 +45,38 @@ impl Error {
         }
     }
 
+    /// Preserve dispatch evidence when a typed mutation uses the object driver.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_mutation_effect(self) -> Self {
+        if self.operation_effect().is_some() {
+            return self;
+        }
+        let effect = match self {
+            Self::ServerMismatch { .. }
+            | Self::ServerGenerationChanged { .. }
+            | Self::InvalidCommandInput { .. }
+            | Self::Overloaded { .. }
+            | Self::ExecutableNotFound { .. }
+            | Self::InvalidVersionOutput { .. }
+            | Self::VersionProbeFailed { .. }
+            | Self::UnrecognizedTmuxVersion { .. }
+            | Self::UnsupportedTmuxVersion { .. }
+            | Self::UnsupportedCapability { .. }
+            | Self::CapabilityDefective { .. }
+            | Self::Timeout {
+                before_dispatch: true,
+                ..
+            } => Effect::NotSubmitted,
+            _ => Effect::Unknown,
+        };
+        Self::OperationFailure {
+            effect,
+            receipt: None,
+            source: Box::new(self),
+        }
+    }
+
     /// Borrow the core operation failure when the driver received one.
     ///
     /// For a combined operation and cleanup failure this follows the original

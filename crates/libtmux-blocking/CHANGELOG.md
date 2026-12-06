@@ -4,6 +4,11 @@ Notable changes to `libtmux-blocking`.
 
 ## Unreleased
 
+### Fixed
+
+- Reusing a session creation receipt after cleanup reports
+  `ErrorKind::ObjectGone`. A replacement session keeps running. (#218)
+
 ## 0.2.0-alpha.2 - 2026-12-06
 
 ### Fixed

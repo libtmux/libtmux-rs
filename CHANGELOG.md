@@ -28,6 +28,9 @@ version to avoid one.
 
 - Pane waits in both clients honour the caller's deadline during capture and
   between polls. A zero timeout still checks the pane once. (#202)
+- Reusing a session creation receipt after cleanup reports
+  `ErrorKind::ObjectGone` in both clients. A replacement session keeps
+  running. (#218)
 - Ranged pane capture reports `CaptureRangeChanged` when scrolling changes the
   observed history extent before tmux takes the capture. (#204)
 - `Server::hierarchy` preserves the session and window index on panes under
