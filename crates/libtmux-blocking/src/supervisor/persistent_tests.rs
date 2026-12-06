@@ -65,6 +65,44 @@ fn configured_persistent_client_limit_waits_for_its_timeout_and_reuses_reaped_ca
 }
 
 #[test]
+fn control_events_shutdown_waits_for_owned_resources() {
+    let Some((guard, session)) = fixture(
+        ControlClientLimits::default()
+            .max_clients(1)
+            .acquire_timeout(Some(Duration::ZERO)),
+    ) else {
+        return;
+    };
+    let server = guard.server();
+    let (sender, events) = ControlMode::attach_raw(server, &session).unwrap().split();
+
+    // Hold the registration lock so the owner cannot finish releasing the PID.
+    let pids = server.core.control_pids.lock().unwrap();
+    let pid = *pids.iter().next().unwrap();
+    let started = Instant::now();
+    let shutdown = events.shutdown();
+    let elapsed = started.elapsed();
+    drop(pids);
+
+    assert!(
+        matches!(shutdown, Err(crate::Error::OperationCleanupPending { .. })),
+        "shutdown while the PID is still registered: {shutdown:?}"
+    );
+    assert!(
+        elapsed < Duration::from_secs(3),
+        "shutdown took {elapsed:?}"
+    );
+
+    sender.shutdown().unwrap();
+    assert!(!server.owns_control_client(pid));
+    ControlMode::attach_raw(server, &session)
+        .expect("confirmed shutdown releases its persistent slot")
+        .shutdown()
+        .unwrap();
+    guard.shutdown().unwrap();
+}
+
+#[test]
 fn configured_persistent_admission_honours_cancellation_then_waits_for_reaping() {
     let Some((guard, session)) = fixture(ControlClientLimits::default().max_clients(1)) else {
         return;

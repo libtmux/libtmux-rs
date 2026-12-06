@@ -14,14 +14,7 @@ enum CaptureOutcome {
 }
 
 async fn capture(server: &Server, receipt: &CreatedSession) -> Result<CaptureOutcome, Error> {
-    let key = receipt.pane();
-    let session = server.inspect_session(receipt).await?;
-    let Some(pane) = session
-        .panes()
-        .await?
-        .into_iter()
-        .find(|pane| pane.key() == key)
-    else {
+    let Some(pane) = server.pane_by_key(receipt.pane()).await? else {
         return Ok(CaptureOutcome::PaneAbsent);
     };
     let readiness = pane
@@ -30,7 +23,9 @@ async fn capture(server: &Server, receipt: &CreatedSession) -> Result<CaptureOut
     if readiness != PaneWait::Arrived {
         return Ok(CaptureOutcome::NotReady(readiness));
     }
-    Ok(CaptureOutcome::Captured(server.capture(key).await?))
+    Ok(CaptureOutcome::Captured(
+        server.capture(receipt.pane()).await?,
+    ))
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -73,7 +68,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             io::stdout().lock().write_all(&bytes)?;
             Ok(())
         }
-        CaptureOutcome::PaneAbsent => Err("the created pane was absent from its session".into()),
+        CaptureOutcome::PaneAbsent => Err("the created pane is gone".into()),
         CaptureOutcome::NotReady(readiness) => {
             Err(format!("pane readiness returned {readiness:?}").into())
         }

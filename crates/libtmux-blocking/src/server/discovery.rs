@@ -194,6 +194,38 @@ impl Server {
             .transpose()
     }
 
+    /// Find a pane using the endpoint, daemon and pane ID in its key.
+    ///
+    /// A key from session creation or another client addresses the same pane.
+    /// If its window is linked into several sessions, the returned handle uses
+    /// one of those placements. Use a session's pane listing to select a placement.
+    ///
+    /// Returns `Ok(None)` if the bound daemon is running and no longer has the pane.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a key from a different endpoint or daemon. Listing and decoding
+    /// errors also reach the caller.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_blocking::{CreatedSession, Server};
+    ///
+    /// # fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
+    /// if let Some(pane) = server.pane_by_key(receipt.pane())? {
+    ///     println!("{}", pane.id());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn pane_by_key(&self, key: &crate::PaneKey) -> Result<Option<Pane>, Error> {
+        self.core
+            .require_same_server(key.server_identity(), "pane-by-key")?;
+        let server = self.for_discovery()?.bound_to(key.generation())?;
+        server.pane_by_id(&key.id())
+    }
+
     /// Find the client attached to this terminal.
     ///
     /// # Errors

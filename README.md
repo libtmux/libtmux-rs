@@ -59,54 +59,133 @@ Add `libtmux` to your project to use the default blocking client.
 $ cargo add libtmux@0.2.0-alpha.1
 ```
 
-Save this as `src/main.rs`. [`blocking::Server::at`][blocking-server-at] selects
-the socket. The program creates a session, reads its panes and kills
-the session:
+Save this as `src/main.rs` to list the sessions on an existing tmux server.
 
-[blocking-server-at]: https://libtmux.org/en/rs/latest/reference/libtmux_blocking-server-at/
+<!-- blocking-inspect-example -->
+
+```rust,no_run
+use libtmux::{Error, blocking::Server};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+    let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
+
+    for session in sessions {
+        println!("{}", session.name().to_string_lossy());
+    }
+    Ok(())
+}
+```
+
+<!-- /blocking-inspect-example -->
+
+Run it inside tmux to pass the current server's socket.
+
+```console
+$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+```
+
+It prints one session name per line and leaves the daemon and sessions running.
+
+### Test an interactive CLI
+
+Save this as `src/main.rs`. The test waits for the greeter to ask for a
+name, types `Ada $HOME` and checks the whole reply. It presses Enter once the
+reply appears, then checks the greeter's exit status.
 
 <!-- blocking-example -->
 
 ```rust,no_run
-use libtmux::{NewSession, blocking::Server};
+use libtmux::blocking::{PaneWait, Server};
+use libtmux::{Availability, NewSession};
+use std::error::Error;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
-    server.with_session(
-        NewSession::new("readme").command("exec sleep 30"),
-        |session| {
-            assert_eq!(session.name().as_bytes(), b"readme");
-            assert_eq!(session.panes()?.len(), 1);
-            Ok::<_, libtmux::Error>(())
-        },
-    )?;
-    server.shutdown()?;
-    println!("created and cleaned one session");
+fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or("pass an absolute socket path in a private directory")?;
+    let timeout = Duration::from_secs(5);
+    let server = Server::builder()
+        .socket_path(socket)
+        .config_file("/dev/null")
+        .default_timeout(timeout)
+        .build()?;
+    let greeter = concat!(
+        r#"exec /bin/sh -c 'printf "Name?\n"; IFS= read -r name || exit 1; "#,
+        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; read -r done || exit 1; exit 37'"#,
+    );
+
+    let request = NewSession::new("greeting-test").command(greeter);
+    let test = server.with_session(request, |session| {
+        let mut pane = session.panes()?.pop().ok_or("session has no pane")?;
+        pane.set_option("remain-on-exit", "on")?;
+        for (prompt, input) in [
+            ("Name?", "Ada $HOME"),
+            ("Hello, Ada $HOME! Press Enter to exit.", ""),
+        ] {
+            let seen = pane.wait_until(timeout, |lines| lines.iter().any(|line| line == prompt))?;
+            if seen != PaneWait::Arrived {
+                return Err(format!("waiting for {prompt:?} returned {seen:?}").into());
+            }
+            pane.send_line(input)?;
+        }
+
+        let deadline = Instant::now() + timeout;
+        loop {
+            let status = pane.refresh()?.snapshot().pane_dead_status().copied();
+            if status != Availability::Absent || Instant::now() >= deadline {
+                return Ok::<_, Box<dyn Error>>(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    let status = match (test, server.shutdown()) {
+        (Ok(status), Ok(())) => status,
+        failures => return Err(format!("CLI test and client shutdown {failures:?}").into()),
+    };
+    assert_eq!(status, Availability::Available(37));
+    println!("greeting test passed");
     Ok(())
 }
 ```
 
 <!-- /blocking-example -->
 
-Pass an absolute socket path in a private directory you own. These commands
-choose a separate endpoint for this program:
+Run it with a socket path in a fresh private directory.
 
-```console
-$ mkdir -p /tmp/libtmux-rs-dev
+```sh
+(
+  set -eu
+  mkdir -p /tmp/libtmux-rs-dev
+  directory=$(mktemp -d /tmp/libtmux-rs-dev/greeter.XXXXXX)
+  socket="$directory/greeter"
+  cleanup() {
+    attempts=0
+    while [ -S "$socket" ] && tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1; do
+      attempts=$((attempts + 1))
+      if [ "$attempts" -ge 100 ]; then
+        printf 'tmux is still running at %s\n' "$socket" >&2
+        return 1
+      fi
+      sleep 0.02
+    done
+    rm -f -- "$socket" && rmdir "$directory"
+  }
+  trap 'status=$?; cleanup || exit 1; exit "$status"' EXIT
+  cargo run -- "$socket"
+)
 ```
 
-```console
-$ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
-```
-
-```console
-$ cargo run -- "$directory/socket"
-```
-
-It prints `created and cleaned one session`. The scope kills its session even
-if reading the panes fails. It also cleans up a verified creation receipt
-when creation reports a later failure.
+It prints `greeting test passed`. `with_session` handles session cleanup, and
+`remain-on-exit` keeps the pane until the test reads its exit status.
 
 ### Use the Tokio client
 

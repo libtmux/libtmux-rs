@@ -9,12 +9,24 @@
 //! search a real one.
 
 use libtmux_tokio::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux_tokio::{Pane, Server};
+use libtmux_tokio::{Error, Pane, Server};
+
+#[path = "common/arena.rs"]
+mod arena;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let wanted = std::env::args().nth(1).unwrap_or_else(|| "sh".to_owned());
+    if let Some(loan) = arena::Loan::from_env("rust-find")? {
+        return loan.run(find).await;
+    }
+
     let server = Server::from_env().or_else(|_| Server::new())?;
+    Error::after_cleanup(find(&server).await, server.shutdown().await)?;
+    Ok(())
+}
+
+async fn find(server: &Server) -> Result<(), Error> {
+    let wanted = std::env::args().nth(1).unwrap_or_else(|| "sh".to_owned());
 
     // A typed field handle: comparing this text field to a number would not
     // compile, so the only expressible predicates are ones tmux can answer.
@@ -53,6 +65,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    server.shutdown().await?;
     Ok(())
 }

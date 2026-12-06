@@ -8,7 +8,10 @@
 //! pane. Changes nothing. Run from a checkout of this repository, `cargo run`
 //! hides both behind the test sandbox; run the built binary to see a real one.
 
-use libtmux_tokio::{Server, TmuxText};
+use libtmux_tokio::{Error, ErrorKind, Server, TmuxText};
+
+#[path = "common/arena.rs"]
+mod arena;
 
 fn show(value: &TmuxText) -> String {
     value.to_string_lossy().into_owned()
@@ -21,15 +24,23 @@ fn show_optional(value: Option<&TmuxText>) -> String {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Inside a pane, `$TMUX` names the server this process belongs to.
-    // Outside one, fall back to the default socket.
-    let server = Server::from_env().or_else(|_| Server::new())?;
-
-    if !server.is_alive().await {
-        println!("no tmux server at {}", server.socket_path().display());
-        return Ok(());
+    if let Some(loan) = arena::Loan::from_env("rust-inspect")? {
+        return loan.run(inspect).await;
     }
 
+    let server = Server::from_env().or_else(|_| Server::new())?;
+    let inspected = match inspect(&server).await {
+        Err(error) if error.kind() == ErrorKind::ServerGone => {
+            println!("no tmux server at {}", server.socket_path().display());
+            Ok(())
+        }
+        result => result,
+    };
+    Error::after_cleanup(inspected, server.shutdown().await)?;
+    Ok(())
+}
+
+async fn inspect(server: &Server) -> Result<(), Error> {
     // One generation probe and three listings, regardless of object count.
     for branch in server.hierarchy().await? {
         let session = &branch.session;
@@ -62,6 +73,5 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    server.shutdown().await?;
     Ok(())
 }

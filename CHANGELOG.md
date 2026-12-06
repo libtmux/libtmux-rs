@@ -24,8 +24,17 @@ version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::pane_by_key` resolves a pane key from either client to a handle
+  for input and waits. Use `Server::capture` with the same key to read the
+  screen directly. (#222)
+
 ### Changed
 
+- The Rust quick start lists sessions on a running tmux server. The next
+  example tests an interactive greeter from its first prompt to its exit
+  status on a private socket. (#238, #239)
 - CI type-checks the two Python modules embedded in the workspace CLI
   alongside the release scripts and their fixtures. (#195)
 - Live Tokio and blocking documentation examples use separate tmux

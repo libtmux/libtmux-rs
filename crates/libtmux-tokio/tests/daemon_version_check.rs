@@ -1832,6 +1832,17 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
     assert_ne!(old_session, current);
     assert_ne!(old_pane, pane);
 
+    let stale = server.pane_by_key(old_pane.key()).await;
+    assert!(
+        matches!(stale, Err(Error::ServerGenerationChanged { expected, found })
+            if expected == old_pane.key().generation() && found == pane.key().generation()),
+        "the stale key must not resolve to the replacement pane: {stale:?}"
+    );
+    assert_eq!(
+        server.pane_by_key(pane.key()).await.unwrap().unwrap().key(),
+        pane.key()
+    );
+
     let window = current.active_window().await.unwrap().unwrap();
     assert!(matches!(
         window.link_to(&old_session, Some(7)).await,
