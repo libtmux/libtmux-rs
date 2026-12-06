@@ -9,7 +9,6 @@ mod agent;
 mod echo_contract;
 mod optional_features;
 mod paste_enter;
-mod protocol;
 mod schema;
 mod surface;
 mod tools;
