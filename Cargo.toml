@@ -18,7 +18,7 @@ repository = "https://github.com/libtmux/libtmux-rs"
 [workspace.dependencies]
 jsonschema = { version = "=0.61.2", default-features = false }
 libtmux = { path = "crates/libtmux", version = "=0.2.0-alpha.2" }
-libtmux-blocking = { path = "crates/libtmux-blocking", version = "=0.2.0-alpha.2" }
+libtmux-blocking = { path = "crates/libtmux-blocking", version = "=0.2.0-alpha.2", default-features = false }
 libtmux-tokio = { path = "crates/libtmux-tokio", version = "=0.2.0-alpha.2", default-features = false }
 libtmux-core = { path = "crates/libtmux-core", version = "=0.2.0-alpha.2" }
 # Exact, not caret. The derive expands to paths into a hidden core surface, so

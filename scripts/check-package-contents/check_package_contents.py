@@ -374,6 +374,20 @@ def check_edges() -> list[str]:
         for entry in core_edges
         if entry.startswith(optional)
     ]
+    blocking_edges = tree(
+        "--package",
+        "libtmux",
+        "--no-default-features",
+        "--features",
+        "blocking",
+        "--edges",
+        "normal",
+    )
+    problems += [
+        f"libtmux minimal blocking normal edges contain query/regex dependency: {entry}"
+        for entry in blocking_edges
+        if entry.startswith(("regex v", "caseless v"))
+    ]
     return problems
 
 

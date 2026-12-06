@@ -16,7 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `libtmux`.
+### Fixed
+
+- `libtmux` with `--no-default-features --features blocking` no longer pulls
+  in `query` and `regex`. Default features remain `blocking` and `query`.
+  (#270)
 
 ## 0.2.0-alpha.2 - 2026-12-06
 

@@ -32,7 +32,7 @@ include = [
 ]
 
 [features]
-default = ["blocking"]
+default = ["blocking", "query"]
 blocking = ["dep:libtmux-blocking"]
 tokio = ["dep:libtmux-tokio"]
 control-mode = ["libtmux-blocking?/control-mode", "libtmux-tokio?/control-mode"]
