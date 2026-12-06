@@ -3,7 +3,7 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Session, Window};
+use libtmux_tokio::{Session, SplitDirection, Window};
 use serde_json::{Value, json};
 use tmux_mcp::TmuxTools;
 
@@ -89,6 +89,77 @@ async fn refuse_every_placement_operation(fixture: &Fixture, link: &Value, kind:
         "link": link, "destination_session": fixture.source.id().as_ref(), "destination_index": 9,
     })).await, kind);
     assert_eq!(fixture.state().await, before);
+}
+
+#[tokio::test]
+async fn flat_panes_are_unique_and_the_tree_keeps_each_link() {
+    let fixture = Fixture::new().await;
+    fixture
+        .window
+        .split(SplitDirection::Below)
+        .await
+        .expect("second pane");
+    fixture
+        .window
+        .link_to(&fixture.target, Some(8))
+        .await
+        .expect("another link in the destination session");
+    let panes = fixture.window.panes().await.expect("window panes");
+    let pane_ids: Vec<_> = panes.iter().map(|pane| pane.id().as_ref()).collect();
+    assert_eq!(pane_ids.len(), 2);
+
+    let list = call_tool(fixture.tools.clone(), "list_panes", json!({})).await;
+    let list = list.structured_content.expect("flat pane listing");
+    let shared_rows: Vec<_> = list["panes"]
+        .as_array()
+        .expect("pane rows")
+        .iter()
+        .filter(|row| row["window_id"] == fixture.window.id().as_ref())
+        .map(|row| row["id"].as_str().expect("pane ID"))
+        .collect();
+    assert_eq!(shared_rows, pane_ids);
+
+    let tree = call_tool(fixture.tools.clone(), "get_server_info", json!({})).await;
+    let tree = tree.structured_content.expect("hierarchy");
+    for (session, indexes) in [
+        (&fixture.source, &[i64::from(fixture.window.index())][..]),
+        (&fixture.target, &[7, 8][..]),
+    ] {
+        let branch = tree["sessions"]
+            .as_array()
+            .expect("session rows")
+            .iter()
+            .find(|row| row["id"] == session.id().as_ref())
+            .expect("session in hierarchy");
+        let links: Vec<_> = branch["windows"]
+            .as_array()
+            .expect("window rows")
+            .iter()
+            .filter(|row| row["id"] == fixture.window.id().as_ref())
+            .collect();
+        assert_eq!(
+            links
+                .iter()
+                .map(|row| row["index"].as_i64().expect("window index"))
+                .collect::<Vec<_>>(),
+            indexes,
+        );
+        for link in links {
+            let ids: Vec<_> = link["panes"]
+                .as_array()
+                .expect("pane rows")
+                .iter()
+                .map(|row| row["id"].as_str().expect("pane ID"))
+                .collect();
+            assert_eq!(ids, pane_ids);
+        }
+    }
+
+    fixture
+        .guard
+        .shutdown()
+        .await
+        .expect("private daemon cleanup");
 }
 
 #[tokio::test]

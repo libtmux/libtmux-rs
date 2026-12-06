@@ -183,7 +183,7 @@ Return metadata for one pane. Inspect tmux metadata; accepts no client-supplied 
 
 ## `get_server_info`
 
-Report every session with its windows and panes, in one call. Prefer this over calling the three listing tools separately: it costs tmux four commands rather than one per object. Inspect tmux metadata; accepts no client-supplied executable input.
+Report sessions with their windows and panes. A shared window and its panes appear at each observed session and index. Inspect tmux metadata; accepts no client-supplied executable input.
 
 - Toolset: `inspect`
 - Process reach: `none`
@@ -303,7 +303,7 @@ Kill a window, closing it in every session that links it. Delete tmux state; acc
 
 ## `list_panes`
 
-List every pane on the server. Inspect tmux metadata; accepts no client-supplied executable input.
+List each pane ID once. Filter returned rows by window_id for panes in one window. Inspect tmux metadata; accepts no client-supplied executable input.
 
 - Toolset: `inspect`
 - Process reach: `none`
