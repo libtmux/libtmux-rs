@@ -155,7 +155,7 @@ impl Pane {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-pane-capture-with-{}", std::process::id());
     /// # let server = &libtmux_tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.with_session(libtmux_tokio::NewSession::new(name).size(120, 40).command("cat"), async |session| {
     /// use libtmux_tokio::CaptureOptions;
     ///
     /// let pane = session.panes().await?.remove(0);

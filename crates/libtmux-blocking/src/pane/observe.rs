@@ -144,7 +144,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-capture-with-{}", std::process::id());
     /// # let server = &libtmux_blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.with_session(libtmux_blocking::NewSession::new(name).size(120, 40).command("cat"), |session| {
     /// use libtmux_blocking::CaptureOptions;
     ///
     /// let pane = session.panes()?.remove(0);
