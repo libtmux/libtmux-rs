@@ -31,6 +31,9 @@ version to avoid one.
 - Live Tokio and blocking documentation examples use separate tmux
   sockets so a daemon exiting after one example cannot disrupt the next.
   The first Tokio quickstart still exercises the default socket. (#195)
+- `libtmux/setup-tmux` installs the pinned tmux 3.3a binary for Python bridge
+  CI alongside the default binary. Contributors can install test versions
+  locally with `libtmux/mise-tmux`. (#249)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
