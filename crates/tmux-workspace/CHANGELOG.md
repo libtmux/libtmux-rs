@@ -16,7 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
-No entries for `tmux-workspace`.
+### Fixed
+
+- Interactive `tmux-workspace load` preserves a bootstrap script's exit
+  status if it finishes while the CLI checks for a job stop.
+  ([#290](https://github.com/libtmux/libtmux-rs/pull/290))
 
 ## 0.2.0-alpha.1 - 2026-11-29
 
