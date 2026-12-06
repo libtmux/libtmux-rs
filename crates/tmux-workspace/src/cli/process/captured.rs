@@ -273,28 +273,47 @@ async fn child_event(
 }
 
 fn poll_child(pid: rustix::process::Pid, terminal: bool) -> rustix::io::Result<Option<ChildEvent>> {
+    let exit = peek_exit(pid)?;
+    if exit.is_some() || !terminal {
+        return Ok(exit);
+    }
+    poll_terminal_event(pid)
+}
+
+fn peek_exit(pid: rustix::process::Pid) -> rustix::io::Result<Option<ChildEvent>> {
     use rustix::process::{WaitId, WaitIdOptions, waitid};
 
     // Keep the exited leader waitable while its process group and pipes drain.
     let exit = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
-    if let Some(status) = waitid(WaitId::Pid(pid), exit)? {
+    Ok(waitid(WaitId::Pid(pid), exit)?.map(|status| {
         let code = status
             .exit_status()
             .unwrap_or_else(|| 128 + status.terminating_signal().unwrap_or(1));
-        return Ok(Some(ChildEvent::Exited(code)));
-    }
+        ChildEvent::Exited(code)
+    }))
+}
+
+fn poll_terminal_event(pid: rustix::process::Pid) -> rustix::io::Result<Option<ChildEvent>> {
+    use rustix::io::Errno;
+    use rustix::process::{WaitId, WaitIdOptions, waitid};
+
     // Consume each stop once. Repeating an old stop can suspend the CLI
     // again after the shell has already returned the terminal to it.
-    if terminal {
-        let stopped = waitid(
-            WaitId::Pid(pid),
-            WaitIdOptions::STOPPED | WaitIdOptions::NOHANG,
-        )?;
-        return Ok(stopped
-            .and_then(|status| status.stopping_signal())
-            .map(ChildEvent::Stopped));
-    }
-    Ok(None)
+    let stopped = match waitid(
+        WaitId::Pid(pid),
+        WaitIdOptions::STOPPED | WaitIdOptions::NOHANG,
+    ) {
+        Err(Errno::CHILD) => {
+            // The child can exit between the two reads. Confirm its exit
+            // without reaping it while the process group still owns cleanup.
+            let exit = peek_exit(pid)?.ok_or(Errno::CHILD)?;
+            return Ok(Some(exit));
+        }
+        result => result?,
+    };
+    Ok(stopped
+        .and_then(|status| status.stopping_signal())
+        .map(ChildEvent::Stopped))
 }
 
 #[cfg(test)]
@@ -340,7 +359,18 @@ mod tests {
             .unwrap(),
             super::ChildEvent::Exited(23)
         ));
+        // Linux's stop-only read returns ECHILD for this unreaped exit.
+        #[cfg(target_os = "linux")]
+        assert!(matches!(
+            super::poll_terminal_event(pid).expect("the exited child is still waitable"),
+            Some(super::ChildEvent::Exited(23))
+        ));
         assert_eq!(child.wait().await.unwrap().code(), Some(23));
+        #[cfg(target_os = "linux")]
+        assert!(matches!(
+            super::poll_terminal_event(pid),
+            Err(rustix::io::Errno::CHILD)
+        ));
     }
 
     #[test]
