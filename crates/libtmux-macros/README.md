@@ -11,7 +11,7 @@
 
 # libtmux-macros
 
-[`#[derive(Filterable)]`] for [`libtmux`](https://docs.rs/libtmux): give your
+[`#[derive(Filterable)]`][query-reference] for [`libtmux`](https://docs.rs/libtmux): give your
 own structs the same [typed query grammar] `libtmux` uses for tmux objects.
 
 [![libtmux-macros](https://img.shields.io/crates/v/libtmux-macros.svg?label=libtmux-macros)](https://crates.io/crates/libtmux-macros)
@@ -51,7 +51,7 @@ libtmux = { version = "0.2.0", default-features = false, features = ["derive"] }
 
 </details>
 
-### [`#[derive(Filterable)]`]: filter your own structs
+### [`#[derive(Filterable)]`][query-reference]: filter your own structs
 
 Derive it, build an expression from the field handles, and match a list with
 it:
@@ -142,7 +142,7 @@ feature, the expression they build lowers to the versioned wire format that
 
 ### [`libtmux-macros`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-macros): the derive
 
-This crate: [`#[derive(Filterable)]`] and the attributes above, with no
+This crate: [`#[derive(Filterable)]`][query-reference] and the attributes above, with no
 dependency on `libtmux`.
 
 ### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux): the grammar
@@ -190,6 +190,4 @@ with the same expressions.
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE)
 or [MIT license](LICENSE-MIT) at your option.
 
-[`#[derive(Filterable)]`]:
-https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
 [typed query grammar]: https://libtmux.org/en/rs/latest/concepts/queries/
