@@ -32,6 +32,9 @@ version to avoid one.
   has multiple links. (#211)
 - `recover.rs` counts window links before and after unlinking one index and
   prints the remaining placements.
+- **Breaking.** `Planner::Marked` preserves tmux's pane mark and now runs
+  a creation before commands that use its receipt. Read invocation boundaries
+  from `Planner::steps`, as with `Planner::Folding`. (#210)
 
 ## 0.2.0-alpha.2 - 2026-12-06
 

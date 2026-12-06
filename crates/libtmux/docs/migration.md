@@ -38,6 +38,13 @@ to get a window and pane. `pane.send_keys("Space")?` sends five literal bytes.
 `pane.send_key_names(["Enter"])?` sends the named key.
 `pane.wait_for_text(needle, timeout)?` returns a `PaneWait` outcome.
 
+`Planner::Marked` now uses the same invocation groups as `Planner::Folding`.
+A creation runs first to obtain its pane ID. Later commands can share an
+invocation using that exact target, leaving the operator's pane mark available.
+Read each invocation's operation indices from `Planner::steps`. The planner
+returns `false` from `Step::is_marked` and no longer emits
+`StepReason::MarkedFold`.
+
 ## Shared types and transport APIs
 
 Application code can import shared types such as `NewSession`, `PaneKey` and

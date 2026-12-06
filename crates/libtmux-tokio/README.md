@@ -648,7 +648,6 @@ probes and the attached client.
 | Control mode | `control-mode` | `ControlMode::attach(&server, session).await?` |
 | Chaining, by hand | none | [`CommandChain::new(a).then(b)`], then `server.chain(chain).await?` |
 | Chaining, by planner | `plan` | `server.run_plan(&plan, Planner::Folding).await?` |
-| Folding a pane creation in too | `plan` | [`Planner::Marked`][`plan::Planner`] |
 | Never folding across your own work | `plan` | `Planner::steps_bounded(&plan, &boundaries)` |
 | Per-command answers over one connection | `plan`, `control-mode` | `sender.run_plan(&plan).await?` |
 

@@ -241,11 +241,9 @@ fn a_boundary_stops_a_fold_without_changing_what_runs() {
 }
 
 #[test]
-fn a_detached_split_does_not_take_the_marked_fold() {
+fn focus_does_not_change_the_exact_creation_boundary() {
     let window: WindowId = "@1".parse().expect("a window id");
 
-    // The fold marks the active pane, so a split that leaves focus alone would
-    // send its decorations to whichever pane was already active.
     let mut detached = Plan::new();
     let pane = detached.add(SplitWindow::new(window.clone()));
     detached.add(SendKeys::new(pane).text("go").enter());
@@ -254,7 +252,11 @@ fn a_detached_split_does_not_take_the_marked_fold() {
     let mut focused = Plan::new();
     let pane = focused.add(SplitWindow::new(window).focus());
     focused.add(SendKeys::new(pane).text("go").enter());
-    assert_eq!(Planner::Marked.steps(&focused).len(), 1);
+    assert_eq!(
+        Planner::Marked.steps(&focused),
+        Planner::Folding.steps(&focused)
+    );
+    assert_eq!(Planner::Marked.steps(&focused).len(), 2);
 }
 
 #[test]
@@ -509,14 +511,8 @@ async fn a_slot_addresses_an_object_the_plan_has_not_made_yet() {
 fn expected_attributions(planner: Planner) -> [Option<Attribution>; 4] {
     match planner {
         Planner::Sequential => [Some(Attribution::PerCommand); 4],
-        Planner::Folding => [
+        Planner::Folding | Planner::Marked => [
             Some(Attribution::PerCommand),
-            Some(Attribution::Merged),
-            Some(Attribution::Merged),
-            Some(Attribution::PerCommand),
-        ],
-        Planner::Marked => [
-            Some(Attribution::Merged),
             Some(Attribution::Merged),
             Some(Attribution::Merged),
             Some(Attribution::PerCommand),
@@ -1176,9 +1172,8 @@ async fn a_creation_the_run_can_name_is_not_reported_as_unproven() {
 
     let mut plan = Plan::new();
     let session = plan.add(NewSession::new("named"));
-    // The split's id comes back on stdout. Killing the pane clears tmux's
-    // marked register, so the send that follows fails and the whole folded
-    // invocation reports one status for three operations.
+    // The split returns its ID before the merged kill and send.
+    // Sending to the removed pane fails, preserving the earlier creation evidence.
     let pane = plan.add(SplitWindow::new(session.window()).focus());
     plan.add(KillPane::new(pane));
     plan.add(SendKeys::new(pane).text("unreachable").enter());

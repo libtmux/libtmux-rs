@@ -518,7 +518,8 @@ planner how it would group them before anything runs:
 - [`Planner::Sequential`] is one tmux process per command, and names the one
   that failed.
 - [`Planner::Folding`] shares a process between neighbours that need no answer.
-- [`Planner::Marked`] also folds in the first commands sent to a new pane.
+- [`Planner::Marked`] uses the same groups as [`Planner::Folding`]. A new pane
+  supplies its ID before any input targets it.
 
 ```rust
 use libtmux::tokio::plan::{NewWindow, Plan, Planner, SendKeys, SplitWindow, StepReason};
@@ -540,7 +541,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 plan.add(SendKeys::new(pane).text("echo two").enter());
 
                 assert_eq!(Planner::Sequential.steps(&plan).len(), 4);
-                assert_eq!(Planner::Marked.steps(&plan).len(), 2);
+                assert_eq!(Planner::Marked.steps(&plan).len(), 3);
                 let reasons: Vec<StepReason> = Planner::Folding
                     .explain(&plan)
                     .into_iter()
@@ -557,7 +558,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 let result = server.run_plan(&plan, Planner::Marked).await?;
                 assert!(result.is_complete());
-                assert_eq!(result.dispatches(), 2);
+                assert_eq!(result.dispatches(), Planner::Marked.steps(&plan).len());
                 Ok::<_, Box<dyn std::error::Error>>(())
             },
         )

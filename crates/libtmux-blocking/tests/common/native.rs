@@ -937,7 +937,7 @@ fn a_merged_plan_names_creation_without_proving_later_operations() {
         assert!(report.value().is_none());
     }
     let step = result.steps().last().unwrap();
-    assert_eq!(step.outcomes()[0], Outcome::Complete);
+    assert_eq!(step.outcomes(), &[Outcome::Unknown; 2]);
     assert!(step.refusal().is_some());
     assert!(!result.is_complete());
 }

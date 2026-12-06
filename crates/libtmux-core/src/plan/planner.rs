@@ -21,15 +21,14 @@ use super::{Op, Plan};
 /// let pane = plan.add(SplitWindow::new("@0".parse::<WindowId>()?).focus());
 /// plan.add(SendKeys::new(pane).text("cargo test").enter());
 /// let steps = Planner::Marked.steps(&plan);
-/// assert_eq!(steps.len(), 1);
-/// assert_eq!(steps[0].indices(), &[0, 1]);
-/// assert!(steps[0].is_marked());
+/// assert_eq!(steps.len(), 2);
+/// assert_eq!(steps[0].indices(), &[0]);
+/// assert_eq!(steps[1].indices(), &[1]);
 /// # Ok::<(), libtmux_core::IdParseError>(())
 /// ```
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Step {
     indices: Vec<usize>,
-    marked: bool,
 }
 
 impl Step {
@@ -39,12 +38,12 @@ impl Step {
         &self.indices
     }
 
-    /// Whether this invocation addresses a new pane through tmux's `{marked}`
-    /// register, which is what lets a create share an invocation with the
-    /// operations that decorate it.
+    /// Whether this invocation uses the daemon's pane mark.
+    ///
+    /// Current planners address created panes by their receipts and return `false`.
     #[must_use]
     pub const fn is_marked(&self) -> bool {
-        self.marked
+        false
     }
 
     /// How many operations share this invocation.
@@ -63,9 +62,6 @@ impl Step {
     /// Why this invocation is separate from the one before it.
     #[must_use]
     pub fn reason(&self, plan: &Plan) -> StepReason {
-        if self.marked {
-            return StepReason::MarkedFold;
-        }
         if self.indices.len() > 1 {
             return StepReason::Folded;
         }
@@ -106,7 +102,7 @@ impl Step {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum StepReason {
-    /// A pane creation sharing its invocation with what decorates it.
+    /// The historical reason for grouping a creation through the pane mark.
     MarkedFold,
     /// Several operations sharing one invocation.
     Folded,
@@ -133,10 +129,10 @@ pub enum StepReason {
 /// plan.add(SendKeys::new(pane).text("vim").enter());
 /// plan.add(SendKeys::new(pane).text(":e .").enter());
 ///
-/// // The same three operations, grouped three ways.
+/// // Group the two inputs after the invocation that returns the pane ID.
 /// assert_eq!(Planner::Sequential.steps(&plan).len(), 3);
 /// assert_eq!(Planner::Folding.steps(&plan).len(), 2);
-/// assert_eq!(Planner::Marked.steps(&plan).len(), 1);
+/// assert_eq!(Planner::Marked.steps(&plan), Planner::Folding.steps(&plan));
 /// # Ok::<(), libtmux_core::IdParseError>(())
 /// ```
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -150,7 +146,10 @@ pub enum Planner {
     Sequential,
     /// Share one invocation between neighbouring operations that can.
     Folding,
-    /// Also share a pane creation with the operations that decorate it.
+    /// Retain the historical planner name and group commands like [`Self::Folding`].
+    ///
+    /// A creation supplies its pane ID before dependent operations dispatch.
+    /// The operator keeps control of the daemon's pane mark.
     Marked,
 }
 
@@ -188,14 +187,8 @@ impl Planner {
     #[must_use]
     pub fn steps_bounded(&self, plan: &Plan, boundaries: &BTreeSet<usize>) -> Vec<Step> {
         let grouped = match self {
-            Self::Sequential => (0..plan.len())
-                .map(|index| Step {
-                    indices: vec![index],
-                    marked: false,
-                })
-                .collect(),
-            Self::Folding => fold(plan.steps(), false),
-            Self::Marked => fold(plan.steps(), true),
+            Self::Sequential => (0..plan.len()).map(Step::single).collect(),
+            Self::Folding | Self::Marked => fold(plan.steps()),
         };
 
         grouped
@@ -233,22 +226,10 @@ impl Planner {
 }
 
 /// Group neighbouring operations that may share an invocation.
-fn fold(ops: &[Op], marked: bool) -> Vec<Step> {
+fn fold(ops: &[Op]) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut index = 0;
     while index < ops.len() {
-        if marked {
-            let decorates = marked_decorates(ops, index);
-            if !decorates.is_empty() {
-                let end = decorates[decorates.len() - 1];
-                steps.push(Step {
-                    indices: (index..=end).collect(),
-                    marked: true,
-                });
-                index = end + 1;
-                continue;
-            }
-        }
         if ops[index].is_chainable() {
             let mut cursor = index;
             while cursor < ops.len() && ops[cursor].is_chainable() {
@@ -256,53 +237,16 @@ fn fold(ops: &[Op], marked: bool) -> Vec<Step> {
             }
             steps.push(Step {
                 indices: (index..cursor).collect(),
-                marked: false,
             });
             index = cursor;
         } else {
             steps.push(Step {
                 indices: vec![index],
-                marked: false,
             });
             index += 1;
         }
     }
     steps
-}
-
-/// The operations that decorate a pane created at `index`, if it can fold.
-///
-/// Empty unless `index` creates a pane *and leaves it active*, and is followed
-/// by operations that address only that pane. The focus requirement is not
-/// cosmetic: the fold marks the active pane, so a detached creation would mark
-/// whichever pane was already active and send the decorations there.
-fn marked_decorates(ops: &[Op], index: usize) -> Vec<usize> {
-    let Some(creation) = ops.get(index) else {
-        return Vec::new();
-    };
-    let Some(focused) = creation.focused_pane() else {
-        return Vec::new();
-    };
-
-    let mut decorates = Vec::new();
-    for (offset, op) in ops.iter().enumerate().skip(index + 1) {
-        if !op.is_chainable() {
-            break;
-        }
-        // Only operations addressing the pane this creation left active may
-        // fold: any other target would be sent to the marked pane instead.
-        let named = op.slots();
-        if named.iter().all(Option::is_none)
-            || !named
-                .iter()
-                .flatten()
-                .all(|slot| slot.source_step == index && slot.part == focused)
-        {
-            break;
-        }
-        decorates.push(offset);
-    }
-    decorates
 }
 
 /// Break a group wherever a boundary falls inside it.
@@ -321,21 +265,14 @@ fn split_at_boundaries(step: Step, boundaries: &BTreeSet<usize>) -> Vec<Step> {
     let mut runs = Vec::new();
     let mut start = 0;
     for cut in cuts.into_iter().chain(std::iter::once(step.indices.len())) {
-        // A marked fold keeps its register only while the creation still has
-        // something to decorate; a later run addresses the bound id instead.
         runs.push(Step {
             indices: step.indices[start..cut].to_vec(),
-            marked: step.marked && start == 0 && cut - start > 1,
         });
         start = cut;
     }
     runs
 }
 
-// Only the control-mode runner reports a step per command; the blocking one
-// reports the runs `plan_runs` cut. So this is dead in a `plan` build with
-// `control-mode` off, which is 80 of the configurations the feature gate now
-// covers.
 impl Step {
     /// One invocation carrying one operation.
     #[doc(hidden)]
@@ -343,7 +280,6 @@ impl Step {
     pub fn single(index: usize) -> Self {
         Self {
             indices: vec![index],
-            marked: false,
         }
     }
 }
