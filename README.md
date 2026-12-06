@@ -56,7 +56,7 @@ workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 Add `libtmux` to your project to use the default blocking client.
 
 ```console
-$ cargo add libtmux
+$ cargo add libtmux@=0.2.0-alpha.3
 ```
 
 Save this as `src/main.rs` to list the sessions on an existing tmux server.
@@ -207,7 +207,7 @@ process-specific name and kills that session when its scoped body finishes.
 Enable the capabilities they use:
 
 ```console
-$ cargo add libtmux --features tokio,plan,query,control-mode
+$ cargo add libtmux@=0.2.0-alpha.3 --features tokio,plan,query,control-mode
 ```
 
 ```console
@@ -640,7 +640,7 @@ what it became, not the steps between. More:
 [imports][workspace-cli-import] tmuxinator and teamocil projects.
 
 ```console
-$ cargo install tmux-workspace --locked
+$ cargo install tmux-workspace --version =0.2.0-alpha.3 --locked
 ```
 
 ```console
@@ -658,7 +658,7 @@ server over this API, read-biased, where every tool that changes state names
 exactly what it changes.
 
 ```console
-$ cargo install tmux-mcp --locked
+$ cargo install tmux-mcp --version =0.2.0-alpha.3 --locked
 ```
 
 See [its README](crates/tmux-mcp/README.md) for the tool list and for wiring
@@ -706,7 +706,7 @@ objects. `libtmux` re-exports it behind its `derive` feature.
 [Guide][macros-guide]
 
 ```console
-$ cargo add libtmux --features derive
+$ cargo add libtmux@=0.2.0-alpha.3 --features derive
 ```
 
 [Its README][macros-guide] filters a list of `Job` structs with the expressions

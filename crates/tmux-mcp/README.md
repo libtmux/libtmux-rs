@@ -59,14 +59,14 @@ a newer tmux:
 A tool the daemon cannot serve returns an `unsupported_version` refusal.
 
 ```console
-$ cargo install tmux-mcp --locked
+$ cargo install tmux-mcp --version =0.2.0-alpha.3 --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a
 prebuilt binary for Linux or macOS instead, when the release carries one:
 
 ```console
-$ cargo binstall tmux-mcp
+$ cargo binstall tmux-mcp --version 0.2.0-alpha.3
 ```
 
 Either puts a `tmux-mcp` binary on your path. A client starts it as a
