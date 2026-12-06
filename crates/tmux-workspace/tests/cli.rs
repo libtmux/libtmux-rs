@@ -5485,3 +5485,67 @@ async fn the_attach_handoff_never_starts_a_missing_daemon() {
     assert!(!output.status.success(), "{output:?}");
     assert!(!started, "handoff started a daemon and sourced its config");
 }
+
+#[tokio::test]
+async fn cli_load_preserves_literal_hashes_in_names_and_directories() {
+    let guard = libtmux_tokio::test::TestServer::new()
+        .await
+        .expect("fixture server starts");
+    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("workspace directory");
+    let start_dir = directory.path().join("dir#S");
+    std::fs::create_dir(&start_dir).expect("hash start directory created");
+    let canonical_start_dir = start_dir.canonicalize().expect("canonical start directory");
+    let yaml = format!(
+        "session_name: \"a#{{pane_id}}b\"\n\
+         start_directory: \"{}\"\n\
+         windows:\n  \
+           - window_name: \"#{{session_name}}-win\"\n    \
+             panes:\n      \
+               - shell_command: \"cat\"\n  \
+           - window_name: \"C#\"\n    \
+             panes:\n      \
+               - shell_command: \"cat\"\n",
+        canonical_start_dir.display()
+    );
+    std::fs::write(directory.path().join("ws.yaml"), yaml).expect("workspace file written");
+
+    let output = at(
+        &[
+            "load",
+            "-d",
+            "-S",
+            guard.socket_path().to_str().expect("socket UTF-8"),
+            "ws.yaml",
+        ],
+        directory.path(),
+    );
+    assert!(output.status.success(), "{output:?}");
+
+    let panes = Command::new(guard.server().tmux_executable())
+        .args(["-N", "-S"])
+        .arg(guard.socket_path())
+        .args([
+            "list-panes",
+            "-a",
+            "-F",
+            "#{session_name}|#{window_name}|#{pane_current_path}",
+        ])
+        .env_remove("TMUX")
+        .output()
+        .expect("list-panes ran");
+    assert!(panes.status.success(), "{panes:?}");
+    let rows = String::from_utf8(panes.stdout).expect("UTF-8 pane listing");
+    let expected_dir = canonical_start_dir.to_string_lossy();
+    let expected_first = format!("a#{{pane_id}}b|#{{session_name}}-win|{expected_dir}");
+    let expected_second = format!("a#{{pane_id}}b|C#|{expected_dir}");
+    assert!(
+        rows.lines().any(|line| line == expected_first),
+        "missing first literal hash row `{expected_first}` in:\n{rows}"
+    );
+    assert!(
+        rows.lines().any(|line| line == expected_second),
+        "missing second literal hash row `{expected_second}` in:\n{rows}"
+    );
+
+    guard.shutdown().await.expect("fixture server shuts down");
+}
