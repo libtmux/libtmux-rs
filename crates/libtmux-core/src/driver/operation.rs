@@ -56,6 +56,7 @@ impl Error {
             Self::ServerMismatch { .. }
             | Self::ServerGenerationChanged { .. }
             | Self::InvalidCommandInput { .. }
+            | Self::InvalidKeyName { .. }
             | Self::Overloaded { .. }
             | Self::ExecutableNotFound { .. }
             | Self::InvalidVersionOutput { .. }

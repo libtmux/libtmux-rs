@@ -345,9 +345,17 @@ async fn flag_shaped_names_layouts_and_keys_stay_literal() {
     pane.send_key_names(["Enter"])
         .await
         .expect("Enter follows literal text");
-    pane.send_key_names(["-literal-key", "Enter"])
+    let rejected = pane
+        .send_key_names(["-literal-key", "Enter"])
         .await
-        .expect("flag-shaped key names stay operands");
+        .expect_err("a flag-shaped name is parsed as a key operand");
+    assert!(matches!(
+        rejected,
+        libtmux_tokio::Error::InvalidKeyName { index: 0, .. }
+    ));
+    pane.send_line("-literal-key")
+        .await
+        .expect("a literal line can contain the rejected key name");
     pane.send_line("-literal-line")
         .await
         .expect("a flag-shaped line stays literal");

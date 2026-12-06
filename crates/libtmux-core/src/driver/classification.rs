@@ -84,6 +84,7 @@ impl Error {
             | Self::CapabilityDefective { .. } => ErrorKind::UnsupportedVersion,
             Self::InvalidLayout { .. }
             | Self::InvalidCommandInput { .. }
+            | Self::InvalidKeyName { .. }
             | Self::ServerMismatch { .. }
             | Self::OptionScopeMismatch { .. }
             | Self::OptionValueRefused { .. } => ErrorKind::InvalidInput,
@@ -194,6 +195,7 @@ impl Error {
             | Self::CapabilityDefective { .. }
             | Self::VersionProbeFailed { .. }
             | Self::InvalidCommandInput { .. }
+            | Self::InvalidKeyName { .. }
             | Self::OptionScopeMismatch { .. }
             | Self::OptionValueRefused { .. }
             | Self::ServerMismatch { .. }

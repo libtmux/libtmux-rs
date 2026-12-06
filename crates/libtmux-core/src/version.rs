@@ -602,6 +602,14 @@ impl TmuxVersion {
         self.release.or_else(|| parse_next_release(&self.raw))
     }
 
+    /// Whether the connected tmux uses its locale to accept Unicode key names.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn needs_key_locale_probe(&self) -> bool {
+        const UNICODE_FALLBACK: ReleaseVersion = ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL);
+        !self.has_behavior(&UNICODE_FALLBACK)
+    }
+
     /// Return whether this version supports a required numbered release.
     ///
     /// Development identifiers meet only requirements at or below the crate's

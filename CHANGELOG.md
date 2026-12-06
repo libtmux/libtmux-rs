@@ -28,6 +28,8 @@ version to avoid one.
 
 - Pane waits in both clients honour the caller's deadline during capture and
   between polls. A zero timeout still checks the pane once. (#202)
+- `Pane::send_key_names` refuses an unrecognised name before sending any keys.
+  Use `Pane::send_keys` or `Pane::send_line` to type literal text. (#203)
 - Reusing a session creation receipt after cleanup reports
   `ErrorKind::ObjectGone` in both clients. A replacement session keeps
   running. (#218)

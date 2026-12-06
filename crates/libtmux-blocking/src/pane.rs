@@ -892,22 +892,37 @@ impl Pane {
 
     /// Send tmux key names, such as `C-c` or `Enter`.
     ///
+    /// Use [`Pane::send_keys`] to type text literally. On tmux 3.3a, Unicode
+    /// keys also use the daemon's locale for validation.
+    ///
     /// # Errors
     ///
-    /// Returns an error when tmux does not recognize a key name.
+    /// Returns [`Error::InvalidKeyName`] for an unrecognised name or a binding
+    /// wildcard. The entire sequence is checked before sending input. Keys
+    /// that need a newer tmux return [`Error::UnsupportedCapability`].
     pub fn send_key_names<I, K>(&self, keys: I) -> Result<(), Error>
     where
         I: IntoIterator<Item = K>,
         K: Into<OsString>,
     {
-        let mut command = Command::new("send-keys")
-            .arg("-t")
-            .arg(self.id().to_string())
-            .arg("--");
-        for key in keys {
-            command = command.arg(key.into());
+        let command = Command::send_key_names(self.id(), keys)?;
+        {
+            let mut unicode = command.unicode_key_names().peekable();
+            let locale_version = if unicode.peek().is_some() {
+                self.core.key_locale_version()?
+            } else {
+                None
+            };
+            if let Some(version) = locale_version {
+                let nonce = crate::internal::operation::nonce()?;
+                for (index, key) in unicode {
+                    let (probe, absent) = Command::key_locale_probe(nonce, &version, key)
+                        .ok_or_else(|| Error::invalid_key_name(index))?;
+                    let result = self.core.execute(probe)?;
+                    Command::check_key_locale(&result, &absent, index, key)?;
+                }
+            }
         }
-
         listing::mutate(&self.core, "send-keys", command)
     }
 

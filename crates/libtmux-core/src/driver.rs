@@ -705,6 +705,14 @@ pub enum Error {
         input: &'static str,
     },
 
+    /// A key operand did not name a concrete tmux key.
+    #[non_exhaustive]
+    #[error("unrecognised tmux key name at index {index}")]
+    InvalidKeyName {
+        /// The zero-based index of the refused operand.
+        index: usize,
+    },
+
     /// Handles passed to one operation belong to different tmux endpoints.
     ///
     /// An endpoint here is a socket path, which is what separates two servers
@@ -1292,6 +1300,12 @@ impl Error {
 
     #[doc(hidden)]
     #[must_use]
+    pub fn invalid_key_name(index: usize) -> Self {
+        Self::InvalidKeyName { index }
+    }
+
+    #[doc(hidden)]
+    #[must_use]
     pub const fn server_mismatch(operation: &'static str) -> Self {
         Self::ServerMismatch { operation }
     }
@@ -1701,6 +1715,10 @@ impl fmt::Debug for Error {
                 .debug_struct("InvalidCommandInput")
                 .field("request_id", request_id)
                 .field("input", input)
+                .finish(),
+            Self::InvalidKeyName { index } => formatter
+                .debug_struct("InvalidKeyName")
+                .field("index", index)
                 .finish(),
             Self::ServerMismatch { operation } => formatter
                 .debug_struct("ServerMismatch")

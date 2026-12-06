@@ -3,6 +3,8 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
+mod key_names;
+
 const MAX_DIAGNOSTIC_BYTES: usize = 64;
 const REDACTED_ARGUMENT: &str = "<redacted>";
 const TRUNCATED_TOKEN: &str = "<truncated>";
@@ -117,6 +119,118 @@ pub struct Command {
 }
 
 impl Command {
+    /// Encode a sequence of concrete tmux keys after checking every name.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a name outside the key syntax before building a dispatch.
+    #[doc(hidden)]
+    pub fn send_key_names<I, K>(pane: &crate::PaneId, keys: I) -> Result<Self, crate::driver::Error>
+    where
+        I: IntoIterator<Item = K>,
+        K: Into<OsString>,
+    {
+        let mut command = Self::new("send-keys")
+            .arg("-t")
+            .arg(pane.to_string())
+            .arg("--");
+        for (index, key) in keys.into_iter().enumerate() {
+            let key = key.into();
+            let needs = key
+                .to_str()
+                .and_then(key_names::required_release)
+                .ok_or_else(|| crate::driver::Error::invalid_key_name(index))?;
+            command = command
+                .requires_tmux("named input key", needs)
+                .sensitive_arg(key);
+        }
+        Ok(command)
+    }
+
+    /// Unicode operands whose interpretation on tmux 3.3a depends on its locale.
+    #[doc(hidden)]
+    pub fn unicode_key_names(&self) -> impl Iterator<Item = (usize, &OsStr)> {
+        self.arguments
+            .iter()
+            .skip(3) // -t, pane ID, --
+            .map(CommandArg::value)
+            .enumerate()
+            .filter(|(_, key)| {
+                !key.as_encoded_bytes().is_ascii()
+                    || key
+                        .to_str()
+                        .and_then(|key| key.strip_prefix("0x"))
+                        .and_then(|hex| u32::from_str_radix(hex, 16).ok())
+                        .is_some_and(|code| code >= 0x80)
+            })
+    }
+
+    /// Ask an old daemon to parse one Unicode operand without looking up a binding.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn key_locale_probe(
+        nonce: crate::CreationNonce,
+        version: &crate::TmuxVersion,
+        key: &OsStr,
+    ) -> Option<(Self, String)> {
+        if !version.needs_key_locale_probe() {
+            return None;
+        }
+        let table = format!("libtmux-key-probe-{}", nonce.encoded());
+        let absent = format!("table {table} doesn't exist\n");
+        let lookup = Self::new("list-keys")
+            .arg("-T")
+            .arg(table)
+            .arg("--")
+            .sensitive_arg(key)
+            .control_mode_line()?;
+
+        // Through 3.3a the table check precedes the after-list-keys hook,
+        // and there is no command-error hook. A different daemon version
+        // skips the lookup entirely.
+        let command = Self::new("if-shell")
+            .arg("-F")
+            .arg(format!("#{{==:#{{version}},{}}}", version.raw()))
+            .sensitive_arg(lookup);
+        Some((command, absent))
+    }
+
+    /// Read the old daemon's reply to one locale-dependent key lookup.
+    ///
+    /// # Errors
+    ///
+    /// Refuses unknown keys and unexpected probe outcomes.
+    #[doc(hidden)]
+    pub fn check_key_locale(
+        result: &crate::driver::CommandResult,
+        absent: &str,
+        index: usize,
+        key: &OsStr,
+    ) -> Result<(), crate::driver::Error> {
+        use crate::driver::Error;
+        if result.exit_code() == Some(1) && result.stdout().is_empty() {
+            if result.stderr() == absent.as_bytes() {
+                return Ok(());
+            }
+            if result
+                .stderr()
+                .strip_prefix(b"invalid key: ")
+                .and_then(|line| line.strip_suffix(b"\n"))
+                == Some(key.as_encoded_bytes())
+            {
+                return Err(Error::invalid_key_name(index));
+            }
+        }
+        if result.success() {
+            return Err(Error::from_command_failed(
+                "validate key name",
+                result.exit_code(),
+                "tmux daemon changed during key validation".to_owned(),
+            ));
+        }
+        Err(Error::from_refused_result("list-keys", result, None))
+    }
+
     #[doc(hidden)]
     pub fn new_session(operation: &crate::NewSession, print_format: &str) -> Self {
         let mut command = Self::new("new-session");
