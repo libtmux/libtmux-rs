@@ -24,6 +24,15 @@ version to avoid one.
 
 ## Unreleased
 
+### Fixed
+
+- `Server::hierarchy` preserves the session and window index on panes under
+  each window link in `libtmux-blocking` and `libtmux-tokio`. (#209)
+- `list_panes` in `tmux-mcp` returns each physical pane once when a window
+  has multiple links. (#211)
+- `recover.rs` counts window links before and after unlinking one index and
+  prints the remaining placements.
+
 ## 0.2.0-alpha.2 - 2026-12-06
 
 `libtmux`, `libtmux-core`, `libtmux-blocking`, `libtmux-tokio`,
