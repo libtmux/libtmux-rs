@@ -25,7 +25,7 @@ control-mode = ["dep:tempfile"]
 test-support = ["dep:tempfile", "rustix/net"]
 
 [dependencies]
-getrandom = "0.3"
+getrandom = "0.4"
 thiserror.workspace = true
 libtmux-core.workspace = true
 rustix = { version = "1.1.4", features = ["event", "fs", "process"] }
