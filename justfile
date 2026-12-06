@@ -295,27 +295,23 @@ features-pr:
         --package libtmux-tokio --package libtmux --all-targets --no-default-features -- -D warnings
     cargo hack clippy --locked --workspace --each-feature --all-targets -- -D warnings
 
-# Lint one crate's feature powerset group (core, blocking, tokio, or facade)
+# Lint balanced crate feature powerset groups (core-blocking or tokio-facade)
 [group: 'lint']
 features-group group:
     #!/usr/bin/env bash
     set -euo pipefail
     case "{{ group }}" in
-        core)
+        core-blocking)
             cargo clippy --locked --package libtmux-core --all-targets --no-default-features -- -D warnings
             cargo hack clippy --locked --package libtmux-core --feature-powerset --depth 2 --all-targets -- -D warnings
-            ;;
-        blocking)
             cargo clippy --locked --package libtmux-blocking --all-targets --no-default-features -- -D warnings
             cargo clippy --locked --package libtmux-blocking --all-targets --features full -- -D warnings
             cargo hack clippy --locked --package libtmux-blocking --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
             ;;
-        tokio)
+        tokio-facade)
             cargo clippy --locked --package libtmux-tokio --all-targets --no-default-features -- -D warnings
             cargo clippy --locked --package libtmux-tokio --all-targets --features full -- -D warnings
             cargo hack clippy --locked --package libtmux-tokio --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
-            ;;
-        facade)
             cargo clippy --locked --package libtmux --all-targets --no-default-features -- -D warnings
             cargo clippy --locked --package libtmux --all-targets --features full -- -D warnings
             cargo hack clippy --locked --package libtmux --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings

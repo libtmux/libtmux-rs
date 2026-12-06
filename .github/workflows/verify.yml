@@ -19,10 +19,10 @@ env:
   LC_ALL: C.UTF-8
 
 jobs:
-  lint-and-docs:
-    name: lint and docs
+  lint-docs-package:
+    name: lint, docs, package and deny
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -39,11 +39,11 @@ jobs:
           components: clippy, rustfmt
           build-warnings: ""
           cache-bin: false
-          cache-shared-key: verify-lint-and-docs
+          cache-shared-key: verify-lint-docs-package
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: just,uv
+          tool: just,cargo-deny,uv
 
       - run: just fmt-check
       - run: just scripts
@@ -55,6 +55,8 @@ jobs:
       - run: just changelogs
       - run: just doctests-run
       - run: just format-coverage-check
+      - run: just deny
+      - run: just package
 
   test:
     name: test
@@ -146,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, blocking, tokio, facade]
+        group: [core-blocking, tokio-facade]
     steps:
       - uses: actions/checkout@v7
 
@@ -202,31 +204,3 @@ jobs:
           tool: ${{ matrix.tools }}
 
       - run: just "${{ matrix.recipe }}"
-
-  package-and-deny:
-    name: package and deny
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Install tmux
-        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
-        with:
-          update: "true"
-          args: install --yes --no-install-recommends tmux
-
-      - run: tmux -V
-
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
-        with:
-          build-warnings: ""
-          cache-bin: false
-          cache-shared-key: verify-package-and-deny
-
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: just,cargo-deny,uv
-
-      - run: just deny
-      - run: just package
