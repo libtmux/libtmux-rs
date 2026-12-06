@@ -37,7 +37,7 @@ domain types available on their own.
 Add `libtmux` to use the default blocking client.
 
 ```console
-$ cargo add libtmux@=0.2.0-alpha.2
+$ cargo add libtmux
 ```
 
 Save this as `src/main.rs` to list the sessions on an existing tmux server.
@@ -410,7 +410,7 @@ daemon for each fixture.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "=0.2.0-alpha.2", features = ["test-support"] }
+libtmux = { version = "0.2.0", features = ["test-support"] }
 ```
 
 Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.

@@ -18,16 +18,25 @@ crate is in that crate's changelog:
 Crates are versioned together except `tmux-mcp`, which moves at its own pace
 because its dependencies need a newer compiler than the libraries do.
 
-The `0.2.0` series begins with `0.2.0-alpha.1`. Any release may change or
-remove exported identifiers. The changelog marks each break. Pin an exact
-version to avoid one.
+Releases are numbered `0.2.N`, and each release increments `N`. Any release
+may change or remove exported identifiers. The changelog marks each break.
+Pin an exact version to avoid one.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-06
+
+All seven crates graduate to `0.2.0`: `libtmux`, `libtmux-core`,
+`libtmux-blocking`, `libtmux-tokio`, `libtmux-macros`, `tmux-workspace` and
+`tmux-mcp`, and `cargo add libtmux` resolves it without naming a prerelease.
+
+Introduces the shared `libtmux-core` domain with native blocking and Tokio
+clients, generation-bound creation receipts, literal `PaneProgram` arguments,
+scoped routed control, byte-preserving scalar options, and standalone
+`#[derive(Filterable)]`, together with the fixes below.
+
 ### Fixed
 
-- Pane waits in both clients honour the caller's deadline during capture and
-  between polls. A zero timeout still checks the pane once. (#202)
 - `#[derive(Filterable)]` uses the query API of the package that exports it
   directly or through a facade namespace. Renamed Cargo dependencies retain
   their provider. (#208)
@@ -41,6 +50,8 @@ version to avoid one.
   running. (#218)
 - Ranged pane capture reports `CaptureRangeChanged` when scrolling changes the
   observed history extent before tmux takes the capture. (#204)
+- Pane waits in both clients honour the caller's deadline during capture and
+  between polls. A zero timeout still checks the pane once. (#202)
 - `Server::hierarchy` preserves the session and window index on panes under
   each window link in `libtmux-blocking` and `libtmux-tokio`. (#209)
 - `list_panes` in `tmux-mcp` returns each physical pane once when a window

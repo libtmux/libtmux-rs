@@ -2,7 +2,7 @@ Build tmux workspaces from [tmuxp](https://tmuxp.git-pull.com/)-style YAML,
 using [libtmux-tokio](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio).
 
 The package also ships the `tmux-workspace` command, a native tmuxp.
-Run `cargo install tmux-workspace --version =0.2.0-alpha.2 --locked`. See its
+Run `cargo install tmux-workspace --locked`. See its
 [README](https://crates.io/crates/tmux-workspace) and [reference](crate::command).
 
 The library reads tmuxp's own example files and, by default, records rather
@@ -220,8 +220,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "=0.2.0-alpha.2", default-features = false }
-libtmux-tokio = "=0.2.0-alpha.2"
+tmux-workspace = { version = "0.2.0", default-features = false }
+libtmux-tokio = "0.2.0"
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 

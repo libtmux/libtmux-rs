@@ -44,7 +44,7 @@ to five seconds and one MiB per stream.
 ## Create and clean a session
 
 ```console
-$ cargo add libtmux-blocking@=0.2.0-alpha.2
+$ cargo add libtmux-blocking
 ```
 
 Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
@@ -342,7 +342,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 
 ```toml
 [dev-dependencies]
-libtmux-blocking = { version = "=0.2.0-alpha.2", features = ["test-support"] }
+libtmux-blocking = { version = "0.2.0", features = ["test-support"] }
 ```
 
 ```rust,ignore

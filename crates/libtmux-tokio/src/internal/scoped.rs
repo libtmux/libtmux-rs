@@ -324,19 +324,21 @@ async fn report_outcome<T>(
     lease: Option<ScopeLease>,
 ) {
     let delivered = sender.send(outcome).is_ok();
-    if let Some(failure) = failure
-        && (!delivered || observed.await.is_err())
-    {
-        if let Some(lease) = lease {
-            lease
-                .tracker
-                .state()
-                .failure
-                .get_or_insert((lease.operation, failure.cause));
-        }
-        #[cfg(feature = "tracing")]
-        tracing::debug!(error = %failure.diagnostic, "scoped operation cleanup failed");
+    let Some(failure) = failure else {
+        return;
+    };
+    if delivered && observed.await.is_ok() {
+        return;
     }
+    if let Some(lease) = lease {
+        lease
+            .tracker
+            .state()
+            .failure
+            .get_or_insert((lease.operation, failure.cause));
+    }
+    #[cfg(feature = "tracing")]
+    tracing::debug!(error = %failure.diagnostic, "scoped operation cleanup failed");
 }
 
 #[cfg(test)]

@@ -4,9 +4,9 @@ Notable changes to `libtmux-macros`. The format follows [Keep a
 Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The `0.2.0` series begins with `0.2.0-alpha.1`. Any release may change or
-remove exported identifiers. The changelog marks each break. Pin an exact
-version to avoid one.
+Releases are numbered `0.2.N`, and each release increments `N`. Any release
+may change or remove exported identifiers. The changelog marks each break.
+Pin an exact version to avoid one.
 
 The crates are released together, so every release has a section here. Changes
 that span crates, such as documentation, CI and release tooling, are in the
@@ -15,6 +15,8 @@ changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md),
 which a published crate cannot link by a relative path.
 
 ## Unreleased
+
+## 0.2.0 - 2026-12-06
 
 ### Fixed
 

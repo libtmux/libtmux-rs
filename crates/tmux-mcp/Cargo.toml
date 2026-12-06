@@ -1,7 +1,7 @@
 [package]
 name = "tmux-mcp"
 # MCP can ship independently of the libraries.
-version = "0.2.0-alpha.2"
+version = "0.2.0"
 authors.workspace = true
 edition.workspace = true
 # Not inherited. The workspace floor is the libraries' floor, which this

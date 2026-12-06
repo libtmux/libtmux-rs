@@ -4,6 +4,10 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-06
+
+No entries for `libtmux-core`.
+
 ## 0.2.0-alpha.2 - 2026-12-06
 
 ### Added

@@ -7,6 +7,8 @@ For earlier releases of the async client, see the
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-06
+
 ### Fixed
 
 - `ControlSender::run_plan` reports `SessionNameInUse` when tmux refuses
