@@ -1,0 +1,232 @@
+name: Verify
+
+# Parallel verification suite called by CI and release workflows.
+on:
+  workflow_call:
+    inputs:
+      features-scope:
+        description: Feature Clippy coverage ('pr' runs --each-feature; 'full' runs depth-2 powerset)
+        type: string
+        required: false
+        default: full
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # tmux emits bytes rather than text, and the fixtures assert on wording.
+  LC_ALL: C.UTF-8
+
+jobs:
+  lint-and-docs:
+    name: lint and docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tmux
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes --no-install-recommends tmux
+
+      - run: tmux -V
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: clippy, rustfmt
+          build-warnings: ""
+          cache-bin: false
+          cache-shared-key: verify-lint-and-docs
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,uv
+
+      - run: just fmt-check
+      - run: just scripts
+      - run: just native-api-check
+      - run: just clippy
+      - run: just docs
+      - run: just doc-blocks
+      - run: just doc-contents
+      - run: just changelogs
+      - run: just doctests-run
+      - run: just format-coverage-check
+
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tmux
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes --no-install-recommends tmux
+
+      - run: tmux -V
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          build-warnings: ""
+          cache-bin: false
+          cache-shared-key: verify-test
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,uv
+
+      - run: just test
+      - run: just swap-test
+      - run: just api-examples
+      - run: just examples
+      - run: just example-tables
+      - run: just fixture-root
+
+  doctest:
+    name: doctest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tmux
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes --no-install-recommends tmux
+
+      - run: tmux -V
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          build-warnings: ""
+          cache-bin: false
+          cache-shared-key: verify-doctest
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,uv
+
+      - run: just doctest
+      - run: just doctest-sandbox
+      - run: just fixture-root
+
+  features-pr:
+    name: features (pr)
+    if: inputs.features-scope == 'pr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: clippy
+          build-warnings: ""
+          cache-bin: false
+          cache-shared-key: verify-features-pr
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-hack
+
+      - run: just features-pr
+
+  features-full:
+    name: features (${{ matrix.group }})
+    if: inputs.features-scope != 'pr'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, blocking, tokio, facade]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          components: clippy
+          build-warnings: ""
+          cache-bin: false
+          cache-shared-key: verify-features-${{ matrix.group }}
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-hack
+
+      - run: just features-group "${{ matrix.group }}"
+
+  msrv:
+    name: msrv (${{ matrix.toolchain }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - toolchain: "1.85.0"
+            recipe: msrv-libs
+            tools: just,cargo-hack
+          - toolchain: "1.88.0"
+            recipe: msrv-mcp
+            tools: just
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tmux
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes --no-install-recommends tmux
+
+      - run: tmux -V
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          toolchain: ${{ matrix.toolchain }}
+          override: true
+          cache: true
+          cache-bin: false
+          cache-shared-key: verify-msrv-${{ matrix.toolchain }}
+          build-warnings: ""
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: ${{ matrix.tools }}
+
+      - run: just "${{ matrix.recipe }}"
+
+  package-and-deny:
+    name: package and deny
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tmux
+        uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
+        with:
+          update: "true"
+          args: install --yes --no-install-recommends tmux
+
+      - run: tmux -V
+
+      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          build-warnings: ""
+          cache-bin: false
+          cache-shared-key: verify-package-and-deny
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,cargo-deny,uv
+
+      - run: just deny
+      - run: just package
