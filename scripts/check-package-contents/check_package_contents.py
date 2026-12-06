@@ -33,11 +33,13 @@ import glob
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -139,36 +141,56 @@ REQUIRED = {
     ],
 }
 
-CRATE_NAME = r"\b(" + "|".join(re.escape(name) for name in CRATES) + r")\b"
+CRATE_NAME = r"\b(" + "|".join(re.escape(name) for name in CRATES) + r")(?![\w-])"
 MANIFEST_LINE = re.compile(CRATE_NAME + r'\s*=\s*(?:\{[^}]*version\s*=\s*)?"([^"]+)"')
-CARGO_ADD = re.compile(r"cargo add " + CRATE_NAME + r"@([0-9A-Za-z.+-]+)")
-CARGO_INSTALL = re.compile(
-    r"cargo b?install " + CRATE_NAME + r"[^\n]*?--version[ =]([0-9A-Za-z.+-]+)"
-)
+CARGO_COMMAND = re.compile(r"\bcargo (?:\+[\w.-]+ )?(add|b?install) ([^\n`;&|]+)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 JOINED_LINES = re.compile(r"\\\n\s*")
 SANDBOX_TEST = re.compile(r"^tests/sandbox_", re.MULTILINE)
 
 
-def documented_versions(text: str) -> list[tuple[str, str]]:
-    """Every `(crate, version)` a document tells a reader to depend on.
+class ReaderDependency(NamedTuple):
+    crate: str
+    requirement: str
+    installer: str = ""
+    locked: bool = False
 
-    A manifest line, `cargo add crate@version`, and `cargo [b]install crate
-    --version version` count, the last read across `\\` continuations because an
-    install command is the one most often split over lines.
 
-    >>> documented_versions('libtmux = "0.1.2"\\ncargo add tmux-mcp@0.2.0')
-    [('libtmux', '0.1.2'), ('tmux-mcp', '0.2.0')]
-    >>> documented_versions('cargo install tmux-workspace \\\\\\n  --version 0.1.2')
-    [('tmux-workspace', '0.1.2')]
-    >>> documented_versions('libtmux = { version = "0.1.1", features = ["plan"] }')
-    [('libtmux', '0.1.1')]
-    """
+def documented_versions(text: str) -> Iterator[ReaderDependency]:
+    """Read the requirement a reader gives Cargo, including its exact-pin operator."""
     text = JOINED_LINES.sub(" ", text)
-    found: list[tuple[str, str]] = []
-    for pattern in (MANIFEST_LINE, CARGO_ADD, CARGO_INSTALL):
-        found.extend((match[1], match[2]) for match in pattern.finditer(text))
-    return found
+    for match in MANIFEST_LINE.finditer(text):
+        yield ReaderDependency(match[1], match[2])
+    for command, options in CARGO_COMMAND.findall(text):
+        arguments = iter(shlex.split(options))
+        packages: list[tuple[str, str]] = []
+        version = ""
+        locked = False
+        for argument in arguments:
+            flag, equals, value = argument.partition("=")
+            if flag == "--version":
+                version = value if equals else next(arguments, "")
+            elif argument == "--locked":
+                locked = True
+            elif flag in {
+                "--features",
+                "--root",
+                "--path",
+                "--registry",
+                "--rename",
+                "-p",
+                "--package",
+            }:
+                if not equals:
+                    next(arguments, None)
+            else:
+                crate, _, requirement = argument.partition("@")
+                if crate in CRATES:
+                    packages.append((crate, requirement))
+        for crate, requirement in packages:
+            yield ReaderDependency(
+                crate, version or requirement, "" if command == "add" else command, locked
+            )
 
 
 def check_versions(
@@ -192,12 +214,31 @@ def check_versions(
                 for line in map(str.lstrip, content.splitlines())
                 if line.startswith(("///", "//!"))
             )
-        for crate, found in documented_versions(content):
-            if found != versions[crate]:
+        try:
+            references = list(documented_versions(content))
+        except ValueError as error:
+            problems.append(f"{name} ships {doc} with an invalid Cargo command ({error})")
+            continue
+        for reference in references:
+            crate, requirement, installer, locked = reference
+            expected = versions[crate]
+            if not requirement and (path.name == "CHANGELOG.md" or "-" not in expected):
+                continue
+            location = f"{name} ships {doc}, which"
+            if requirement.removeprefix("=") != expected:
                 problems.append(
-                    f"{name} ships {doc}, which tells the reader to depend on "
-                    f"{crate} {found}, not {versions[crate]}"
+                    f"{location} tells the reader to depend on "
+                    f"{crate} {requirement or '(unversioned)'}, not {expected}"
                 )
+            elif "-" in expected:
+                if not installer and requirement != "=" + expected:
+                    problems.append(
+                        f"{location} needs an exact requirement for {crate}: ={expected}"
+                    )
+                elif installer == "install" and not locked:
+                    problems.append(
+                        f"{location} needs --locked to install {crate} on its Rust floor"
+                    )
     return problems
 
 
@@ -358,7 +399,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return status
     listings = {crate: package_listing(crate) for crate in CRATES}
     versions = crate_versions()
-    problems: list[str] = []
+    problems = check_versions(ROOT, "libtmux-rs", ["README.md"], versions)
     for crate, directory in CRATES.items():
         root = ROOT / directory
         listing = listings[crate]

@@ -32,6 +32,35 @@ def test_a_document_naming_the_current_version_passes(tmp_path: Path) -> None:
     assert check.check_versions(tmp_path, "libtmux", listing, VERSIONS) == []
 
 
+@pytest.mark.parametrize(
+    ("instruction", "valid"),
+    [
+        ("cargo add libtmux-tokio", False),
+        ("cargo add libtmux-tokio@0.2.0-alpha.1", False),
+        ("cargo add libtmux-tokio@=0.2.0-alpha.1", True),
+        ('cargo add "libtmux-tokio@0.2.0-alpha.1"', False),
+        ("cargo add 'libtmux-tokio@=0.2.0-alpha.1'", True),
+        ("cargo add tempfile@3 libtmux-core@0.2.0-alpha.1", False),
+        ('libtmux-tokio = { version = "0.2.0-alpha.1" }', False),
+        ('libtmux-tokio = { version = "=0.2.0-alpha.1" }', True),
+        ("cargo install tmux-mcp --version =0.2.0-alpha.1", False),
+        ("cargo install tmux-mcp --version =0.2.0-alpha.1 --locked", True),
+        ("cargo +1.88.0 install --locked tmux-mcp --version=0.2.0-alpha.1", True),
+        ('cargo +1.88.0 install "tmux-mcp" --version "=0.2.0-alpha.1"', False),
+        ('cargo install --locked "tmux-mcp" --version "=0.2.0-alpha.1"', True),
+        ("cargo install --root ./bin tmux-mcp --version=0.2.0-alpha.1", False),
+        ("cargo binstall tmux-mcp --version 0.2.0-alpha.1", True),
+    ],
+)
+def test_a_reader_gets_the_documented_prerelease(
+    tmp_path: Path, instruction: str, valid: bool
+) -> None:
+    listing = tree(tmp_path, {"README.md": instruction})
+    versions = dict.fromkeys(VERSIONS, "0.2.0-alpha.1")
+    problems = check.check_versions(tmp_path, "libtmux", listing, versions)
+    assert (problems == []) == valid, problems
+
+
 def test_a_stale_version_names_the_document_and_the_crate(tmp_path: Path) -> None:
     listing = tree(tmp_path, {"README.md": "cargo add libtmux@0.1.1\n"})
     (problem,) = check.check_versions(tmp_path, "libtmux", listing, VERSIONS)

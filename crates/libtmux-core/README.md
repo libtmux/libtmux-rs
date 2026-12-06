@@ -38,7 +38,7 @@ to tmux. Its values and checks need no server connection or async runtime.
 </div>
 
 ```console
-$ cargo add libtmux-core@0.2.0-alpha.1
+$ cargo add libtmux-core@=0.2.0-alpha.1
 ```
 
 > Before `1.0.0`, any release may change or remove exported identifiers.

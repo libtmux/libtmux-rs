@@ -38,7 +38,7 @@ a field does not compile.
 your own structs without pulling in a runtime client.
 
 ```console
-$ cargo add libtmux@0.2.0-alpha.1 --no-default-features --features derive
+$ cargo add libtmux@=0.2.0-alpha.1 --no-default-features --features derive
 ```
 
 <details>
@@ -46,7 +46,7 @@ $ cargo add libtmux@0.2.0-alpha.1 --no-default-features --features derive
 
 ```toml
 [dependencies]
-libtmux = { version = "0.2.0-alpha.1", default-features = false, features = ["derive"] }
+libtmux = { version = "=0.2.0-alpha.1", default-features = false, features = ["derive"] }
 ```
 
 </details>
