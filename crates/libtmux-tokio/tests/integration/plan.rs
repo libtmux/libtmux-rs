@@ -9,6 +9,7 @@
 // in-test exemptions, and this file has them.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[cfg(feature = "control-mode")]
 use crate::versions;
 
 use std::collections::BTreeSet;
