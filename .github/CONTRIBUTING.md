@@ -731,18 +731,26 @@ and does the comment that came with it survive the gates in
 
 ## Releases
 
-A `<crate>@v<version>` tag starts `.github/workflows/release.yml`. The
-repository stores no crates.io API token. For automated uploads, the
-workflow uses `rust-lang/crates-io-auth-action` to exchange its GitHub OIDC
-identity for a short-lived crates.io token. The `release` environment accepts
-tags matching `*@v*`.
+A release tag matching `*@v*` starts `.github/workflows/release.yml`. Push either
+`workspace@v<version>` to release the full workspace in one verified run, or an
+individual `<crate>@v<version>` tag when releasing a single crate. The
+repository stores no crates.io API token. For automated uploads, the workflow
+uses `rust-lang/crates-io-auth-action` to exchange its GitHub OIDC identity for
+a short-lived crates.io token inside the `release` environment.
 
-**One tag names one crate.** The crates do not share a version — `tmux-mcp`
-moves at its own pace — so a workspace-wide tag could not say what was being
-released. The tag also orders the work: publishing a crate before the
-`libtmux` it requires simply fails, because cargo resolves that dependency
-from the registry rather than from the tree. Tags go out leaves-first, and
-each waits for the previous to appear on crates.io.
+**One run verifies and publishes in dependency order.** Publishing a crate before
+a workspace dependency it requires fails because Cargo resolves path
+dependencies from crates.io at publish time. For `workspace@v<version>`,
+`release.yml` validates the tag and dependency versions first, runs
+`verify.yml` once on the exact commit, stages and checksum-checks every `.crate`
+archive, publishes unpublished crates leaves-first (`libtmux-macros`,
+`libtmux-core`, `libtmux-blocking`, `libtmux-tokio`, `libtmux`,
+`tmux-workspace`, `tmux-mcp`) while waiting for crates.io index visibility
+between dependents, creates missing per-crate tags, and attaches archives to
+each crate's GitHub release. Single-crate tags fail fast in `plan` if a required
+workspace dependency version is absent from crates.io. Reruns are idempotent:
+already-published versions with matching SHA-256 checksums skip `cargo publish`
+without failing.
 
 Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
 `-alpha.1` when the maintainer requests a prerelease.
@@ -751,7 +759,8 @@ Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
    `libtmux-blocking`, `libtmux-tokio`, `libtmux` and `libtmux-macros`
    requirements in `[workspace.dependencies]` together — they use the same
    number. A published crate whose dependency points at the previous version
-   will not resolve. `tmux-mcp` carries its own version and is bumped separately.
+   will not resolve. `tmux-mcp` carries its own version and may move with the
+   workspace or separately.
 2. Update install commands and dependency examples in READMEs and shipped
    guides. Specify prerelease versions explicitly. `just package` checks the
    versions in packaged documentation.
@@ -764,12 +773,10 @@ Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
    `just changelogs` fails when a crate has no changelog or no such heading,
    and `just package` when a crate does not ship it.
 5. `just check`.
-6. Push one tag per crate, in dependency order, waiting for each to land:
-   `libtmux-macros@vX.Y.Z`, then `libtmux-core@vX.Y.Z`, then
-   `libtmux-blocking@vX.Y.Z` and `libtmux-tokio@vX.Y.Z`, then
-   `libtmux@vX.Y.Z`, `tmux-workspace@vX.Y.Z` and `tmux-mcp@vA.B.C`.
-   `tmux-workspace` inherits the workspace version, so skipping it leaves it
-   pinned to dependencies that are no longer current.
+6. Tag the verified release commit with `workspace@vX.Y.Z` (or push an
+   individual `<crate>@vX.Y.Z` tag once its workspace dependencies are published).
+   `release.yml` ensures every released crate's `<crate>@v<version>` tag points
+   to that commit and creates or updates its GitHub release.
 
 The workflow checks that the version in the tag is the version in the
 manifest, then runs the whole gate on that exact commit, packages the crate,

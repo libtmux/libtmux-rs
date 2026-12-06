@@ -135,6 +135,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: archives
+          pattern: ${{ inputs.package }}-${{ inputs.version }}-*
           merge-multiple: true
 
       - uses: actions/attest@v4
