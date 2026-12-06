@@ -753,9 +753,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ### [`Server::shutdown()`]: end everything
 
-It cancels active subprocess work and persistent control connections, rejects
-later commands and attaches, and is safe to call concurrently or repeatedly.
-Await it, or await your commands, before tearing the runtime down.
+It cancels active ordinary subprocess work and persistent control connections,
+rejects later commands and attaches, and waits for [`Server::with_session`]
+cleanup. Drop outstanding session scope futures or let their callbacks finish,
+then await shutdown before tearing the runtime down.
 [The contract][contract-cancellation] has the control-mode details.
 
 ## When the typed API does not cover it

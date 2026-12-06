@@ -9,7 +9,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use libtmux_tokio::test::{TestServer, retry_until};
-use libtmux_tokio::{ChannelWait, Command, NewWindowOptions, SplitDirection, SplitOptions};
+use libtmux_tokio::{
+    ChannelWait, Command, DispatchLimits, NewWindowOptions, Server, SplitDirection, SplitOptions,
+};
 
 #[tokio::test]
 async fn a_listed_buffer_name_passes_back_unchanged() {
@@ -376,6 +378,355 @@ async fn scoped_operations_clean_up_after_success_and_failure() {
     );
 
     guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+fn scope_client(
+    guard: &TestServer,
+    limits: DispatchLimits,
+    script: &str,
+) -> Result<(Server, tempfile::TempDir), Box<dyn std::error::Error>> {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let files = tempfile::tempdir()?;
+    let executable = files.path().join("client");
+    std::fs::write(&executable, script)?;
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))?;
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(executable)
+        .dispatch_limits(limits)
+        .build()?;
+    Ok((server, files))
+}
+
+async fn cancel_session_after_entry(server: &Server) -> Result<libtmux_tokio::SessionId, String> {
+    let (entered, ready) = tokio::sync::oneshot::channel();
+    let mut scope = Box::pin(server.with_session("temporary", async move |session| {
+        let _ = entered.send(session.id().clone());
+        std::future::pending::<Result<(), libtmux_tokio::Error>>().await
+    }));
+    tokio::select! {
+        result = &mut scope => Err(format!("scope returned {result:?}")),
+        result = ready => result.map_err(|error| error.to_string()),
+    }
+}
+
+#[tokio::test]
+async fn shutdown_drains_a_cancelled_session_scope() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let observer = guard.server();
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .build()
+        .expect("independent client");
+    let (entered, receipt) = tokio::sync::oneshot::channel();
+    let mut scope = Box::pin(server.with_session("temporary", async move |session| {
+        let mut owned = session.clone();
+        owned.rename("renamed").await?;
+        let replacement = observer.new_session("temporary").await?;
+        let _ = entered.send((owned.id().clone(), replacement.session()));
+        std::future::pending::<Result<(), libtmux_tokio::Error>>().await
+    }));
+    let (owned, replacement) = tokio::select! {
+        result = &mut scope => panic!("scope remains pending ({result:?})"),
+        receipt = receipt => receipt.expect("the scope enters and renames its session"),
+    };
+    drop(scope);
+
+    let shutdown = server.shutdown().await;
+    let remaining = observer
+        .sessions()
+        .await
+        .expect("inspect the isolated daemon");
+    guard.shutdown().await.expect("tmux fixture shuts down");
+
+    shutdown.expect("shutdown drains the cancelled scope");
+    assert!(
+        remaining.iter().all(|session| session.id() != &owned),
+        "shutdown left the cancelled scope's session {owned} running"
+    );
+    assert_eq!(
+        remaining
+            .iter()
+            .map(libtmux_tokio::Session::id)
+            .collect::<Vec<_>>(),
+        [&replacement],
+    );
+}
+
+#[tokio::test]
+async fn shutdown_closes_ordinary_admission_while_draining_a_scope() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let observer = guard.server();
+    let anchor = guard.session("anchor").await.expect("unrelated session");
+    let (server, files) = scope_client(
+        &guard,
+        DispatchLimits::default(),
+        r#"#!/bin/sh
+case "$*" in
+    *kill-session*)
+        touch "$0.reached"
+        while [ ! -e "$0.released" ]; do sleep 0.01; done
+        ;;
+esac
+exec tmux "$@"
+"#,
+    )
+    .expect("scope client");
+
+    let _ = cancel_session_after_entry(&server)
+        .await
+        .expect("the scope enters");
+    let shutting_down = tokio::spawn({
+        let server = server.clone();
+        async move { server.shutdown().await }
+    });
+    let cleanup = retry_until(Duration::from_secs(1), async || {
+        files.path().join("client.reached").exists()
+    })
+    .await;
+    let completed_before_release = shutting_down.is_finished();
+    let ordinary = server.cmd(Command::new("list-sessions")).await;
+    std::fs::write(files.path().join("client.released"), "").expect("release the cleanup request");
+    let shutdown = shutting_down.await.expect("shutdown task");
+    let sessions = observer
+        .sessions()
+        .await
+        .expect("inspect the isolated daemon");
+    guard.shutdown().await.expect("tmux fixture shuts down");
+
+    cleanup.expect("owned cleanup reached the native client");
+    assert!(
+        !completed_before_release,
+        "shutdown returned before the cleanup reply"
+    );
+    assert!(
+        matches!(ordinary, Err(libtmux_tokio::Error::ExecutorShutdown { .. })),
+        "shutdown still admitted ordinary work ({ordinary:?})"
+    );
+    shutdown.expect("shutdown drains the cleanup");
+    assert_eq!(
+        sessions
+            .iter()
+            .map(libtmux_tokio::Session::id)
+            .collect::<Vec<_>>(),
+        [anchor.id()],
+    );
+}
+
+#[tokio::test]
+async fn shutdown_does_not_wait_for_a_dormant_capacity_waiter() {
+    use std::future::{Future, poll_fn};
+    use std::task::Poll;
+
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let observer = guard.server();
+    let anchor = guard.session("anchor").await.expect("unrelated session");
+    let (server, files) = scope_client(
+        &guard,
+        DispatchLimits::default().max_in_flight(1),
+        r#"#!/bin/sh
+case "$*" in
+    *held-client*) printf '%s\n' "$$" > "$0.pid"; exec sleep 120 ;;
+    *queued-client*) touch "$0.launched" ;;
+esac
+exec tmux "$@"
+"#,
+    )
+    .expect("scope client");
+    let (entered, ready) = tokio::sync::oneshot::channel();
+    let mut scope = Box::pin(server.with_session("temporary", async move |session| {
+        let _ = entered.send(session.id().clone());
+        std::future::pending::<Result<(), libtmux_tokio::Error>>().await
+    }));
+    let owned = tokio::select! {
+        result = &mut scope => panic!("scope remains pending ({result:?})"),
+        result = ready => result.expect("the scope enters"),
+    };
+    let active = tokio::spawn({
+        let server = server.clone();
+        async move {
+            server
+                .cmd(Command::new("display-message").arg("held-client"))
+                .await
+        }
+    });
+    let pid_file = files.path().join("client.pid");
+    retry_until(Duration::from_secs(1), async || {
+        std::fs::read_to_string(&pid_file).is_ok_and(|text| !text.is_empty())
+    })
+    .await
+    .expect("active subprocess occupies the only slot");
+    let pid = std::fs::read_to_string(&pid_file).expect("active subprocess PID");
+    let pid = rustix::process::Pid::from_raw(pid.trim().parse().expect("valid PID"))
+        .expect("positive subprocess PID");
+    let mut dormant = Box::pin(server.cmd(Command::new("display-message").arg("queued-client")));
+    poll_fn(|cx| {
+        assert!(dormant.as_mut().poll(cx).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    drop(scope);
+
+    let initial = server.shutdown().await;
+    let reaped = rustix::process::test_kill_process(pid) == Err(rustix::io::Errno::SRCH);
+    let remaining = observer
+        .sessions()
+        .await
+        .expect("inspect the isolated daemon");
+    let queued = dormant.await;
+    let active = active.await.expect("active dispatch task");
+    server.shutdown().await.expect("settle the executor");
+    guard.shutdown().await.expect("tmux fixture shuts down");
+
+    initial.expect("shutdown drains cleanup while the queued caller stays unpolled");
+    assert!(reaped, "the only ordinary subprocess was reaped");
+    assert!(active.is_err(), "shutdown cancels the active subprocess");
+    assert!(matches!(
+        queued,
+        Err(libtmux_tokio::Error::ExecutorShutdown { .. })
+    ));
+    assert!(!files.path().join("client.launched").exists());
+    assert_eq!(
+        remaining
+            .iter()
+            .map(libtmux_tokio::Session::id)
+            .collect::<Vec<_>>(),
+        [anchor.id()],
+        "shutdown reaps the owned session {owned} and preserves the unrelated anchor",
+    );
+}
+
+#[tokio::test]
+async fn shutdown_repeats_the_unobserved_scope_cleanup_failure() {
+    use libtmux_tokio::{Error, ErrorKind};
+
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let (server, _files) = scope_client(
+        &guard,
+        DispatchLimits::default(),
+        r#"#!/bin/sh
+case "$*" in
+    *kill-session*) printf 'fixture refused cleanup
+' >&2; exit 1 ;;
+esac
+exec tmux "$@"
+"#,
+    )
+    .expect("scope client");
+    let owned = cancel_session_after_entry(&server)
+        .await
+        .expect("the scope enters");
+    let (first, second) = tokio::join!(server.shutdown(), server.shutdown());
+    let remains = guard
+        .server()
+        .session_by_id(&owned)
+        .await
+        .expect("inspect the isolated daemon")
+        .is_some();
+    guard.shutdown().await.expect("tmux fixture shuts down");
+
+    assert!(remains, "the fixture refused cleanup for {owned}");
+    for result in [first, second] {
+        assert!(
+            matches!(
+                result,
+                Err(Error::ScopedCleanupFailed {
+                    operation: "with-session",
+                    cause: ErrorKind::Refused,
+                })
+            ),
+            "{result:?}",
+        );
+    }
+}
+
+#[tokio::test]
+async fn shutdown_can_resume_after_a_live_scope_ends() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let observer = guard.server();
+    let anchor = guard.session("anchor").await.expect("unrelated session");
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .build()
+        .expect("independent client");
+    let (entered, ready) = tokio::sync::oneshot::channel();
+    let mut scope = Box::pin(server.with_session("temporary", async move |_| {
+        let _ = entered.send(());
+        std::future::pending::<Result<(), libtmux_tokio::Error>>().await
+    }));
+    tokio::select! {
+        result = &mut scope => panic!("scope remains pending ({result:?})"),
+        result = ready => result.expect("the scope enters"),
+    }
+    let pending = server.shutdown().await;
+    drop(scope);
+    let drained = server.shutdown().await;
+    let sessions = observer
+        .sessions()
+        .await
+        .expect("inspect the isolated daemon");
+    guard.shutdown().await.expect("tmux fixture shuts down");
+
+    assert!(matches!(
+        pending,
+        Err(libtmux_tokio::Error::ShutdownPending)
+    ));
+    drained.expect("shutdown resumes the same cleanup");
+    assert_eq!(
+        sessions
+            .iter()
+            .map(libtmux_tokio::Session::id)
+            .collect::<Vec<_>>(),
+        [anchor.id()],
+    );
+}
+
+#[cfg(feature = "control-mode")]
+#[tokio::test]
+async fn shutdown_drains_a_scope_started_on_a_control_route() {
+    use libtmux_tokio::control::ControlMode;
+
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let observer = guard.server();
+    if !versions::supports(observer, &libtmux_tokio::since::CONTROL_ACQUISITION).await {
+        guard.shutdown().await.expect("tmux fixture shuts down");
+        return;
+    }
+
+    let anchor = guard.session("anchor").await.expect("unrelated session");
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .build()
+        .expect("independent client");
+    let (sender, events) = ControlMode::attach(observer, anchor.id())
+        .await
+        .expect("attach to the anchor")
+        .split();
+    let routed = server
+        .over_control_mode(&sender)
+        .await
+        .expect("control route");
+    let owned = cancel_session_after_entry(&routed)
+        .await
+        .expect("the scope enters");
+    let shutdown = server.shutdown().await;
+    let sessions = observer
+        .sessions()
+        .await
+        .expect("inspect the isolated daemon");
+    events.shutdown().await.expect("detach the control client");
+    guard.shutdown().await.expect("tmux fixture shuts down");
+
+    shutdown.expect("source shutdown drains the routed scope");
+    assert_ne!(anchor.id(), &owned);
+    assert_eq!(
+        sessions
+            .iter()
+            .map(libtmux_tokio::Session::id)
+            .collect::<Vec<_>>(),
+        [anchor.id()],
+    );
 }
 
 #[tokio::test]

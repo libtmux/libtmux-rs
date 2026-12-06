@@ -30,6 +30,7 @@ use crate::internal::operation::{CollectedPrefix, OperationContext};
 use crate::internal::process::{
     LaunchContext, ProcessAdmission, ProcessGroupGuard, cleanup_result, validate_request,
 };
+use crate::internal::scoped::ScopeTracker;
 
 #[derive(Clone)]
 pub(crate) struct SubprocessExecutor {
@@ -51,6 +52,8 @@ struct Configuration {
 struct Shared {
     lifecycle: Mutex<Lifecycle>,
     empty: Notify,
+    stopped: watch::Sender<bool>,
+    scopes: Arc<ScopeTracker>,
     /// How many dispatches may hold a tmux client process at once.
     ///
     /// Each dispatch is a process, two pipes, and two reader tasks. Without a
@@ -61,9 +64,13 @@ struct Shared {
 }
 
 struct Lifecycle {
-    accepting: bool,
-    entries: HashMap<RequestId, watch::Sender<bool>>,
+    entries: HashMap<RequestId, ActiveDispatch>,
     cleanup_failure: Option<CleanupFailure>,
+}
+
+struct ActiveDispatch {
+    cancel: watch::Sender<bool>,
+    scope_cleanup: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -173,22 +180,31 @@ impl SubprocessExecutor {
     async fn acquire_permit(
         &self,
         context: &RequestContext,
+        scope_cleanup: bool,
+        cancellation: &mut watch::Receiver<bool>,
     ) -> Result<OwnedSemaphorePermit, Error> {
-        self.shared
-            .admission
-            .acquire(context.request_id, &context.command, context.deadline)
-            .await
+        let mut stopped = self.shared.stopped.subscribe();
+        let closed = || Error::executor_shutdown(context.request_id(), context.command.clone());
+        tokio::select! {
+            biased;
+            _ = cancellation.wait_for(|cancelled| *cancelled) => Err(closed()),
+            _ = stopped.wait_for(|closed| *closed), if !scope_cleanup => Err(closed()),
+            result = self.shared.admission.acquire(
+                context.request_id, &context.command, context.deadline,
+            ) => result,
+        }
     }
 
     /// Replace how many dispatches may run at once.
     pub(crate) fn with_dispatch_limits(mut self, limits: DispatchLimits) -> Self {
         self.shared = Arc::new(Shared {
             lifecycle: Mutex::new(Lifecycle {
-                accepting: true,
                 entries: HashMap::new(),
                 cleanup_failure: None,
             }),
             empty: Notify::new(),
+            stopped: watch::channel(false).0,
+            scopes: Arc::default(),
             admission: ProcessAdmission::new(limits.in_flight(), limits.admission_timeout()),
         });
         self
@@ -213,11 +229,12 @@ impl SubprocessExecutor {
             }),
             shared: Arc::new(Shared {
                 lifecycle: Mutex::new(Lifecycle {
-                    accepting: true,
                     entries: HashMap::new(),
                     cleanup_failure: None,
                 }),
                 empty: Notify::new(),
+                stopped: watch::channel(false).0,
+                scopes: Arc::default(),
                 admission: ProcessAdmission::new(DispatchLimits::DEFAULT_IN_FLIGHT, None),
             }),
         }
@@ -265,7 +282,7 @@ impl SubprocessExecutor {
 
     #[cfg(test)]
     fn is_accepting(&self) -> bool {
-        lock_lifecycle(&self.shared).accepting
+        !*self.shared.stopped.borrow()
     }
 
     async fn run(self, request: CommandRequest) -> Result<CommandResult, Error> {
@@ -277,10 +294,6 @@ impl SubprocessExecutor {
         self.run_operation(request, deadline, None).await
     }
 
-    #[allow(
-        clippy::too_many_lines,
-        reason = "one owner supervises admission, spawn and cleanup"
-    )]
     async fn run_operation(
         self,
         request: CommandRequest,
@@ -298,46 +311,101 @@ impl SubprocessExecutor {
         };
         trace_requested(&context);
 
+        let scope_cleanup = self.shared.scopes.owns_current_task();
+        let (cancellation_sender, cancellation) = watch::channel(false);
+        let caller_cancellation = CancellationGuard::new(cancellation_sender.clone());
+        let (result_sender, result_receiver) = oneshot::channel();
+
+        // The supervisor owns the queue position even when the caller stops polling.
+        let supervisor = self.supervise_request(
+            request,
+            context.clone(),
+            scope_cleanup,
+            cancellation_sender,
+            cancellation,
+            result_sender,
+        );
+        #[cfg(feature = "tracing")]
+        tokio::spawn(supervisor.in_current_span().with_current_subscriber());
+        #[cfg(not(feature = "tracing"))]
+        tokio::spawn(supervisor);
+
+        await_result(result_receiver, caller_cancellation, context).await
+    }
+
+    async fn reserve(
+        &self,
+        request: &CommandRequest,
+        context: &RequestContext,
+        scope_cleanup: bool,
+        cancellation_sender: watch::Sender<bool>,
+        cancellation: &mut watch::Receiver<bool>,
+    ) -> Result<Reservation, Error> {
         // Parked admission leaves ordinary capacity for signal and unlock.
         let parked_permit = request.parked_reservation().cloned();
         let permit = if parked_permit.is_some() {
             None
         } else {
-            match self.acquire_permit(&context).await {
-                Ok(permit) => Some(permit),
-                Err(error) => {
-                    trace_failed(&context, &error);
-                    return Err(error);
-                }
-            }
+            Some(
+                self.acquire_permit(context, scope_cleanup, cancellation)
+                    .await?,
+            )
         };
 
-        let (cancellation_sender, cancellation_receiver) = watch::channel(false);
-        let admission_error = {
-            let mut lifecycle = lock_lifecycle(&self.shared);
-            if lifecycle.accepting {
-                match lifecycle.entries.entry(context.request_id) {
-                    Entry::Vacant(entry) => {
-                        entry.insert(cancellation_sender.clone());
-                        None
-                    }
-                    Entry::Occupied(_) => Some(Error::duplicate_request(
-                        context.request_id(),
-                        context.command.clone(),
-                    )),
-                }
-            } else {
-                Some(Error::executor_shutdown(
+        let mut lifecycle = lock_lifecycle(&self.shared);
+        if *cancellation.borrow() || (!scope_cleanup && *self.shared.stopped.borrow()) {
+            return Err(Error::executor_shutdown(
+                context.request_id(),
+                context.command.clone(),
+            ));
+        }
+        match lifecycle.entries.entry(context.request_id) {
+            Entry::Vacant(entry) => {
+                entry.insert(ActiveDispatch {
+                    cancel: cancellation_sender,
+                    scope_cleanup,
+                });
+            }
+            Entry::Occupied(_) => {
+                return Err(Error::duplicate_request(
                     context.request_id(),
                     context.command.clone(),
-                ))
+                ));
+            }
+        }
+        Ok(Reservation {
+            _permit: permit,
+            _parked_permit: parked_permit,
+            registry: RegistryGuard::new(Arc::clone(&self.shared), context.request_id),
+        })
+    }
+
+    async fn supervise_request(
+        self,
+        request: CommandRequest,
+        context: RequestContext,
+        scope_cleanup: bool,
+        cancellation_sender: watch::Sender<bool>,
+        mut cancellation: watch::Receiver<bool>,
+        result_sender: oneshot::Sender<Result<CommandResult, Error>>,
+    ) {
+        let reservation = match self
+            .reserve(
+                &request,
+                &context,
+                scope_cleanup,
+                cancellation_sender,
+                &mut cancellation,
+            )
+            .await
+        {
+            Ok(reservation) => reservation,
+            Err(error) => {
+                trace_failed(&context, &error);
+                let _ = result_sender.send(Err(error));
+                return;
             }
         };
-        if let Some(error) = admission_error {
-            trace_failed(&context, &error);
-            return Err(error);
-        }
-        let registry = RegistryGuard::new(Arc::clone(&self.shared), context.request_id);
 
         #[cfg(test)]
         wait_at_barriers(
@@ -349,14 +417,15 @@ impl SubprocessExecutor {
             .deadline
             .is_some_and(|deadline| Instant::now() >= deadline)
         {
-            drop(registry);
+            drop(reservation);
             let error = Error::timeout(
                 context.request_id(),
                 context.command.clone(),
                 context.timeout,
             );
             trace_failed(&context, &error);
-            return Err(error);
+            let _ = result_sender.send(Err(error));
+            return;
         }
 
         let stdout_discarded = request.is_stdout_discarded();
@@ -374,32 +443,23 @@ impl SubprocessExecutor {
             })
             .stderr(Stdio::piped());
 
-        let caller_cancellation = CancellationGuard::new(cancellation_sender);
-        let (result_sender, result_receiver) = oneshot::channel();
-        let supervisor = spawn_and_supervise(
+        spawn_and_supervise(
             process,
             stdout_discarded,
-            Arc::clone(&self.configuration),
-            permit,
-            parked_permit,
-            registry,
-            cancellation_receiver,
-            context.clone(),
+            self.configuration,
+            reservation,
+            cancellation,
+            context,
             result_sender,
-        );
-        #[cfg(feature = "tracing")]
-        tokio::spawn(supervisor.in_current_span().with_current_subscriber());
-        #[cfg(not(feature = "tracing"))]
-        tokio::spawn(supervisor);
-
-        await_result(result_receiver, caller_cancellation, context).await
+        )
+        .await;
     }
 }
 
 impl Executor for SubprocessExecutor {
     #[cfg(feature = "control-mode")]
     fn is_closed(&self) -> bool {
-        !lock_lifecycle(&self.shared).accepting
+        *self.shared.stopped.borrow()
     }
 
     fn execute(&self, request: CommandRequest) -> DispatchFuture {
@@ -428,26 +488,37 @@ impl Executor for SubprocessExecutor {
         ))
     }
 
+    fn scope_tracker(&self) -> Option<&Arc<ScopeTracker>> {
+        Some(&self.shared.scopes)
+    }
+
     fn shutdown(&self) -> ShutdownFuture {
         let shared = Arc::clone(&self.shared);
         ShutdownFuture::new(async move {
+            shared.scopes.close();
             {
-                let mut lifecycle = lock_lifecycle(&shared);
-                lifecycle.accepting = false;
-                for sender in lifecycle.entries.values() {
-                    let _ = sender.send(true);
+                let lifecycle = lock_lifecycle(&shared);
+                shared.stopped.send_replace(true);
+                for dispatch in lifecycle
+                    .entries
+                    .values()
+                    .filter(|dispatch| !dispatch.scope_cleanup)
+                {
+                    let _ = dispatch.cancel.send(true);
                 }
             }
-            shared.admission.close();
 
+            // A released scope can still register a cleanup client after ordinary admission closes.
+            let scoped = shared.scopes.drain().await;
             loop {
                 let notified = shared.empty.notified();
                 {
                     let lifecycle = lock_lifecycle(&shared);
                     if lifecycle.entries.is_empty() {
-                        return lifecycle
+                        let ordinary = lifecycle
                             .cleanup_failure
                             .map_or(Ok(()), CleanupFailure::result);
+                        return Error::after_cleanup(ordinary, scoped);
                     }
                 }
                 notified.await;
@@ -456,17 +527,11 @@ impl Executor for SubprocessExecutor {
     }
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "startup transfers the existing registry, admission and result owner together"
-)]
 async fn spawn_and_supervise(
     process: std::process::Command,
     stdout_discarded: bool,
     configuration: Arc<Configuration>,
-    permit: Option<OwnedSemaphorePermit>,
-    parked_permit: Option<Arc<OwnedSemaphorePermit>>,
-    registry: RegistryGuard,
+    reservation: Reservation,
     cancellation: watch::Receiver<bool>,
     context: RequestContext,
     result_sender: oneshot::Sender<Result<CommandResult, Error>>,
@@ -479,11 +544,7 @@ async fn spawn_and_supervise(
             process,
             stdout_discarded,
             &spawn_configuration,
-            Reservation {
-                _permit: permit,
-                _parked_permit: parked_permit,
-                registry,
-            },
+            reservation,
             &spawn_context,
             &spawn_cancellation,
         )

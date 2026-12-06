@@ -234,6 +234,19 @@ impl Core {
         RequestId::new(self.driver.next_request_id.fetch_add(1, Ordering::Relaxed))
     }
 
+    fn dispatch_executor(&self) -> &Arc<dyn Executor> {
+        if self
+            .driver
+            .ordinary_executor
+            .scope_tracker()
+            .is_some_and(super::scoped::ScopeTracker::owns_current_task)
+        {
+            &self.driver.ordinary_executor
+        } else {
+            &self.driver.executor
+        }
+    }
+
     pub(crate) async fn execute(&self, command: Command) -> Result<CommandResult, Error> {
         // Rendered before the command is consumed, and only for the transport
         // that reads a line. A subprocess dispatch pays nothing for it.
@@ -389,7 +402,7 @@ impl Core {
         absent_cleanup: bool,
     ) -> crate::internal::executor::DispatchFuture {
         let mut request = request.for_generation(self.generation);
-        let executor = &self.driver.executor;
+        let executor = self.dispatch_executor();
         #[cfg(feature = "control-mode")]
         let executor = if executor.renders_control_line()
             && (!request.can_share_control()
@@ -444,7 +457,7 @@ impl Core {
             return Ok(self.capabilities().await?.tmux_version().clone());
         }
         crate::internal::support::versions::format_version(
-            &self.driver.executor,
+            self.dispatch_executor(),
             &self.driver.configuration,
             self.next_request_id(),
             self.next_request_id(),
@@ -504,7 +517,7 @@ impl Core {
             .map_err(Into::into);
         }
         crate::internal::support::versions::endpoint_version(
-            &self.driver.executor,
+            self.dispatch_executor(),
             &self.driver.configuration,
             self.next_request_id(),
             self.next_request_id(),
@@ -742,6 +755,24 @@ impl Core {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .contains(&pid)
+    }
+
+    pub(crate) fn register_scope(
+        &self,
+        operation: &'static str,
+    ) -> Result<Option<super::scoped::ScopeLease>, Error> {
+        self.driver
+            .ordinary_executor
+            .scope_tracker()
+            .map(|scopes| {
+                scopes.register(operation).ok_or_else(|| {
+                    Error::executor_shutdown(
+                        self.next_request_id().get(),
+                        Command::new(operation).summary(),
+                    )
+                })
+            })
+            .transpose()
     }
 
     pub(crate) async fn shutdown(&self) -> Result<(), Error> {

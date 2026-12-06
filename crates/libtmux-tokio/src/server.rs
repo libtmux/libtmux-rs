@@ -10,6 +10,7 @@ use crate::SessionId;
 use crate::internal::core::Core;
 #[cfg(feature = "control-mode")]
 use crate::internal::process::PersistentChild;
+use crate::internal::scoped;
 use crate::session::Session;
 use crate::{
     Command, CommandChain, CommandResult, EngineCapabilities, Error, NewSession, ServerGeneration,
@@ -118,7 +119,8 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// session that is killed afterwards: a failure to create it, to run the body
 /// or to kill it comes back as a `ScopeError`, and a cleanup failure carries
 /// [`Error::AfterEffect`]. If the future is dropped, the session is still
-/// killed while the Tokio runtime is alive.
+/// killed while the Tokio runtime is alive. Shutdown waits for the scope's
+/// cleanup.
 ///
 /// [`new_session`], [`kill`], [`lock_all`], [`start`], [`with_session`]
 ///
@@ -736,7 +738,7 @@ impl Server {
         self.core.execute_chain(chain).await
     }
 
-    /// Stop accepting clients and wait for every active client process.
+    /// Stop ordinary admission and drain client processes and session scopes.
     ///
     /// Shutdown is idempotent and affects every clone of this server.
     /// It never stops the tmux daemon itself. Await it before dropping the
@@ -746,13 +748,19 @@ impl Server {
     /// subprocess pool it shares with its source and sibling routes. The
     /// original sender and event receiver retain their borrowed connection.
     ///
+    /// Let [`Self::with_session`] callbacks finish or drop their futures before
+    /// awaiting shutdown. A live callback can hold shutdown pending. Session
+    /// cleanup shares the ordinary subprocess limit and checks its daemon
+    /// generation before killing a session.
+    ///
     /// # Errors
     ///
-    /// Returns [`Error::ShutdownPending`] if cleanup exceeds the one-second
+    /// Returns [`Error::ShutdownPending`] if draining exceeds the one-second
     /// allowance. Admission stays closed. Keep the runtime alive and call
     /// this method again to await the same supervisors. Once they finish,
-    /// each shutdown call reports the first ordinary subprocess cleanup
-    /// failure, including when its caller dropped the request future.
+    /// each shutdown call reports the first ordinary subprocess cleanup failure
+    /// and the first [`Error::ScopedCleanupFailed`] from an abandoned session
+    /// scope, if either occurred.
     ///
     /// # Examples
     ///
@@ -901,6 +909,37 @@ impl Server {
     /// expose a partial screen through their error.
     pub async fn capture(&self, key: &libtmux_core::PaneKey) -> Result<Vec<u8>, Error> {
         self.capture_grid(key, false).await
+    }
+
+    async fn run_scoped_session<T, E>(
+        &self,
+        options: NewSession,
+        operation: impl AsyncFnOnce(&Session) -> Result<T, E>,
+    ) -> Result<T, crate::ScopeError<T, E>> {
+        let lease = self
+            .core
+            .register_scope("with-session")
+            .map_err(crate::ScopeError::Creation)?;
+        let scope_executor = lease.as_ref().map(scoped::ScopeLease::tracker);
+        let server = self.clone();
+        scoped::run_tracked(
+            "with-session",
+            lease,
+            async move {
+                server
+                    .create_scoped_session(options, async |receipt| {
+                        scoped::on_scope_executor(
+                            scope_executor,
+                            server.cleanup_session_receipt(receipt),
+                        )
+                        .await
+                    })
+                    .await
+            },
+            Session::kill,
+            operation,
+        )
+        .await
     }
 
     pub(crate) async fn create_session_receipt(
