@@ -87,9 +87,9 @@ fixture-root:
 # say so; tmux-mcp cannot, because rmcp and darling require 1.88. A crate
 # tested only at the workspace floor can publish a rust-version it does not
 # meet, which is what happened before this covered it.
-[doc("Run the suite on each crate's minimum supported Rust version")]
+[doc("Run the library test suite and feature checks on Rust 1.85.0")]
 [group: 'test']
-msrv:
+msrv-libs:
     rustup run 1.85.0 cargo test --locked \
         --package libtmux-core --package libtmux-blocking --package libtmux-tokio \
         --package libtmux --package libtmux-macros --package tmux-workspace \
@@ -99,8 +99,16 @@ msrv:
         --package libtmux-core --package libtmux-blocking --package libtmux-tokio \
         --package libtmux --package libtmux-macros \
         --each-feature --all-targets
+
+[doc("Run the tmux-mcp test suite on Rust 1.88.0")]
+[group: 'test']
+msrv-mcp:
     rustup run 1.88.0 cargo test --locked \
         --package tmux-mcp --all-targets
+
+[doc("Run the suite on each crate's minimum supported Rust version")]
+[group: 'test']
+msrv: msrv-libs msrv-mcp
 
 # The compile-fail cases run only on the toolchain `rust-toolchain.toml` pins,
 # because their `.stderr` files quote rustc's own wording. A toolchain bump
@@ -279,6 +287,45 @@ features:
     cargo clippy --locked --package libtmux-core --package libtmux-blocking \
         --package libtmux-tokio --package libtmux --all-targets --no-default-features -- -D warnings
     cargo hack clippy --locked --workspace --feature-powerset --depth 2 --all-targets -- -D warnings
+
+# Lint each feature individually and with default features disabled
+[group: 'lint']
+features-pr:
+    cargo clippy --locked --package libtmux-core --package libtmux-blocking \
+        --package libtmux-tokio --package libtmux --all-targets --no-default-features -- -D warnings
+    cargo hack clippy --locked --workspace --each-feature --all-targets -- -D warnings
+
+# Lint one crate's feature powerset group (core, blocking, tokio, or facade)
+[group: 'lint']
+features-group group:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "{{ group }}" in
+        core)
+            cargo clippy --locked --package libtmux-core --all-targets --no-default-features -- -D warnings
+            cargo hack clippy --locked --package libtmux-core --feature-powerset --depth 2 --all-targets -- -D warnings
+            ;;
+        blocking)
+            cargo clippy --locked --package libtmux-blocking --all-targets --no-default-features -- -D warnings
+            cargo clippy --locked --package libtmux-blocking --all-targets --features full -- -D warnings
+            cargo hack clippy --locked --package libtmux-blocking --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
+            ;;
+        tokio)
+            cargo clippy --locked --package libtmux-tokio --all-targets --no-default-features -- -D warnings
+            cargo clippy --locked --package libtmux-tokio --all-targets --features full -- -D warnings
+            cargo hack clippy --locked --package libtmux-tokio --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
+            ;;
+        facade)
+            cargo clippy --locked --package libtmux --all-targets --no-default-features -- -D warnings
+            cargo clippy --locked --package libtmux --all-targets --features full -- -D warnings
+            cargo hack clippy --locked --package libtmux --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
+            cargo hack clippy --locked --package tmux-workspace --feature-powerset --depth 2 --all-targets -- -D warnings
+            ;;
+        *)
+            echo "unknown feature group: {{ group }}" >&2
+            exit 1
+            ;;
+    esac
 
 # Check dependency licences, advisories, and sources
 [group: 'lint']
