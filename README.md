@@ -329,6 +329,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - Set and read an option with [`Session::set_option`] and
   [`Session::typed_option`], and set a hook with [`Session::set_hook`].
 
+### [`PaneProgram`](crates/libtmux-core/src/pane_program.rs) runs a program with literal arguments
+
+Pass one operating-system string per argument. The pane prints
+`build #{pane_id}`. The Rust program checks that line and exits quietly.
+Add the checkout's `crates/libtmux` as a path dependency, then save the example
+as `src/main.rs`.
+
+```rust
+use libtmux::blocking::{PaneWait, Server};
+use libtmux::{NewSession, PaneProgram};
+use std::time::Duration;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let message = "build #{pane_id}";
+    let program = PaneProgram::new("awk")?.args([
+        r#"BEGIN { print ARGV[1]; ARGV[1] = ""; fflush() } {}"#,
+        message,
+    ]);
+    let server = Server::builder().config_file("/dev/null").build()?;
+    let name = format!("libtmux-argv-{}", std::process::id());
+    let seen = server.with_session(NewSession::new(name).program(program), |session| {
+        let pane = session.panes()?.pop().ok_or("session has no pane")?;
+        Ok::<_, Box<dyn std::error::Error>>(
+            pane.wait_until(Duration::from_secs(5), |lines| {
+                lines.iter().any(|line| line.as_bytes() == message.as_bytes())
+            })?,
+        )
+    })?;
+    server.shutdown()?;
+    assert_eq!(seen, PaneWait::Arrived);
+    Ok(())
+}
+```
+
+Choose an absolute socket path in a fresh private directory. Run
+`LIBTMUX_SOCKET_PATH="$socket" cargo run`. Remove the socket and directory
+afterward. [Private socket setup and cleanup](crates/libtmux/README.md#create-and-clean-a-session)
+
+Use `.program(program)` on `NewSession`, `NewWindow` and `SplitPane` in either
+client. Plans accept it on `NewSession`, `NewWindow` and `SplitWindow`.
+`Pane::respawn_program` and `Window::respawn_program` reuse the same builder.
+Use `.command("…")` when the pane should interpret shell syntax.
+
 ## Query what is there
 
 ### [`Filterable::filter_fields`]: a comparison that means nothing does not compile

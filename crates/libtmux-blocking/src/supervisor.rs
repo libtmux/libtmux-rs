@@ -44,6 +44,15 @@ pub(super) struct Children {
     pub(super) reject_pipe_setup: Option<mpsc::Sender<u32>>,
     #[cfg(test)]
     cleanup_gate: Option<Arc<tests::CleanupGate>>,
+    #[cfg(test)]
+    before_creation_stdout: Option<fn(&ActiveRequest, &File)>,
+}
+
+#[cfg(test)]
+struct TestHooks {
+    reject_pipe_setup: Option<mpsc::Sender<u32>>,
+    cleanup_gate: Option<Arc<tests::CleanupGate>>,
+    before_creation_stdout: Option<fn(&ActiveRequest, &File)>,
 }
 
 impl Default for Children {
@@ -168,6 +177,8 @@ impl Children {
             reject_pipe_setup: None,
             #[cfg(test)]
             cleanup_gate: None,
+            #[cfg(test)]
+            before_creation_stdout: None,
         }
     }
 
@@ -390,9 +401,11 @@ impl Children {
         let waiter = options.clone();
         let (tx, rx) = mpsc::channel();
         #[cfg(test)]
-        let reject_pipe_setup = self.reject_pipe_setup.clone();
-        #[cfg(test)]
-        let cleanup_gate = self.cleanup_gate.clone();
+        let hooks = TestHooks {
+            reject_pipe_setup: self.reject_pipe_setup.clone(),
+            cleanup_gate: self.cleanup_gate.clone(),
+            before_creation_stdout: self.before_creation_stdout,
+        };
         std::thread::Builder::new()
             .name("libtmux blocking child".into())
             .spawn(move || {
@@ -405,7 +418,7 @@ impl Children {
                     permit,
                     &tx,
                     #[cfg(test)]
-                    (reject_pipe_setup.as_ref(), cleanup_gate),
+                    hooks,
                 );
             })
             .map_err(Error::Spawn)?;
@@ -474,7 +487,7 @@ fn supervise(
     stdio_mode: StdioMode,
     permit: OrdinaryPermit,
     tx: &mpsc::Sender<Event<(Output, bool)>>,
-    #[cfg(test)] hooks: (Option<&mpsc::Sender<u32>>, Option<Arc<tests::CleanupGate>>),
+    #[cfg(test)] hooks: TestHooks,
 ) {
     if let Err(error) = check_before_spawn(options) {
         drop(permit);
@@ -508,7 +521,8 @@ fn supervise(
     child.ordinary = Some(permit);
     #[cfg(test)]
     {
-        child.cleanup_gate = hooks.1;
+        child.cleanup_gate = hooks.cleanup_gate;
+        child.before_creation_stdout = hooks.before_creation_stdout.filter(|_| creation.is_some());
     }
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
@@ -519,7 +533,7 @@ fn supervise(
         &mut stderr,
         stdio_mode,
         #[cfg(test)]
-        hooks.0,
+        hooks.reject_pipe_setup.as_ref(),
     );
     match drained {
         Ok(()) => match child.finish() {
@@ -571,6 +585,8 @@ pub(super) struct OwnedChild {
     ordinary: Option<OrdinaryPermit>,
     #[cfg(test)]
     cleanup_gate: Option<Arc<tests::CleanupGate>>,
+    #[cfg(test)]
+    before_creation_stdout: Option<fn(&ActiveRequest, &File)>,
 }
 
 impl OwnedChild {
@@ -583,6 +599,8 @@ impl OwnedChild {
             ordinary: None,
             #[cfg(test)]
             cleanup_gate: None,
+            #[cfg(test)]
+            before_creation_stdout: None,
         }
     }
 
@@ -764,6 +782,26 @@ impl Pipe {
         }
         Ok(())
     }
+
+    fn read_ready_before_stop(
+        &mut self,
+        budget: Budget,
+        bytes: &mut Vec<u8>,
+        stop: impl FnOnce() -> Option<Error>,
+    ) -> Result<(), Error> {
+        let read = self.read_ready(budget, bytes);
+        match stop() {
+            // A receipt can arrive between the first read and the stop check.
+            Some(primary) => match read.and_then(|()| self.read_ready(budget, bytes)) {
+                Ok(()) => Err(primary),
+                Err(read) => Err(Error::CollectionInterrupted {
+                    primary: Box::new(primary),
+                    read: Box::new(read),
+                }),
+            },
+            None => read,
+        }
+    }
 }
 
 fn drain(
@@ -799,14 +837,19 @@ fn drain(
         },
     };
     let mut err = Pipe::new(process.stderr.take().ok_or_else(missing_pipe)?, "stderr")?;
+    #[cfg(test)]
+    if let (Some(before_read), Some(reader)) = (child.before_creation_stdout.take(), &out.reader) {
+        before_read(options, reader);
+    }
+    let stdout_budget = options.stream_budget("stdout");
     loop {
-        if options.is_cancelled() {
-            return Err(Error::Cancelled);
-        }
-        if options.is_late() {
-            return Err(Error::Deadline);
-        }
-        out.read_ready(options.stream_budget("stdout"), stdout)?;
+        out.read_ready_before_stop(stdout_budget, stdout, || {
+            if options.is_cancelled() {
+                Some(Error::Cancelled)
+            } else {
+                options.is_late().then_some(Error::Deadline)
+            }
+        })?;
         err.read_ready(options.stream_budget("stderr"), stderr)?;
         if out.reader.is_none()
             && err.reader.is_none()

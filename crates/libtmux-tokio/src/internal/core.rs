@@ -188,9 +188,7 @@ impl Core {
             next_request_id: Arc::clone(&self.driver.next_request_id),
             server_version: Arc::clone(&self.driver.server_version),
             channel_waits: Arc::clone(&self.driver.channel_waits),
-            persistent_clients: PersistentClients::new(
-                self.driver.configuration.control_client_limits(),
-            ),
+            persistent_clients: self.driver.persistent_clients.for_routed_server(),
             // Shared with the parent: a control client this process spawned is
             // the same process whichever handle dispatches through it.
             control_client_pids: Arc::clone(&self.driver.control_client_pids),
@@ -481,6 +479,15 @@ impl Core {
                 })?,
             None => self.capabilities().await,
         }
+    }
+
+    pub(crate) async fn discover_daemon_version(&self) -> Result<Option<TmuxVersion>, Error> {
+        crate::internal::support::versions::discover_daemon_version(
+            &self.driver.executor,
+            &self.driver.configuration,
+            self.next_request_id(),
+        )
+        .await
     }
 
     pub(crate) async fn endpoint_version(&self) -> Result<TmuxVersion, Error> {

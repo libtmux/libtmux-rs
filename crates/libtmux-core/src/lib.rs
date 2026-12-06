@@ -27,6 +27,7 @@ pub mod options;
 mod ordinary_capture;
 mod ordinary_creation;
 mod ordinary_read;
+mod pane_program;
 mod pane_values;
 mod placement;
 #[cfg(feature = "plan")]
@@ -52,7 +53,10 @@ mod wire_arg;
 #[cfg(feature = "derive")]
 pub use libtmux_macros::Filterable;
 
-pub use capabilities::EngineCapabilities;
+pub use capabilities::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, EngineCapabilities, WorkaroundDefinition, WorkaroundStatus,
+};
 pub use command::{Command, CommandChain, CommandSummary};
 pub use environment_value::EnvironmentEntry;
 pub use error::{CommandKind, Effect, Error};
@@ -68,6 +72,7 @@ pub use operand::{Operand, OperandKind, argv_operand};
 pub use ordinary_capture::OrdinaryCapturePrefix;
 pub use ordinary_creation::CreationNonce;
 pub use ordinary_read::{OrdinaryGenerationProbe, OrdinaryPaneObservation, OrdinaryPaneProbe};
+pub use pane_program::PaneProgram;
 pub use pane_values::{CaptureOptions, CapturedLine, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;

@@ -25,26 +25,29 @@ fn options(duration: Duration, limit: usize) -> ActiveRequest {
 
 #[test]
 fn one_shot_control_stdin_stays_open_without_supplying_bytes() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let fixture = fixture::Fixture::new();
     let executable = fixture.path("stdin-state");
-    std::fs::write(
+    // Keep a writer on the original inode, as a concurrent fork could.
+    #[cfg(target_os = "linux")]
+    let _writer = std::fs::File::create(&executable).unwrap();
+    crate::executable_fixture::install(
         &executable,
-        br"#!/usr/bin/env python3
+        br#"#!/bin/sh
+exec python3 -c '
 import os
 
 os.set_blocking(0, False)
 try:
     data = os.read(0, 1)
 except BlockingIOError:
-    print('stdin=held')
+    print("stdin=held")
 else:
-    print('stdin=eof' if not data else 'stdin=bytes')
-",
+    print("stdin=eof" if not data else "stdin=bytes")
+' "$@"
+"#,
+        Duration::from_secs(5),
     )
-    .unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    .expect("stdin probe is executable");
     let server = Server::at(fixture.path("socket"))
         .unwrap()
         .with_executable(executable);
@@ -202,15 +205,13 @@ fn default_public_requests_share_the_builders_deadline() {
 }
 
 fn stalled_native_server(fixture: &fixture::Fixture, timeout: Duration) -> Server {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let executable = fixture.path("tmux-stalled");
-    std::fs::write(
+    crate::executable_fixture::install(
         &executable,
         b"#!/bin/sh\nprintf '%s' \"$$\" > \"${0%/*}/pid\"\nexec sleep 30\n",
+        Duration::from_secs(5),
     )
-    .unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    .expect("stalled tmux fixture is executable");
     Server::builder()
         .socket_path(fixture.path("socket"))
         .tmux_executable(executable)
@@ -1011,6 +1012,235 @@ fn clones_share_admission_and_release_a_completed_slot() {
 }
 
 #[test]
+fn an_elapsed_budget_preserves_stdout_already_in_the_pipe() {
+    use std::os::unix::process::CommandExt as _;
+    use std::process::Stdio;
+
+    let fixture = fixture::Fixture::new();
+    let child = fixture
+        .child("import os,pathlib,time; os.write(1,b'already written'); pathlib.Path('wrote').write_text('1'); time.sleep(30)")
+        .process_group(0)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("writer starts");
+    let mut child = super::OwnedChild::new(child);
+    fixture.wait_for("wrote");
+    let mut stdout = Vec::new();
+    let result = super::drain(
+        &mut child,
+        &options(Duration::ZERO, 4096),
+        &mut stdout,
+        &mut Vec::new(),
+        super::StdioMode::Collect,
+        None,
+    );
+    child.finish().expect("writer reaped");
+    assert!(matches!(result, Err(Error::Deadline)));
+    assert_eq!(stdout, b"already written");
+}
+
+#[test]
+fn cancellation_keeps_a_complete_receipt_written_after_the_initial_read() {
+    use std::io::Write as _;
+    use std::os::unix::net::UnixStream;
+
+    const COMPLETE: &[u8] =
+        b"libtmux-create:abababababababababababababababab 123 456 %7 $8 @9 :end\n";
+    const MALFORMED: &[u8] =
+        b"libtmux-create:abababababababababababababababab 123 456 %x $8 @9 :end\n";
+    let fixture = fixture::Fixture::new();
+    let receipt = super::CreationReceipt::Ordinary {
+        socket: fixture.path("socket"),
+        nonce: libtmux_core::CreationNonce::from_bytes([0xab; 16]),
+        kind: libtmux_core::CreationKind::Window,
+    };
+    let mut overflow = COMPLETE.to_vec();
+    overflow.extend_from_slice(b"trailing output\n");
+    let cases: &[(&[u8], usize, bool)] = &[
+        (COMPLETE, COMPLETE.len(), true),
+        (&overflow, COMPLETE.len(), true),
+        (&COMPLETE[..COMPLETE.len() - 1], COMPLETE.len(), false),
+        (b"creation failed\n", COMPLETE.len(), false),
+        (MALFORMED, MALFORMED.len(), false),
+        (COMPLETE, COMPLETE.len() - 1, false),
+    ];
+    for &(written, limit, created) in cases {
+        let (reader, mut writer) = UnixStream::pair().unwrap();
+        let mut output = super::Pipe::new(reader, "stdout").unwrap();
+        let options = options(Duration::from_secs(1), limit);
+        let mut stdout = Vec::new();
+        let cause = output
+            .read_ready_before_stop(options.stream_budget("stdout"), &mut stdout, || {
+                writer.write_all(written).unwrap();
+                options.cancellation.cancel();
+                assert!(options.is_cancelled());
+                Some(Error::Cancelled)
+            })
+            .expect_err("collection is cancelled");
+        assert_eq!(stdout.as_slice(), &written[..written.len().min(limit)]);
+        if written.len() > limit {
+            let Error::CollectionInterrupted { primary, read } = &cause else {
+                panic!("expected cancellation and overflow: {cause:?}");
+            };
+            assert!(matches!(**primary, Error::Cancelled));
+            assert!(matches!(
+                **read,
+                Error::OutputLimit { stream: "stdout", limit: found } if found == limit
+            ));
+        } else {
+            assert!(matches!(cause, Error::Cancelled));
+        }
+        let error = super::interrupted(Some(&receipt), &stdout, cause);
+        if created {
+            let Error::CreationInterrupted { receipt, .. } = error else {
+                panic!("{error}")
+            };
+            assert_eq!(receipt.window().to_string(), "@9");
+            assert_eq!(receipt.pane().id().to_string(), "%7");
+        } else {
+            assert_eq!(error.effect(), Effect::Unknown);
+        }
+    }
+}
+
+#[test]
+fn a_reported_stop_retains_its_cause_and_the_stdout_io_error() {
+    let file = std::fs::File::options()
+        .write(true)
+        .open("/dev/null")
+        .unwrap();
+    let mut output = super::Pipe::new(file, "stdout").unwrap();
+    let budget = options(Duration::from_secs(1), 4096).stream_budget("stdout");
+    let mut stdout = Vec::new();
+    assert!(matches!(
+        output.read_ready_before_stop(budget, &mut stdout, || None),
+        Err(Error::LostReply(_))
+    ));
+    let combined = output
+        .read_ready_before_stop(budget, &mut stdout, || Some(Error::Deadline))
+        .unwrap_err();
+    let Error::CollectionInterrupted { primary, read } = &combined else {
+        panic!("expected both failures: {combined:?}");
+    };
+    assert!(matches!(**primary, Error::Deadline));
+    assert!(matches!(
+        read.as_ref(),
+        Error::LostReply(error) if error.raw_os_error() == Some(rustix::io::Errno::BADF.raw_os_error())
+    ));
+    let object_error = crate::Error::from(combined);
+    assert_eq!(object_error.kind(), crate::ErrorKind::Timeout);
+    assert_eq!(object_error.operation_effect(), Some(Effect::Unknown));
+    assert!(stdout.is_empty());
+}
+
+fn wait_for_real_tmux_stdout(reader: &std::fs::File) {
+    let mut ready = [rustix::event::PollFd::new(
+        reader,
+        rustix::event::PollFlags::empty(),
+    )];
+    let timeout = rustix::event::Timespec::try_from(Duration::from_secs(5)).unwrap();
+    assert_eq!(rustix::event::poll(&mut ready, Some(&timeout)).unwrap(), 1);
+    assert!(ready[0].revents().contains(rustix::event::PollFlags::HUP));
+}
+
+fn overflowing_creation_server(
+    fixture: &crate::native_contracts::Fixture,
+    before_read: fn(&ActiveRequest, &std::fs::File),
+) -> Server {
+    let trailer = "x".repeat(2048);
+    fixture.checked([
+        "set-hook",
+        "-g",
+        "after-new-session",
+        &format!("display-message -p {trailer}"),
+    ]);
+    let mut server = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(fixture.server.tmux_executable())
+        .default_timeout(Duration::from_millis(750))
+        .output_limits(crate::OutputLimits::default().max_stdout_bytes(1024))
+        .build()
+        .unwrap();
+    Arc::get_mut(&mut server.core)
+        .unwrap()
+        .children
+        .before_creation_stdout = Some(before_read);
+    server
+}
+
+fn check_combined_creation_error(
+    fixture: &crate::native_contracts::Fixture,
+    error: &Error,
+    cancelled: bool,
+) {
+    assert_eq!(error.effect(), Effect::Created);
+    let Error::CreationInterrupted { receipt, source } = error else {
+        panic!("expected a complete live creation receipt: {error:?}");
+    };
+    assert_eq!(
+        fixture.server.observe_pane(receipt.pane().id()).unwrap(),
+        *receipt.pane()
+    );
+    let Error::CollectionInterrupted { primary, read } = source.as_ref() else {
+        panic!("expected a stop with the stdout error: {source:?}");
+    };
+    assert!(matches!(
+        (cancelled, primary.as_ref()),
+        (true, Error::Cancelled) | (false, Error::Deadline)
+    ));
+    assert!(matches!(
+        read.as_ref(),
+        Error::OutputLimit {
+            stream: "stdout",
+            limit: 1024
+        }
+    ));
+    assert_eq!(
+        std::error::Error::source(source.as_ref())
+            .unwrap()
+            .to_string(),
+        primary.to_string()
+    );
+}
+
+#[test]
+fn combined_creation_failure_raw_cancellation() {
+    let fixture = crate::native_contracts::Fixture::new();
+    let server = overflowing_creation_server(&fixture, |options, reader| {
+        wait_for_real_tmux_stdout(reader);
+        options.cancellation.cancel();
+    });
+    let options = crate::RequestOptions {
+        bytes_per_stream: 1024,
+        ..crate::RequestOptions::default()
+    };
+    let cancelled = options.cancellation.clone();
+    let request = libtmux_core::NewSession::new("raw-combined").command("exec sleep 30");
+    let error = server.new_session_with(request, options).unwrap_err();
+    assert!(cancelled.is_cancelled());
+    check_combined_creation_error(&fixture, &error, true);
+}
+
+#[test]
+fn combined_creation_failure_object_deadline() {
+    let fixture = crate::native_contracts::Fixture::new();
+    let server = overflowing_creation_server(&fixture, |options, reader| {
+        wait_for_real_tmux_stdout(reader);
+        assert!(options.deadline().is_some());
+        while !options.is_late() {
+            std::thread::park_timeout(options.remaining(Duration::from_secs(1)));
+        }
+    });
+    let request = libtmux_core::NewSession::new("object-combined").command("exec sleep 30");
+    let error = server.new_session(request).unwrap_err();
+    assert_eq!(error.kind(), crate::ErrorKind::PartialEffect);
+    assert_eq!(error.operation_effect(), Some(Effect::Created));
+    assert!(error.creation_receipt().is_some());
+    check_combined_creation_error(&fixture, error.operation_error().unwrap(), false);
+}
+
+#[test]
 fn interrupted_creation_retains_only_a_complete_typed_receipt() {
     let fixture = fixture::Fixture::new();
     let socket = fixture.path("socket");
@@ -1115,12 +1345,42 @@ fn raw_requests_report_the_command_and_whether_it_was_submitted() {
         "{error:?}"
     );
 
-    let server = stalled_native_server(&fixture, Duration::from_millis(90));
-    for (name, before) in [("list-sessions", true), ("-V", false)] {
-        let error = server.cmd(crate::Command::new(name)).unwrap_err();
-        assert!(
-            matches!(error, crate::Error::Timeout { before_dispatch, .. } if before_dispatch == before),
-            "{error:?}"
-        );
+    // Reusing a writable inode would make the native command fail to start.
+    #[cfg(target_os = "linux")]
+    let _writable_executable = std::fs::File::create(fixture.path("tmux-stalled")).unwrap();
+    let mut server = stalled_native_server(&fixture, Duration::from_millis(90));
+    let gate = Arc::new(CleanupGate::default());
+    let release = ReleaseCleanup(gate.clone());
+    for (name, expected_before_dispatch, hold_cleanup) in [
+        ("list-sessions", true, false),
+        ("-V", false, false),
+        ("-V", false, true),
+    ] {
+        if hold_cleanup {
+            Arc::make_mut(&mut server.core).children.cleanup_gate = Some(gate.clone());
+        }
+        let request = crate::Command::new(name);
+        let expected = request.summary();
+        let error = server.cmd(request).unwrap_err();
+        if hold_cleanup {
+            gate.wait_for_owner();
+        }
+        let primary = match &error {
+            crate::Error::OperationCleanupPending { source } => source.as_ref(),
+            error if !hold_cleanup => error,
+            _ => panic!("cleanup is held: {error:?}"),
+        };
+        let crate::Error::Timeout {
+            command,
+            before_dispatch,
+            ..
+        } = primary
+        else {
+            panic!("{error:?}");
+        };
+        assert_eq!(command, &expected);
+        assert_eq!(*before_dispatch, expected_before_dispatch);
     }
+    drop(release);
+    server.shutdown().unwrap();
 }

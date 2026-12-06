@@ -3880,7 +3880,20 @@ async fn a_link_withdrawn_after_resolution_is_refused_by_each_command_queue() {
             .unlink()
             .await
             .expect("withdraw resolved placement");
-        let before = json(tools.list_windows().await.expect("state after withdrawal"));
+        let placements = |windows: tmux_mcp::Windows| {
+            windows
+                .windows
+                .into_iter()
+                .map(|window| (window.link, window.active))
+                .collect::<Vec<_>>()
+        };
+        let before = placements(
+            tools
+                .list_windows()
+                .await
+                .expect("state after withdrawal")
+                .0,
+        );
         barrier.release();
         let result = pending.await.expect("placement call joins");
         assert_eq!(
@@ -3898,7 +3911,7 @@ async fn a_link_withdrawn_after_resolution_is_refused_by_each_command_queue() {
         assert_eq!(body["data"]["retryable"], false);
         assert_eq!(body["data"]["stale"], true);
         assert_eq!(
-            json(tools.list_windows().await.expect("state after refusal")),
+            placements(tools.list_windows().await.expect("state after refusal").0),
             before
         );
         guard

@@ -8,6 +8,11 @@ Notable changes to `libtmux-blocking`.
 
 - `ControlEvents::shutdown` waits for the client PID registration and
   persistent slot to be released before confirming a clean shutdown.
+- `OperationError::CreationInterrupted` reports the receipt of a cancelled
+  or timed-out creation when the supervisor collects the complete record
+  within the stdout byte budget.
+  ([#216](https://github.com/libtmux/libtmux-rs/issues/216),
+  [#260](https://github.com/libtmux/libtmux-rs/pull/260))
 
 ## 0.2.0-alpha.1 - 2026-11-29
 

@@ -29,6 +29,25 @@ version to avoid one.
 - `Server::pane_by_key` resolves a pane key from either client to a handle
   for input and waits. Use `Server::capture` with the same key to read the
   screen directly. (#222)
+- `PaneProgram` supplies executable and argument boundaries for session,
+  window and pane creation, respawn and shared plans. Empty arguments
+  remain distinct. (#162, #275)
+- `Session::effective_option` reports whether a scalar value is local or
+  inherited, preserving literal text bytes and empty local strings in
+  both clients. `Session::typed_option` returns `None` for empty indexed
+  slots. The palette example restores local overrides and inheritance.
+  (#240, #246)
+- `Server::with_routed_control` attaches a control client to a session for
+  a callback. Both clients confirm shutdown on return, and Tokio
+  supervises cleanup after cancellation. (#241, #245)
+- `Server::daemon_capabilities` reports the features and workarounds for
+  the connected daemon's tmux version. MCP exposes the same release rules
+  through `get_tmux_capabilities`. (#158, #259)
+- `install_executable_bytes` preserves non-UTF-8 fixture script bytes through
+  the readiness check in both native clients. (#262)
+- `Window::link_to_detached` and `WindowLink::move_to_detached` place a
+  shared window without selecting it in the destination session. Both
+  clients support the native `-d` behaviour. (#221, #242)
 
 ### Changed
 
@@ -43,6 +62,18 @@ version to avoid one.
 - `libtmux/setup-tmux` installs the pinned tmux 3.3a binary for Python bridge
   CI alongside the default binary. Contributors can install test versions
   locally with `libtmux/mise-tmux`. (#249)
+
+### Fixed
+
+- Control requests accept a verified nonce fence when tmux ends its
+  deferred diagnostic with `%end`. (#275)
+- `Pane::respawn` and `Window::respawn` redact the supplied shell command
+  from blocking and Tokio command diagnostics. (#275)
+- Daemon discovery preserves tmux's error when it names a different
+  socket whose path starts with the requested socket path. (#259)
+- Pane waits in the blocking and Tokio clients retry a confirmation
+  when tmux closes its client during shutdown. They return
+  `PaneWait::Dead` after the endpoint confirms the daemon has gone. (#278)
 
 ## 0.2.0-alpha.1 - 2026-11-29
 

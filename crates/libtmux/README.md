@@ -214,6 +214,25 @@ checks that the reader preserved them, then stops that daemon.
 It prints `mixed runtime`. The [standalone consumer manifest](examples/api/consumer.toml)
 selects only `blocking` and `tokio`; the reader needs no test fixture feature.
 
+### Run commands over one attached client
+
+Enable `control-mode` with the blocking or Tokio client. On tmux 3.7 and
+newer, `server.with_routed_control(session.key(), …)` attaches to that
+session for the callback. It waits for the connection to close on return,
+so you can kill the session through the original server. Use
+`ControlMode::attach` directly when an event stream must outlive the callback.
+The [scoped control example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/scoped_control.rs)
+reads the build session and window IDs through the same attached client.
+The original server still owns its ordinary client.
+
+In the private-socket example above, replace the `cargo run` line with:
+
+```sh
+cargo run -p libtmux --features control-mode --example scoped_control -- "$socket"
+```
+
+It prints `read the build session over control`.
+
 ## Describe a session
 
 `NewSession` describes what to create. Constructing it performs no I/O.
@@ -317,6 +336,71 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 <!-- /native-workflow-example -->
 
 It prints `native workflow`. The reader has no Tokio or test-support dependency.
+
+## Preview a session palette
+
+Run [the session palette example](examples/session_palette.rs) with the name
+and absolute socket path of an existing session.
+
+```console
+$ cargo run -p libtmux --example session_palette -- work "$socket"
+```
+
+The example changes the status bar on that session. Press Enter or close
+stdin to restore it. The example prints `Session palette restored` once
+restoration succeeds. A failed operation exits with status 1.
+
+Both clients expose `Session::effective_option`. The example saves the
+values and their origins before applying the palette. It writes back each
+local value, including empty strings, and unsets each option that inherited.
+An unset option follows the global value in effect at restore time.
+Restoring a local override overwrites edits to that same option made during
+the preview. Use a session where you control these two settings.
+
+The example runs `tmux` from `PATH`. The prompt and errors go to stderr.
+Terminating the process during the preview can leave the palette in place.
+
+## Find a feature's tmux version
+
+Look up a release rule offline or ask either native client for the rules that
+apply to its running daemon. `Server::daemon_capabilities` returns `None` on
+an empty socket. On an ordinary handle, `Server::capabilities` reports the
+configured executable's version.
+
+```rust
+use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
+
+let release = TmuxVersion::parse_output(b"tmux 3.3a\n")?;
+let feature = CapabilityDefinition::find("buffer-delete-named")
+    .ok_or("unknown feature")?;
+assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+## Share a build pane between sessions
+
+A tmux window can appear at different indexes in two independent sessions. The
+[shared-window example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/shared_window.rs)
+links a build window into a review session, moves that link to the next
+index, then unlinks it. The reviewer stays on their original window. The
+build pane keeps running in the work session after the unlink. The example
+then cleans up both of its sessions.
+
+Session groups share a window list. When a member stays open after a move
+or unlink, its group shares the removal of the old placement.
+
+From a checkout, run it on a private socket:
+
+```sh
+(
+set -eu
+mkdir -p /tmp/libtmux-rs-dev
+directory=$(mktemp -d /tmp/libtmux-rs-dev/shared.XXXXXX)
+socket="$directory/socket"
+trap 'tmux -N -S "$socket" kill-server >/dev/null 2>&1 || :; rm -f -- "$socket"; rmdir "$directory"' EXIT
+cargo run -p libtmux --example shared_window -- "$socket"
+)
+```
 
 ## Isolate a native test
 

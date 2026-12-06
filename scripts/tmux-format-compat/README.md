@@ -23,6 +23,10 @@ commit and the installed binary path. The compatibility harness checks each
 annotated tag against the manifest and uses the checked-out source tree for
 the `format-catalog` lane.
 
+The 3.8 lane also builds 3.3a. It checks discovery with different client and
+daemon versions, checks mutation admission after socket replacement, and
+compares the MCP report with the native decisions.
+
 `just compat` runs it. It is slow, builds every lane it is given and needs
 Linux, a `C.UTF-8` locale and `uv`.
 

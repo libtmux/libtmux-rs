@@ -14,9 +14,31 @@ where
     Cleanup: FnOnce(R) -> Result<(), Error>,
     Operation: FnOnce(&R) -> Result<T, E>,
 {
-    let created = create().map_err(ScopeError::Creation)?;
+    run_owned(
+        operation_name,
+        || {
+            let created = create()?;
+            Ok((created.clone(), created))
+        },
+        cleanup,
+        operation,
+    )
+}
+
+pub(crate) fn run_owned<R, Owner, T, E, Create, Cleanup, Operation>(
+    operation_name: &'static str,
+    create: Create,
+    cleanup: Cleanup,
+    operation: Operation,
+) -> Result<T, ScopeError<T, E>>
+where
+    Create: FnOnce() -> Result<(R, Owner), Error>,
+    Cleanup: FnOnce(Owner) -> Result<(), Error>,
+    Operation: FnOnce(&R) -> Result<T, E>,
+{
+    let (created, owner) = create().map_err(ScopeError::Creation)?;
     let cleanup = ScopeCleanup {
-        resource: Some(created.clone()),
+        resource: Some(owner),
         cleanup: Some(cleanup),
     };
     let outcome = operation(&created);

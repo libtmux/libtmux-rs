@@ -12,6 +12,8 @@
 //! [table]: https://github.com/tmux/tmux/blob/94cb3cec6a39aadefe7b1e81068caa72c9345952/options-table.c
 
 mod generated;
+#[doc(hidden)]
+pub mod wire;
 
 pub use generated::names;
 
@@ -437,6 +439,24 @@ pub enum OptionValue {
         /// The option's bytes, preserved without UTF-8 conversion.
         TmuxText,
     ),
+}
+
+/// A session option's effective value and the table it comes from.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::options::{OptionValue, ResolvedOption};
+///
+/// let blank = OptionValue::from("");
+/// assert_ne!(ResolvedOption::Local(blank.clone()), ResolvedOption::Inherited(blank));
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ResolvedOption {
+    /// A value set on the session, including an explicitly empty string.
+    Local(OptionValue),
+    /// A value inherited from the global session table.
+    Inherited(OptionValue),
 }
 
 impl From<bool> for OptionValue {

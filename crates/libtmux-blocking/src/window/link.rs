@@ -53,7 +53,12 @@ impl WindowLink {
     /// Move this observed placement to a free index in the destination session.
     ///
     /// The returned handle contains a fresh snapshot of the destination link.
-    /// Other links to the same window remain in place.
+    /// Members of the destination session group share the new placement.
+    /// If the source session stays open, its group members also lose the old
+    /// placement. Reindexing the only window within its session keeps the
+    /// session open. If a move leaves the source without a window, the
+    /// source closes and its group peers may close. Independent placements
+    /// of the window survive.
     ///
     /// # Errors
     ///
@@ -61,6 +66,44 @@ impl WindowLink {
     /// source placement, and an absent or occupied destination. A failure to
     /// observe the resulting placement retains [`Error::AfterEffect`].
     pub fn move_to(&mut self, session: &Session, index: i32) -> Result<&mut Self, Error> {
+        self.move_with(session, index, Command::new("move-window"))
+    }
+
+    /// Move this placement to a free index without selecting it in the destination.
+    ///
+    /// This is tmux's `move-window -d`. The handle follows the moved link,
+    /// and session groups follow the rules in [`WindowLink::move_to`]. If
+    /// the moved link was selected, tmux may select another window in the
+    /// source session.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`WindowLink::move_to`], including a stale
+    /// source placement or an occupied destination.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_blocking::{Session, WindowLink};
+    ///
+    /// # fn example(link: &mut WindowLink, review: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let selected = review.active_window()?.ok_or("no selection")?;
+    /// link.move_to_detached(review, 4)?;
+    /// let current = review.active_window()?.ok_or("no selection")?;
+    /// assert_eq!(current.id(), selected.id());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn move_to_detached(&mut self, session: &Session, index: i32) -> Result<&mut Self, Error> {
+        self.move_with(session, index, Command::new("move-window").arg("-d"))
+    }
+
+    fn move_with(
+        &mut self,
+        session: &Session,
+        index: i32,
+        command: Command,
+    ) -> Result<&mut Self, Error> {
         self.window
             .core
             .require_same_instance(&session.core, "move-window")?;
@@ -75,7 +118,7 @@ impl WindowLink {
         let queue = CommandChain::new(self.snapshot.guard_command())
             .then(session_guard)
             .then(
-                Command::new("move-window")
+                command
                     .arg("-s")
                     .arg(self.snapshot.target())
                     .arg("-t")
@@ -118,10 +161,16 @@ impl WindowLink {
 
     /// Remove this placement if it still names the observed window.
     ///
+    /// If the source session stays open, members of its group also lose the
+    /// placement. Unlinking the session's last window closes that session
+    /// and may close other members of its group. Independent placements of
+    /// the window survive.
+    ///
     /// # Errors
     ///
     /// Refuses a replaced daemon, a withdrawn or reindexed link, and removal
-    /// of a window's only link. Other links to the window remain available.
+    /// of a window's last link. Multiple sessions in a group can share that
+    /// last link.
     pub fn unlink(self) -> Result<(), Error> {
         self.dispatch(
             "unlink-window",

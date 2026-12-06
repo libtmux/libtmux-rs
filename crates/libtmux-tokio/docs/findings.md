@@ -957,32 +957,28 @@ an optimisation above it.
 both paths:
 
 ```console
-$ cargo bench --features test-support,control-mode --bench waits
+$ cargo bench -p libtmux-tokio --features test-support,control-mode --bench waits
 ```
 
-Latency is one capture round trip, not a fraction of the poll interval, because
-the loop looks before it sleeps. A marker printed into a pane answers in 5.7ms
-polled and 3.0ms streamed, measured from dispatching the key that produces the
-text. A doorbell removes the round trip, which is under three milliseconds here:
-real, and too small for a caller to notice.
+In the original single-marker run, polling took 5.7 ms and streaming took
+3.0 ms from dispatch to detection. The polling loop captures immediately,
+then sleeps between captures while it waits for the marker.
 
-A flood shows the poll interval. With `seq 1 20000` in a pane and a wait for a
-marker printed after its last line, polling takes 132ms and the stream 21ms.
-Polling costs one capture per `POLL_INTERVAL` whatever the pane is doing, so a
-flood does not slow it, but the interval is 120ms and anything finishing inside
-one is rounded up to it.
+The flood cases print 20,000 or 200,000 lines with `seq`. The shell prints
+a unique marker after `seq` succeeds. The polled case captures the pane
+until it finds the marker. The streamed case reads output while tmux
+processes the input. The sample ends when tmux has acknowledged the command
+and the reader has seen its marker. A gap in the output invalidates the sample.
+Both streaming benchmarks stop after 20 seconds if either is still pending.
 
-Ten times the flood closes the gap. At 200,000 lines polling holds [151, 184]ms
-and the stream [118, 260]ms: medians within 4% of each other, with polling's
-spread 33ms wide against the stream's 142ms. The stream wakes per notification,
-where polling looks once per interval however much arrived in between, so
-polling needs none of the coalescing the Swift port adds for that four-fold
-spread.
+The single-marker sample uses the default queue limits. The flood
+subscription allows one notice per possible output byte and 32 wire
+bytes per notice. At 200,000 lines the limits are 1,601,024 notices and
+about 49 MiB of wire data. The queue allocates space as notices arrive.
 
-The doorbell stays unbuilt, and the feature cost decides that more than the
-clock does. The clock says a doorbell would help: under three milliseconds on a
-marker, six times faster on a moderate flood, and nothing once the flood is
-large enough. A default build still could not use it.
+Earlier flood samples could finish on the terminal's echo of the typed
+command while `seq` was still running. Use the benchmark above to compare
+the two waits on the tmux release and machine under study.
 
 ## A just-forked pane is named `tmux` by `automatic-rename`
 

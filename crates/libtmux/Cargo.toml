@@ -53,6 +53,10 @@ libtmux-tokio = { workspace = true, optional = true }
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
 
+[[test]]
+name = "format_output"
+required-features = ["blocking", "tokio", "test-support"]
+
 [[example]]
 name = "api_mixed"
 required-features = ["blocking", "tokio"]
@@ -60,6 +64,18 @@ required-features = ["blocking", "tokio"]
 [[example]]
 name = "native_workflow"
 required-features = ["blocking", "plan"]
+
+[[example]]
+name = "session_palette"
+required-features = ["blocking"]
+
+[[example]]
+name = "scoped_control"
+required-features = ["blocking", "control-mode"]
+
+[[example]]
+name = "shared_window"
+required-features = ["blocking"]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -5,16 +5,14 @@ use std::ffi::OsString;
 
 use crate::internal::environment;
 use crate::internal::options;
-use crate::{EnvironmentEntry, Error, IndexedHooks, OptionValue, ReplaceMode};
+use crate::{EnvironmentEntry, Error, IndexedHooks, OptionValue, ReplaceMode, ResolvedOption};
 
 use super::Session;
 
 impl Session {
     /// List the option names set at this session's scope.
     ///
-    /// Values are not included: tmux renders them for display with three
-    /// different quoting styles, so re-parsing them would be guesswork. Read
-    /// each value with [`Self::typed_option`], which decodes the exact bytes.
+    /// Read the value bytes with [`Self::typed_option`].
     ///
     /// Names are `String`, not [`TmuxText`](crate::TmuxText), because tmux's
     /// own are ASCII and every option method takes one as `&str`; a user
@@ -32,10 +30,8 @@ impl Session {
 
     /// Read every option set at this session, decoded by its declared kind.
     ///
-    /// Costs one tmux command per option, because each value is read as the
-    /// bytes tmux stored rather than the form it lists them in. Use
-    /// [`Self::option_names`] when only the names are wanted, and
-    /// [`Self::typed_option`] for one value.
+    /// Reads values individually. Use [`Self::option_names`] for names alone
+    /// and [`Self::typed_option`] for one value.
     ///
     /// An array option keeps the indexed name tmux lists it under, so
     /// `command-alias[0]` and `command-alias[1]` are separate entries.
@@ -567,17 +563,46 @@ impl Session {
         .await
     }
 
+    /// Read one scalar session option and the table it comes from.
+    ///
+    /// A local empty string is still a local value. An inherited value
+    /// comes from the global session table. Returns `None` for a user
+    /// option that is absent from both tables.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the read, the option belongs to a
+    /// different scope, or the reply cannot be decoded as one scalar value.
+    /// Use an indexed read or the hooks API for arrays.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{ResolvedOption, Session};
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// match session.effective_option("@build-label").await? {
+    ///     Some(ResolvedOption::Local(_)) => println!("set on this session"),
+    ///     Some(ResolvedOption::Inherited(_)) => println!("set globally"),
+    ///     None => println!("unset"),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn effective_option(&self, name: &str) -> Result<Option<ResolvedOption>, Error> {
+        let target = self.id().to_string();
+        options::effective(&self.core, &target, name).await
+    }
+
     /// Read one option, decoded according to what tmux declares about it.
     ///
     /// A flag comes back as [`OptionValue::Flag`] and a number as
     /// [`OptionValue::Number`], so a caller does not decide for itself that
     /// `on` means one. Everything else, including user options, stays text.
-    /// The one way to read a single option; [`OptionValue`] says how reads
-    /// and writes fit together.
+    /// An explicitly empty scalar option is returned as empty text.
+    /// Use [`Self::effective_option`] to include the global session table.
     ///
-    /// `None` means the option holds nothing at this session. A user option,
-    /// whose name begins with `@`, exists only while it is set, and a built-in
-    /// one always exists, so both report an unset option as `None`.
+    /// `None` means the option holds nothing at this session.
     ///
     /// # Errors
     ///

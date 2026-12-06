@@ -628,6 +628,55 @@ impl Server {
         .await
     }
 
+    /// Run commands over a control connection attached to the given session.
+    ///
+    /// Use a session's key or the key returned by session creation. The callback
+    /// borrows a routed server. Commands that require a separate tmux client
+    /// keep their usual route. Leaving the scope closes the attached connection
+    /// even if a clone of the routed server escaped the callback. Such a clone
+    /// can still run ordinary commands while the original executor is open.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a different endpoint, a replacement daemon, or a release that
+    /// cannot attach in control mode. [`crate::ScopeError`] preserves callback
+    /// and shutdown failures. Scope cleanup detaches only this connection.
+    /// Calling `shutdown` on the routed server also closes the shared executor.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future schedules shutdown on the running Tokio runtime. Keep
+    /// that runtime alive for cleanup. A command tmux accepted may still take effect.
+    #[cfg(feature = "control-mode")]
+    pub async fn with_routed_control<T, E>(
+        &self,
+        anchor: &crate::SessionKey,
+        operation: impl AsyncFnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, crate::ScopeError<T, E>> {
+        use crate::control::{ControlEvents, ControlMode};
+
+        self.core
+            .require_same_server(anchor.server_identity(), "with-routed-control")
+            .map_err(crate::ScopeError::Creation)?;
+        let server = self
+            .bound_to(anchor.generation())
+            .map_err(crate::ScopeError::Creation)?;
+        let session = anchor.id();
+        scoped::run_owned(
+            "with-routed-control",
+            async move {
+                let (sender, events) = ControlMode::attach(&server, &session).await?.split();
+                match server.over_control_mode(&sender).await {
+                    Ok(routed) => Ok((routed, events)),
+                    Err(error) => Err(events.shutdown_after_error(error).await),
+                }
+            },
+            ControlEvents::shutdown,
+            operation,
+        )
+        .await
+    }
+
     /// Run a shell command through tmux and collect its output.
     ///
     /// The command runs in tmux's own environment, not the caller's. Output
@@ -655,8 +704,8 @@ impl Server {
                 Command::new("run-shell")
                     .refusing_interval(
                         "run-shell output",
-                        RUN_SHELL_OUTPUT_IN_COPY_MODE.broken_in,
-                        RUN_SHELL_OUTPUT_IN_COPY_MODE.fixed_in,
+                        RUN_SHELL_OUTPUT_IN_COPY_MODE.broken_in(),
+                        RUN_SHELL_OUTPUT_IN_COPY_MODE.fixed_in(),
                     )
                     .arg("--")
                     .sensitive_arg(command.into()),

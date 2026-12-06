@@ -212,6 +212,19 @@ fn require_output(
             },
         );
     }
+    if name == b"list-commands" {
+        return Some(
+            if matches!(arguments, [flag, format, command]
+                if flag.as_ref() == "-F"
+                    && command.as_ref() == "list-commands"
+                    && safe_projection(format.as_ref().as_encoded_bytes()))
+            {
+                Ok(())
+            } else {
+                Err(ControlCommandRefusal::UnrepresentableCommand)
+            },
+        );
+    }
     if is(b"list-panes", b"lsp", 6)
         || is(b"list-windows", b"lsw", 6)
         || is(b"list-sessions", b"ls", 6)
@@ -351,6 +364,20 @@ fn safe_literal(bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{ControlCommandRefusal, require_shared_control as require_shared};
+
+    #[test]
+    fn shared_command_inventory_requires_a_single_safe_projection() {
+        assert!(
+            require_shared(&["list-commands", "-F", "marker-#{version}", "list-commands"]).is_ok()
+        );
+        for command in [
+            &["list-commands", "-F", "#(printf command)", "list-commands"][..],
+            &["list-commands", "-F", "#{version}"],
+            &["list-commands"],
+        ] {
+            assert!(require_shared(command).is_err(), "{command:?}");
+        }
+    }
 
     #[test]
     fn refusal_kinds_preserve_wait_output_and_subscription_causes() {

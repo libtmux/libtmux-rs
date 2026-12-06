@@ -81,14 +81,18 @@ pub use libtmux_core::TmuxText;
 pub use libtmux_core::driver::ControlModeErrorKind;
 pub use libtmux_core::driver::IdParseError;
 pub use libtmux_core::options::{
-    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, names as option_names,
-    option_schema,
+    OptionKind, OptionSchema, OptionScope, OptionValue, OptionValueRefusal, ResolvedOption,
+    names as option_names, option_schema,
 };
 pub use libtmux_core::{
     Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedPane,
     CreatedSession, CreatedWindow, CreationReceipt, EngineCapabilities, NewSession, NewWindow,
-    PaneKey, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane, WindowKey,
-    WindowLinkSnapshot, WindowSnapshot,
+    PaneKey, PaneProgram, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane,
+    WindowKey, WindowLinkSnapshot, WindowSnapshot,
+};
+pub use libtmux_core::{
+    CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
+    DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
 };
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
@@ -112,7 +116,7 @@ pub use window::{
 };
 
 mod creation;
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 #[path = "test/executable.rs"]
 mod executable_fixture;
 mod internal;

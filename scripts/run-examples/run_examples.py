@@ -91,6 +91,9 @@ libtmux-tokio | recover  |  |    |               | is_object_gone: false
 libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
 libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
 libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
+libtmux | session_palette | blocking | examples | | Session palette restored | socket copied
+libtmux | scoped_control | blocking,control-mode | | | read the build session over control | socket copied control
+libtmux | shared_window | blocking | | | build pane survived the review link | socket copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo

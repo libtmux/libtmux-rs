@@ -40,6 +40,151 @@ fn spawned(log: &Path) -> Vec<String> {
 }
 
 #[tokio::test]
+async fn routed_attachments_share_the_control_client_limit() {
+    use libtmux_tokio::{ControlClientLimits, Error, ScopeError};
+
+    let guard = TestServer::builder()
+        .control_client_limits(
+            ControlClientLimits::default()
+                .max_clients(1)
+                .acquire_timeout(Some(Duration::from_millis(100))),
+        )
+        .start()
+        .await
+        .unwrap();
+    let Some(guard) = versions::control_fixture(guard).await else {
+        return;
+    };
+    let server = guard.server();
+    let session = guard.session("routed-capacity").await.unwrap();
+    server
+        .with_routed_control(session.key(), async |routed| {
+            let direct = ControlMode::attach(routed, session.id()).await;
+            assert!(matches!(
+                direct,
+                Err(Error::Overloaded { in_flight: 1, .. })
+            ));
+            let nested = routed
+                .with_routed_control(session.key(), async |_| Ok::<_, Error>(()))
+                .await;
+            assert!(matches!(
+                nested,
+                Err(ScopeError::Creation(Error::Overloaded { in_flight: 1, .. }))
+            ));
+            Ok::<_, Error>(())
+        })
+        .await
+        .unwrap();
+
+    let replacement = ControlMode::attach(server, session.id()).await.unwrap();
+    replacement.shutdown().await.unwrap();
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn routed_scope_closes_on_return_and_preserves_callback_errors() {
+    let guard = TestServer::new().await.unwrap();
+    let Some(guard) = versions::control_fixture(guard).await else {
+        return;
+    };
+    let server = guard.server();
+    let anchor = guard.session("scope-anchor").await.unwrap();
+    let directory = tempfile::tempdir().unwrap();
+    let (executable, log) = recording_tmux(directory.path());
+    let probe = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(executable)
+        .build()
+        .unwrap();
+    let cloned = probe
+        .with_routed_control(anchor.key(), async |routed| {
+            let before = spawned(&log);
+            let question = Command::new("display-message")
+                .arg("-p")
+                .arg("-t")
+                .arg(anchor.id().to_string())
+                .arg("#{session_id}");
+            let answer = routed.cmd(question).await?;
+            assert_eq!(answer.stdout(), format!("{}\n", anchor.id()).as_bytes());
+            assert_eq!(
+                spawned(&log),
+                before,
+                "the command stayed on the attached connection"
+            );
+            Ok::<_, libtmux_tokio::Error>(routed.clone())
+        })
+        .await
+        .unwrap();
+    assert!(
+        !server
+            .clients()
+            .await
+            .unwrap()
+            .iter()
+            .any(libtmux_tokio::Client::is_control_mode)
+    );
+    assert!(
+        cloned
+            .cmd(Command::new("list-windows").arg("-F").arg("#{window_id}"))
+            .await
+            .is_err()
+    );
+    let refusal = server
+        .with_routed_control(anchor.key(), async |_| Err::<(), _>("build failed"))
+        .await
+        .unwrap_err();
+    assert_eq!(refusal.into_operation(), Some("build failed"));
+    assert!(server.session("scope-anchor").await.unwrap().is_some());
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn cancelled_routed_scope_shuts_its_connection_despite_an_escaped_clone() {
+    let guard = TestServer::new().await.unwrap();
+    let Some(guard) = versions::control_fixture(guard).await else {
+        return;
+    };
+    let server = guard.server();
+    let anchor = guard.session("scope-cancel").await.unwrap();
+    let (ready, observe) = tokio::sync::oneshot::channel();
+    let running = {
+        let server = server.clone();
+        let key = anchor.key().clone();
+        tokio::spawn(async move {
+            server
+                .with_routed_control(&key, async move |routed| {
+                    ready.send(routed.clone()).unwrap();
+                    std::future::pending::<Result<(), libtmux_tokio::Error>>().await
+                })
+                .await
+        })
+    };
+    let escaped = observe.await.unwrap();
+    running.abort();
+    assert!(running.await.unwrap_err().is_cancelled());
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while server
+            .clients()
+            .await
+            .unwrap()
+            .iter()
+            .any(libtmux_tokio::Client::is_control_mode)
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the attached client exits while its escaped clone is still alive");
+    assert!(
+        escaped
+            .cmd(Command::new("list-windows").arg("-F").arg("#{window_id}"))
+            .await
+            .is_err()
+    );
+    guard.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn the_handle_selects_one_route_for_each_command_or_chain() {
     let guard = TestServer::new().await.expect("a private tmux starts");
     let Some(guard) = versions::control_fixture(guard).await else {
@@ -304,19 +449,31 @@ async fn routed_views_share_ordinary_admission_and_borrow_the_control_connection
         return;
     };
     let session = fixture.session("shared-ordinary").await.unwrap();
-    let (sender, events) = ControlMode::attach(fixture.server(), session.id())
-        .await
-        .unwrap()
-        .split();
     let directory = tempfile::tempdir().unwrap();
     let (executable, log) = recording_tmux(directory.path());
     let source = Server::builder()
         .socket_path(fixture.socket_path())
+        .control_client_limits(libtmux_tokio::ControlClientLimits::default().max_clients(2))
         .tmux_executable(executable)
         .build()
         .unwrap();
+    let (sender, events) = ControlMode::attach(&source, session.id())
+        .await
+        .unwrap()
+        .split();
     let first = source.over_control_mode(&sender).await.unwrap();
     let sibling = source.over_control_mode(&sender).await.unwrap();
+    let (owned, owned_events) = ControlMode::attach(&first, session.id())
+        .await
+        .unwrap()
+        .split();
+    let next_attach = ControlMode::attach(&sibling, session.id());
+    tokio::pin!(next_attach);
+    tokio::select! {
+        biased;
+        _ = &mut next_attach => panic!("both control client slots are occupied"),
+        () = std::future::ready(()) => {}
+    }
     let waiter = first.clone();
     let mut pending = tokio::spawn(async move {
         waiter
@@ -358,6 +515,15 @@ async fn routed_views_share_ordinary_admission_and_borrow_the_control_connection
         }
         Err(error) => matches!(error, Error::ExecutorShutdown { .. }),
     };
+    let waiting = timeout(scaled(Duration::from_secs(1)), next_attach)
+        .await
+        .expect("shutdown wakes a pending attach");
+    assert!(matches!(waiting, Err(Error::ExecutorShutdown { .. })));
+    assert!(owned.send(projection()).await.is_err());
+    assert!(matches!(
+        owned_events.shutdown().await,
+        Err(Error::ExecutorShutdown { .. })
+    ));
     let borrowed = sender.send(projection()).await.unwrap();
     // Release the fixture even if shutdown left the old ordinary wait parked.
     if completion.is_err() {

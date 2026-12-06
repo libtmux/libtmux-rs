@@ -6,24 +6,25 @@ use std::path::Path;
 use std::process::{Command as ProcessCommand, Stdio};
 use std::time::{Duration, Instant};
 
-pub(crate) fn install(path: &Path, script: &str, timeout: Duration) -> std::io::Result<()> {
+pub(crate) fn install(path: &Path, script: &[u8], timeout: Duration) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write as _};
 
-    let Some((shebang, body)) = script
-        .split_once('\n')
-        .filter(|(first, _)| first.starts_with("#!"))
+    let Some(header_end) = script
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .filter(|_| script.starts_with(b"#!"))
     else {
         return Err(Error::new(
             ErrorKind::InvalidInput,
             "an executable script starts with a #! line",
         ));
     };
+    let (shebang, body) = script.split_at(header_end + 1);
     let staged = path.with_extension("staged");
     let mut file = fs::File::create(&staged)?;
-    write!(
-        file,
-        "{shebang}\nif [ -n \"${{LIBTMUX_EXECUTABLE_READY:-}}\" ]; then exit 0; fi\n{body}"
-    )?;
+    file.write_all(shebang)?;
+    file.write_all(b"if [ -n \"${LIBTMUX_EXECUTABLE_READY:-}\" ]; then exit 0; fi\n")?;
+    file.write_all(body)?;
     file.sync_all()?;
     drop(file);
     fs::set_permissions(&staged, fs::Permissions::from_mode(0o700))?;

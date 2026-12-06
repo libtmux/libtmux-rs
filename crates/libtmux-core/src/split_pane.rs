@@ -1,7 +1,8 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 
-use crate::{Command, CreationNonce, PaneKey, SplitDirection, TmuxArg, WindowKey};
+use crate::pane_program::PaneCommand;
+use crate::{Command, CreationNonce, PaneKey, PaneProgram, SplitDirection, TmuxArg, WindowKey};
 
 /// A detached pane split shared by plans and native clients.
 ///
@@ -17,7 +18,7 @@ use crate::{Command, CreationNonce, PaneKey, SplitDirection, TmuxArg, WindowKey}
 pub struct SplitPane {
     direction: SplitDirection,
     start_directory: Option<TmuxArg>,
-    command: Option<OsString>,
+    pub(crate) command: Option<PaneCommand>,
     size: Option<PaneSize>,
     environment: Vec<(OsString, OsString)>,
     full: bool,
@@ -80,8 +81,18 @@ impl SplitPane {
     }
 
     /// Run a sensitive shell command instead of the default shell.
+    ///
+    /// Use [`Self::program`] to pass a literal executable and arguments.
     pub fn command(mut self, command: impl Into<OsString>) -> Self {
-        self.command = Some(command.into());
+        self.command = Some(PaneCommand::Shell(command.into()));
+        self
+    }
+
+    /// Run an executable with literal arguments in the new pane.
+    ///
+    /// Replaces a previous [shell command](Self::command) or program.
+    pub fn program(mut self, program: PaneProgram) -> Self {
+        self.command = Some(PaneCommand::Program(program));
         self
     }
 
@@ -149,8 +160,8 @@ impl SplitPane {
                 .arg("-e")
                 .sensitive_arg(crate::assignment(name, value));
         }
-        if let Some(shell) = &self.command {
-            command = command.arg("--").sensitive_arg(shell);
+        if let Some(process) = &self.command {
+            command = process.append_to(command);
         }
         command
     }

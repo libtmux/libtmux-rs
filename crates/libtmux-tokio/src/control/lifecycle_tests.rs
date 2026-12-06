@@ -88,7 +88,7 @@ exec @@EXE@@ --exact @@HELPER@@ --nocapture -- "$@" 2>&1 >/dev/null
             .replace("@@ROOT@@", &shell_quote(directory.path()))
             .replace("@@EXE@@", &shell_quote(&std::env::current_exe().unwrap()))
             .replace("@@HELPER@@", HELPER);
-        crate::executable_fixture::install(&executable, &script, TEST_TIMEOUT).unwrap();
+        crate::executable_fixture::install(&executable, script.as_bytes(), TEST_TIMEOUT).unwrap();
         let context = BuildContext::new(
             Some(directory.path().to_owned()),
             Some(OsString::from("/usr/bin:/bin")),

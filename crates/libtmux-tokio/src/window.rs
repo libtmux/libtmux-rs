@@ -22,7 +22,7 @@ use crate::session::Session;
 use crate::snapshot::{Availability, FieldRef, WindowFields, WindowInfo};
 use crate::snapshot::{WindowProjection, stored_time};
 use crate::target::{SessionId, WindowId};
-use crate::{Command, CommandResult, Error, ObjectKind, TmuxArg};
+use crate::{Command, CommandResult, Error, ObjectKind, PaneProgram, TmuxArg};
 
 mod link;
 mod navigation;
@@ -706,16 +706,53 @@ impl Window {
         command: Option<impl Into<OsString>>,
         respawn_mode: Respawn,
     ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| {
+            respawn.pane_shell_command(command.map(Into::into))
+        })
+        .await
+    }
+
+    /// Restart the window with an executable and literal arguments.
+    ///
+    /// The effect on the window is the same as [`Self::respawn`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the restart, including a live
+    /// process under [`Respawn::OnlyIfDead`].
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{PaneProgram, Respawn, Window};
+    ///
+    /// # async fn example(window: &mut Window) -> Result<(), Box<dyn std::error::Error>> {
+    /// let program = PaneProgram::new("tail")?.args(["-f", "build log"]);
+    /// window.respawn_program(program, Respawn::OnlyIfDead).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn respawn_program(
+        &mut self,
+        program: PaneProgram,
+        respawn_mode: Respawn,
+    ) -> Result<&mut Self, Error> {
+        self.respawn_with(respawn_mode, |respawn| respawn.pane_program(program))
+            .await
+    }
+
+    async fn respawn_with(
+        &mut self,
+        respawn_mode: Respawn,
+        append_command: impl FnOnce(Command) -> Command,
+    ) -> Result<&mut Self, Error> {
         let mut respawn = Command::new("respawn-window")
             .arg("-t")
             .arg(self.id().to_string());
         if respawn_mode.kills() {
             respawn = respawn.arg("-k");
         }
-        if let Some(command) = command {
-            respawn = respawn.arg("--").arg(command.into());
-        }
-
+        let respawn = append_command(respawn);
         listing::mutate(&self.core, "respawn-window", respawn).await?;
         self.refresh()
             .await
@@ -1078,9 +1115,9 @@ impl Window {
 
     /// Link this window into another session, so both hold the same window.
     ///
-    /// A linked window is one window with two winlinks, not a copy: renaming
-    /// it or splitting it shows up in both sessions. [`WindowLink::unlink`] takes
-    /// one link away again.
+    /// A linked window keeps its identity. Renaming it or splitting a pane
+    /// shows up through every link. Members of the destination session group
+    /// share the new placement. Use [`WindowLink::unlink`] to remove a link.
     ///
     /// `index` places the link at a window index, or appends when `None`.
     ///
@@ -1121,6 +1158,48 @@ impl Window {
     /// # }
     /// ```
     pub async fn link_to(&self, session: &Session, index: Option<i32>) -> Result<(), Error> {
+        self.link_with(session, index, Command::new("link-window"))
+            .await
+    }
+
+    /// Link this window into `session` and leave its current window selected.
+    ///
+    /// This is tmux's `link-window -d`. Use an explicit index to choose the
+    /// placement, or `None` to let tmux choose a free index.
+    /// Members of the destination session group share the new placement.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same errors as [`Window::link_to`], including refusal
+    /// when another window occupies the requested index.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux_tokio::{Session, Window};
+    ///
+    /// # async fn example(build: &Window, review: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// build.link_to_detached(review, Some(4)).await?;
+    /// let shared = review.window_at(4).await?.ok_or("missing build link")?;
+    /// assert_eq!(shared.id(), build.id());
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn link_to_detached(
+        &self,
+        session: &Session,
+        index: Option<i32>,
+    ) -> Result<(), Error> {
+        self.link_with(session, index, Command::new("link-window").arg("-d"))
+            .await
+    }
+
+    async fn link_with(
+        &self,
+        session: &Session,
+        index: Option<i32>,
+        command: Command,
+    ) -> Result<(), Error> {
         self.core
             .require_same_instance(&session.core, "link-window")?;
         let target = index.map_or_else(
@@ -1131,7 +1210,7 @@ impl Window {
         listing::mutate(
             &self.core,
             "link-window",
-            Command::new("link-window")
+            command
                 .arg("-s")
                 .arg(self.id().to_string())
                 .arg("-t")
