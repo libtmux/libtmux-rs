@@ -28,6 +28,8 @@ version to avoid one.
 
 - Pane waits in both clients honour the caller's deadline during capture and
   between polls. A zero timeout still checks the pane once. (#202)
+- Ranged pane capture reports `CaptureRangeChanged` when scrolling changes the
+  observed history extent before tmux takes the capture. (#204)
 - `Server::hierarchy` preserves the session and window index on panes under
   each window link in `libtmux-blocking` and `libtmux-tokio`. (#209)
 - `list_panes` in `tmux-mcp` returns each physical pane once when a window

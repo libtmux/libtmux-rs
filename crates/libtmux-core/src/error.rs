@@ -310,6 +310,9 @@ pub enum Error {
     /// An observation returned incomplete or ambiguous control framing.
     #[error("tmux returned an ambiguous or incomplete read frame")]
     FramedRead,
+    /// The pane's scrollback grew or shrank before a ranged capture began.
+    #[error("pane scrollback changed before the ranged capture")]
+    CaptureRangeChanged,
     /// An ordinary joined capture shares stdout with a configured after-capture hook.
     #[error(
         "joined pane capture cannot isolate the configured after-capture-pane hook with this tmux client"
@@ -487,6 +490,7 @@ impl Error {
             | Self::LateObservation { .. }
             | Self::ObservationFailed { .. }
             | Self::FramedRead
+            | Self::CaptureRangeChanged
             | Self::JoinedCaptureHook
             | Self::InvalidKey
             | Self::ServerGone

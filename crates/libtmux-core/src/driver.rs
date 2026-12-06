@@ -354,6 +354,12 @@ pub enum Error {
         source: std::sync::Arc<crate::Error>,
     },
 
+    /// The pane's scrollback changed before a ranged capture could begin.
+    ///
+    /// A retry observes the current history extent.
+    #[error("pane scrollback changed before the ranged capture")]
+    CaptureRangeChanged,
+
     /// A supervised operation failed with its original transport cause.
     #[error("typed operation failed ({effect:?}): {source}")]
     OperationFailure {
@@ -1535,6 +1541,7 @@ impl fmt::Debug for Error {
                 .debug_tuple("CoreOperation")
                 .field(source)
                 .finish(),
+            Self::CaptureRangeChanged => formatter.write_str("CaptureRangeChanged"),
             Self::OperationFailure {
                 effect,
                 receipt,

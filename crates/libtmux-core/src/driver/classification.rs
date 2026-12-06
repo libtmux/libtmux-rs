@@ -28,6 +28,7 @@ impl Error {
     #[must_use]
     pub fn kind(&self) -> ErrorKind {
         match self {
+            Self::CaptureRangeChanged => ErrorKind::Refused,
             Self::ControlGap { .. } => ErrorKind::Transport,
             Self::ControlProtocol { fault } => match fault {
                 crate::control::ControlFault::Busy { .. } => ErrorKind::Refused,
@@ -149,6 +150,7 @@ impl Error {
     #[must_use]
     pub fn is_transient(&self) -> bool {
         match self {
+            Self::CaptureRangeChanged => true,
             Self::ControlGap { .. }
             | Self::ControlProtocol { .. }
             | Self::PaneOutputEnded { .. } => false,
