@@ -964,7 +964,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "beaa0d39eb2168462b52a4891a2d11183416ff8cdbbf2a5f32aa20e9958cbc05"
+    "sha256": "6e717ba0acbb15afe2e7f66c141e0fed8ce778fa26c91e0efc3dd5c6ddab0be7"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1381,7 +1381,8 @@
           "libtmux-tokio?/control-mode"
         ],
         "default": [
-          "blocking"
+          "blocking",
+          "query"
         ],
         "derive": [
           "libtmux-core/derive",
@@ -1434,7 +1435,7 @@
         ]
       },
       "manifest": "crates/libtmux/Cargo.toml",
-      "manifest_sha256": "6018242d920f43711ab178a8e57abb73ae79d5550e14ac91832c1b5e0fe15520",
+      "manifest_sha256": "a5c8bb8aa5ccbba98b282fc7380edc8d3d9c477d6d1eff87d99787e4427df4db",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -4183,6 +4184,11 @@
         {
           "attribute": "#[cfg(feature = \"plan\")]",
           "following": "use std::os::unix::ffi::OsStringExt as _;",
+          "source": "crates/libtmux-tokio/src/control/lifecycle_tests.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"plan\")]",
+          "following": "#[tokio::test]",
           "source": "crates/libtmux-tokio/src/control/lifecycle_tests.rs"
         },
         {
