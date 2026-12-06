@@ -173,10 +173,10 @@ jobs:
         include:
           - toolchain: "1.85.0"
             recipe: msrv-libs
-            tools: just,cargo-hack
+            tools: just,cargo-hack,uv
           - toolchain: "1.88.0"
             recipe: msrv-mcp
-            tools: just
+            tools: just,uv
     steps:
       - uses: actions/checkout@v7
 
