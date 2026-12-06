@@ -25,26 +25,29 @@ fn options(duration: Duration, limit: usize) -> ActiveRequest {
 
 #[test]
 fn one_shot_control_stdin_stays_open_without_supplying_bytes() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let fixture = fixture::Fixture::new();
     let executable = fixture.path("stdin-state");
-    std::fs::write(
+    // Keep a writer on the original inode, as a concurrent fork could.
+    #[cfg(target_os = "linux")]
+    let _writer = std::fs::File::create(&executable).unwrap();
+    crate::executable_fixture::install(
         &executable,
-        br"#!/usr/bin/env python3
+        r#"#!/bin/sh
+exec python3 -c '
 import os
 
 os.set_blocking(0, False)
 try:
     data = os.read(0, 1)
 except BlockingIOError:
-    print('stdin=held')
+    print("stdin=held")
 else:
-    print('stdin=eof' if not data else 'stdin=bytes')
-",
+    print("stdin=eof" if not data else "stdin=bytes")
+' "$@"
+"#,
+        Duration::from_secs(5),
     )
-    .unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    .expect("stdin probe is executable");
     let server = Server::at(fixture.path("socket"))
         .unwrap()
         .with_executable(executable);

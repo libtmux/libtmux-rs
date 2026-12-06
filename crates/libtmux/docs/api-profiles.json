@@ -628,7 +628,7 @@
     "crates/libtmux-blocking/src/snapshot.rs": "3aac532dc97538ac8d45247fc3523453c753bf1983103b829a703674730c1f04",
     "crates/libtmux-blocking/src/supervisor.rs": "5f0bde01337ce5dc14202803d351374a5a53e1c51d9296782376b2df8d581cf1",
     "crates/libtmux-blocking/src/supervisor/persistent_tests.rs": "45d5b29b8bfecee5873754d119e689aebec5d5e2e39f82397b3a587abe9639c9",
-    "crates/libtmux-blocking/src/supervisor/tests.rs": "3ff860db106012a6e3f344fa121e5c8a778b97caea7ba45bef325266ffea634d",
+    "crates/libtmux-blocking/src/supervisor/tests.rs": "c5a4fd69618eae01d1b1fe989e10ff7b2410c01f503fc850b97eceacb0ca0818",
     "crates/libtmux-blocking/src/target.rs": "89a139a842990bd5fa4a0cb98b96dbc2ae654cc241f6a0430390e53304bdd4ce",
     "crates/libtmux-blocking/src/test.rs": "1efb78db6e341c053d039797016c25d0a7777c807323a2f9d90c44bd801d3d3f",
     "crates/libtmux-blocking/src/test/containment.rs": "c3e1107ebdef187a21bebde8546679cffef3643db1492a1c92c448cb0e06ca1d",
