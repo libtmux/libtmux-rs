@@ -38,6 +38,19 @@ async fn bootstrap_exit_restores_terminal_and_retains_leader_through_drain() {
     terminal_case("TERM", false, true).await;
 }
 
+#[tokio::test]
+async fn bootstrap_exec_waits_for_foreground_handoff() {
+    let report = terminal_case("foreground-handoff", false, false).await;
+    let terminal = report["terminal"]
+        .as_str()
+        .expect("fixture reports PTY output");
+    assert!(
+        terminal.contains("SCRIPT_STDOUT") && terminal.contains("SCRIPT_STDERR"),
+        "{report}"
+    );
+    println!("CLI status {}\n{terminal}", report["status"]);
+}
+
 // Run the same PTY case in fresh processes so the two selections never
 // change the environment of other tests running in this binary.
 #[tokio::test]
@@ -66,7 +79,7 @@ async fn terminal_fixture_resolves_tmux_from_path() {
     }
 }
 
-async fn terminal_case(action: &str, append: bool, tostop: bool) {
+async fn terminal_case(action: &str, append: bool, tostop: bool) -> serde_json::Value {
     let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
     let helper = directory.path().join("terminal_lifecycle.py");
@@ -109,4 +122,5 @@ async fn terminal_case(action: &str, append: bool, tostop: bool) {
     );
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["pass"], true, "{result}");
+    result
 }

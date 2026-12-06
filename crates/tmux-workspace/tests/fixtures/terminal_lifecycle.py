@@ -17,28 +17,69 @@ import termios
 import time
 from pathlib import Path
 
+SUCCESS_ACTIONS = {"success", "pipe-owner-exits", "foreground-handoff"}
+
 
 def terminal_session():
     os.setsid()
     fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
 
-def run_supervisor(argv):
+def reap_cli(child):
+    if child.poll() is None:
+        child.kill()
+    return child.wait(timeout=2)
+
+
+def assign_cli_terminal(old_mask):
+    try:
+        os.tcsetpgrp(0, os.getpgrp())
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
+
+
+def run_supervisor(action, argv):
     directory = Path.cwd()
     original = termios.tcgetattr(0)
-    child = subprocess.Popen(argv, process_group=0)
-    old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTTOU})
-    os.tcsetpgrp(0, child.pid)
-    os.killpg(child.pid, signal.SIGCONT)
-    (directory / "cli.pid").write_text(str(child.pid))
-    stops = []
-    try:
+    with contextlib.ExitStack() as cleanup:
+        old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTTOU})
+        cleanup.callback(signal.pthread_sigmask, signal.SIG_SETMASK, old_mask)
+        cleanup.callback(termios.tcsetattr, 0, termios.TCSANOW, original)
+        cleanup.callback(os.tcsetpgrp, 0, os.getpgrp())
+        ack = directory / "ack"
         deadline = time.monotonic() + 6
-        while child.poll() is None and time.monotonic() < deadline:
+
+        def spawn_cli():
+            # This supervisor is single-threaded and the CLI checks ownership at startup.
+            process = subprocess.Popen(
+                argv,
+                process_group=0,
+                preexec_fn=lambda: assign_cli_terminal(old_mask),  # noqa: PLW1509
+            )
+            cleanup.callback(reap_cli, process)
+            (directory / "cli.pid").write_text(str(process.pid))
+            if action == "foreground-handoff":
+                # Give the CLI the first turn after exec while keeping it waitable.
+                ready = directory / "input-ready"
+                while not ready.exists():
+                    if os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT):
+                        break
+                    if time.monotonic() >= deadline or ack.exists():
+                        raise TimeoutError("CLI did not get to terminal input")
+                    time.sleep(0.005)
+                if ready.exists():
+                    (directory / "foreground-observed").touch()
+            return process
+
+        child = spawn_cli()
+        stops = []
+        while child.poll() is None and time.monotonic() < deadline and not ack.exists():
             if (directory / "pause-stop-read").exists():
                 (directory / "stop-read-paused").touch()
                 while (
-                    not (directory / "continue-stop-read").exists() and time.monotonic() < deadline
+                    not (directory / "continue-stop-read").exists()
+                    and time.monotonic() < deadline
+                    and not ack.exists()
                 ):
                     time.sleep(0.005)
                 assert (directory / "continue-stop-read").exists()
@@ -64,9 +105,7 @@ def run_supervisor(argv):
                 os.tcsetpgrp(0, child.pid)
                 (directory / "foreground-returned").touch()
             time.sleep(0.005)
-        if child.poll() is None:
-            child.kill()
-        status = child.wait(timeout=2)
+        status = reap_cli(child)
         result = {
             "status": status,
             "stop_signals": stops,
@@ -80,12 +119,8 @@ def run_supervisor(argv):
         report_tmp.write_text(json.dumps(result))
         os.replace(report_tmp, directory / "supervisor.json")
         deadline = time.monotonic() + 3
-        while not (directory / "ack").exists() and time.monotonic() < deadline:
+        while not ack.exists() and time.monotonic() < deadline:
             time.sleep(0.005)
-    finally:
-        os.tcsetpgrp(0, os.getpgrp())
-        termios.tcsetattr(0, termios.TCSANOW, original)
-        signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)
 
 
 def drain_terminal(master, terminal_text):
@@ -186,17 +221,15 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
         else None
     )
     script = directory / "before.sh"
-    end = (
-        "exit 0"
-        if action in ("success", "pipe-owner-exits")
-        else "exit 7"
-        if action == "failure"
-        else "wait"
-    )
+    end = "exit 0" if action in SUCCESS_ACTIONS else "exit 7" if action == "failure" else "wait"
     script.write_text(
         "#!/bin/sh\nstty -echo\n: > input-ready\nread -r value\n"
         "[ \"$value\" = 'literal terminal input' ] || exit 8\n"
-        + ("sleep 30 &\nsleeper=$!\n" if action not in ("success", "failure") else "sleeper=$$\n")
+        + (
+            "sleeper=$$\n"
+            if action in ("success", "failure", "foreground-handoff")
+            else "sleep 30 &\nsleeper=$!\n"
+        )
         + "printf 'SCRIPT_STDOUT\\n'\nprintf 'SCRIPT_STDERR\\n' >&2\n"
         + 'printf \'%s %s\\n\' "$$" "$sleeper" > ready.tmp\nmv ready.tmp ready\n'
         + (
@@ -227,7 +260,7 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
     argv += ["--append"] if append else ["-d"]
     argv += [str(directory / "workspace.json")]
     supervisor = subprocess.Popen(
-        [sys.executable, __file__, "--supervisor", *argv],
+        [sys.executable, __file__, "--supervisor", action, *argv],
         cwd=directory,
         env=environment,
         stdin=slave,
@@ -256,7 +289,11 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
         while time.monotonic() < deadline:
             if select.select([master], [], [], 0.005)[0]:
                 drain_terminal(master, terminal_text)
-            if not sent_input and (directory / "input-ready").exists():
+            if (
+                not sent_input
+                and (directory / "input-ready").exists()
+                and (action != "foreground-handoff" or (directory / "foreground-observed").exists())
+            ):
                 os.write(master, b"literal terminal input\n")
                 sent_input = True
             if not pids and (directory / "ready").exists():
@@ -357,6 +394,9 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
             "directory": str(directory),
             "terminal": terminal_text.decode(errors="replace"),
         }
+        terminal = terminal_text.decode(errors="replace")
+        expected_status = 0 if action in SUCCESS_ACTIONS else 1 if action == "failure" else 130
+        assert report["status"] == expected_status, (action, expected_status, report, terminal)
         if stop_sent:
             observed = report["stop_signals"][first_stop - 1 :]
             expected = signal.SIGSTOP if action == "background-read" else signal.SIGTSTP
@@ -404,7 +444,7 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
         # sentence, not the machine record; only an actual interruption
         # (INT/TERM/terminal-INT et al.) still retains "Retained state: ".
         if report["status"] != 0 and not owned_failure:
-            lines = terminal_text.decode(errors="replace").splitlines()
+            lines = terminal.splitlines()
             record = next((line for line in lines if line.startswith("Retained state: ")), None)
             assert record is not None, (action, report, lines, stop_observed, background_observed)
             retained = json.loads(record.removeprefix("Retained state: "))
@@ -414,9 +454,8 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
             assert effects["owned_session"] == (not append), effects
             assert effects["stage"] == "before-script", effects
         elif owned_failure:
-            terminal_text_str = terminal_text.decode(errors="replace")
-            assert "Retained state:" not in terminal_text_str, terminal_text_str
-            assert "before_script" in terminal_text_str, terminal_text_str
+            assert "Retained state:" not in terminal, terminal
+            assert "before_script" in terminal, terminal
         report.update(
             action=action,
             append=append,
@@ -430,7 +469,7 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
             retained_leader=retained_leader,
             tostop=tostop,
             keeper=keeper,
-            terminal=terminal_text.decode(errors="replace"),
+            terminal=terminal,
             active=active,
             retained=retained,
             evidence_directory=str(directory),
@@ -460,16 +499,12 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
                     and stop_observed["echo"]
                 )
             )
-            and report["status"]
-            == (
-                0
-                if action in ("success", "pipe-owner-exits")
-                else 1
-                if action == "failure"
-                else 130
-            )
         )
         return report
+    except RuntimeError as error:
+        terminal = terminal_text.decode(errors="replace")
+        error.add_note(f"{action=} {report=} {terminal=}")
+        raise
     finally:
         for _, fd in pidfds:
             with contextlib.suppress(ProcessLookupError):
@@ -487,7 +522,7 @@ def case(binary, tmux, action, append, tostop, socket_name, fixture_root):
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--supervisor":
-        run_supervisor(sys.argv[2:])
+        run_supervisor(sys.argv[2], sys.argv[3:])
     else:
         parser = argparse.ArgumentParser()
         parser.add_argument("binary")
