@@ -3,49 +3,59 @@
 # requires-python = ">=3.12"
 # dependencies = []
 # ///
-"""Resolve a release tag, check the registry, and attach the packaged crate.
+"""Resolve release plans, check crates.io, publish crates, and attach releases.
 
     release_crate.py target TAG
     release_crate.py registry TAG
     release_crate.py attach TAG PACKAGE VERSION CRATE_FILE
+    release_crate.py plan TAG
+    release_crate.py stage TAG [STAGE_DIR]
+    release_crate.py publish [STAGE_DIR]
+    release_crate.py release [STAGE_DIR]
 
-A release tag names one crate, `<crate>@v<version>`. `target` splits the tag at
-its last `@v`, refuses it unless the workspace has a member of that name with
-that version, and appends `package`, `version` and `crate_file`
-(`target/package/<package>-<version>.crate`) to $GITHUB_OUTPUT. A tag is an
-assertion about the tree, and a tag naming a version the manifest does not
-carry would otherwise publish whatever the manifest says.
-
-`registry` checks the staged archive against any existing crates.io entry for
-the tagged version. It writes `published=true` if the SHA-256 checksums match,
-and `published=false` if the version is absent. A checksum conflict or failed
-lookup stops the release.
-
-`attach` uploads the crate to the GitHub release of the tag, and creates the
-release first when it does not exist. It is idempotent, because a dispatch
-exists to retry a publish that failed partway, and a release made by the first
-attempt must not stop the second. A version with a `-` suffix is a semver
-prerelease; a final version gets an ordinary release. It needs `gh`, GH_TOKEN
-and GITHUB_REPOSITORY.
+A release tag names either a single crate (`<crate>@v<version>`) or the entire
+publishable workspace (`workspace@v<version>`). Single-crate subcommands
+(`target`, `registry`, `attach`) remain supported alongside the workspace
+pipeline (`plan`, `stage`, `publish`, `release`), which orders publishable
+workspace crates topologically, verifies registry state before publishing, waits
+for crates.io index visibility between dependent crates, ensures per-crate
+tags, and creates or updates each crate's GitHub release idempotently.
 """
 
 from __future__ import annotations
 
 import hashlib
+import heapq
 import json
 import os
+import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from http import HTTPStatus
 from http.client import HTTPException
+from typing import Any
 from urllib import request
 from urllib.error import HTTPError
 from urllib.parse import quote
 
 Run = Callable[..., subprocess.CompletedProcess[str]]
+
+DEFAULT_STAGE_DIR = "target/release-crates"
+CANONICAL_ORDER = (
+    "libtmux-macros",
+    "libtmux-core",
+    "libtmux-blocking",
+    "libtmux-tokio",
+    "libtmux",
+    "tmux-workspace",
+    "tmux-mcp",
+)
+RETRY_DELAYS_SECONDS = (2.0, 3.0, 5.0)
 
 
 class ReleaseError(Exception):
@@ -56,6 +66,10 @@ class ReleaseError(Exception):
 class Target:
     package: str
     version: str
+
+    @property
+    def tag(self) -> str:
+        return f"{self.package}@v{self.version}"
 
     @property
     def crate_file(self) -> str:
@@ -74,6 +88,12 @@ def parse_tag(tag: str) -> Target:
     return Target(package, version)
 
 
+def is_publishable(package: Mapping[str, Any]) -> bool:
+    """Return True unless the crate sets `publish = false` (`publish == []`)."""
+    publish = package.get("publish")
+    return publish is None or (isinstance(publish, list) and len(publish) > 0)
+
+
 def check_manifest(target: Target, metadata: str) -> None:
     """Refuse a tag whose crate is not a workspace member at the tagged version."""
     versions = [
@@ -89,13 +109,155 @@ def check_manifest(target: Target, metadata: str) -> None:
         )
 
 
+def workspace_metadata(run: Run) -> dict[str, Any]:
+    """Read `cargo metadata --format-version 1 --no-deps` as parsed JSON."""
+    result = run(
+        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise ReleaseError(f"cargo metadata failed: {result.stderr.strip()}")
+    try:
+        parsed = json.loads(result.stdout)
+    except ValueError as error:
+        raise ReleaseError(f"cargo metadata returned invalid JSON: {error}") from error
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("packages"), list):
+        raise ReleaseError("cargo metadata returned unexpected payload")
+    return parsed
+
+
+def _canonical_rank(name: str) -> tuple[int, str]:
+    try:
+        return (CANONICAL_ORDER.index(name), name)
+    except ValueError:
+        return (len(CANONICAL_ORDER), name)
+
+
+def topological_order(packages: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Order publishable workspace crates leaves-first using non-dev workspace deps."""
+    publishable = {str(pkg["name"]): pkg for pkg in packages if is_publishable(pkg)}
+    in_degree: dict[str, int] = dict.fromkeys(publishable, 0)
+    dependents: dict[str, set[str]] = {name: set() for name in publishable}
+
+    for name, pkg in publishable.items():
+        deps = {
+            str(dep["name"])
+            for dep in pkg.get("dependencies", [])
+            if dep.get("path")
+            and dep.get("kind") in (None, "build")
+            and str(dep["name"]) in publishable
+        }
+        in_degree[name] = len(deps)
+        for dep_name in deps:
+            dependents[dep_name].add(name)
+
+    ready: list[tuple[int, str]] = [
+        _canonical_rank(name) for name, degree in in_degree.items() if degree == 0
+    ]
+    heapq.heapify(ready)
+
+    ordered: list[Mapping[str, Any]] = []
+    while ready:
+        _, name = heapq.heappop(ready)
+        ordered.append(publishable[name])
+        for dependent in dependents[name]:
+            in_degree[dependent] -= 1
+            if in_degree[dependent] == 0:
+                heapq.heappush(ready, _canonical_rank(dependent))
+
+    if len(ordered) != len(publishable):
+        raise ReleaseError("workspace dependency cycle prevents release ordering")
+    return ordered
+
+
+def resolve_plan(tag: str, run: Run) -> tuple[list[Target], dict[str, Any]]:
+    """Resolve `TAG` to an ordered list of crates and loaded workspace metadata."""
+    target = parse_tag(tag)
+    metadata = workspace_metadata(run)
+    packages = metadata["packages"]
+    by_name = {str(pkg["name"]): pkg for pkg in packages}
+
+    if target.package == "workspace":
+        ordered = topological_order(packages)
+        facade = by_name.get("libtmux")
+        if facade is None or not is_publishable(facade):
+            raise ReleaseError("no publishable workspace member is called libtmux")
+        if facade["version"] != target.version:
+            raise ReleaseError(
+                f"libtmux is {facade['version']} in the manifest, but the tag says {target.version}"
+            )
+        for pkg in ordered:
+            name = str(pkg["name"])
+            version = str(pkg["version"])
+            if name != "tmux-mcp" and version != target.version:
+                raise ReleaseError(
+                    f"{name} is {version} in the manifest, expected {target.version} for {tag}"
+                )
+        return [Target(str(pkg["name"]), str(pkg["version"])) for pkg in ordered], metadata
+
+    pkg = by_name.get(target.package)
+    if pkg is None:
+        raise ReleaseError(f"no workspace member is called {target.package}")
+    if not is_publishable(pkg):
+        raise ReleaseError(f"{target.package} is not publishable")
+    if pkg["version"] != target.version:
+        raise ReleaseError(
+            f"{target.package} is {pkg['version']} in the manifest, but the tag says {target.version}"
+        )
+    return [target], metadata
+
+
+def check_external_dependencies(
+    planned: Sequence[Target],
+    metadata: Mapping[str, Any],
+    lookup: Callable[[Target], str | None] | None = None,
+) -> None:
+    """Fail fast if any planned crate depends on an unpublished workspace member."""
+    check_registry = registry_checksum if lookup is None else lookup
+    by_name = {str(pkg["name"]): pkg for pkg in metadata["packages"]}
+    covered: set[str] = set()
+
+    for target in planned:
+        pkg = by_name[target.package]
+        checked_deps: set[str] = set()
+        for dep in pkg.get("dependencies", []):
+            if not dep.get("path") or dep.get("kind") not in (None, "build"):
+                continue
+            dep_name = str(dep["name"])
+            if dep_name in covered or dep_name in checked_deps:
+                continue
+            checked_deps.add(dep_name)
+            dep_pkg = by_name.get(dep_name)
+            if dep_pkg is None or not is_publishable(dep_pkg):
+                raise ReleaseError(
+                    f"{target.package} {target.version} depends on unpublishable workspace member {dep_name}"
+                )
+            dep_version = str(dep_pkg["version"])
+            req = str(dep.get("req", ""))
+            if req.startswith("=") and req[1:] != dep_version:
+                raise ReleaseError(
+                    f"{target.package} {target.version} requires {dep_name} {req}, but manifest is {dep_version}"
+                )
+            if check_registry(Target(dep_name, dep_version)) is None:
+                raise ReleaseError(
+                    f"{target.package} {target.version} requires workspace dependency "
+                    f"{dep_name} {dep_version}, which is not on crates.io"
+                )
+        covered.add(target.package)
+
+
 def release_commands(
     tag: str, target: Target, crate_file: str, repository: str, exists: bool
 ) -> list[str]:
     """The `gh release` command that attaches the crate, as an argument list."""
     if exists:
         return ["gh", "release", "upload", tag, crate_file, "--repo", repository, "--clobber"]
-    notes = f"`{target.package}` {target.version}. See crates/{target.package}/CHANGELOG.md for what changed."
+    notes = (
+        f"`{target.package}` {target.version}. "
+        f"See crates/{target.package}/CHANGELOG.md for what changed."
+    )
     flags: list[str] = []
     if "-" in target.version:
         notes += " This is a prerelease."
@@ -119,15 +281,8 @@ def release_commands(
 
 def resolve(tag: str, run: Run) -> Target:
     target = parse_tag(tag)
-    result = run(
-        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        raise ReleaseError(f"cargo metadata failed: {result.stderr.strip()}")
-    check_manifest(target, result.stdout)
+    metadata = workspace_metadata(run)
+    check_manifest(target, json.dumps(metadata))
     return target
 
 
@@ -179,13 +334,120 @@ def registry_checksum(target: Target) -> str | None:
     return checksum.lower()
 
 
-def registry_matches(target: Target) -> bool:
-    """Check the staged archive against the exact published version, if present."""
+def sparse_index_path(package: str) -> str:
+    """Return the Cargo sparse-index path (`https://index.crates.io/<path>`) for `package`."""
+    lower = package.lower()
+    if len(lower) == 1:
+        return f"1/{lower}"
+    if len(lower) == 2:
+        return f"2/{lower}"
+    if len(lower) == 3:
+        return f"3/{lower[0]}/{lower}"
+    return f"{lower[:2]}/{lower[2:4]}/{lower}"
+
+
+def sparse_index_contains(target: Target, expected_checksum: str) -> bool:
+    """Return True if index.crates.io lists `target` with `expected_checksum` and unyanked."""
+    url = f"https://index.crates.io/{sparse_index_path(target.package)}"
+    query = request.Request(
+        url,
+        headers={
+            "User-Agent": "libtmux-rs release (https://github.com/libtmux/libtmux-rs)",
+            "Cache-Control": "no-cache",
+            "Accept": "text/plain",
+        },
+    )
     try:
-        with open(target.crate_file, "rb") as archive:
-            staged_checksum = hashlib.file_digest(archive, "sha256").hexdigest()
+        with request.urlopen(query, timeout=15) as response:
+            if response.status != HTTPStatus.OK or response.url != url:
+                return False
+            body = response.read().decode("utf-8", errors="replace")
+    except HTTPError as error:
+        error.close()
+        return False
+    except (OSError, HTTPException):
+        return False
+
+    expected = expected_checksum.lower()
+    for line in body.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if (
+            entry.get("name") == target.package
+            and entry.get("vers") == target.version
+            and isinstance(entry.get("cksum"), str)
+            and entry["cksum"].lower() == expected
+            and entry.get("yanked") is False
+        ):
+            return True
+    return False
+
+
+def wait_for_registry(
+    target: Target,
+    expected_checksum: str,
+    *,
+    timeout_seconds: float = 120.0,
+    sleep: Callable[[float], None] = time.sleep,
+    monotonic: Callable[[], float] = time.monotonic,
+    checksum_lookup: Callable[[Target], str | None] | None = None,
+    index_lookup: Callable[[Target, str], bool] | None = None,
+) -> None:
+    """Wait until crates.io API and sparse index both serve the newly published crate."""
+    get_checksum = registry_checksum if checksum_lookup is None else checksum_lookup
+    has_index = sparse_index_contains if index_lookup is None else index_lookup
+    expected = expected_checksum.lower()
+    deadline = monotonic() + timeout_seconds
+    attempt = 0
+
+    while True:
+        published: str | None = None
+        try:
+            published = get_checksum(target)
+        except ReleaseError as error:
+            # Fail immediately on permanent conflicts (yanked or invalid metadata), retry transient reads.
+            if "is yanked" in str(error):
+                raise
+            published = None
+
+        if published is not None:
+            if published != expected:
+                raise ReleaseError(
+                    f"checksum differs for {target.package} {target.version} "
+                    f"(crates.io {published}, staged {expected})"
+                )
+            if has_index(target, expected):
+                return
+
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise ReleaseError(
+                f"timed out waiting for {target.package} {target.version} to appear in the crates.io index"
+            )
+        delay = RETRY_DELAYS_SECONDS[min(attempt, len(RETRY_DELAYS_SECONDS) - 1)]
+        sleep(min(delay, remaining))
+        attempt += 1
+
+
+def file_sha256(path: pathlib.Path | str) -> str:
+    """Return lowercase hex SHA-256 of `path`."""
+    try:
+        with open(path, "rb") as archive:
+            return hashlib.file_digest(archive, "sha256").hexdigest()
     except OSError as error:
-        raise ReleaseError(f"could not read staged crate {target.crate_file} ({error})") from error
+        raise ReleaseError(f"could not read staged crate {path} ({error})") from error
+
+
+def registry_matches(target: Target, archive_path: pathlib.Path | str | None = None) -> bool:
+    """Check the staged archive against the exact published version, if present."""
+    staged_checksum = file_sha256(target.crate_file if archive_path is None else archive_path)
     published_checksum = registry_checksum(target)
     if published_checksum is None:
         return False
@@ -195,6 +457,211 @@ def registry_matches(target: Target) -> bool:
             f"(crates.io {published_checksum}, staged {staged_checksum})"
         )
     return True
+
+
+def _write_outputs(environ: Mapping[str, str], fields: Mapping[str, str]) -> None:
+    lines = "".join(f"{key}={value}\n" for key, value in fields.items())
+    destination = environ.get("GITHUB_OUTPUT")
+    if destination:
+        with open(destination, "a", encoding="utf-8") as output:
+            output.write(lines)
+    sys.stdout.write(lines)
+
+
+def _binary_versions(planned: Sequence[Target]) -> tuple[str, str]:
+    versions = {target.package: target.version for target in planned}
+    return versions.get("tmux-workspace", ""), versions.get("tmux-mcp", "")
+
+
+def plan_command(tag: str, environ: Mapping[str, str], run: Run) -> int:
+    planned, metadata = resolve_plan(tag, run)
+    check_external_dependencies(planned, metadata)
+    crates_json = json.dumps(
+        [
+            {
+                "package": t.package,
+                "version": t.version,
+                "tag": t.tag,
+                "crate_file": t.crate_file,
+            }
+            for t in planned
+        ],
+        separators=(",", ":"),
+    )
+    ws_ver, mcp_ver = _binary_versions(planned)
+    _write_outputs(
+        environ,
+        {
+            "crates": crates_json,
+            "count": str(len(planned)),
+            "tmux_workspace_version": ws_ver,
+            "tmux_mcp_version": mcp_ver,
+        },
+    )
+    return 0
+
+
+def stage_command(
+    tag: str,
+    stage_dir_arg: str,
+    environ: Mapping[str, str],
+    run: Run,
+) -> int:
+    planned, metadata = resolve_plan(tag, run)
+    check_external_dependencies(planned, metadata)
+
+    stage_dir = pathlib.Path(stage_dir_arg)
+    if stage_dir.exists():
+        shutil.rmtree(stage_dir)
+    stage_dir.mkdir(parents=True, exist_ok=True)
+
+    if len(planned) > 1:
+        package_cmd = ["cargo", "package", "--workspace", "--locked", "--no-verify"]
+        for pkg in metadata["packages"]:
+            if not is_publishable(pkg):
+                package_cmd.extend(["--exclude", str(pkg["name"])])
+    else:
+        package_cmd = [
+            "cargo",
+            "package",
+            "--package",
+            planned[0].package,
+            "--locked",
+            "--no-verify",
+        ]
+    result = run(package_cmd, check=False)
+    if result.returncode != 0:
+        raise ReleaseError(f"cargo package failed for {tag}")
+
+    entries: list[dict[str, Any]] = []
+    for target in planned:
+        source = pathlib.Path(target.crate_file)
+        staged = stage_dir / f"{target.package}-{target.version}.crate"
+        try:
+            shutil.copy2(source, staged)
+        except OSError as error:
+            raise ReleaseError(f"could not stage {source} to {staged}: {error}") from error
+        sha256 = file_sha256(staged)
+        published = registry_matches(target, staged)
+        entries.append(
+            {
+                "package": target.package,
+                "version": target.version,
+                "tag": target.tag,
+                "crate_file": staged.as_posix(),
+                "sha256": sha256,
+                "published": published,
+            }
+        )
+
+    plan_file = stage_dir / "plan.json"
+    plan_file.write_text(
+        json.dumps({"tag": tag, "crates": entries}, indent=2) + "\n", encoding="utf-8"
+    )
+
+    needs_publish = "true" if any(not entry["published"] for entry in entries) else "false"
+    ws_ver, mcp_ver = _binary_versions(planned)
+    _write_outputs(
+        environ,
+        {
+            "needs_publish": needs_publish,
+            "stage_dir": stage_dir.as_posix(),
+            "tmux_workspace_version": ws_ver,
+            "tmux_mcp_version": mcp_ver,
+        },
+    )
+    return 0
+
+
+def _load_stage_plan(stage_dir_arg: str) -> dict[str, Any]:
+    plan_path = pathlib.Path(stage_dir_arg) / "plan.json"
+    try:
+        data = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise ReleaseError(f"could not read staged plan {plan_path}: {error}") from error
+    if not isinstance(data, dict) or not isinstance(data.get("crates"), list):
+        raise ReleaseError(f"invalid staged plan in {plan_path}")
+    return data
+
+
+def publish_command(stage_dir_arg: str, run: Run) -> int:
+    data = _load_stage_plan(stage_dir_arg)
+    for entry in data["crates"]:
+        target = Target(str(entry["package"]), str(entry["version"]))
+        staged = pathlib.Path(str(entry["crate_file"]))
+        expected_sha = str(entry["sha256"])
+
+        if entry.get("published") is True or registry_matches(target, staged):
+            sys.stderr.write(f"Skipping {target.package} {target.version}: already on crates.io\n")
+            continue
+
+        result = run(
+            ["cargo", "publish", "--package", target.package, "--locked", "--no-verify"],
+            check=False,
+        )
+        if result.returncode != 0:
+            raise ReleaseError(f"cargo publish failed for {target.package} {target.version}")
+        wait_for_registry(target, expected_sha)
+    return 0
+
+
+def ensure_tag(tag: str, head_sha: str, run: Run) -> None:
+    """Ensure `origin` has `tag` pointing at `head_sha`, creating and pushing it if absent."""
+    ref = f"refs/tags/{tag}"
+    peeled = f"{ref}^{{}}"
+    lookup = run(
+        ["git", "ls-remote", "--tags", "origin", ref, peeled],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if lookup.returncode != 0:
+        raise ReleaseError(f"git ls-remote failed for {tag}: {lookup.stderr.strip()}")
+
+    refs: dict[str, str] = {}
+    for line in lookup.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        sha, _, ref_name = line.partition("\t")
+        if sha and ref_name:
+            refs[ref_name] = sha
+
+    remote_sha = refs.get(peeled) or refs.get(ref)
+    if remote_sha is not None:
+        if remote_sha != head_sha:
+            raise ReleaseError(f"tag {tag} points to {remote_sha}, not {head_sha}")
+        return
+
+    tag_result = run(["git", "tag", "-f", tag, head_sha], check=False)
+    if tag_result.returncode != 0:
+        raise ReleaseError(f"git tag failed for {tag}")
+    push_result = run(["git", "push", "origin", ref], check=False)
+    if push_result.returncode != 0:
+        raise ReleaseError(f"git push failed for {tag}")
+
+
+def release_command(stage_dir_arg: str, environ: Mapping[str, str], run: Run) -> int:
+    repository = environ.get("GITHUB_REPOSITORY", "")
+    if not repository:
+        raise ReleaseError("GITHUB_REPOSITORY is not set")
+    data = _load_stage_plan(stage_dir_arg)
+    head = run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+    if head.returncode != 0 or not head.stdout.strip():
+        raise ReleaseError(f"git rev-parse HEAD failed: {head.stderr.strip()}")
+    head_sha = head.stdout.strip()
+
+    for entry in data["crates"]:
+        tag = str(entry["tag"])
+        ensure_tag(tag, head_sha, run)
+        status = attach(
+            [tag, str(entry["package"]), str(entry["version"]), str(entry["crate_file"])],
+            environ,
+            run,
+        )
+        if status != 0:
+            return status
+    return 0
 
 
 def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
@@ -220,18 +687,28 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
         if len(argv) == 2 and argv[0] in {"target", "registry"}:
             target = resolve(argv[1], run)
             if argv[0] == "target":
-                lines = f"package={target.package}\nversion={target.version}\ncrate_file={target.crate_file}\n"
+                fields = {
+                    "package": target.package,
+                    "version": target.version,
+                    "crate_file": target.crate_file,
+                }
             else:
-                published = "true" if registry_matches(target) else "false"
-                lines = f"published={published}\n"
-            destination = environ.get("GITHUB_OUTPUT")
-            if destination:
-                with open(destination, "a", encoding="utf-8") as output:
-                    output.write(lines)
-            sys.stdout.write(lines)
+                fields = {"published": "true" if registry_matches(target) else "false"}
+            _write_outputs(environ, fields)
             return 0
         if len(argv) == 5 and argv[0] == "attach":
             return attach(argv[1:], environ, run)
+        if len(argv) == 2 and argv[0] == "plan":
+            return plan_command(argv[1], environ, run)
+        if len(argv) in (2, 3) and argv[0] == "stage":
+            stage_dir = argv[2] if len(argv) == 3 else DEFAULT_STAGE_DIR
+            return stage_command(argv[1], stage_dir, environ, run)
+        if len(argv) in (1, 2) and argv[0] == "publish":
+            stage_dir = argv[1] if len(argv) == 2 else DEFAULT_STAGE_DIR
+            return publish_command(stage_dir, run)
+        if len(argv) in (1, 2) and argv[0] == "release":
+            stage_dir = argv[1] if len(argv) == 2 else DEFAULT_STAGE_DIR
+            return release_command(stage_dir, environ, run)
     except ReleaseError as error:
         sys.stderr.write(f"::error::release-crate: {error}\n")
         return 1
@@ -239,6 +716,10 @@ def main(argv: Sequence[str], environ: Mapping[str, str], run: Run = subprocess.
         "usage: release_crate.py target TAG\n"
         "       release_crate.py registry TAG\n"
         "       release_crate.py attach TAG PACKAGE VERSION CRATE_FILE\n"
+        "       release_crate.py plan TAG\n"
+        "       release_crate.py stage TAG [STAGE_DIR]\n"
+        "       release_crate.py publish [STAGE_DIR]\n"
+        "       release_crate.py release [STAGE_DIR]\n"
     )
     return 2
 

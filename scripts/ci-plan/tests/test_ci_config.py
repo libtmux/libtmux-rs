@@ -317,3 +317,26 @@ def test_binaries_workflow_skips_dependabot_pull_requests() -> None:
     condition = str(binaries["jobs"]["build"].get("if", ""))
     assert "dependabot[bot]" in condition
     assert "pull_request" in condition
+
+
+def test_binaries_upload_filters_artifacts_by_package_and_version() -> None:
+    binaries = yaml.safe_load((WORKFLOWS / "binaries.yml").read_text(encoding="utf-8"))
+    download = binaries["jobs"]["upload"]["steps"][0]
+    pattern = download["with"]["pattern"]
+    assert "inputs.package" in pattern
+    assert "inputs.version" in pattern
+
+
+def test_release_workflow_verifies_once_and_publishes_multi_crate() -> None:
+    release = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+    jobs = release["jobs"]
+    assert jobs["verify"]["uses"] == "./.github/workflows/verify.yml"
+    assert jobs["verify"]["needs"] == "plan"
+    assert jobs["verify"]["with"]["features-scope"] == "full"
+    assert jobs["verify"]["permissions"] == {"contents": "read"}
+    assert jobs["publish"]["needs"] == ["plan", "verify"]
+    assert jobs["publish"]["environment"] == "release"
+    assert jobs["binaries-workspace"]["uses"] == "./.github/workflows/binaries.yml"
+    assert jobs["binaries-workspace"]["with"]["package"] == "tmux-workspace"
+    assert jobs["binaries-mcp"]["uses"] == "./.github/workflows/binaries.yml"
+    assert jobs["binaries-mcp"]["with"]["package"] == "tmux-mcp"
