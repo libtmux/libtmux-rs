@@ -5,8 +5,8 @@
 
 use std::time::Duration;
 
-use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Command, NewSession, Server};
+use libtmux::tokio::test::TestServer;
+use libtmux::tokio::{Command, NewSession, Server};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 

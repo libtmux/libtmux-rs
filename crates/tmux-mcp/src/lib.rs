@@ -73,7 +73,7 @@ pub use window_link::{WindowLinkGeneration, WindowLinkRef};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-use libtmux_tokio::Server;
+use libtmux::tokio::Server;
 use rmcp::model::{ErrorData, Implementation, ServerCapabilities, ServerConfig};
 use rmcp::{ServerHandler, tool_handler};
 
@@ -86,7 +86,7 @@ use tail::Tails;
 /// Freeze a read-only surface without contacting tmux:
 ///
 /// ```
-/// use libtmux_tokio::Server;
+/// use libtmux::tokio::Server;
 /// use tmux_mcp::{Selection, TmuxTools};
 ///
 /// let tools = TmuxTools::builder(Server::new()?)
@@ -145,7 +145,7 @@ impl TmuxTools {
     /// # Examples
     ///
     /// ```
-    /// use libtmux_tokio::Server;
+    /// use libtmux::tokio::Server;
     /// use tmux_mcp::{Selection, TmuxTools};
     ///
     /// let tools = TmuxTools::builder(Server::new()?)

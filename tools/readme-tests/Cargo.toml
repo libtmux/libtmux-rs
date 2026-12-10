@@ -7,7 +7,7 @@ publish = false
 license.workspace = true
 
 [dev-dependencies]
-libtmux = { workspace = true, features = ["control-mode", "plan", "query", "test-support"] }
+libtmux = { workspace = true, features = ["blocking", "tokio", "control-mode", "plan", "query", "test-support"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 
 [lints]

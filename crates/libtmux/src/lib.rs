@@ -16,7 +16,16 @@ assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 ```
 "#
 )]
+// docs.rs builds with this cfg set, so every gated item there carries the
+// feature that unlocks it. Nightly-only, and a no-op everywhere else.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
+
+// The derive names this crate `::libtmux` wherever it expands inside the
+// `libtmux` package; this alias makes that path resolve here as well as in
+// the package's tests and doctests.
+#[cfg(feature = "derive")]
+extern crate self as libtmux;
 
 #[cfg(feature = "derive")]
 #[doc(inline)]
@@ -60,23 +69,11 @@ pub mod protocol {
     };
 }
 
-/// The native blocking client.
 #[cfg(feature = "blocking")]
-pub mod blocking {
-    pub use libtmux_blocking::*;
+pub mod blocking;
 
-    #[cfg(feature = "derive")]
-    pub use super::Filterable;
-}
-
-/// The native Tokio client.
 #[cfg(feature = "tokio")]
-pub mod tokio {
-    pub use libtmux_tokio::*;
-
-    #[cfg(feature = "derive")]
-    pub use super::Filterable;
-}
+pub mod tokio;
 
 /// Retired imports rejected by the facade.
 ///

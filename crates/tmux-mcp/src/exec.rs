@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use tokio_util::sync::CancellationToken;
 
-use libtmux_tokio::{CaptureOptions, ControlLimits, ControlModeErrorKind, Error, Pane};
+use libtmux::tokio::{CaptureOptions, ControlLimits, ControlModeErrorKind, Error, Pane};
 use regex::bytes::Regex;
 use serde::Serialize;
 
@@ -325,7 +325,7 @@ impl Patterns {
 ///
 /// Returns an error when the pane cannot be watched or read.
 pub(crate) async fn wait_for_text(
-    server: &libtmux_tokio::Server,
+    server: &libtmux::tokio::Server,
     pane: &Pane,
     patterns: &Patterns,
     stops: &Patterns,
@@ -339,7 +339,7 @@ pub(crate) async fn wait_for_text(
     let streams = server
         .daemon_version()
         .await?
-        .has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION);
+        .has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION);
     if !streams {
         return wait_for_text_polling(pane, patterns, stops, timeout, cancelled, echo).await;
     }
@@ -478,7 +478,7 @@ async fn outcome_after_stream_loss(pane: &Pane) -> Result<WaitOutcome, Error> {
         Err(error)
             if matches!(
                 error.kind(),
-                libtmux_tokio::ErrorKind::ObjectGone | libtmux_tokio::ErrorKind::ServerGone
+                libtmux::tokio::ErrorKind::ObjectGone | libtmux::tokio::ErrorKind::ServerGone
             ) =>
         {
             Ok(WaitOutcome::PaneClosed)
@@ -660,7 +660,7 @@ async fn confirmed_above(
 /// The read loop [`wait_for_text_with_limits`] runs once attached.
 async fn wait_on_output(
     pane: &Pane,
-    mut output: libtmux_tokio::control::PaneOutput,
+    mut output: libtmux::tokio::control::PaneOutput,
     patterns: &Patterns,
     stops: &Patterns,
     timeout: Duration,
@@ -731,7 +731,7 @@ async fn wait_on_output(
                 break;
             }
             Ok(Some(Err(Error::PaneOutputEnded {
-                cause: libtmux_tokio::control::PaneOutputEnd::PaneGone,
+                cause: libtmux::tokio::control::PaneOutputEnd::PaneGone,
             }))) => {
                 outcome = WaitOutcome::PaneClosed;
                 break;
@@ -847,7 +847,7 @@ fn with_lookup_cleanup(primary: Error, lookup: Error) -> Error {
 
 /// Preserve the observed end if the connection's last write also lost its peer.
 async fn finish_wait_stream(
-    output: libtmux_tokio::control::PaneOutput,
+    output: libtmux::tokio::control::PaneOutput,
     outcome: WaitOutcome,
 ) -> Result<(), Error> {
     match output.shutdown().await {

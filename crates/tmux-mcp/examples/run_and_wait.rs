@@ -11,7 +11,7 @@
 //! $ cargo run --example run_and_wait
 //! ```
 
-use libtmux_tokio::{NewSession, Server};
+use libtmux::tokio::{NewSession, Server};
 use rmcp::handler::server::wrapper::Parameters;
 use serde_json::json;
 use tmux_mcp::{Reporter, Selection, TmuxTools};

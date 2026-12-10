@@ -48,7 +48,7 @@ pub struct TmuxCapabilities {
 /// Inspect the fallback decision for muting a pane on tmux 3.6.
 ///
 /// ```
-/// use libtmux_tokio::{CapabilitySupport, DaemonCapabilities, TmuxVersion};
+/// use libtmux::tokio::{CapabilitySupport, DaemonCapabilities, TmuxVersion};
 /// use tmux_mcp::{TmuxCapabilities, TmuxCapability};
 ///
 /// let version = TmuxVersion::parse_output(b"tmux 3.6\n")?;
@@ -73,9 +73,9 @@ pub struct TmuxCapability {
     /// First release whose behaviour libtmux accepts for this feature.
     pub since: String,
     /// What libtmux does below the required release.
-    pub handling: libtmux_tokio::CapabilityHandling,
+    pub handling: libtmux::tokio::CapabilityHandling,
     /// Availability or fallback for the observed daemon.
-    pub support: libtmux_tokio::CapabilitySupport,
+    pub support: libtmux::tokio::CapabilitySupport,
 }
 
 /// One canonical core workaround projected for the observed daemon.
@@ -85,7 +85,7 @@ pub struct TmuxCapability {
 /// The `break-pane` workaround is active on 3.7 and ends at 3.7a.
 ///
 /// ```
-/// use libtmux_tokio::{DaemonCapabilities, TmuxVersion};
+/// use libtmux::tokio::{DaemonCapabilities, TmuxVersion};
 /// use tmux_mcp::{TmuxCapabilities, TmuxWorkaround};
 ///
 /// for (output, active) in [("tmux 3.7\n", true), ("tmux 3.7a\n", false)] {
@@ -118,8 +118,8 @@ pub struct TmuxWorkaround {
     pub active: bool,
 }
 
-impl From<Option<libtmux_tokio::DaemonCapabilities>> for TmuxCapabilities {
-    fn from(report: Option<libtmux_tokio::DaemonCapabilities>) -> Self {
+impl From<Option<libtmux::tokio::DaemonCapabilities>> for TmuxCapabilities {
+    fn from(report: Option<libtmux::tokio::DaemonCapabilities>) -> Self {
         let Some(report) = report else {
             return Self {
                 daemon_version: None,

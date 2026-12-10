@@ -9,12 +9,12 @@ pub use freeze::freeze;
 
 use std::path::Path;
 
+use libtmux::tokio::{CreatedSession, Server, Session};
 use libtmux_core::plan::{
     KillWindow, NewSession, NewWindow, OperationReport, OperationValue, PaneSlot, Pause, Plan,
     Planner, SelectLayout, SelectPane, SelectWindow, SendKeys, SessionSlot, SetEnvironment,
     SetOption, Slot, SplitWindow, WindowSlot,
 };
-use libtmux_tokio::{CreatedSession, Server, Session};
 
 /// A failure while building a workspace.
 ///
@@ -36,7 +36,7 @@ pub enum BuildError {
 
     /// tmux refused an operation, or could not be reached.
     #[error(transparent)]
-    Tmux(#[from] libtmux_tokio::Error),
+    Tmux(#[from] libtmux::tokio::Error),
 
     /// tmux created a session without the window it always creates.
     ///
@@ -65,7 +65,7 @@ pub enum BuildError {
         #[source]
         build: Box<BuildError>,
         /// The error returned while killing the session recorded by tmux.
-        cleanup: Box<libtmux_tokio::Error>,
+        cleanup: Box<libtmux::tokio::Error>,
     },
 
     /// The first session creation has no verified receipt.
@@ -78,7 +78,7 @@ pub enum BuildError {
         name: String,
         /// The original creation failure, including its effect evidence.
         #[source]
-        source: Box<libtmux_tokio::Error>,
+        source: Box<libtmux::tokio::Error>,
     },
 }
 
@@ -98,7 +98,7 @@ fn first_session_receipt(operations: &[OperationReport]) -> Option<&CreatedSessi
 /// Preview a build without a runtime or daemon:
 ///
 /// ```
-/// use libtmux_tokio::Server;
+/// use libtmux::tokio::Server;
 /// use tmux_workspace::{Workspace, WorkspaceBuilder};
 ///
 /// let workspace = Workspace::from_yaml("session_name: build\nwindows: []\n")?;
@@ -141,7 +141,7 @@ impl<'server> WorkspaceBuilder<'server> {
     /// ",
     /// )?;
     ///
-    /// let server = libtmux_tokio::Server::new()?;
+    /// let server = libtmux::tokio::Server::new()?;
     /// let plan = WorkspaceBuilder::new(&server).plan(&workspace);
     ///
     /// // Nothing has run, but the first command is already known.
@@ -346,7 +346,7 @@ impl<'server> WorkspaceBuilder<'server> {
         let result = self.server.run_plan(&plan, Planner::Marked).await;
         *created = match &result {
             Ok(plan) => first_session_receipt(plan.operations()),
-            Err(source @ libtmux_tokio::Error::PlanInterrupted { completed, .. }) => {
+            Err(source @ libtmux::tokio::Error::PlanInterrupted { completed, .. }) => {
                 first_session_receipt(completed).or_else(|| source.creation_receipt())
             }
             Err(source) => source.creation_receipt(),
@@ -355,7 +355,7 @@ impl<'server> WorkspaceBuilder<'server> {
         let result = result.map_err(|source| {
             if source.operation_effect() == Some(libtmux_core::Effect::Unknown)
                 && source.creation_receipt().is_none()
-                && !matches!(&source, libtmux_tokio::Error::PlanInterrupted { .. })
+                && !matches!(&source, libtmux::tokio::Error::PlanInterrupted { .. })
             {
                 BuildError::CreationUnconfirmed {
                     name: workspace.session_name.clone(),
@@ -369,7 +369,7 @@ impl<'server> WorkspaceBuilder<'server> {
             let refusal = result
                 .steps()
                 .iter()
-                .find_map(libtmux_tokio::plan::StepOutcome::refusal);
+                .find_map(libtmux::tokio::plan::StepOutcome::refusal);
             return match refusal {
                 Some(error) if result.created(0).is_some() => {
                     Err(error.after_effect("workspace-build").into())

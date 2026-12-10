@@ -4,7 +4,7 @@ version.workspace = true
 authors.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Typed tmux operations with native blocking and Tokio clients"
+description = "Typed tmux control with native blocking and Tokio clients"
 documentation = "https://docs.rs/libtmux"
 repository.workspace = true
 readme = "README.md"
@@ -20,42 +20,156 @@ include = [
     "/README.md",
     "/libtmux-macros-README.md",
     "/docs/adr/*.md",
+    "/docs/blocking.md",
     "/docs/contracts.md",
     "/docs/design.md",
     "/docs/findings.md",
+    "/docs/format-catalog.md",
+    "/docs/list-profiles.txt",
     "/docs/migration.md",
+    "/docs/tokio.md",
+    "/docs/tokio-design.md",
+    "/docs/tokio-migration.md",
+    "/benches/**/*.rs",
     "/examples/**/*.rs",
     "/examples/api/*.json",
     "/examples/api/*.toml",
+    "/examples/api-tokio/*.json",
+    "/examples/api-tokio/*.md",
+    "/examples/api-tokio/*.toml",
+    "/schema/**/*.json",
     "/src/**/*.rs",
+    "/tests/fixtures/filter-v1/*.json",
+    "/tests/fixtures/dialect-v1/*.json",
+    "/tests/fixtures/layout-preflight.json",
+    "/tests/sandbox_doctest.md",
     "/tests/**/*.rs",
+    "!/tests/sandbox_*.rs",
 ]
 
 [features]
+# A first script is synchronous, so the blocking client is on by default and
+# its `Server` is the crate root's. Filtering is what most callers reach for
+# after listing something. A caller that only drives tmux turns `query` off
+# and drops the regex engine with it.
 default = ["blocking", "query"]
-blocking = ["dep:libtmux-blocking"]
-tokio = ["dep:libtmux-tokio"]
-control-mode = ["libtmux-blocking?/control-mode", "libtmux-tokio?/control-mode"]
-derive = ["libtmux-core/derive", "query", "libtmux-tokio?/derive", "libtmux-blocking?/derive"]
-plan = ["libtmux-core/plan", "libtmux-tokio?/plan", "libtmux-blocking?/plan"]
-query = ["libtmux-core/query", "libtmux-tokio?/query", "libtmux-blocking?/query"]
-schema = ["serde", "libtmux-core/schema", "libtmux-tokio?/schema", "libtmux-blocking?/schema"]
-serde = ["libtmux-core/serde", "libtmux-tokio?/serde", "libtmux-blocking?/serde"]
-test-support = ["libtmux-blocking?/test-support", "libtmux-tokio?/test-support"]
-tracing = ["libtmux-tokio?/tracing", "libtmux-blocking?/tracing"]
+# The native blocking client: `libtmux::Server` and `libtmux::blocking`. Its
+# normal dependency graph holds no Tokio.
+blocking = ["dep:getrandom", "dep:rustix", "dep:thiserror", "rustix/event", "rustix/fs"]
+# The native Tokio client, `libtmux::tokio`. Additive: the root `Server` keeps
+# its blocking meaning, and is absent when `blocking` is off.
+tokio = ["dep:futures-core", "dep:getrandom", "dep:rustix", "dep:thiserror", "dep:tokio"]
+control-mode = ["dep:tempfile"]
+# The derive writes `impl Filterable`, which does not exist without `query`.
+derive = ["libtmux-core/derive", "query"]
+# Recording tmux work before doing it. No new dependencies: it is opt-in
+# because it is API surface a caller who only dispatches commands never needs.
+plan = ["libtmux-core/plan"]
+query = ["libtmux-core/query"]
+# Describe serde's plan and portable-filter wire grammars without making schema
+# generation part of the ordinary serialization feature.
+schema = ["dep:schemars", "dep:serde_json", "libtmux-core/schema", "serde"]
+serde = ["dep:serde", "libtmux-core/serde"]
+test-support = ["dep:tempfile", "rustix?/fs", "rustix?/net"]
+tracing = ["dep:tracing"]
+# Exposes internal parsers to a fuzzer. Not a supported API, not in
+# `full`, and nothing but `fuzz/` turns it on.
+unstable-fuzzing = ["libtmux-core/unstable-fuzzing", "control-mode", "query", "serde"]
+# Everything a caller might reach for, so a preset replaces remembering the
+# list. `test-support` is deliberately absent: it belongs to a dev-dependency,
+# not to a build of the library.
 full = ["blocking", "tokio", "control-mode", "derive", "plan", "query", "schema", "serde", "tracing"]
 
 [dependencies]
-libtmux-blocking = { workspace = true, optional = true }
+futures-core = { version = "0.3", optional = true }
+getrandom = { version = "0.3", optional = true }
 libtmux-core.workspace = true
-libtmux-tokio = { workspace = true, optional = true }
+rustix = { version = "1.1.4", optional = true, features = ["process"] }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+tempfile = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
+# Every Tokio feature the client needs is named here. A `tokio?/feature`
+# forward in another feature would put Tokio in a blocking caller's lockfile.
+tokio = { workspace = true, optional = true, features = ["io-util", "macros", "process", "rt", "signal", "sync", "time"] }
+tracing = { version = "0.1.36", optional = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+libtmux-core = { workspace = true, features = ["conformance"] }
+criterion = { version = "0.7.0", features = ["async_tokio"] }
+futures-core = "0.3"
+jsonschema.workspace = true
+# The sandbox runner test inspects processes whatever driver is selected.
+rustix = { version = "1.1.4", features = ["fs", "process"] }
+serde_json.workspace = true
+static_assertions = "1.1.0"
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio-stream = "0.1.19"
+tracing-subscriber = "0.3.23"
 
-[[test]]
-name = "format_output"
-required-features = ["blocking", "tokio", "test-support"]
+[[example]]
+name = "inspect"
+required-features = ["tokio"]
+
+[[example]]
+name = "scratch"
+required-features = ["tokio"]
+
+# An example needs a `main`, so it is skipped by cargo rather than emptied by
+# a file-level cfg the way the test binaries are.
+[[example]]
+name = "find"
+required-features = ["tokio", "query"]
+
+[[example]]
+name = "api_construction"
+required-features = ["tokio"]
+
+[[example]]
+name = "api_listings"
+required-features = ["tokio"]
+
+[[example]]
+name = "api_creation"
+required-features = ["tokio"]
+
+[[example]]
+name = "api_query"
+required-features = ["tokio", "query"]
+
+[[example]]
+name = "api_cardinality"
+required-features = ["tokio", "query"]
+
+[[example]]
+name = "api_input"
+required-features = ["tokio"]
+
+[[example]]
+name = "api_capture"
+required-features = ["tokio"]
+
+[[example]]
+name = "sweep"
+required-features = ["tokio", "test-support"]
+
+[[example]]
+name = "watch"
+required-features = ["tokio", "control-mode"]
+
+[[example]]
+name = "matrix"
+required-features = ["tokio", "plan", "control-mode", "query"]
+
+[[example]]
+name = "orchestrate"
+required-features = ["tokio"]
+
+[[example]]
+name = "recover"
+required-features = ["tokio"]
 
 [[example]]
 name = "api_mixed"
@@ -76,6 +190,101 @@ required-features = ["blocking", "control-mode"]
 [[example]]
 name = "shared_window"
 required-features = ["blocking"]
+
+# Each driver's tests need that driver. Cargo skips a target whose features
+# are off rather than failing the build of the others.
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "tokio_integration"
+path = "tests/tokio_integration/main.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "blocking_window_links"
+path = "tests/blocking_window_links.rs"
+required-features = ["blocking", "test-support"]
+
+[[test]]
+name = "format_output"
+path = "tests/format_output.rs"
+required-features = ["blocking", "tokio", "test-support"]
+
+[[test]]
+name = "command_budget"
+path = "tests/command_budget.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "daemon_version_check"
+path = "tests/daemon_version_check.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "filter_derive"
+path = "tests/filter_derive.rs"
+required-features = ["tokio", "derive"]
+
+[[test]]
+name = "filter_serde"
+path = "tests/filter_serde.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "instrumentation"
+path = "tests/instrumentation.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "optional_features"
+path = "tests/optional_features.rs"
+required-features = ["tokio", "test-support"]
+
+[[test]]
+name = "parked_channels"
+path = "tests/parked_channels.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "sandbox_canary"
+path = "tests/sandbox_canary.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "sandbox_runner"
+path = "tests/sandbox_runner.rs"
+
+[[test]]
+name = "server_command"
+path = "tests/server_command.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "shared_operations"
+path = "tests/shared_operations.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "socket_selection"
+path = "tests/socket_selection.rs"
+required-features = ["tokio"]
+
+[[test]]
+name = "test_server"
+path = "tests/test_server.rs"
+required-features = ["tokio"]
+
+[[bench]]
+name = "hierarchy"
+harness = false
+required-features = ["tokio", "test-support"]
+
+[[bench]]
+name = "waits"
+harness = false
+required-features = ["tokio", "test-support", "control-mode"]
 
 [package.metadata.docs.rs]
 all-features = true

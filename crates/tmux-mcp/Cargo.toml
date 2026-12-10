@@ -31,7 +31,7 @@ include = [
 
 [dependencies]
 getrandom = "0.4"
-libtmux-tokio = { workspace = true, features = ["control-mode", "query", "schema"] }
+libtmux = { workspace = true, features = ["tokio", "control-mode", "query", "schema"] }
 regex = "1.13"
 rmcp = { version = "3.9", features = ["server", "macros", "transport-io"] }
 schemars.workspace = true
@@ -43,7 +43,7 @@ tokio-util = "0.7"
 [dev-dependencies]
 tempfile.workspace = true
 jsonschema.workspace = true
-libtmux-tokio = { workspace = true, features = ["control-mode", "query", "schema", "test-support"] }
+libtmux = { workspace = true, features = ["tokio", "control-mode", "query", "schema", "test-support"] }
 rmcp = { version = "3.9", features = ["server", "client", "macros", "transport-io"] }
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "time"] }
 

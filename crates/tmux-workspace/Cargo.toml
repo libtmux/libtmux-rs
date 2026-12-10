@@ -32,8 +32,7 @@ include = [
 ]
 
 [dependencies]
-libtmux-core = { workspace = true, features = ["plan"] }
-libtmux-tokio = { workspace = true, features = ["plan", "query"] }
+libtmux = { workspace = true, features = ["tokio", "plan", "query"] }
 thiserror.workspace = true
 yaml-rust2 = "0.13.0"
 clap = { version = "4.6.6", optional = true, features = ["env", "string"] }
@@ -65,7 +64,7 @@ path = "src/main.rs"
 required-features = ["cli"]
 
 [dev-dependencies]
-libtmux-tokio = { workspace = true, features = ["control-mode", "derive", "test-support"] }
+libtmux = { workspace = true, features = ["tokio", "control-mode", "derive", "test-support"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 

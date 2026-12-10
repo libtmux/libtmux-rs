@@ -2,8 +2,8 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Session, SplitDirection, Window};
+use libtmux::tokio::test::TestServer;
+use libtmux::tokio::{Session, SplitDirection, Window};
 use serde_json::{Value, json};
 use tmux_mcp::TmuxTools;
 

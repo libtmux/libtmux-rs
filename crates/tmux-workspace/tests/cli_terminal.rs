@@ -80,7 +80,7 @@ async fn terminal_fixture_resolves_tmux_from_path() {
 }
 
 async fn terminal_case(action: &str, append: bool, tostop: bool) -> serde_json::Value {
-    let guard = libtmux_tokio::test::TestServer::new().await.unwrap();
+    let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
     let helper = directory.path().join("terminal_lifecycle.py");
     std::fs::write(&helper, include_str!("fixtures/terminal_lifecycle.py")).unwrap();

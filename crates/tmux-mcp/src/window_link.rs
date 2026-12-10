@@ -1,6 +1,6 @@
 //! The saved placement a window selection or move addresses.
 
-use libtmux_tokio::{ServerGeneration, SessionId, Window, WindowId, WindowLink};
+use libtmux::tokio::{ServerGeneration, SessionId, Window, WindowId, WindowLink};
 use serde::{Deserialize, Serialize};
 
 use crate::TmuxTools;
@@ -132,10 +132,12 @@ impl TmuxTools {
             let snapshot = link.snapshot();
             let found = snapshot.window().generation();
             if found != generation {
-                return Err(tmux_error(&libtmux_tokio::Error::ServerGenerationChanged {
-                    expected: generation,
-                    found,
-                }));
+                return Err(tmux_error(
+                    &libtmux::tokio::Error::ServerGenerationChanged {
+                        expected: generation,
+                        found,
+                    },
+                ));
             }
             if snapshot.window().id() == window {
                 window_exists = true;
