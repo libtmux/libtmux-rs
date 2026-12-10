@@ -862,7 +862,7 @@ async fn build(
                 effects.record_creation(server, created);
             } else {
                 effects.unknown_creation =
-                    error.operation_effect() == Some(libtmux_core::Effect::Unknown);
+                    error.operation_effect() == Some(libtmux::Effect::Unknown);
             }
         })?;
         effects.record_creation(server, &receipt);
@@ -1467,11 +1467,11 @@ pub(super) async fn capture(session: &Session) -> Result<Value> {
     Ok(value)
 }
 
-fn option_value(value: libtmux_core::options::OptionValue) -> Value {
+fn option_value(value: libtmux::options::OptionValue) -> Value {
     match value {
-        libtmux_core::options::OptionValue::Flag(value) => json!(value),
-        libtmux_core::options::OptionValue::Number(value) => json!(value),
-        libtmux_core::options::OptionValue::Text(value) => json!(value.to_string_lossy()),
+        libtmux::options::OptionValue::Flag(value) => json!(value),
+        libtmux::options::OptionValue::Number(value) => json!(value),
+        libtmux::options::OptionValue::Text(value) => json!(value.to_string_lossy()),
         _ => Value::Null,
     }
 }

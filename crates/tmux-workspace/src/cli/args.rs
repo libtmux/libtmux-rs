@@ -828,7 +828,7 @@ mod tests {
         // no crate of this package, so they are read only where the
         // repository is: inside it, they have to be there.
         if manifest.join("../../Cargo.toml").is_file() {
-            for name in ["../../README.md", "../libtmux-tokio/README.md"] {
+            for name in ["../../README.md", "../libtmux/docs/tokio.md"] {
                 let markdown = std::fs::read_to_string(manifest.join(name)).unwrap();
                 documents.push((name, markdown));
             }

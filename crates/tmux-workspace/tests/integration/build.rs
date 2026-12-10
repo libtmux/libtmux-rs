@@ -274,10 +274,7 @@ async fn an_unconfirmed_build_does_not_adopt_an_existing_session() {
         panic!("a missing receipt must preserve its creation uncertainty: {message}");
     };
     assert_eq!(name, "taken");
-    assert_eq!(
-        source.operation_effect(),
-        Some(libtmux_core::Effect::Unknown)
-    );
+    assert_eq!(source.operation_effect(), Some(libtmux::Effect::Unknown));
     assert!(source.creation_receipt().is_none());
     assert!(!source.is_transient());
     assert!(message.contains("taken") && message.contains("inspect the server"));

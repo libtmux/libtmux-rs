@@ -20,6 +20,15 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- **Breaking.** `TmuxTools::new` and `TmuxTools::builder` take a
+  `libtmux::tokio::Server` in place of a `libtmux_tokio::Server`, and the
+  package depends on `libtmux` with its `tokio` feature rather than on
+  `libtmux-tokio`. An application that embeds `tmux-mcp` replaces its
+  `libtmux-tokio` dependency with `libtmux`, features `["tokio"]`. The
+  `tmux-mcp` command and its tools behave as before.
+
 ## 0.2.0 - 2026-12-06
 
 ### Fixed

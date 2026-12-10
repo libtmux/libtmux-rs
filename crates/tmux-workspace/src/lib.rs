@@ -9,12 +9,12 @@ pub use freeze::freeze;
 
 use std::path::Path;
 
-use libtmux::tokio::{CreatedSession, Server, Session};
-use libtmux_core::plan::{
+use libtmux::plan::{
     KillWindow, NewSession, NewWindow, OperationReport, OperationValue, PaneSlot, Pause, Plan,
     Planner, SelectLayout, SelectPane, SelectWindow, SendKeys, SessionSlot, SetEnvironment,
     SetOption, Slot, SplitWindow, WindowSlot,
 };
+use libtmux::tokio::{CreatedSession, Server, Session};
 
 /// A failure while building a workspace.
 ///
@@ -353,7 +353,7 @@ impl<'server> WorkspaceBuilder<'server> {
         }
         .cloned();
         let result = result.map_err(|source| {
-            if source.operation_effect() == Some(libtmux_core::Effect::Unknown)
+            if source.operation_effect() == Some(libtmux::Effect::Unknown)
                 && source.creation_receipt().is_none()
                 && !matches!(&source, libtmux::tokio::Error::PlanInterrupted { .. })
             {

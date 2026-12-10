@@ -685,10 +685,11 @@ This crate: the `tmux-mcp` command a client launches, and the library behind
 it. [`TmuxTools`] is the tool surface, and [`Selection`] is the toolset
 choice.
 
-### [`libtmux-tokio`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio): the client under it
+### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux): the client under it
 
-The async tmux client and object model that every tool calls. [Its
-README][libtmux-guide] covers filtering, waiting, and control mode.
+The async tmux client and object model that every tool calls, in
+`libtmux::tokio`. [Its Tokio guide][libtmux-guide] covers filtering, waiting,
+and control mode.
 
 ### [`tmux-workspace`](https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-workspace): sessions to inspect
 
@@ -777,7 +778,7 @@ or [MIT license](LICENSE-MIT) at your option.
 [example-refused]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/examples/refused.rs
 [example-readonly]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/examples/readonly.rs
 [example-budget]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/examples/budget.rs
-[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/README.md
+[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md
 [workspace-agent]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-workspace/README.md#let-an-agent-watch-it
 [toolset-inspect]: https://libtmux.org/en/rs/latest/mcp/topics/tool-selection/#toolsets-inspect
 [toolset-manage]: https://libtmux.org/en/rs/latest/mcp/topics/tool-selection/#toolsets-manage

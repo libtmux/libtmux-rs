@@ -16,6 +16,15 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- **Breaking.** `WorkspaceBuilder`, `freeze` and `BuildError` take and
+  return `libtmux::tokio` types (`Server`, `Session`, `Error`) in place of
+  the `libtmux-tokio` ones, and the package depends on `libtmux` with its
+  `tokio` feature rather than on `libtmux-tokio` and `libtmux-core`. Replace
+  the `libtmux-tokio` dependency with `libtmux`, features `["tokio"]`, and
+  import from `libtmux::tokio`. The `tmux-workspace` command behaves as before.
+
 ## 0.2.0 - 2026-12-06
 
 No entries for `tmux-workspace`.

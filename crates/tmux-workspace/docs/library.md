@@ -1,5 +1,5 @@
 Build tmux workspaces from [tmuxp](https://tmuxp.git-pull.com/)-style YAML,
-using [libtmux-tokio](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio).
+using [libtmux](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux).
 
 The package also ships the `tmux-workspace` command, a native tmuxp.
 Run `cargo install tmux-workspace --locked`. See its
@@ -33,7 +33,7 @@ Each example kills only the session it creates.
 Freeze a session back into one. This example scopes a temporary session:
 
 ```rust
-use libtmux_tokio::{NewSession, Server};
+use libtmux::tokio::{NewSession, Server};
 use tmux_workspace::{Workspace, freeze};
 
 #[tokio::main]
@@ -62,7 +62,7 @@ running, not the command someone typed to start it.
 Build it:
 
 ```rust
-use libtmux_tokio::{Error, Server};
+use libtmux::tokio::{Error, Server};
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
 #[tokio::main]
@@ -112,7 +112,7 @@ plan's steps, build, and freeze the result back to YAML.
 count it, or decide against it. This program needs no runtime or daemon:
 
 ```rust
-use libtmux_tokio::Server;
+use libtmux::tokio::Server;
 use tmux_workspace::{Workspace, WorkspaceBuilder};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -151,7 +151,8 @@ where tmuxp's behaviour is surprising:
   so the next one is typed onto the same line. A pane's `enter: false` covers
   its `shell_command_before` commands, which are typed first.
 - `sleep_before` and `sleep_after` hold the same way, and are waited for in
-  tmux: each is a `libtmux_tokio::plan::Pause` between the commands it separates.
+  tmux: each is a `libtmux::tokio::plan::Pause` between the commands it
+  separates.
 - `~` and `$NAME` or `${NAME}` expand from the loading process's environment
   in names, start directories, and `environment` and option values. An unset
   variable stays as written, and there is no escape: a frozen name holding
@@ -221,7 +222,7 @@ Add the library dependencies to `Cargo.toml`.
 ```toml
 [dependencies]
 tmux-workspace = { version = "0.2.0", default-features = false }
-libtmux-tokio = "0.2.0"
+libtmux = { version = "0.2.0", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
