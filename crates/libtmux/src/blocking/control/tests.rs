@@ -130,13 +130,18 @@ fn native_attachment_keeps_session_environment() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "control::tests::native_attachment_keeps_session_environment",
+                "blocking::control::tests::native_attachment_keeps_session_environment",
             ])
             .env(VARIABLE, "caller")
             .env_remove(ABSENT)
             .output()
             .unwrap();
         assert!(output.status.success(), "controlled attachment: {output:?}");
+        // A renamed test matches nothing and still exits 0.
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed"),
+            "controlled attachment ran: {output:?}"
+        );
         return;
     }
 

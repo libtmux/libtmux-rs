@@ -840,7 +840,7 @@ mod tests {
 
     const CAPTURE_CHILD_ENV: &str = "LIBTMUX_RS_CAPTURE_CONTEXT_CHILD";
     const CAPTURE_CHILD_TEST: &str =
-        "internal::core::tests::captured_fallback_ignores_generic_tmpdir_child";
+        "tokio::internal::core::tests::captured_fallback_ignores_generic_tmpdir_child";
 
     #[test]
     fn captured_fallback_ignores_generic_tmpdir_child() {
@@ -862,15 +862,20 @@ mod tests {
     #[test]
     fn captured_fallback_is_independent_of_generic_tmpdir() {
         let directory = tempfile::tempdir().expect("temporary directory");
-        let status = process::Command::new(std::env::current_exe().expect("test executable"))
+        let output = process::Command::new(std::env::current_exe().expect("test executable"))
             .arg("--exact")
             .arg(CAPTURE_CHILD_TEST)
             .arg("--nocapture")
             .env(CAPTURE_CHILD_ENV, "1")
             .env("TMPDIR", directory.path())
-            .status()
+            .output()
             .expect("capture helper starts");
-        assert!(status.success(), "capture helper succeeds");
+        assert!(output.status.success(), "capture helper succeeds");
+        // A renamed helper matches no test and still exits 0.
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed"),
+            "the helper ran: {output:?}"
+        );
     }
 
     fn context(

@@ -423,18 +423,26 @@ fn containment_failure_cannot_rearm_a_reaped_leader() {
     }
 
     let executable = std::env::current_exe().expect("test executable path is available");
-    let status = ProcessCommand::new("sh")
+    let output = ProcessCommand::new("sh")
         .arg("-c")
         .arg(
             "ulimit -n 64; exec \"$1\" --exact \
-                 test::tests::containment_failure_cannot_rearm_a_reaped_leader --nocapture",
+                 blocking::test::tests::containment_failure_cannot_rearm_a_reaped_leader --nocapture",
         )
         .arg("sh")
         .arg(executable)
         .env(CONTAINMENT_FAILURE_CHILD, "1")
-        .status()
+        .output()
         .expect("isolated containment-failure test starts");
-    assert!(status.success(), "isolated containment-failure test passes");
+    assert!(
+        output.status.success(),
+        "isolated containment-failure test passes"
+    );
+    // A renamed test matches nothing and still exits 0.
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed"),
+        "the isolated test ran: {output:?}"
+    );
 }
 
 #[cfg(target_os = "linux")]

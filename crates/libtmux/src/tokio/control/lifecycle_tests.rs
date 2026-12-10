@@ -26,7 +26,7 @@ use crate::tokio::{Command, Error, ErrorKind, Server, SessionId};
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(1);
-const HELPER: &str = "control::lifecycle_tests::control_process_helper";
+const HELPER: &str = "tokio::control::lifecycle_tests::control_process_helper";
 
 fn session() -> SessionId {
     "$1".parse().unwrap()

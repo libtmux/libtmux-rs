@@ -28,7 +28,7 @@ use crate::tokio::internal::process::LaunchContext;
 use crate::tokio::{Command, DispatchLimits, Error};
 
 const CHILD_ENV: &str = "LIBTMUX_RS_TEST_CHILD";
-const CHILD_TEST: &str = "internal::subprocess::tests::child_helper";
+const CHILD_TEST: &str = "tokio::internal::subprocess::tests::child_helper";
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// How long a poll loop waits before looking again.

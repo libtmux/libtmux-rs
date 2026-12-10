@@ -587,12 +587,17 @@ fn snapshots_preserve_non_ascii_session_names_in_the_c_locale() {
         let output = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
-                "native_contracts::snapshots_preserve_non_ascii_session_names_in_the_c_locale",
+                "blocking::native_contracts::snapshots_preserve_non_ascii_session_names_in_the_c_locale",
             ])
             .env("LC_ALL", "C")
             .output()
             .unwrap();
         assert!(output.status.success(), "C-locale snapshot: {output:?}");
+        // A renamed test matches nothing and still exits 0.
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed"),
+            "C-locale snapshot ran: {output:?}"
+        );
         return;
     }
 
