@@ -102,9 +102,7 @@ def refusal_steps(
         }
         return [
             Step(
-                cargo_test(
-                    "libtmux-tokio", "--test", "daemon_version_check", "--", "--test-threads=1"
-                ),
+                cargo_test("libtmux", "--test", "daemon_version_check", "--", "--test-threads=1"),
                 env,
             ),
             Step(
@@ -145,7 +143,7 @@ def refusal_steps(
         return [
             Step(
                 cargo_test(
-                    "libtmux-tokio",
+                    "libtmux",
                     "--test",
                     "daemon_version_check",
                     "real_tmux_compat_pre_probe_",
@@ -162,9 +160,7 @@ def refusal_steps(
     if contract == "reject-boundary":
         return [
             Step(
-                cargo_test(
-                    "libtmux-tokio", "--test", "daemon_version_check", "--", "--test-threads=1"
-                ),
+                cargo_test("libtmux", "--test", "daemon_version_check", "--", "--test-threads=1"),
                 {
                     "LIBTMUX_TEST_BOUNDARY_TMUX": binary,
                     "LIBTMUX_REQUIRE_NATIVE": "LIBTMUX_TEST_BOUNDARY_TMUX",
@@ -174,9 +170,7 @@ def refusal_steps(
     if contract == "feature-boundary":
         return [
             Step(
-                cargo_test(
-                    "libtmux-tokio", "--test", "optional_features", "--", "--test-threads=1"
-                ),
+                cargo_test("libtmux", "--test", "optional_features", "--", "--test-threads=1"),
                 {
                     "LIBTMUX_REQUIRE_NATIVE": (
                         "LIBTMUX_TEST_BROKEN_BREAK_TMUX,"
@@ -189,7 +183,7 @@ def refusal_steps(
             ),
             Step(
                 cargo_test(
-                    "libtmux-blocking",
+                    "libtmux",
                     "--lib",
                     "managed_control_accepts_a_compatible_client_older_than_the_daemon_floor",
                 ),
@@ -379,7 +373,7 @@ class Harness:
             self.run_step(
                 Step(
                     cargo_test(
-                        "libtmux-tokio",
+                        "libtmux",
                         "--test",
                         "daemon_version_check",
                         "real_tmux_compat_minimum_daemon_accepts_newer_clients",
@@ -401,7 +395,7 @@ class Harness:
                 "PATH": f"{self.install_prefix(tag) / 'bin'}{os.pathsep}{os.environ['PATH']}",
             }
             for package, target, name in (
-                ("libtmux-tokio", "daemon_version_check", "real_tmux_compat_capability_discovery"),
+                ("libtmux", "daemon_version_check", "real_tmux_compat_capability_discovery"),
                 ("tmux-mcp", "protocol", "daemon_capability_tool_"),
             ):
                 self.run_step(
@@ -446,7 +440,7 @@ class Harness:
             "test",
             "--locked",
             "--package",
-            "libtmux-tokio",
+            "libtmux",
             "--lib",
             "--all-features",
         ]

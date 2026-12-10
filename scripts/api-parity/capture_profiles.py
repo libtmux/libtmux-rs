@@ -7,6 +7,9 @@
 
 Run from the workspace root with an output directory outside the checkout:
     uv run scripts/api-parity/capture_profiles.py /tmp/libtmux-api-profiles
+
+Each profile builds `libtmux` once with both native clients on, so the capture
+holds a `libtmux::blocking` and a `libtmux::tokio` subtree to compare.
 """
 
 from __future__ import annotations
@@ -17,80 +20,63 @@ import os
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
-
-def profiles(packages: tuple[str, ...]) -> list[tuple[str, bool, list[str]]]:
-    """Cover the shipping presets, individual features and joint control plans."""
-    features: set[str] = set()
-    for package in packages:
-        with (Path("crates") / package / "Cargo.toml").open("rb") as manifest:
-            features.update(tomllib.load(manifest)["features"])
-    return [
-        ("no-default", False, []),
-        ("default", True, []),
-        *((feature, False, [feature]) for feature in sorted(features - {"default"})),
-        ("control-plan", False, ["control-mode", "plan"]),
-        ("all", False, sorted(features - {"default"})),
-    ]
+import profiles
 
 
 def capture(destination: Path) -> None:
-    packages = ("libtmux-blocking", "libtmux-tokio")
+    root = Path.cwd()
     target = Path(os.environ.get("CARGO_TARGET_DIR", "target")).resolve()
     compiler = subprocess.check_output(["rustc", "+nightly", "-vV"], text=True)
     host = next(
         line.removeprefix("host: ") for line in compiler.splitlines() if line.startswith("host: ")
     )
     records = []
-    for name, defaults, features in profiles(packages):
+    for name, (defaults, features) in sorted(profiles.required_profiles(root).items()):
         folder = destination / name
         folder.mkdir(parents=True, exist_ok=True)
-        drivers = {}
-        for package in packages:
+        if name == "all":
+            flags = ["--all-features"]
+        else:
             flags = [] if defaults else ["--no-default-features"]
-            if name == "all":
-                flags = ["--all-features"]
-            elif features:
-                flags.extend(["--features", ",".join(features)])
+            flags.extend(["--features", ",".join(sorted(features))])
+        subprocess.run(
+            [
+                "cargo",
+                "+nightly",
+                "rustdoc",
+                "--locked",
+                "-j1",
+                "-p",
+                profiles.FACADE,
+                "--lib",
+                *flags,
+                "--",
+                "-Zunstable-options",
+                "--output-format",
+                "json",
+                "--document-hidden-items",
+            ],
+            check=True,
+        )
+        doc = folder / f"{profiles.FACADE}.json"
+        ledger = folder / f"{profiles.FACADE}.txt"
+        shutil.copyfile(target / "doc" / f"{profiles.FACADE}.json", doc)
+        with ledger.open("w") as output:
             subprocess.run(
-                [
-                    "cargo",
-                    "+nightly",
-                    "rustdoc",
-                    "--locked",
-                    "-j1",
-                    "-p",
-                    package,
-                    "--lib",
-                    *flags,
-                    "--",
-                    "-Zunstable-options",
-                    "--output-format",
-                    "json",
-                    "--document-hidden-items",
-                ],
+                [sys.executable, "scripts/public-api/public_api.py", str(doc)],
+                stdout=output,
                 check=True,
             )
-            side = package.removeprefix("libtmux-")
-            doc = folder / f"{side}.json"
-            ledger = folder / f"{side}.txt"
-            shutil.copyfile(target / "doc" / (package.replace("-", "_") + ".json"), doc)
-            with ledger.open("w") as output:
-                subprocess.run(
-                    [sys.executable, "scripts/public-api/public_api.py", str(doc)],
-                    stdout=output,
-                    check=True,
-                )
-            drivers[package] = {"ledger": str(ledger), "rustdoc": str(doc)}
         records.append(
             {
                 "name": name,
                 "default_features": defaults,
-                "features": features,
+                "features": sorted(features),
                 "target": host,
-                "drivers": drivers,
+                "ledger": str(ledger),
+                "rustdoc": str(doc),
             }
         )
     (destination / "captures.json").write_text(json.dumps({"profiles": records}, indent=2) + "\n")

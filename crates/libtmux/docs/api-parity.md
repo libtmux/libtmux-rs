@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 677/677 (100%). Full declared coverage
+All-feature Tokio declarations covered: 678/678 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -19,19 +19,19 @@ labels and the runtime namespace, resolves shared Cargo aliases, and
 automatically permits only async fn versus fn. Closure and iteration differences
 need individual positive mappings.
 
-| Package | Public records |
+| Inventory scope | Public records |
 | --- | ---: |
 | `libtmux-core` | 3056 |
-| `libtmux-blocking` | 748 |
-| `libtmux-tokio` | 677 |
-| `libtmux` | 86 |
+| `libtmux` | 125 |
+| `libtmux::blocking` | 748 |
+| `libtmux::tokio` | 678 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
-| declaration-difference | 7 |
-| matching | 404 |
+| declaration-difference | 6 |
+| matching | 406 |
 | missing-blocking | 2 |
-| missing-tokio | 73 |
+| missing-tokio | 72 |
 | runtime-async-only | 264 |
 
 Raw missing paths can represent different runtime interfaces or additional
@@ -40,10 +40,10 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 404 | 142 |
-| native-addition | 73 | 29 |
+| matching | 406 | 143 |
+| native-addition | 72 | 28 |
 | runtime-async-only | 264 | 264 |
-| verified-adapter | 9 | 6 |
+| verified-adapter | 8 | 6 |
 
 ## Object and workflow methods
 
@@ -55,7 +55,7 @@ obligations.
 
 | Owner | Blocking calls | Tokio calls | Same names | Shared core calls |
 | --- | ---: | ---: | ---: | ---: |
-| `Server` | 126 | 114 | 114 | 0 |
+| `Server` | 126 | 115 | 115 | 0 |
 | `Session` | 51 | 51 | 51 | 0 |
 | `Window` | 59 | 59 | 59 | 0 |
 | `Pane` | 77 | 77 | 77 | 0 |
@@ -78,15 +78,15 @@ counts that surface once.
 
 | Group | Shared core | Facade | Uncovered Tokio | Native additions | Different declarations |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| builders | 50 | 1 | 0 | 0 | 0 |
-| configuration-and-lifecycle | 30 | 0 | 0 | 27 | 0 |
-| control-and-streams | 285 | 1 | 0 | 34 | 0 |
+| builders | 50 | 3 | 0 | 0 | 0 |
+| configuration-and-lifecycle | 30 | 2 | 0 | 26 | 0 |
+| control-and-streams | 285 | 4 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 468 | 8 | 0 | 3 | 0 |
+| output-and-errors | 468 | 15 | 0 | 3 | 0 |
 | plans | 484 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
-| server-operations | 0 | 0 | 0 | 9 | 0 |
-| shared-and-other-types | 1207 | 60 | 0 | 0 | 0 |
+| server-operations | 0 | 1 | 0 | 9 | 0 |
+| shared-and-other-types | 1207 | 84 | 0 | 0 | 0 |
 | snapshots-and-identities | 180 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 
@@ -122,12 +122,6 @@ call/closure traits, all inputs, outputs, bounds and error types are identical.
 The native closure completes synchronously; after replacing only async
 call/closure traits, all inputs, outputs, bounds and error types are identical.
 
-### `filterable-derive-provider`
-
-Both derive entry points call the shared expander with the Cargo package that
-re-exports the macro. Packaged consumers verify both directions with renamed
-dependencies.
-
 ### `iteration-controlevents`
 
 The synchronous Iterator replaces the asynchronous Stream for the same concrete
@@ -150,36 +144,42 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 677 | 748 | 0 | 0 |
-| `control-mode` | 545 | 616 | 0 | 0 |
-| `control-plan` | 567 | 638 | 0 | 0 |
-| `default` | 530 | 568 | 0 | 0 |
-| `derive` | 531 | 569 | 0 | 0 |
-| `full` | 605 | 676 | 0 | 0 |
-| `no-default` | 493 | 531 | 0 | 0 |
-| `plan` | 514 | 552 | 0 | 0 |
-| `query` | 530 | 568 | 0 | 0 |
-| `schema` | 493 | 531 | 0 | 0 |
-| `serde` | 493 | 531 | 0 | 0 |
-| `test-support` | 564 | 602 | 0 | 0 |
-| `tracing` | 493 | 531 | 0 | 0 |
-| `unstable-fuzzing` | 582 | 653 | 0 | 0 |
+| `all` | 678 | 748 | 0 | 0 |
+| `control-mode` | 546 | 616 | 0 | 0 |
+| `control-plan` | 568 | 638 | 0 | 0 |
+| `default` | 531 | 568 | 0 | 0 |
+| `derive` | 532 | 569 | 0 | 0 |
+| `full` | 606 | 676 | 0 | 0 |
+| `no-default` | 494 | 531 | 0 | 0 |
+| `plan` | 515 | 552 | 0 | 0 |
+| `query` | 531 | 568 | 0 | 0 |
+| `schema` | 494 | 531 | 0 | 0 |
+| `serde` | 494 | 531 | 0 | 0 |
+| `test-support` | 565 | 602 | 0 | 0 |
+| `tracing` | 494 | 531 | 0 | 0 |
+| `unstable-fuzzing` | 583 | 653 | 0 | 0 |
 
 ## Feature routing and proof limits
 
-| Feature | Comparison |
+Both clients are modules of one package, so one manifest entry routes each
+feature to both. The compiled profiles above, not a comparison of two manifests,
+show whether a feature gates the same declarations in each client.
+
+| Feature | Enables |
 | --- | --- |
-| `control-mode` | present-both |
-| `default` | same-routing |
-| `derive` | same-routing |
-| `full` | same-routing |
-| `plan` | same-routing |
-| `query` | same-routing |
-| `schema` | present-both |
-| `serde` | present-both |
-| `test-support` | present-both |
-| `tracing` | same-routing |
-| `unstable-fuzzing` | same-routing |
+| `default` | `blocking`, `query` |
+| `blocking` | `dep:getrandom`, `dep:rustix`, `dep:thiserror`, `rustix/event`, `rustix/fs` |
+| `tokio` | `dep:futures-core`, `dep:getrandom`, `dep:rustix`, `dep:thiserror`, `dep:tokio` |
+| `control-mode` | `dep:tempfile` |
+| `derive` | `libtmux-core/derive`, `query` |
+| `plan` | `libtmux-core/plan` |
+| `query` | `libtmux-core/query` |
+| `schema` | `dep:schemars`, `dep:serde_json`, `libtmux-core/schema`, `serde` |
+| `serde` | `dep:serde`, `libtmux-core/serde` |
+| `test-support` | `dep:tempfile`, `rustix?/fs`, `rustix?/net` |
+| `tracing` | `dep:tracing` |
+| `unstable-fuzzing` | `libtmux-core/unstable-fuzzing`, `control-mode`, `query`, `serde` |
+| `full` | `blocking`, `tokio`, `control-mode`, `derive`, `plan`, `query`, `schema`, `serde`, `tracing` |
 
 No declaration, feature-profile or associated-type proof gap remains in this
 captured scope. This is not a runtime behaviour verdict; lifecycle, byte,

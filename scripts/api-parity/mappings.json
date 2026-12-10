@@ -5,19 +5,19 @@
       "id": "closure-server-with-channel-lock",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux_blocking::Server::with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>"
+        "function libtmux::blocking::Server::with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "tokio": [
-        "function libtmux_tokio::Server::with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>"
+        "function libtmux::tokio::Server::with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/server/channels.rs",
+          "source": "crates/libtmux/src/blocking/server/channels.rs",
           "contains": "pub fn with_channel_lock"
         },
         {
-          "source": "crates/libtmux-tokio/src/server/channels.rs",
+          "source": "crates/libtmux/src/tokio/server/channels.rs",
           "contains": "pub async fn with_channel_lock"
         }
       ]
@@ -26,19 +26,19 @@
       "id": "closure-server-with-routed-control",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux_blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux_blocking::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>"
+        "function libtmux::blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "tokio": [
-        "function libtmux_tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux_tokio::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>"
+        "function libtmux::tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/server/operations.rs",
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
           "contains": "pub fn with_routed_control"
         },
         {
-          "source": "crates/libtmux-tokio/src/server/operations.rs",
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
           "contains": "pub async fn with_routed_control"
         }
       ]
@@ -47,19 +47,19 @@
       "id": "closure-server-with-session",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux_blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux_blocking::NewSession>, operation: impl FnOnce(&libtmux_blocking::Session) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>"
+        "function libtmux::blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "tokio": [
-        "function libtmux_tokio::Server::with_session: async fn<T, E>(&self, options: impl Into<libtmux_tokio::NewSession>, operation: impl AsyncFnOnce(&libtmux_tokio::Session) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>"
+        "function libtmux::tokio::Server::with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/server/operations.rs",
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
           "contains": "pub fn with_session"
         },
         {
-          "source": "crates/libtmux-tokio/src/server/operations.rs",
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
           "contains": "pub async fn with_session"
         }
       ]
@@ -68,19 +68,19 @@
       "id": "closure-session-with-window",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux_blocking::Session::with_window: fn<T, E>(&self, options: impl Into<libtmux_blocking::NewWindow>, operation: impl FnOnce(&libtmux_blocking::Window) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>"
+        "function libtmux::blocking::Session::with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "tokio": [
-        "function libtmux_tokio::Session::with_window: async fn<T, E>(&self, options: impl Into<libtmux_tokio::NewWindow>, operation: impl AsyncFnOnce(&libtmux_tokio::Window) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>"
+        "function libtmux::tokio::Session::with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/session.rs",
+          "source": "crates/libtmux/src/blocking/session.rs",
           "contains": "pub fn with_window"
         },
         {
-          "source": "crates/libtmux-tokio/src/session.rs",
+          "source": "crates/libtmux/src/tokio/session.rs",
           "contains": "pub async fn with_window"
         }
       ]
@@ -89,19 +89,19 @@
       "id": "closure-window-with-pane",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux_blocking::Window::with_pane: fn<T, E>(&self, options: impl Into<libtmux_blocking::SplitPane>, operation: impl FnOnce(&libtmux_blocking::Pane) -> Result<T, E>) -> Result<T, libtmux_blocking::ScopeError<T, E>>"
+        "function libtmux::blocking::Window::with_pane: fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "tokio": [
-        "function libtmux_tokio::Window::with_pane: async fn<T, E>(&self, options: impl Into<libtmux_tokio::SplitPane>, operation: impl AsyncFnOnce(&libtmux_tokio::Pane) -> Result<T, E>) -> Result<T, libtmux_tokio::ScopeError<T, E>>"
+        "function libtmux::tokio::Window::with_pane: async fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/window.rs",
+          "source": "crates/libtmux/src/blocking/window.rs",
           "contains": "pub fn with_pane"
         },
         {
-          "source": "crates/libtmux-tokio/src/window.rs",
+          "source": "crates/libtmux/src/tokio/window.rs",
           "contains": "pub async fn with_pane"
         }
       ]
@@ -110,19 +110,19 @@
       "id": "closure-test-retry-until",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux_blocking::test::retry_until: fn(within: std::time::Duration, condition: impl FnMut() -> bool) -> Result<(), libtmux_blocking::test::RetryTimeout>"
+        "function libtmux::blocking::test::retry_until: fn(within: std::time::Duration, condition: impl FnMut() -> bool) -> Result<(), libtmux::blocking::test::RetryTimeout>"
       ],
       "tokio": [
-        "function libtmux_tokio::test::retry_until: async fn(within: std::time::Duration, condition: impl AsyncFnMut() -> bool) -> Result<(), libtmux_tokio::test::RetryTimeout>"
+        "function libtmux::tokio::test::retry_until: async fn(within: std::time::Duration, condition: impl AsyncFnMut() -> bool) -> Result<(), libtmux::tokio::test::RetryTimeout>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/test.rs",
+          "source": "crates/libtmux/src/blocking/test.rs",
           "contains": "pub fn retry_until"
         },
         {
-          "source": "crates/libtmux-tokio/src/test.rs",
+          "source": "crates/libtmux/src/tokio/test.rs",
           "contains": "pub async fn retry_until"
         }
       ]
@@ -131,19 +131,19 @@
       "id": "iteration-controlevents",
       "kind": "iteration-adapter",
       "blocking": [
-        "impl Iterator for libtmux_blocking::control::ControlEvents"
+        "impl Iterator for libtmux::blocking::control::ControlEvents"
       ],
       "tokio": [
-        "impl Stream for libtmux_tokio::control::ControlEvents"
+        "impl Stream for libtmux::tokio::control::ControlEvents"
       ],
       "reason": "The synchronous Iterator replaces the asynchronous Stream for the same concrete receiver. Compiled associated Item payloads and errors must match in every captured feature profile.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/control.rs",
+          "source": "crates/libtmux/src/blocking/control.rs",
           "contains": "impl Iterator for ControlEvents"
         },
         {
-          "source": "crates/libtmux-tokio/src/control.rs",
+          "source": "crates/libtmux/src/tokio/control.rs",
           "contains": "impl Stream for ControlEvents"
         }
       ]
@@ -152,45 +152,20 @@
       "id": "iteration-paneoutput",
       "kind": "iteration-adapter",
       "blocking": [
-        "impl Iterator for libtmux_blocking::control::PaneOutput"
+        "impl Iterator for libtmux::blocking::control::PaneOutput"
       ],
       "tokio": [
-        "impl Stream for libtmux_tokio::control::PaneOutput"
+        "impl Stream for libtmux::tokio::control::PaneOutput"
       ],
       "reason": "The synchronous Iterator replaces the asynchronous Stream for the same concrete receiver. Compiled associated Item payloads and errors must match in every captured feature profile.",
       "evidence": [
         {
-          "source": "crates/libtmux-blocking/src/control/output.rs",
+          "source": "crates/libtmux/src/blocking/control/output.rs",
           "contains": "impl Iterator for PaneOutput"
         },
         {
-          "source": "crates/libtmux-tokio/src/control.rs",
+          "source": "crates/libtmux/src/tokio/control.rs",
           "contains": "impl Stream for PaneOutput"
-        }
-      ]
-    },
-    {
-      "id": "filterable-derive-provider",
-      "kind": "derive-provider",
-      "blocking": [
-        "proc_macro libtmux_blocking::Filterable = libtmux_macros::BlockingFilterable"
-      ],
-      "tokio": [
-        "proc_macro libtmux_tokio::Filterable = libtmux_macros::TokioFilterable"
-      ],
-      "reason": "Both derive entry points call the shared expander with the Cargo package that re-exports the macro. Packaged consumers verify both directions with renamed dependencies.",
-      "evidence": [
-        {
-          "source": "crates/libtmux-macros/src/lib.rs",
-          "contains": "derive(input, Some(\"libtmux-blocking\"))"
-        },
-        {
-          "source": "crates/libtmux-macros/src/lib.rs",
-          "contains": "derive(input, Some(\"libtmux-tokio\"))"
-        },
-        {
-          "source": "scripts/check-package-contents/installed_clients.py",
-          "contains": "def check_derive_readers("
         }
       ]
     }

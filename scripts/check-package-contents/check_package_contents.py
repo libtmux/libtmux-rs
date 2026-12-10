@@ -14,10 +14,11 @@ Lists each published crate's tarball with `cargo package --list` and checks it:
 - a shipped document tells a reader to depend on the version this tree has;
 - a relative link in a shipped document points at something else that ships;
 - `libtmux` carries no macro source, `libtmux-macros` does not depend on
-  `libtmux`, and `libtmux` without its default features has no optional
-  dependency.
+  `libtmux`, `libtmux` without its default features has no optional
+  dependency, and neither `libtmux-core` nor a blocking-only `libtmux` resolves
+  Tokio.
 
-`--build` first packages the seven crates with `cargo package --locked
+`--build` first packages the five crates with `cargo package --locked
 --all-features` into a fresh target directory, which `just package` runs.
 Cargo treats staged registry versions as immutable, so a fresh target keeps a
 same-version edit from reusing source an earlier run extracted. The package is
@@ -46,8 +47,6 @@ ROOT = Path(__file__).resolve().parents[2]
 CRATES = {
     "libtmux": "crates/libtmux",
     "libtmux-core": "crates/libtmux-core",
-    "libtmux-blocking": "crates/libtmux-blocking",
-    "libtmux-tokio": "crates/libtmux-tokio",
     "libtmux-macros": "crates/libtmux-macros",
     "tmux-mcp": "crates/tmux-mcp",
     "tmux-workspace": "crates/tmux-workspace",
@@ -56,8 +55,11 @@ CRATES = {
 # Each crate ships its own CHANGELOG.md, so a reader of the packaged crate has
 # the history of that crate.
 #
-# The `libtmux` front page links docs/design.md and names the examples, so both
-# ship or those references break for anyone reading the packaged crate. The MCP
+# The `libtmux` front page links docs/design.md and names the examples, and the
+# two driver guides are the module documentation of `libtmux::blocking` and
+# `libtmux::tokio`, so each ships or those references break for anyone reading
+# the packaged crate. A source file from each driver proves that both ship; the
+# schema and fixtures are what the Tokio filter tests read. The MCP
 # front page names its examples too, but its planning notes under docs/
 # deliberately do not ship: they are working material for this repository.
 #
@@ -73,12 +75,27 @@ REQUIRED = {
         "LICENSE-APACHE",
         "LICENSE-MIT",
         "README.md",
-        "docs/design.md",
         "docs/adr/0001-native-blocking-and-tokio.md",
+        "docs/blocking.md",
+        "docs/contracts.md",
+        "docs/design.md",
+        "docs/findings.md",
+        "docs/format-catalog.md",
+        "docs/tokio-design.md",
+        "docs/tokio.md",
+        "examples/*.rs",
         "examples/api_mixed.rs",
         "examples/api/manifest.json",
         "examples/api/consumer.toml",
+        "examples/api-tokio/README.md",
+        "examples/api-tokio/manifest.json",
+        "examples/api-tokio/consumer.toml",
         "libtmux-macros-README.md",
+        "schema/*.json",
+        "src/blocking/supervisor.rs",
+        "src/tokio/mod.rs",
+        "tests/fixtures/filter-v1/*.json",
+        "tests/fixtures/dialect-v1/*.json",
     ],
     "libtmux-core": [
         "CHANGELOG.md",
@@ -87,29 +104,6 @@ REQUIRED = {
         "README.md",
         "src/receipt.rs",
         "src/new_session.rs",
-    ],
-    "libtmux-blocking": [
-        "CHANGELOG.md",
-        "LICENSE-APACHE",
-        "LICENSE-MIT",
-        "README.md",
-        "src/supervisor.rs",
-    ],
-    "libtmux-tokio": [
-        "CHANGELOG.md",
-        "LICENSE-APACHE",
-        "LICENSE-MIT",
-        "README.md",
-        "docs/design.md",
-        "docs/findings.md",
-        "docs/format-catalog.md",
-        "examples/*.rs",
-        "examples/api/README.md",
-        "examples/api/manifest.json",
-        "examples/api/consumer.toml",
-        "schema/*.json",
-        "tests/fixtures/filter-v1/*.json",
-        "tests/fixtures/dialect-v1/*.json",
     ],
     "libtmux-macros": [
         "CHANGELOG.md",
@@ -146,7 +140,7 @@ MANIFEST_LINE = re.compile(CRATE_NAME + r'\s*=\s*(?:\{[^}]*version\s*=\s*)?"([^"
 CARGO_COMMAND = re.compile(r"\bcargo (?:\+[\w.-]+ )?(add|b?install) ([^\n`;&|]+)")
 LINK = re.compile(r"\]\(([^)]+)\)")
 JOINED_LINES = re.compile(r"\\\n\s*")
-SANDBOX_TEST = re.compile(r"^tests/sandbox_", re.MULTILINE)
+SANDBOX_TEST = re.compile(r"^tests/sandbox_.*\.rs$", re.MULTILINE)
 
 
 class ReaderDependency(NamedTuple):
@@ -319,7 +313,11 @@ def check_required(
 
 
 def check_sandbox_tests(listing: Iterable[str]) -> list[str]:
-    """The sandbox canary and runner tests assert a `.cargo/config.toml` a package does not have."""
+    """The sandbox canary and runner tests assert a `.cargo/config.toml` a package does not have.
+
+    `tests/sandbox_doctest.md` is not one of them: it is documentation that
+    the library includes, so it ships.
+    """
     shipped = [entry for entry in listing if SANDBOX_TEST.match(entry)]
     if not shipped:
         return []
@@ -358,6 +356,49 @@ def tree(*arguments: str) -> list[str]:
     return cargo("tree", "--locked", *arguments, "--prefix", "none").splitlines()
 
 
+def rows_with(rows: Iterable[str], prefixes: tuple[str, ...]) -> list[str]:
+    """The `cargo tree` rows for the named packages, as `name vX.Y.Z` lines."""
+    return [row for row in rows if row.startswith(prefixes)]
+
+
+def edge_problems(resolved: Mapping[str, Sequence[str]]) -> list[str]:
+    """What each resolved configuration may not contain, and what it has to.
+
+    `resolved` maps a label to the normal-edge rows Cargo printed for it. The
+    Tokio checks are not about the lockfile, which lists every optional
+    dependency, but about what a consumer of that configuration resolves, so a
+    forwarded `tokio?/feature` that wakes Tokio up in a blocking build shows
+    here. A configuration that must have Tokio proves the check can see it: a
+    changed row format would otherwise let every absence check pass.
+    """
+    problems = []
+    optional = ("serde v", "serde_core v", "serde_derive v", "libtmux-macros v")
+    for label in ("libtmux without default features",):
+        problems += [
+            f"{label} has normal edges to an optional dependency: {entry}"
+            for entry in rows_with(resolved[label], optional)
+        ]
+    for label in (
+        "libtmux-core",
+        "libtmux-core with all features",
+        "libtmux without default features",
+        "libtmux with default features",
+        "libtmux with only the blocking client",
+    ):
+        problems += [
+            f"{label} resolves Tokio: {entry}" for entry in rows_with(resolved[label], ("tokio v",))
+        ]
+    problems += [
+        f"libtmux with only the blocking client has query/regex dependency: {entry}"
+        for entry in rows_with(
+            resolved["libtmux with only the blocking client"], ("regex v", "caseless v")
+        )
+    ]
+    if not rows_with(resolved["libtmux with only the Tokio client"], ("tokio v",)):
+        problems.append("libtmux with only the Tokio client does not resolve Tokio")
+    return problems
+
+
 def check_edges() -> list[str]:
     """What the crates are allowed to depend on."""
     problems = []
@@ -367,28 +408,23 @@ def check_edges() -> list[str]:
         for entry in macros_edges
         if entry.startswith("libtmux v")
     ]
-    core_edges = tree("--package", "libtmux", "--no-default-features", "--edges", "normal")
-    optional = ("serde v", "serde_core v", "serde_derive v", "libtmux-macros v")
-    problems += [
-        f"libtmux default-free normal edges contain an optional dependency: {entry}"
-        for entry in core_edges
-        if entry.startswith(optional)
-    ]
-    blocking_edges = tree(
-        "--package",
-        "libtmux",
-        "--no-default-features",
-        "--features",
-        "blocking",
-        "--edges",
-        "normal",
-    )
-    problems += [
-        f"libtmux minimal blocking normal edges contain query/regex dependency: {entry}"
-        for entry in blocking_edges
-        if entry.startswith(("regex v", "caseless v"))
-    ]
-    return problems
+
+    def normal(*arguments: str) -> list[str]:
+        return tree(*arguments, "--edges", "normal")
+
+    resolved = {
+        "libtmux-core": normal("--package", "libtmux-core"),
+        "libtmux-core with all features": normal("--package", "libtmux-core", "--all-features"),
+        "libtmux with default features": normal("--package", "libtmux"),
+        "libtmux without default features": normal("--package", "libtmux", "--no-default-features"),
+        "libtmux with only the blocking client": normal(
+            "--package", "libtmux", "--no-default-features", "--features", "blocking"
+        ),
+        "libtmux with only the Tokio client": normal(
+            "--package", "libtmux", "--no-default-features", "--features", "tokio"
+        ),
+    }
+    return problems + edge_problems(resolved)
 
 
 def build_packages() -> int:
@@ -420,7 +456,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         problems += check_required(root, crate, listing, REQUIRED[crate])
         problems += check_versions(root, crate, listing, versions)
         problems += check_links(root, crate, listing)
-    problems += check_sandbox_tests(listings["libtmux-tokio"])
+    problems += check_sandbox_tests(listings["libtmux"])
     problems += [
         f"libtmux package contains macro source: {entry}"
         for entry in listings["libtmux"]

@@ -30,6 +30,10 @@ import json
 import re
 import sys
 
+# A client's items are recorded under its own module even when the crate root
+# re-exports them too, so each client's surface stays one subtree of the file.
+CLIENT_MODULES = ("blocking", "tokio")
+
 # Trait implementation headers and external re-exports are recorded separately.
 KINDS = {
     "struct",
@@ -441,7 +445,7 @@ def explicit_impls(index: dict, paths: dict, reachable: dict) -> set[str]:
     return lines
 
 
-def public_paths(index: dict, root, crate: str) -> dict:
+def public_paths(index: dict, root, crate: str, paths: dict | None = None) -> dict:
     """Map each item to the path a caller can actually name it by.
 
     rustdoc reports where an item was defined, which is not where it can be
@@ -451,9 +455,50 @@ def public_paths(index: dict, root, crate: str) -> dict:
     is a ledger a reviewer cannot paste.
 
     Breadth-first, so the first path found for an item is a shortest one, which
-    is the one a caller would write.
+    is the one a caller would write. The exception is an item defined under a
+    client module (`libtmux::blocking`, `libtmux::tokio`) that the crate root
+    re-exports as well: it is recorded under its client module. Otherwise
+    `pub use blocking::Server` at the root would move the whole client's
+    `Server` out of its subtree and into the facade's, and `home_aliases`
+    records the root path beside it. `paths` is rustdoc's definition map; with
+    none, every item takes its first path.
     """
+    best, candidates = walk_paths(index, root, crate)
+    for identifier, found in candidates.items():
+        chosen = homed_path(found, paths, identifier, crate)
+        if chosen is not None:
+            best[identifier] = chosen
+    return best
+
+
+def homed_path(found: list[str], paths: dict | None, identifier: str, crate: str) -> str | None:
+    """The first path under the client module an item is defined in, if it has one."""
+    defined = "::".join((lookup(paths or {}, identifier) or {}).get("path") or [])
+    for name in CLIENT_MODULES:
+        home = f"{crate}::{name}::"
+        if defined.startswith(home):
+            return next((path for path in found if path.startswith(home)), None)
+    return None
+
+
+def home_aliases(index: dict, paths: dict, root, crate: str) -> set[str]:
+    """Record each root path an item also has, beside the client path it is recorded under."""
+    _, candidates = walk_paths(index, root, crate)
+    lines = set()
+    for identifier, found in candidates.items():
+        chosen = homed_path(found, paths, identifier, crate)
+        item = lookup(index, identifier) or {}
+        kind = next(iter(item.get("inner") or {}), None)
+        if chosen is None or kind not in KINDS | {"module"}:
+            continue
+        lines.update(f"{kind} {path} = {chosen}" for path in found if path != chosen)
+    return lines
+
+
+def walk_paths(index: dict, root, crate: str) -> tuple[dict, dict]:
+    """Walk the public modules once: each item's first path, and every path of an in-crate item."""
     best: dict = {}
+    candidates: dict = {}
     frontier = [(root, crate)]
     visited = set()
 
@@ -498,6 +543,8 @@ def public_paths(index: dict, root, crate: str) -> dict:
                     best.setdefault(str(target), here)
                     if aliased is None:
                         best[str(child_id)] = here
+                    else:
+                        candidates.setdefault(str(target), []).append(here)
                     if aliased and "module" in (aliased.get("inner") or {}):
                         following.append((target, here))
                     continue
@@ -507,12 +554,13 @@ def public_paths(index: dict, root, crate: str) -> dict:
                     continue
                 here = f"{prefix}::{name}"
                 best.setdefault(str(child_id), here)
+                candidates.setdefault(str(child_id), []).append(here)
                 if kind == "module":
                     following.append((child_id, here))
 
         frontier = following
 
-    return best
+    return best, candidates
 
 
 def parents(index: dict, paths: dict, reachable: dict) -> tuple[dict, set]:
@@ -661,7 +709,7 @@ def surface(path: str) -> list[str]:
     root = doc["root"]
     summary = paths.get(str(root)) or paths.get(root) or {}
     crate = (summary.get("path") or ["crate"])[0]
-    reachable = signature_paths(index, paths, public_paths(index, root, crate))
+    reachable = signature_paths(index, paths, public_paths(index, root, crate, paths))
     owner, implemented = parents(index, paths, reachable)
     lines = set()
 
@@ -697,6 +745,7 @@ def surface(path: str) -> list[str]:
 
     lines.update(explicit_impls(index, paths, reachable))
     lines.update(external_reexports(index, paths, reachable))
+    lines.update(home_aliases(index, paths, root, crate))
     return sorted(lines)
 
 

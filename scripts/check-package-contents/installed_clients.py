@@ -28,9 +28,9 @@ import time
 import tomllib
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
-from typing import IO
+from typing import IO, NamedTuple
 
-LIBRARIES = ("libtmux-core", "libtmux-blocking", "libtmux-tokio", "libtmux-macros", "libtmux")
+LIBRARIES = ("libtmux-core", "libtmux-macros", "libtmux")
 APPLICATIONS = ("tmux-mcp", "tmux-workspace")
 PACKAGES = (*LIBRARIES, *APPLICATIONS)
 ROOT = Path(__file__).resolve().parents[2]
@@ -99,6 +99,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 """
+
+
+class Lane(NamedTuple):
+    """One external consumer: the crate it names and how it selects features."""
+
+    name: str
+    package: str
+    features: tuple[str, ...]
+    default_features: bool
+    source: str
+    expected: bytes
+    tokio: bool
 
 
 def sha256(path: Path) -> str:
@@ -464,12 +476,12 @@ def registry_patches(staged: Mapping[str, Path]) -> str:
     )
 
 
-def readme_program(crate: Path, client: str) -> str:
+def readme_program(crate: Path, client: str, document: str = "README.md") -> str:
     """Copy the Rust block as it appears in the packaged Markdown."""
     blocks = re.findall(
         rf"<!-- {re.escape(client)}-example -->\s*```rust,no_run\n(.*?)\n```\s*"
         rf"<!-- /{re.escape(client)}-example -->",
-        (crate / "README.md").read_text(),
+        (crate / document).read_text(),
         re.DOTALL,
     )
     if len(blocks) != 1:
@@ -485,13 +497,32 @@ def facade_readme_program(crate: Path, client: str) -> str:
     return source
 
 
-def rustdoc_program(crate: Path, client: str) -> str:
+def rustdoc_program(crate: Path, client: str, document: str = "README.md") -> str:
     """Copy the rendered feature-gated program, omitting Rustdoc's hidden lines."""
     return "".join(
         line
-        for line in readme_program(crate, client).splitlines(keepends=True)
+        for line in readme_program(crate, client, document).splitlines(keepends=True)
         if line != "#\n" and not line.startswith("# ")
     )
+
+
+# Each page that tells a reader how to isolate a test, with the heading of the
+# section whose manifest and example the reader copies. The facade page and the
+# two driver guides are all pages of the one `libtmux` package.
+FIXTURE_PAGES = (
+    ("README.md", "Isolate a native test"),
+    ("docs/blocking.md", "Isolate a native test"),
+    ("docs/tokio.md", "Testing against real tmux"),
+)
+
+
+def fixture_reader(page: str, heading: str) -> tuple[str, str]:
+    """The manifest and the example a page shows under one heading, each exactly once."""
+    sections = re.split(r"^## ", page, flags=re.MULTILINE)
+    [section] = [part for part in sections if part.startswith(heading + "\n")]
+    [manifest] = re.findall(r"^```toml\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
+    [source] = re.findall(r"^```rust(?:,ignore)?\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
+    return manifest, source
 
 
 def run_fixture_readers(
@@ -499,57 +530,57 @@ def run_fixture_readers(
 ) -> dict[str, str]:
     """Run each archived test fixture with the manifest and example a reader copies."""
     result = {}
-    for package, heading in (
-        ("libtmux", "Isolate a native test"),
-        ("libtmux-blocking", "Isolate a native test"),
-        ("libtmux-tokio", "Testing against real tmux"),
-    ):
-        page = (staged[package] / "README.md").read_text()
-        sections = re.split(r"^## ", page, flags=re.MULTILINE)
-        [section] = [part for part in sections if part.startswith(heading + "\n")]
-        [manifest] = re.findall(r"^```toml\n(.*?)^```$", section, re.MULTILINE | re.DOTALL)
-        [source] = re.findall(
-            r"^```rust(?:,ignore)?\n(.*?)^```$", section, re.MULTILINE | re.DOTALL
-        )
-        project = directory / f"fixture-{package}"
+    for document, heading in FIXTURE_PAGES:
+        manifest, source = fixture_reader((staged["libtmux"] / document).read_text(), heading)
+        name = f"fixture-{Path(document).stem}"
+        project = directory / name
         (project / "examples").mkdir(parents=True)
         (project / "Cargo.toml").write_text(
-            f'[package]\nname = "fixture-{package}"\nversion = "0.0.0"\nedition = "2024"\n'
+            f'[package]\nname = "{name}"\nversion = "0.0.0"\nedition = "2024"\n'
             + manifest
             + registry_patches(staged)
         )
         program = project / "examples/isolated.rs"
         program.write_text(source)
         cargo.run(project, "run", "--example", "isolated")
-        result[package] = sha256(program)
+        result[document] = sha256(program)
     return result
 
 
-def native_workflow_program(crate: Path) -> str:
-    """Require the published README workflow to match its complete example file."""
-    source = rustdoc_program(crate, "native-workflow")
+def native_workflow_program(crate: Path, document: str = "README.md") -> str:
+    """Require a published workflow to match its complete example file."""
+    source = rustdoc_program(crate, "native-workflow", document)
     if source != (crate / "examples/native_workflow.rs").read_text():
-        raise ValueError("native workflow README and example source differ")
+        raise ValueError(f"native workflow in {document} and example source differ")
     return source
+
+
+# Each case derives `Filterable` through one `libtmux` path with a second
+# dependency in the graph that lacks `query`, so the expansion has to name the
+# crate the caller wrote, not whichever one it finds. `crate = "api"` names the
+# provider when the second dependency is the same package under another name.
+DERIVE_CASES = (
+    # (namespace, other features, second package, second is optional)
+    ("", (), "libtmux-core", False),
+    ("", (), "libtmux-core", True),
+    ("blocking", (), "libtmux-core", True),
+    ("blocking", ("tokio",), "libtmux-core", True),
+    ("blocking", (), "libtmux", True),
+    ("tokio", (), "libtmux-core", True),
+    ("tokio", ("blocking",), "libtmux-core", True),
+    ("tokio", (), "libtmux", True),
+)
 
 
 def check_derive_readers(cargo: Cargo, directory: Path, staged: Mapping[str, Path]) -> None:
     """Compile each public derive with a second renamed dependency that lacks query."""
-    for provider, namespace, other, optional in [
-        ("libtmux-tokio", "", "libtmux-blocking", False),
-        ("libtmux-blocking", "", "libtmux-tokio", False),
-        ("libtmux-tokio", "", "libtmux-core", True),
-        ("libtmux", "", "libtmux-blocking", False),
-        ("libtmux", "tokio", "libtmux-core", True),
-        ("libtmux", "tokio", "libtmux-tokio", True),
-        ("libtmux", "blocking", "libtmux-core", True),
-        ("libtmux", "blocking", "libtmux-blocking", True),
-        ("libtmux", "tokio", "libtmux", True),
-    ]:
-        feature_names = ["derive", namespace] if namespace else ["derive"]
+    provider = "libtmux"
+    for namespace, others, other, optional in DERIVE_CASES:
+        feature_names = ["derive", *([namespace] if namespace else []), *others]
         derive_path = f"api::{namespace}::Filterable" if namespace else "api::Filterable"
         attributes = 'target = "job", crate = "api"' if provider == other else 'target = "job"'
-        project = directory / f"derive-{provider}-{namespace}-{other}"
+        label = "-".join((namespace or "root", *others, other))
+        project = directory / f"derive-{label}-{str(optional).lower()}"
         (project / "src").mkdir(parents=True)
         (project / "Cargo.toml").write_text(
             '[package]\nname = "derive-reader"\nversion = "0.0.0"\nedition = "2024"\n'
@@ -581,25 +612,25 @@ def prepare_guide_readers(
     project: Path, staged: Mapping[str, Path]
 ) -> dict[str, tuple[Path, dict]]:
     """Copy each archived guide into a standalone binary target."""
-    crate = staged["libtmux-tokio"]
+    crate = staged["libtmux"]
     examples = crate / "examples"
-    entries = json.loads((examples / "api/manifest.json").read_bytes())["examples"]
+    entries = json.loads((examples / "api-tokio/manifest.json").read_bytes())["examples"]
     binaries = project / "src/bin"
     binaries.mkdir(parents=True)
-    manifest = (examples / "api/consumer.toml").read_text()
-    path = tomllib.loads(manifest)["dependencies"]["libtmux-tokio"]["path"]
+    manifest = (examples / "api-tokio/consumer.toml").read_text()
+    path = tomllib.loads(manifest)["dependencies"]["libtmux"]["path"]
     # Keep the guide's feature selection and supporting dependencies. Its
     # source checkout is supplied here by the unpacked crate.
     manifest = manifest.replace(json.dumps(path), json.dumps(str(crate)))
-    if tomllib.loads(manifest)["dependencies"]["libtmux-tokio"]["path"] != str(crate):
-        raise ValueError("the guide manifest did not resolve the staged Tokio crate")
+    if tomllib.loads(manifest)["dependencies"]["libtmux"]["path"] != str(crate):
+        raise ValueError("the guide manifest did not resolve the staged crate")
     (project / "Cargo.toml").write_text(manifest + "\n" + registry_patches(staged))
     programs = {}
     for entry in entries:
         name = entry["cargoExample"]
         if not re.fullmatch(r"api_[a-z_]+", name) or name in programs:
             raise ValueError("duplicate or invalid guide binary name")
-        if entry["sourceFile"] != f"crates/libtmux-tokio/examples/{name}.rs":
+        if entry["sourceFile"] != f"crates/libtmux/examples/{name}.rs":
             raise ValueError("guide source disagrees with its Cargo example")
         source = binaries / f"{name}.rs"
         source.write_bytes((examples / source.name).read_bytes())
@@ -795,92 +826,121 @@ def consume(
     session_output = b"created and cleaned one session\n"
     cli_test_output = b"greeting test passed\n"
     workflow_output = b"native workflow\n"
+    keeper_output = b"installed-keeper\n"
+    # Each lane is one way a reader selects `libtmux`: with or without the
+    # default features, and with each client alone or both. `tokio` says
+    # whether that selection may resolve Tokio; the others must not.
     lanes = [
-        (
+        Lane(
             "core",
             "libtmux-core",
-            [],
+            (),
+            False,
             'fn main() { let _ = libtmux_core::NewSession::new("work"); }\n',
             b"",
+            False,
         ),
-        (
+        Lane(
+            "neither",
+            "libtmux",
+            (),
+            False,
+            'fn main() { let _ = libtmux::NewSession::new("work"); }\n',
+            b"",
+            False,
+        ),
+        Lane(
             "blocking-inspect",
             "libtmux",
-            [],
+            (),
+            True,
             facade_readme_program(facade, "blocking-inspect"),
-            b"installed-keeper\n",
+            keeper_output,
+            False,
         ),
-        ("blocking", "libtmux", [], blocking, cli_test_output),
-        (
-            "blocking-direct",
-            "libtmux-blocking",
-            [],
-            readme_program(staged["libtmux-blocking"], "blocking"),
+        Lane("blocking", "libtmux", (), True, blocking, cli_test_output, False),
+        Lane("blocking-only", "libtmux", ("blocking",), False, blocking, cli_test_output, False),
+        Lane(
+            "blocking-control",
+            "libtmux",
+            ("blocking", "control-mode"),
+            False,
+            blocking,
+            cli_test_output,
+            False,
+        ),
+        Lane(
+            "blocking-guide",
+            "libtmux",
+            (),
+            True,
+            rustdoc_program(facade, "blocking", "docs/blocking.md"),
             session_output,
+            False,
         ),
-        ("blocking-control", "libtmux", ["blocking", "control-mode"], blocking, cli_test_output),
-        (
+        Lane(
             "blocking-query",
-            "libtmux-blocking",
-            [],
-            rustdoc_program(staged["libtmux-blocking"], "blocking-query"),
+            "libtmux",
+            (),
+            True,
+            rustdoc_program(facade, "blocking-query", "docs/blocking.md"),
             b"wide active panes: 1 of 2\nsession contains build: true\n",
+            False,
         ),
-        (
+        Lane(
             "blocking-workflow",
-            "libtmux-blocking",
-            ["plan"],
-            native_workflow_program(staged["libtmux-blocking"]),
+            "libtmux",
+            ("blocking", "plan"),
+            False,
+            native_workflow_program(facade, "docs/blocking.md"),
             workflow_output,
+            False,
         ),
-        (
+        Lane(
             "facade-workflow",
             "libtmux",
-            ["blocking", "plan"],
+            ("blocking", "plan"),
+            False,
             native_workflow_program(facade),
             workflow_output,
+            False,
         ),
-        (
+        Lane(
             "tokio",
-            "libtmux-tokio",
-            [],
-            readme_program(staged["libtmux-tokio"], "tokio"),
-            b"installed-keeper\n",
+            "libtmux",
+            ("tokio",),
+            False,
+            rustdoc_program(facade, "tokio", "docs/tokio.md"),
+            keeper_output,
+            True,
         ),
-        (
+        Lane(
             "mixed",
             "libtmux",
-            mixed["libtmux"]["features"],
+            tuple(mixed["libtmux"]["features"]),
+            False,
             (facade / "examples/api_mixed.rs").read_text(),
             b"mixed runtime\n",
+            True,
         ),
     ]
     consumers = []
     mixed_record = {}
     fixture_binary, fixture_record = build_fixture(cargo, directory, staged, versions, output)
-    for lane, package, features, source, expected in lanes:
+    for lane, package, features, default_features, source, expected, tokio in lanes:
         project = directory / f"reader-{lane}"
         (project / "src").mkdir(parents=True)
-        default_features = lane in {
-            "blocking",
-            "blocking-inspect",
-            "blocking-direct",
-            "blocking-query",
-            "tokio",
-        }
         (project / "Cargo.toml").write_text(
             f'[package]\nname = "reader-{lane}"\nversion = "0.0.0"\nedition = "2024"\n'
-            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(default_features).lower()}, features = {json.dumps(features)} }}\n'
-            f"{extras if lane in {'tokio', 'mixed'} else ''}\n{patches}"
+            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(default_features).lower()}, features = {json.dumps(list(features))} }}\n'
+            f"{extras if tokio else ''}\n{patches}"
         )
         (project / "src/main.rs").write_text(source)
-        selected = check_dependency_tree(
-            cargo.tree(project), staged, expect_tokio=lane in {"tokio", "mixed"}
-        )
+        selected = check_dependency_tree(cargo.tree(project), staged, expect_tokio=tokio)
         reader_features = check_reader_features(cargo.features(project))
         cargo.run(project, "build", "--locked", "--quiet")
         binary = cargo.target / f"debug/reader-{lane}"
-        if lane == "core":
+        if lane in {"core", "neither"}:
             actual = subprocess.run(
                 [str(binary)], capture_output=True, check=True, timeout=30
             ).stdout
@@ -970,7 +1030,8 @@ def consume(
                 **(
                     {
                         "sourceFile": f"crates/{package}/examples/native_workflow.rs",
-                        "readmeFile": f"crates/{package}/README.md",
+                        "readmeFile": f"crates/{package}/"
+                        + ("docs/blocking.md" if lane == "blocking-workflow" else "README.md"),
                     }
                     if lane.endswith("-workflow")
                     else {}

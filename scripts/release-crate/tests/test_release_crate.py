@@ -6,6 +6,7 @@ import io
 import json
 import pathlib
 import subprocess
+import tomllib
 from email.message import Message
 from typing import Any
 from urllib import request
@@ -251,26 +252,6 @@ def workspace_metadata_json(version: str = "0.2.0-alpha.3", mcp_version: str | N
                     "publish": None,
                     "dependencies": [
                         {"name": "libtmux-core", "req": f"={version}", "kind": None, "path": "/c"},
-                        {
-                            "name": "libtmux-blocking",
-                            "req": f"={version}",
-                            "kind": None,
-                            "path": "/b",
-                        },
-                        {
-                            "name": "libtmux-tokio",
-                            "req": f"={version}",
-                            "kind": None,
-                            "path": "/t",
-                        },
-                    ],
-                },
-                {
-                    "name": "libtmux-blocking",
-                    "version": version,
-                    "publish": None,
-                    "dependencies": [
-                        {"name": "libtmux-core", "req": f"={version}", "kind": None, "path": "/c"}
                     ],
                 },
                 {
@@ -283,19 +264,11 @@ def workspace_metadata_json(version: str = "0.2.0-alpha.3", mcp_version: str | N
                 },
                 {"name": "libtmux-macros", "version": version, "publish": None, "dependencies": []},
                 {
-                    "name": "libtmux-tokio",
-                    "version": version,
-                    "publish": None,
-                    "dependencies": [
-                        {"name": "libtmux-core", "req": f"={version}", "kind": None, "path": "/c"}
-                    ],
-                },
-                {
                     "name": "tmux-mcp",
                     "version": mcp_ver,
                     "publish": None,
                     "dependencies": [
-                        {"name": "libtmux-tokio", "req": f"={version}", "kind": None, "path": "/t"}
+                        {"name": "libtmux", "req": f"={version}", "kind": None, "path": "/l"}
                     ],
                 },
                 {
@@ -304,7 +277,7 @@ def workspace_metadata_json(version: str = "0.2.0-alpha.3", mcp_version: str | N
                     "publish": None,
                     "dependencies": [
                         {"name": "libtmux-core", "req": f"={version}", "kind": None, "path": "/c"},
-                        {"name": "libtmux-tokio", "req": f"={version}", "kind": None, "path": "/t"},
+                        {"name": "libtmux", "req": f"={version}", "kind": None, "path": "/l"},
                     ],
                 },
                 {
@@ -389,12 +362,24 @@ def test_workspace_plan_orders_publishable_crates_and_skips_private() -> None:
     assert [(t.package, t.version) for t in planned] == [
         ("libtmux-macros", "0.2.0-alpha.3"),
         ("libtmux-core", "0.2.0-alpha.3"),
-        ("libtmux-blocking", "0.2.0-alpha.3"),
-        ("libtmux-tokio", "0.2.0-alpha.3"),
         ("libtmux", "0.2.0-alpha.3"),
         ("tmux-workspace", "0.2.0-alpha.3"),
         ("tmux-mcp", "0.3.0-alpha.1"),
     ]
+
+
+def test_the_canonical_order_names_the_published_crates_of_this_tree() -> None:
+    root = pathlib.Path(__file__).resolve().parents[3]
+    published = {
+        manifest["package"]["name"]
+        for path in (root / "crates").glob("*/Cargo.toml")
+        if (manifest := tomllib.loads(path.read_text(encoding="utf-8")))["package"].get(
+            "publish", True
+        )
+        not in (False, [])
+    }
+    assert set(release_crate.CANONICAL_ORDER) == published
+    assert len(release_crate.CANONICAL_ORDER) == len(published)
 
 
 def test_private_package_tag_is_refused() -> None:
@@ -438,7 +423,7 @@ def test_plan_succeeds_for_workspace_and_single_crate_with_present_dep(
     )
     assert status_ws == 0
     ws_text = output_ws.read_text(encoding="utf-8")
-    assert "count=7\n" in ws_text
+    assert "count=5\n" in ws_text
     assert "tmux_workspace_version=0.2.0-alpha.3\n" in ws_text
     assert "tmux_mcp_version=0.2.0-alpha.3\n" in ws_text
 
@@ -543,21 +528,17 @@ def test_stage_and_idempotent_publish_and_release(
     )
     assert "needs_publish=true\n" in out1.read_text(encoding="utf-8")
 
-    # Publish skips libtmux-macros and publishes the remaining 6 in topological order.
+    # Publish skips libtmux-macros and publishes the remaining 4 in topological order.
     assert release_crate.main(["publish", "stage"], {}, runner) == 0
     published_cmds = [cmd for cmd in runner.commands if cmd[:2] == ["cargo", "publish"]]
     assert [cmd[cmd.index("--package") + 1] for cmd in published_cmds] == [
         "libtmux-core",
-        "libtmux-blocking",
-        "libtmux-tokio",
         "libtmux",
         "tmux-workspace",
         "tmux-mcp",
     ]
     assert waits == [
         "libtmux-core",
-        "libtmux-blocking",
-        "libtmux-tokio",
         "libtmux",
         "tmux-workspace",
         "tmux-mcp",
@@ -576,13 +557,11 @@ def test_stage_and_idempotent_publish_and_release(
     )
     assert "needs_publish=false\n" in out2.read_text(encoding="utf-8")
 
-    # Release pushes the 6 missing tags and creates/uploads all 7 GitHub releases.
+    # Release pushes the 4 missing tags and creates/uploads all 5 GitHub releases.
     assert release_crate.main(["release", "stage"], {"GITHUB_REPOSITORY": "o/r"}, runner2) == 0
     pushed = [cmd[-1] for cmd in runner2.commands if cmd[:2] == ["git", "push"]]
     assert pushed == [
         "refs/tags/libtmux-core@v0.2.0-alpha.3",
-        "refs/tags/libtmux-blocking@v0.2.0-alpha.3",
-        "refs/tags/libtmux-tokio@v0.2.0-alpha.3",
         "refs/tags/libtmux@v0.2.0-alpha.3",
         "refs/tags/tmux-workspace@v0.2.0-alpha.3",
         "refs/tags/tmux-mcp@v0.2.0-alpha.3",

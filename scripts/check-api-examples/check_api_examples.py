@@ -7,9 +7,9 @@
 
     check_api_examples.py [--output FILE]
 
-Reads the Tokio and mixed-runtime API example manifests and checks each
-complete program against its targets' defining crates. Older revisions keep
-their single libtmux manifest. `--output` writes complete source and hashes.
+Reads the Tokio and mixed-runtime API example manifests of the `libtmux`
+package and checks each complete program against the inventory of the crate
+that defines its targets. `--output` writes complete source and hashes.
 """
 
 from __future__ import annotations
@@ -18,12 +18,18 @@ import argparse
 import hashlib
 import json
 import re
-import tomllib
 from pathlib import Path, PurePosixPath
 
-MANIFEST = Path("crates/libtmux/examples/api/manifest.json")
-INVENTORY = "crates/libtmux/docs/public-api.txt"
-PACKAGES = ("libtmux-core", "libtmux-blocking", "libtmux-tokio", "libtmux")
+PACKAGE = "libtmux"
+# The mixed reader borrows a socket and runs through the facade recipe; the
+# Tokio guide programs each run with `cargo run`. Both sit in the one package
+# and its one inventory, in the directories named here.
+MIXED = "api"
+TOKIO = "api-tokio"
+MANIFEST = Path(f"crates/{PACKAGE}/examples/{MIXED}/manifest.json")
+MANIFESTS = (TOKIO, MIXED)
+INVENTORY = f"crates/{PACKAGE}/docs/public-api.txt"
+PACKAGES = ("libtmux-core", PACKAGE)
 
 
 def source_file(root: Path, path: str) -> dict[str, str]:
@@ -56,12 +62,12 @@ def native_inventory(root: Path, package: str) -> tuple[dict[str, str], set[str]
     return inventory, native
 
 
-def expected_run_command(root: Path, *, package: str, split: bool) -> str:
+def expected_run_command(root: Path, *, directory: str) -> str:
     """Keep the mixed reader's standalone run aligned with its checkout recipe."""
-    if not split or package != "libtmux":
+    if directory != MIXED:
         return "cargo run --quiet"
-    readme = source_file(root, "crates/libtmux/README.md")["code"]
-    selector = " -p libtmux --example api_mixed --features tokio"
+    readme = source_file(root, f"crates/{PACKAGE}/README.md")["code"]
+    selector = f" -p {PACKAGE} --example api_mixed --features tokio"
     recipes = [
         block
         for block in re.findall(r"^```sh\n(.*?)\n```$", readme, re.DOTALL | re.MULTILINE)
@@ -76,8 +82,7 @@ def validate(
     root: Path,
     manifest: dict,
     *,
-    package: str = "libtmux",
-    split: bool = False,
+    directory: str = MIXED,
     inventories: dict[str, tuple[dict[str, str], set[str]]] | None = None,
 ) -> dict:
     """Check explicit native targets and return the exact displayed file hashes."""
@@ -94,14 +99,14 @@ def validate(
         raise ValueError("unsupported API example manifest schema")
     if (
         manifest["language"] != "rust"
-        or manifest["nativeInventory"] != f"crates/{package}/docs/public-api.txt"
+        or manifest["nativeInventory"] != INVENTORY
         or manifest["programFileName"] != "src/main.rs"
-        or manifest["runCommand"] != expected_run_command(root, package=package, split=split)
+        or manifest["runCommand"] != expected_run_command(root, directory=directory)
     ):
         raise ValueError("unexpected Rust example setup")
     if inventories is None:
-        inventories = {package: native_inventory(root, package)}
-    inventory, _ = inventories[package]
+        inventories = {package: native_inventory(root, package) for package in PACKAGES}
+    inventory, _ = inventories[PACKAGE]
     setup = []
     names = set()
     for item in manifest["setupFiles"]:
@@ -113,6 +118,9 @@ def validate(
         setup.append({**source_file(root, item["sourceFile"]), "name": item["name"]})
     if names != {"Cargo.toml", "rust-toolchain.toml"}:
         raise ValueError("both Cargo and toolchain setup files are required")
+    consumer = f"crates/{PACKAGE}/examples/{directory}/consumer.toml"
+    if {item["sourceFile"] for item in setup if item["name"] == "Cargo.toml"} != {consumer}:
+        raise ValueError(f"the Cargo setup file must be {consumer}")
     examples = []
     identifiers = set()
     targets = set()
@@ -139,7 +147,7 @@ def validate(
         name = item["id"].removeprefix("rust-")
         if (
             item["cargoExample"] != f"api_{name}"
-            or item["sourceFile"] != f"crates/{package}/examples/api_{name}.rs"
+            or item["sourceFile"] != f"crates/{PACKAGE}/examples/api_{name}.rs"
             or item["sourceFile"] in files
         ):
             raise ValueError(f"unexpected or duplicate program file: {item['id']}")
@@ -157,11 +165,7 @@ def validate(
         program = source_file(root, item["sourceFile"])
         code = program["code"]
         main = re.search(r"\b(async\s+)?fn\s+main\s*\(\s*\)", code)
-        if (
-            main is None
-            or (main[1] is not None and "#[tokio::main" not in code)
-            or (not split and main[1] is None)
-        ):
+        if main is None or (main[1] is not None and "#[tokio::main" not in code):
             raise ValueError(f"program has no displayed entrypoint: {item['id']}")
         if re.search(
             r"\binclude(?:_str|_bytes)?!|^\s*mod\s+\w+\s*;|use\s+(?:crate|super)::",
@@ -170,39 +174,21 @@ def validate(
         ):
             raise ValueError(f"program depends on a hidden source helper: {item['id']}")
         examples.append({**item, "files": [*setup, {**program, "name": "src/main.rs"}]})
-    shipped = {
-        path.relative_to(root).as_posix()
-        for path in (root / f"crates/{package}/examples").glob("api_*.rs")
-    }
-    if files != shipped:
-        raise ValueError("manifest and complete API program files disagree")
     if not examples:
         raise ValueError("manifest has no complete API examples")
     return {"nativeInventorySha256": inventory["sha256"], "examples": examples}
 
 
 def validate_workspace(root: Path) -> dict:
-    """Choose manifests from this revision and validate both roots before returning."""
-    split = any((root / f"crates/{package}/Cargo.toml").exists() for package in PACKAGES[:3])
-    packages = PACKAGES if split else ("libtmux",)
-    if split:
-        for package in packages:
-            path = root / f"crates/{package}/Cargo.toml"
-            if (
-                not path.is_file()
-                or tomllib.loads(path.read_text()).get("package", {}).get("name") != package
-            ):
-                raise ValueError(f"incomplete Rust driver layout: {package}")
-    inventories = {package: native_inventory(root, package) for package in packages}
+    """Validate both manifests, and that together they own every program on disk."""
+    inventories = {package: native_inventory(root, package) for package in PACKAGES}
     examples = []
-    for package in ("libtmux-tokio", "libtmux") if split else ("libtmux",):
-        path = root / f"crates/{package}/examples/api/manifest.json"
+    for directory in MANIFESTS:
+        path = root / f"crates/{PACKAGE}/examples/{directory}/manifest.json"
         if not path.is_file():
             raise ValueError(f"missing API example manifest: {path.relative_to(root)}")
         manifest = json.loads(path.read_text())
-        result = validate(root, manifest, package=package, split=split, inventories=inventories)
-        if not split:
-            return result
+        result = validate(root, manifest, directory=directory, inventories=inventories)
         examples.extend(result["examples"])
     for key, label in (
         ("id", "example ID"),
@@ -216,6 +202,12 @@ def validate_workspace(root: Path) -> dict:
                 if value in seen:
                     raise ValueError(f"duplicate {label}: {value}")
                 seen.add(value)
+    shipped = {
+        path.relative_to(root).as_posix()
+        for path in (root / f"crates/{PACKAGE}/examples").glob("api_*.rs")
+    }
+    if {example["sourceFile"] for example in examples} != shipped:
+        raise ValueError("manifests and complete API program files disagree")
     return {
         "nativeInventories": [
             {"sourceFile": inventory["sourceFile"], "sha256": inventory["sha256"]}

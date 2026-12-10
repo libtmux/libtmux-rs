@@ -9,6 +9,8 @@
     api_parity.py --check-inventory
     api_parity.py --require-parity
 
+Both native clients live in the `libtmux` package, under `libtmux::blocking`
+and `libtmux::tokio`, so one inventory holds the two subtrees this compares.
 The strict check fails on differences or missing feature-profile evidence.
 Inventory freshness alone never reports complete runtime API parity.
 """
@@ -27,33 +29,22 @@ from pathlib import Path
 from typing import Any
 
 import profiles as profile_evidence
+from inventory import (
+    CLIENTS,
+    FACADE,
+    client_of,
+    declaration_kind,
+    declaration_path,
+    namespace,
+    split,
+)
 
-PACKAGES = ("libtmux-core", "libtmux-blocking", "libtmux-tokio", "libtmux")
-DRIVERS = ("libtmux-blocking", "libtmux-tokio")
+CORE = "libtmux-core"
+PACKAGES = (CORE, FACADE)
+BLOCKING, TOKIO = CLIENTS
 JSON_REPORT = Path("crates/libtmux/docs/api-parity.json")
 MARKDOWN_REPORT = Path("crates/libtmux/docs/api-parity.md")
 MAPPINGS = Path("scripts/api-parity/mappings.json")
-KINDS = frozenset(
-    [
-        "assoc_const",
-        "assoc_type",
-        "constant",
-        "enum",
-        "function",
-        "impl",
-        "module",
-        "struct",
-        "struct_field",
-        "trait",
-        "type_alias",
-        "use",
-        "variant",
-        "proc_macro",
-        "macro",
-        "union",
-        "primitive",
-    ]
-)
 OBJECTS = frozenset(("Session", "Window", "Pane", "Client", "WindowLink"))
 CONFIG = frozenset(
     (
@@ -86,38 +77,21 @@ def digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def declaration_kind(line: str) -> str:
-    kind = "impl" if line.startswith(("impl ", "impl<")) else line.split(" ", 1)[0]
-    if kind not in KINDS:
-        raise ValueError(f"unknown public inventory record: {line}")
-    return kind
-
-
-def declaration_path(line: str) -> str:
-    kind = declaration_kind(line)
-    if kind == "impl":
-        if " for " not in line:
-            raise ValueError(f"trait implementation has no target: {line}")
-        target = line.rsplit(" for ", 1)[1]
-        match = re.search(r"libtmux(?:_core|_blocking|_tokio)?::[\w:]+", target)
-        if not match:
-            match = re.search(r"libtmux(?:_core|_blocking|_tokio)?::[\w:]+", line)
-        if not match:
-            raise ValueError(f"trait implementation has no native target: {line}")
-        return match[0]
-    body = line.split(" ", 1)[1].split(": ", 1)[0].split(" = ", 1)[0]
-    return body.split("<", 1)[0].split(" where ", 1)[0].rstrip(":")
+def path_parts(line: str) -> list[str]:
+    """A record's path below the crate, and below its client's module if it has one."""
+    path = declaration_path(line)
+    parts = path.split("::")[1:]
+    client = client_of(line)
+    return parts[1:] if client and path.startswith(f"{namespace(client)}::") else parts
 
 
 def owner_and_name(line: str) -> tuple[str, str]:
-    path = declaration_path(line)
-    parts = path.split("::")[1:]
+    parts = path_parts(line)
     return (parts[-2], parts[-1]) if len(parts) > 1 else (parts[0], parts[0])
 
 
 def group_for(line: str) -> str:
-    path = declaration_path(line)
-    parts = path.split("::")[1:]
+    parts = path_parts(line)
     owner, name = owner_and_name(line)
     if "plan" in parts or name == "run_plan":
         return "plans"
@@ -164,24 +138,77 @@ def read_inventory(root: Path, package: str) -> tuple[list[str], dict[str, str |
     return lines, {"path": relative, "sha256": digest(data), "records": len(lines)}
 
 
-def aliases(lines: list[str]) -> dict[str, str]:
-    result = {}
-    for line in lines:
-        if " = " not in line or declaration_kind(line) == "impl":
-            continue
-        public, target = line.split(" = ", 1)
-        if target.startswith("libtmux_core::"):
-            result[declaration_path(public)] = target
-    return result
+class Names:
+    """What a public path stands for, so one type reads the same on both clients.
+
+    Both clients re-export core types, and a signature prints whichever public
+    path rustdoc reaches first: `libtmux::Error`, `libtmux::blocking::Error` or
+    `libtmux::tokio::Error`. Every alias of a core path resolves to that core
+    path on both sides; only a client's own namespace is then renamed.
+    """
+
+    def __init__(self, lines: list[str]) -> None:
+        self.exact: dict[str, str] = {}
+        self.globs: dict[str, str] = {}
+        for line in lines:
+            if " = " not in line or declaration_kind(line) == "impl":
+                continue
+            public, target = line.split(" = ", 1)
+            if not target.startswith("libtmux_core::"):
+                continue
+            if (
+                declaration_kind(line) == "use"
+                and public.endswith("::*")
+                and target.endswith("::*")
+            ):
+                self.globs[declaration_path(public).removesuffix("::*")] = target.removesuffix(
+                    "::*"
+                )
+            else:
+                self.exact[declaration_path(public)] = target
+        # One pass each, longest path first so a nested alias beats its parent.
+        self._exact = self._pattern(self.exact, r"(?!\w)")
+        self._globs = self._pattern(self.globs, r"::(?=\w)")
+
+    @staticmethod
+    def _pattern(paths: dict[str, str], tail: str) -> re.Pattern[str] | None:
+        if not paths:
+            return None
+        alternatives = "|".join(re.escape(path) for path in sorted(paths, key=lambda p: -len(p)))
+        return re.compile(rf"(?<![\w:])({alternatives}){tail}")
+
+    def resolve(self, line: str) -> str:
+        if self._exact is not None:
+            line = self._exact.sub(lambda match: self.exact[match[1]], line)
+        if self._globs is not None:
+            line = self._globs.sub(lambda match: self.globs[match[1]] + "::", line)
+        return line
+
+    def client(self, client: str) -> dict[str, str]:
+        """The aliases a client's own module declares."""
+        return {
+            public: target
+            for public, target in sorted(self.exact.items())
+            if public.startswith(namespace(client) + "::")
+        }
 
 
-def normalise(line: str, package: str, exported: dict[str, str]) -> str:
-    # Resolve shared aliases before replacing only the driver namespace.
-    for public, target in sorted(exported.items(), key=lambda item: -len(item[0])):
-        line = re.sub(rf"(?<![\w:]){re.escape(public)}(?!\w)", lambda _, value=target: value, line)
-    namespace = package.replace("-", "_")
-    line = line.replace(f"{namespace}::", "driver::")
-    if package == "libtmux-blocking" and not line.startswith(("impl ", "impl<")):
+def own_namespace(line: str, client: str) -> str:
+    """Rename the client's own module path, and the `crate::` spelling of it, to `driver::`.
+
+    A bound that rustdoc cannot reach by a public path prints as the source
+    writes it, `crate::blocking::query::Matcher`; the other client writes
+    `crate::tokio::query::Matcher` for the same thing.
+    """
+    return line.replace(f"{namespace(client)}::", "driver::").replace(
+        f"crate::{client}::", "driver::"
+    )
+
+
+def normalise(line: str, client: str, names: Names) -> str:
+    # Resolve shared aliases before replacing only the client namespace.
+    line = own_namespace(names.resolve(line), client)
+    if client == BLOCKING and not line.startswith(("impl ", "impl<")):
         for name, target in BLOCKING_IMPORTS.items():
             line = re.sub(rf"(?<![\w:]){name}(?![\w:])", lambda _, value=target: value, line)
     return parameter_names(line)
@@ -241,11 +268,13 @@ def parameter_names(line: str) -> str:
     raise ValueError("incomplete public function input list")
 
 
-def record_key(line: str, package: str) -> str:
-    namespace = package.replace("-", "_")
+def record_key(line: str, client: str, names: Names) -> str:
+    """What pairs a record with its counterpart in the other client."""
     if declaration_kind(line) == "impl":
-        return line.replace(f"{namespace}::", "driver::")
-    return f"{declaration_kind(line)} {declaration_path(line).removeprefix(namespace + '::')}"
+        return own_namespace(names.resolve(line), client)
+    return (
+        f"{declaration_kind(line)} {declaration_path(line).removeprefix(namespace(client) + '::')}"
+    )
 
 
 def output_type(line: str | None) -> str | None:
@@ -258,15 +287,13 @@ def output_type(line: str | None) -> str | None:
     return suffix.removeprefix("-> ").split(" where ", 1)[0] if suffix.startswith("-> ") else "()"
 
 
-def compare_record(
-    blocking: str | None, tokio: str | None, exports: dict[str, dict[str, str]]
-) -> str:
+def compare_record(blocking: str | None, tokio: str | None, names: Names) -> str:
     if blocking is None:
         return "missing-blocking"
     if tokio is None:
         return "missing-tokio"
-    left = normalise(blocking, DRIVERS[0], exports[DRIVERS[0]])
-    right = normalise(tokio, DRIVERS[1], exports[DRIVERS[1]])
+    left = normalise(blocking, BLOCKING, names)
+    right = normalise(tokio, TOKIO, names)
     if left == right:
         return "matching"
     if re.sub(r"\basync\s+fn\b", "fn", left) == re.sub(r"\basync\s+fn\b", "fn", right):
@@ -331,21 +358,38 @@ def feature_evidence(root: Path, package: str) -> dict[str, Any]:
     }
 
 
+def stale_hint(declaration: str, lines: list[str]) -> str:
+    """What the inventory holds where a mapped declaration used to be, so a review can compare."""
+    kind = declaration_kind(declaration)
+    path = declaration_path(declaration)
+    header = declaration.split(" for ", 1)[0] if kind == "impl" else ""
+    for line in lines:
+        if (
+            declaration_kind(line) == kind
+            and declaration_path(line) == path
+            and (kind != "impl" or line.split(" for ", 1)[0] == header)
+        ):
+            return f"; the inventory now has: {line}"
+    return "; the inventory no longer has that path"
+
+
 def same_workspace_core(root: Path) -> bool:
     manifest = tomllib.loads((root / "Cargo.toml").read_text())
     origin = manifest.get("workspace", {}).get("dependencies", {}).get("libtmux-core", {})
-    return origin.get("path") == "crates/libtmux-core" and all(
-        tomllib.loads((root / "crates" / package / "Cargo.toml").read_text())
+    return origin.get("path") == "crates/libtmux-core" and (
+        tomllib.loads((root / "crates" / FACADE / "Cargo.toml").read_text())
         .get("dependencies", {})
         .get("libtmux-core", {})
         .get("workspace")
         is True
-        for package in (*DRIVERS, "libtmux")
     )
 
 
 def checked_mappings(
-    root: Path, inventories: dict[str, list[str]], compiled_profiles: dict[str, Any] | None = None
+    root: Path,
+    inventories: dict[str, list[str]],
+    names: Names,
+    compiled_profiles: dict[str, Any] | None = None,
 ) -> tuple[dict[str, dict[str, Any]], str]:
     """Validate individual mappings; no prefix or missing-counterpart waiver exists."""
     path = root / MAPPINGS
@@ -354,6 +398,7 @@ def checked_mappings(
     if set(policy) != {"schema_version", "mappings"} or policy["schema_version"] != 1:
         raise ValueError("unsupported parity mapping schema")
     same_core = same_workspace_core(root)
+    clients = split(inventories[FACADE])
     mapped = {}
     identifiers = set()
     for entry in policy["mappings"]:
@@ -364,15 +409,16 @@ def checked_mappings(
             raise ValueError(f"duplicate parity mapping ID: {entry['id']}")
         identifiers.add(entry["id"])
         present = []
-        for package, side in zip(DRIVERS, ("blocking", "tokio"), strict=True):
+        for side in CLIENTS:
             for declaration in entry[side]:
-                if declaration not in inventories[package]:
+                if declaration not in clients[side]:
                     raise ValueError(
                         f"stale or missing {side} declaration in mapping {entry['id']}"
+                        + stale_hint(declaration, clients[side])
                     )
                 if declaration in mapped:
                     raise ValueError(f"declaration mapped twice: {declaration}")
-                present.append((package, declaration))
+                present.append((side, declaration))
         if not present:
             raise ValueError("empty parity mapping")
         for proof in entry["evidence"]:
@@ -389,7 +435,7 @@ def checked_mappings(
         if kind == "shared-core-export":
             facade = entry["facade"]
             origin = entry["cargo_origin"]
-            if not same_core or facade not in inventories["libtmux"] or " = " not in facade:
+            if not same_core or facade not in inventories[FACADE] or " = " not in facade:
                 raise ValueError(
                     "shared mapping needs the same workspace Cargo core and a real facade export"
                 )
@@ -400,23 +446,12 @@ def checked_mappings(
                 raise ValueError("shared mapping changes Cargo type identity")
             if origin != route:
                 public_origin = origin.removesuffix("::*")
-                if not any(
-                    declaration_path(line) == public_origin for line in inventories[PACKAGES[0]]
-                ):
+                if not any(declaration_path(line) == public_origin for line in inventories[CORE]):
                     raise ValueError("shared module route does not prove a public core path")
             for _, declaration in present:
                 if " = " not in declaration or declaration.split(" = ", 1)[1] != origin:
                     raise ValueError("shared mapping is not the same Cargo-origin alias")
             status = "verified-shared-core"
-        elif kind == "derive-provider":
-            # Each client exports the same derive. Its entry point supplies that
-            # client's Cargo package name to the shared expansion function.
-            for package, side in zip(DRIVERS, ("blocking", "tokio"), strict=True):
-                origin = f"libtmux_macros::{side.title()}Filterable"
-                export = f"proc_macro {package.replace('-', '_')}::Filterable = {origin}"
-                if entry[side] != [export]:
-                    raise ValueError("derive provider must be the client's Filterable export")
-            status = "verified-adapter"
         elif kind == "iteration-adapter":
             if len(entry["blocking"]) != 1 or len(entry["tokio"]) != 1:
                 raise ValueError("iteration adapter needs one concrete receiver in each driver")
@@ -427,24 +462,23 @@ def checked_mappings(
                 raise ValueError(
                     "iteration adapter needs standard Iterator and Stream implementations"
                 )
-            exports = {package: aliases(inventories[package]) for package in DRIVERS}
-            if normalise(left, DRIVERS[0], exports[DRIVERS[0]]) != normalise(
-                right, DRIVERS[1], exports[DRIVERS[1]]
-            ).replace("impl Stream ", "impl Iterator ", 1):
+            if normalise(left, BLOCKING, names) != normalise(right, TOKIO, names).replace(
+                "impl Stream ", "impl Iterator ", 1
+            ):
                 raise ValueError("iteration adapter changes its concrete receiver")
             if compiled_profiles is None:
                 raise ValueError("iteration adapter requires compiled associated Item evidence")
             values = []
-            for package, implementation in zip(DRIVERS, (left, right), strict=True):
+            for client, implementation in zip(CLIENTS, (left, right), strict=True):
                 prefix = implementation + " ::type Item = "
                 definitions = [
                     line.removeprefix(prefix)
-                    for line in compiled_profiles["baselines"][package]["associated_types"]
+                    for line in compiled_profiles["baselines"][client]["associated_types"]
                     if line.startswith(prefix)
                 ]
                 if len(definitions) != 1:
                     raise ValueError("iteration adapter has no unambiguous compiled Item type")
-                values.append(normalise(definitions[0], package, exports[package]))
+                values.append(normalise(definitions[0], client, names))
             if values[0] != values[1]:
                 raise ValueError(
                     "iteration adapter changes the compiled Item payload or error type"
@@ -454,12 +488,10 @@ def checked_mappings(
             if len(entry["blocking"]) != 1 or len(entry["tokio"]) != 1:
                 raise ValueError("closure adapter needs one actual callable on each side")
             signatures = []
-            for package, declaration in present:
+            for client, declaration in present:
                 if not declaration.startswith("function ") or ": " not in declaration:
                     raise ValueError("closure adapter is not a callable")
-                signature = normalise(
-                    declaration.split(": ", 1)[1], package, aliases(inventories[package])
-                )
+                signature = normalise(declaration.split(": ", 1)[1], client, names)
                 signature = re.sub(r"\basync\s+fn\b", "fn", signature)
                 signatures.append(re.sub(r"\bAsyncFn(Once|Mut)?\b", r"Fn\1", signature))
             if len(set(signatures)) != 1:
@@ -479,42 +511,41 @@ def checked_mappings(
 
 
 def profile_gaps(
-    captured: dict[str, Any], inventories: dict[str, list[str]], mappings: dict[str, dict[str, Any]]
+    captured: dict[str, Any], clients: dict[str, list[str]], mappings: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
     result = []
     accepted = {"matching", "runtime-async-only"}
-    for profile in profile_evidence.expanded(captured, inventories):
-        declarations = {package: profile["drivers"][package]["declarations"] for package in DRIVERS}
-        exports = {package: aliases(declarations[package]) for package in DRIVERS}
-        native = {record_key(line, DRIVERS[0]): line for line in declarations[DRIVERS[0]]}
+    for profile in profile_evidence.expanded(captured, clients):
+        declarations = {client: profile["clients"][client]["declarations"] for client in CLIENTS}
+        # What this build re-exports from core, read from what it recorded.
+        names = Names([*declarations[BLOCKING], *declarations[TOKIO]])
+        native = {record_key(line, BLOCKING, names): line for line in declarations[BLOCKING]}
         gaps = []
-        for line in declarations[DRIVERS[1]]:
-            counterpart = native.get(record_key(line, DRIVERS[1]))
-            status = compare_record(counterpart, line, exports)
+        for line in declarations[TOKIO]:
+            counterpart = native.get(record_key(line, TOKIO, names))
+            status = compare_record(counterpart, line, names)
             mapping = mappings.get(line)
             if status not in accepted and not (
                 mapping
-                and set(mapping["_blocking"]) <= set(declarations[DRIVERS[0]])
-                and (
-                    counterpart is None or mapping["kind"] in {"closure-adapter", "derive-provider"}
-                )
+                and set(mapping["_blocking"]) <= set(declarations[BLOCKING])
+                and (counterpart is None or mapping["kind"] == "closure-adapter")
             ):
                 gaps.append({"tokio": line, "blocking": counterpart, "status": status})
         native_types = {}
-        for line in profile["drivers"][DRIVERS[0]]["associated_types"]:
+        for line in profile["clients"][BLOCKING]["associated_types"]:
             header, _, definition = line.partition(" ::type ")
             name, _, suffix = definition.partition(" = ")
-            native_types[normalise(header, DRIVERS[0], exports[DRIVERS[0]]), name] = normalise(
-                suffix, DRIVERS[0], exports[DRIVERS[0]]
+            native_types[normalise(header, BLOCKING, names), name] = normalise(
+                suffix, BLOCKING, names
             )
         type_gaps = []
-        for line in profile["drivers"][DRIVERS[1]]["associated_types"]:
+        for line in profile["clients"][TOKIO]["associated_types"]:
             header, _, definition = line.partition(" ::type ")
             name, _, suffix = definition.partition(" = ")
-            key = normalise(header, DRIVERS[1], exports[DRIVERS[1]])
+            key = normalise(header, TOKIO, names)
             if key.startswith("impl Stream "):
                 key = key.replace("impl Stream ", "impl Iterator ", 1)
-            expected = normalise(suffix, DRIVERS[1], exports[DRIVERS[1]])
+            expected = normalise(suffix, TOKIO, names)
             actual = native_types.get((key, name))
             if actual != expected:
                 type_gaps.append({"tokio": line, "blocking_definition": actual})
@@ -522,8 +553,8 @@ def profile_gaps(
             {
                 "profile": profile["name"],
                 "platform": profile["target"],
-                "tokio_records": len(declarations[DRIVERS[1]]),
-                "blocking_records": len(declarations[DRIVERS[0]]),
+                "tokio_records": len(declarations[TOKIO]),
+                "blocking_records": len(declarations[BLOCKING]),
                 "uncovered": gaps,
                 "associated_type_differences": type_gaps,
             }
@@ -536,34 +567,37 @@ def build_report(root: Path) -> dict[str, Any]:
     inputs = {}
     for package in PACKAGES:
         inventories[package], inputs[package] = read_inventory(root, package)
-    compiled_profiles, profile_issues = profile_evidence.load(root, inventories)
-    exports = {package: aliases(inventories[package]) for package in DRIVERS}
-    if any(exports.values()) and not same_workspace_core(root):
+    clients = split(inventories[FACADE])
+    facade = [line for line in inventories[FACADE] if client_of(line) is None]
+    names = Names(inventories[FACADE])
+    compiled_profiles, profile_issues = profile_evidence.load(root, clients)
+    if (names.exact or names.globs) and not same_workspace_core(root):
         raise ValueError("shared aliases require the same workspace Cargo core identity")
-    mappings, mapping_digest = checked_mappings(root, inventories, compiled_profiles)
+    mappings, mapping_digest = checked_mappings(root, inventories, names, compiled_profiles)
     profile_checks = (
-        [] if compiled_profiles is None else profile_gaps(compiled_profiles, inventories, mappings)
+        [] if compiled_profiles is None else profile_gaps(compiled_profiles, clients, mappings)
     )
     sides = {
-        package: {record_key(line, package): line for line in inventories[package]}
-        for package in DRIVERS
+        client: {record_key(line, client, names): line for line in clients[client]}
+        for client in CLIENTS
     }
-    for package in DRIVERS:
-        if len(sides[package]) != len(inventories[package]):
-            raise ValueError(f"colliding public record keys in {package}")
+    for client in CLIENTS:
+        if len(sides[client]) != len(clients[client]):
+            raise ValueError(f"colliding public record keys in {client}")
     groups: dict[str, dict[str, Any]] = defaultdict(
         lambda: {"shared_core": [], "facade": [], "drivers": []}
     )
-    for package, field in ((PACKAGES[0], "shared_core"), (PACKAGES[3], "facade")):
-        for line in inventories[package]:
-            groups[group_for(line)][field].append(line)
+    for line in inventories[CORE]:
+        groups[group_for(line)]["shared_core"].append(line)
+    for line in facade:
+        groups[group_for(line)]["facade"].append(line)
     statuses: Counter[str] = Counter()
     raw_statuses: Counter[str] = Counter()
     capability_counts: Counter[str] = Counter()
-    for key in sorted(sides[DRIVERS[0]].keys() | sides[DRIVERS[1]].keys()):
-        left = sides[DRIVERS[0]].get(key)
-        right = sides[DRIVERS[1]].get(key)
-        raw_status = compare_record(left, right, exports)
+    for key in sorted(sides[BLOCKING].keys() | sides[TOKIO].keys()):
+        left = sides[BLOCKING].get(key)
+        right = sides[TOKIO].get(key)
+        raw_status = compare_record(left, right, names)
         raw_statuses[raw_status] += 1
         verified = [mappings[line] for line in (left, right) if line in mappings]
         status = verified[0]["status"] if verified else raw_status
@@ -574,7 +608,7 @@ def build_report(root: Path) -> dict[str, Any]:
         if raw_status == "declaration-difference" and not (
             len(verified) == 2
             and len({item["id"] for item in verified}) == 1
-            and verified[0]["kind"] in {"closure-adapter", "derive-provider"}
+            and verified[0]["kind"] == "closure-adapter"
         ):
             status = raw_status
         statuses[status] += 1
@@ -598,20 +632,6 @@ def build_report(root: Path) -> dict[str, Any]:
             row["tokio_output"] = output_type(right)
         groups[group_for(left or right or "")]["drivers"].append(row)
     features = {package: feature_evidence(root, package) for package in PACKAGES}
-    feature_rows = []
-    for name in sorted(
-        features[DRIVERS[0]]["definitions"].keys() | features[DRIVERS[1]]["definitions"].keys()
-    ):
-        left = features[DRIVERS[0]]["definitions"].get(name)
-        right = features[DRIVERS[1]]["definitions"].get(name)
-        status = "present-both" if left != right else "same-routing"
-        if name == "default" and left != right:
-            status = "different-default-profile"
-        if left is None:
-            status = "missing-blocking"
-        elif right is None:
-            status = "missing-tokio"
-        feature_rows.append({"feature": name, "status": status, "blocking": left, "tokio": right})
     unresolved = profile_issues.copy()
     if any(
         profile["uncovered"] or profile["associated_type_differences"] for profile in profile_checks
@@ -621,8 +641,8 @@ def build_report(root: Path) -> dict[str, Any]:
         )
     if compiled_profiles is None and any(
         line.startswith(("impl Iterator ", "impl Stream "))
-        for package in DRIVERS
-        for line in inventories[package]
+        for client in CLIENTS
+        for line in clients[client]
     ):
         unresolved.append(
             "Trait implementation associated Item types are omitted by the public ledger; stream/iterator item equivalence is not proved."
@@ -636,36 +656,34 @@ def build_report(root: Path) -> dict[str, Any]:
         "native-addition",
     )
     gaps = sum(count for status, count in statuses.items() if status not in compatible)
-    feature_gaps = sum(
-        row["status"] not in ("same-routing", "present-both") for row in feature_rows
-    )
-    coverage = {}
-    for package in PACKAGES:
-        if package in DRIVERS:
-            side = "blocking" if package == DRIVERS[0] else "tokio"
-            recorded = [
-                row[side]
-                for group in groups.values()
-                for row in group["drivers"]
-                if row[side] is not None
-            ]
-        else:
-            field = "shared_core" if package == PACKAGES[0] else "facade"
-            recorded = [line for group in groups.values() for line in group[field]]
-        if Counter(recorded) != Counter(inventories[package]):
-            raise ValueError(f"grouped coverage is not exact for {package}")
-        coverage[package] = len(recorded)
+    coverage = {CORE: len(inventories[CORE]), FACADE: len(facade)}
+    for client in CLIENTS:
+        recorded = [
+            row[client]
+            for group in groups.values()
+            for row in group["drivers"]
+            if row[client] is not None
+        ]
+        if Counter(recorded) != Counter(clients[client]):
+            raise ValueError(f"grouped coverage is not exact for {namespace(client)}")
+        coverage[namespace(client)] = len(recorded)
+    if Counter(line for group in groups.values() for line in group["facade"]) != Counter(facade):
+        raise ValueError(f"grouped coverage is not exact for {FACADE}")
+    if Counter(line for group in groups.values() for line in group["shared_core"]) != Counter(
+        inventories[CORE]
+    ):
+        raise ValueError(f"grouped coverage is not exact for {CORE}")
     callable_owners = {}
-    for package in DRIVERS:
+    for client in CLIENTS:
         owners: dict[str, list[str]] = defaultdict(list)
-        for line in inventories[package]:
+        for line in clients[client]:
             if declaration_kind(line) == "function" and ": " in line:
-                relative = declaration_path(line).removeprefix(package.replace("-", "_") + "::")
+                relative = declaration_path(line).removeprefix(namespace(client) + "::")
                 owner, _, name = relative.rpartition("::")
                 owners[owner].append(name)
-        callable_owners[package] = dict(sorted(owners.items()))
+        callable_owners[client] = dict(sorted(owners.items()))
     shared_owners: Counter[str] = Counter()
-    for line in inventories[PACKAGES[0]]:
+    for line in inventories[CORE]:
         if declaration_kind(line) == "function" and ": " in line:
             owner, _, _ = declaration_path(line).removeprefix("libtmux_core::").rpartition("::")
             shared_owners[owner] += 1
@@ -674,11 +692,9 @@ def build_report(root: Path) -> dict[str, Any]:
     ]
     covered = sum(row["status"] in compatible for row in source_rows)
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "scope": "Tokio-to-native declared coverage in recorded feature profiles; behavior equivalence is not inferred",
-        "parity_status": "incomplete"
-        if gaps or feature_gaps or unresolved
-        else "declared-complete",
+        "parity_status": "incomplete" if gaps or unresolved else "declared-complete",
         "inputs": inputs,
         "mapping_policy": {"path": str(MAPPINGS), "sha256": mapping_digest},
         "coverage": coverage,
@@ -694,7 +710,7 @@ def build_report(root: Path) -> dict[str, Any]:
         "declared_function_counts": dict(sorted(capability_counts.items())),
         "callable_owners": callable_owners,
         "shared_callable_owners": dict(sorted(shared_owners.items())),
-        "driver_aliases": exports,
+        "driver_aliases": {client: names.client(client) for client in CLIENTS},
         "count_definitions": {
             "raw_driver_record_counts": "Every driver path/declaration record, including aliases, fields, traits and variants; not a count of operations.",
             "driver_status_counts": "Tokio-to-native rows after individual mappings; native-only declarations are additions, not obligations. Original declarations/status remain visible.",
@@ -704,7 +720,6 @@ def build_report(root: Path) -> dict[str, Any]:
         "unresolved_proofs": unresolved,
         "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
         "features": features,
-        "feature_comparison": feature_rows,
         "compiled_profiles": None
         if compiled_profiles is None
         else {
@@ -741,9 +756,9 @@ def markdown(report: dict[str, Any]) -> str:
             "Coverage runs from Tokio to the native blocking driver. Native additions remain visible and do not waive a Tokio obligation. The comparison ignores argument labels and the runtime namespace, resolves shared Cargo aliases, and automatically permits only async fn versus fn. Closure and iteration differences need individual positive mappings."
         ),
         "",
-        "| Package | Public records |",
+        "| Inventory scope | Public records |",
         "| --- | ---: |",
-        *(f"| `{package}` | {count} |" for package, count in report["coverage"].items()),
+        *(f"| `{scope}` | {count} |" for scope, count in report["coverage"].items()),
         "",
         "| Raw driver comparison | Records |",
         "| --- | ---: |",
@@ -789,9 +804,9 @@ def markdown(report: dict[str, Any]) -> str:
         "control::ControlEvents",
         "control::PaneOutput",
     ):
-        left = set(owners[DRIVERS[0]].get(owner, []))
-        right = set(owners[DRIVERS[1]].get(owner, []))
-        origin = report["driver_aliases"][DRIVERS[1]].get(f"libtmux_tokio::{owner}", "")
+        left = set(owners[BLOCKING].get(owner, []))
+        right = set(owners[TOKIO].get(owner, []))
+        origin = report["driver_aliases"][TOKIO].get(f"{namespace(TOKIO)}::{owner}", "")
         shared = (
             report["shared_callable_owners"].get(origin.rsplit("::", 1)[-1], 0) if origin else 0
         )
@@ -822,7 +837,7 @@ def markdown(report: dict[str, Any]) -> str:
                 and row["tokio"].startswith("function ")
                 and ": " in row["tokio"]
             ):
-                path = declaration_path(row["tokio"]).removeprefix("libtmux_tokio::")
+                path = declaration_path(row["tokio"]).removeprefix(namespace(TOKIO) + "::")
                 owner, _, method = path.rpartition("::")
                 missing[owner].append(method)
     lines += ["", "## Verified runtime adapters", ""]
@@ -846,9 +861,16 @@ def markdown(report: dict[str, Any]) -> str:
         "",
         "## Feature routing and proof limits",
         "",
-        "| Feature | Comparison |",
+        *wrap(
+            "Both clients are modules of one package, so one manifest entry routes each feature to both. The compiled profiles above, not a comparison of two manifests, show whether a feature gates the same declarations in each client."
+        ),
+        "",
+        "| Feature | Enables |",
         "| --- | --- |",
-        *(f"| `{row['feature']}` | {row['status']} |" for row in report["feature_comparison"]),
+        *(
+            f"| `{name}` | {', '.join(f'`{item}`' for item in enabled) or 'nothing'} |"
+            for name, enabled in report["features"][FACADE]["definitions"].items()
+        ),
         "",
     ]
     for proof in report["unresolved_proofs"]:
@@ -892,9 +914,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.record_profiles or args.check_profiles:
-            inventories = {package: read_inventory(args.root, package)[0] for package in DRIVERS}
+            baseline = read_inventory(args.root, FACADE)[0]
             captured = profile_evidence.record(
-                args.root, args.record_profiles or args.check_profiles, inventories
+                args.root, args.record_profiles or args.check_profiles, baseline
             )
             expected = json.dumps(captured, indent=2, sort_keys=True) + "\n"
             path = args.root / profile_evidence.EVIDENCE

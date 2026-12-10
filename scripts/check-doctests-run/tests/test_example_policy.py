@@ -20,10 +20,10 @@ def violations(root: Path) -> list[str]:
 @pytest.mark.parametrize(
     "code",
     [
-        "# use libtmux_tokio::test::TestServer;\nlet server = TestServer::new().await?;",
+        "# use libtmux::tokio::test::TestServer;\nlet server = TestServer::new().await?;",
         "use libtmux::{blocking::{test::{TestServer as Fixture}}};\nFixture::new()?;",
-        "use libtmux_tokio as client;\nuse client::test::retry_until;",
-        "extern crate libtmux_blocking as client;\nclient::test::unique_name();",
+        "use libtmux::tokio as client;\nuse client::test::retry_until;",
+        "use libtmux::blocking as client;\nclient::test::unique_name();",
         '# #[cfg(feature = "test-support")]\nassert!(true);',
     ],
 )
@@ -44,9 +44,9 @@ def test_comments_and_string_data_are_not_fixture_imports(
     write(
         tmp_path,
         "crates/client/examples/ordinary.rs",
-        r"""// use libtmux_tokio::test::TestServer;
+        r"""// use libtmux::tokio::test::TestServer;
 /* use libtmux::test::TestServer; */
-const TEXT: &str = r###"use libtmux_blocking::test::TestServer;"###;
+const TEXT: &str = r###"use libtmux::blocking::test::TestServer;"###;
 fn main() { assert!(!TEXT.is_empty()); }
 """,
     )
@@ -59,7 +59,7 @@ def test_doc_attributes_follow_included_rust_programs(tmp_path: Path) -> None:
         "crates/client/src/lib.rs",
         '#[doc = concat!("```no_run\\n", include_str!("../docs/task.rs"), "\\n``` ")]\npub struct Client;\n',
     )
-    write(tmp_path, "crates/client/docs/task.rs", "use libtmux_blocking::test::TestServer;\n")
+    write(tmp_path, "crates/client/docs/task.rs", "use libtmux::blocking::test::TestServer;\n")
     assert any("lib.rs" in error and "task.rs" in error for error in violations(tmp_path))
 
 
@@ -151,17 +151,17 @@ printf '%s\\n' 'cargo run --example reader_fixture'
 def test_fixture_subject_exemption_does_not_extend_to_the_next_task(tmp_path: Path) -> None:
     write(
         tmp_path,
-        "crates/libtmux-blocking/README.md",
+        "crates/libtmux/docs/blocking.md",
         """## Isolate a native test
 
 ```rust
-use libtmux_blocking::test::TestServer;
+use libtmux::blocking::test::TestServer;
 ```
 
 ## Capture a pane
 
 ```rust
-use libtmux_blocking::test::TestServer;
+use libtmux::blocking::test::TestServer;
 ```
 """,
     )
@@ -173,15 +173,15 @@ use libtmux_blocking::test::TestServer;
 def test_fixture_api_and_actual_cleanup_harness_are_exempt(tmp_path: Path) -> None:
     write(
         tmp_path,
-        "crates/libtmux-blocking/src/test.rs",
-        "/// ```\n/// use libtmux_blocking::test::TestServer;\n/// ```\npub struct TestServer;\n",
+        "crates/libtmux/src/blocking/test.rs",
+        "/// ```\n/// use libtmux::blocking::test::TestServer;\n/// ```\npub struct TestServer;\n",
     )
     write(
         tmp_path,
-        "crates/libtmux-tokio/examples/sweep.rs",
-        "fn main() { libtmux_tokio::test::reap_abandoned_servers(std::time::Duration::ZERO); }\n",
+        "crates/libtmux/examples/sweep.rs",
+        "fn main() { libtmux::tokio::test::reap_abandoned_servers(std::time::Duration::ZERO); }\n",
     )
-    write(tmp_path, "crates/client/tests/fixture.rs", "use libtmux_tokio::test::TestServer;\n")
+    write(tmp_path, "crates/client/tests/fixture.rs", "use libtmux::tokio::test::TestServer;\n")
     assert violations(tmp_path) == []
 
 
@@ -192,7 +192,7 @@ def test_a_cargo_renamed_client_cannot_hide_fixture_imports(tmp_path: Path) -> N
         """[package]
 name = "client"
 [dev-dependencies]
-tmux = { package = "libtmux-tokio", version = "0.1.2", features = ["test-support"] }
+tmux = { package = "libtmux", version = "0.1.2", features = ["test-support"] }
 """,
     )
     write(tmp_path, "crates/client/examples/task.rs", "use tmux::test::TestServer;\nfn main() {}\n")
@@ -226,7 +226,7 @@ path = "docs/task.rs"
     write(
         tmp_path,
         "crates/client/docs/task.rs",
-        "use libtmux_tokio::test::TestServer;\nfn main() {}\n",
+        "use libtmux::tokio::test::TestServer;\nfn main() {}\n",
     )
     assert any("task.rs" in error for error in violations(tmp_path))
 

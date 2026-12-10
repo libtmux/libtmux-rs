@@ -18,8 +18,6 @@ from pathlib import Path
 PACKAGES = (
     "libtmux",
     "libtmux_core",
-    "libtmux_blocking",
-    "libtmux_tokio",
     "libtmux_macros",
     "tmux_workspace",
     "tmux_mcp",
@@ -98,7 +96,13 @@ class TypePage:
     example: str
 
 
-def pages(path: Path, nested: bool) -> dict[str, TypePage]:
+def pages(path: Path, nested: bool, module: str | None = None) -> dict[str, TypePage]:
+    """The type pages of a crate root, or of one public module directly under it.
+
+    A driver module such as `libtmux::blocking` is reached through the crate
+    root the way a driver crate's root used to be, so naming it holds its types
+    to the same rule without also following every other module.
+    """
     entry = CrateDocs(path)
     crates = {entry.root.get("name", path.stem): entry}
     result = {}
@@ -156,26 +160,46 @@ def pages(path: Path, nested: bool) -> dict[str, TypePage]:
                     scope = prefix if inner.get("use", {}).get("is_glob") else f"{label}::"
                     visit(owner, item, scope, parents | {key})
 
-    visit(entry, entry.root, "", set())
+    if module is None:
+        visit(entry, entry.root, "", set())
+        return result
+    start = next(
+        (
+            item
+            for identifier in entry.root["inner"]["module"]["items"]
+            if (item := entry.index[str(identifier)]).get("name") == module
+            and "module" in item["inner"]
+            and item.get("visibility") == "public"
+        ),
+        None,
+    )
+    if start is None:
+        raise ValueError(f"{path.stem} has no public module {module}")
+    visit(entry, start, f"{module}::", set())
     return result
 
 
-def report(path: str, strict: bool, nested: bool = False, output: Path | None = None) -> int:
+def report(
+    path: str,
+    strict: bool,
+    nested: bool = False,
+    output: Path | None = None,
+    module: str | None = None,
+) -> int:
+    stem = Path(path).stem if module is None else f"{Path(path).stem}::{module}"
     try:
-        found = pages(Path(path), nested)
+        found = pages(Path(path), nested, module)
     except (OSError, ValueError) as error:
-        print(f"cannot verify {Path(path).stem}: {error}", file=sys.stderr)
+        print(f"cannot verify {stem}: {error}", file=sys.stderr)
         return 1
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
         rows = [asdict(found[key]) for key in sorted(found)]
-        (output / f"{Path(path).stem}.json").write_text(json.dumps(rows, indent=2) + "\n")
+        (output / f"{stem.replace('::', '-')}.json").write_text(json.dumps(rows, indent=2) + "\n")
     counts = Counter(page.example for page in found.values())
     reached = len(found) - counts["missing"]
-    scope = "public module" if nested else "crate-root"
-    print(
-        f"{Path(path).stem} {scope} type pages with a checked Rust example: {reached}/{len(found)}"
-    )
+    scope = "public module" if nested else "module-root" if module else "crate-root"
+    print(f"{stem} {scope} type pages with a checked Rust example: {reached}/{len(found)}")
     print(
         ", ".join(f"{counts[kind]} {kind}" for kind in ("runnable", "compile-only", "compile-fail"))
     )
@@ -198,7 +222,14 @@ if __name__ == "__main__":
     parser.add_argument("--require-all", action="store_true", help="fail on missing example pages")
     parser.add_argument("--nested", action="store_true", help="also follow public child modules")
     parser.add_argument(
-        "--directory", type=Path, help="directory containing all seven published crates"
+        "--directory", type=Path, help="directory containing all five published crates"
+    )
+    parser.add_argument(
+        "--module",
+        action="append",
+        default=[],
+        metavar="CRATE::MODULE",
+        help="also check the types directly under a public module, such as libtmux::blocking",
     )
     parser.add_argument(
         "paths", nargs="*", help="rustdoc JSON files with sibling crate JSON alongside"
@@ -214,6 +245,18 @@ if __name__ == "__main__":
         paths.extend(str(args.directory / f"{name}.json") for name in PACKAGES)
     if not paths:
         parser.error("supply rustdoc JSON paths or --directory")
+    modules = []
+    for entry in args.module:
+        crate, separator, name = entry.partition("::")
+        if not separator or not crate or not name or "::" in name or args.directory is None:
+            parser.error("--module needs CRATE::MODULE and --directory")
+        modules.append((str(args.directory / f"{crate}.json"), name))
     raise SystemExit(
-        max(report(path, args.require_all, args.nested, args.inventory) for path in paths)
+        max(
+            [report(path, args.require_all, args.nested, args.inventory) for path in paths]
+            + [
+                report(path, args.require_all, args.nested, args.inventory, name)
+                for path, name in modules
+            ]
+        )
     )

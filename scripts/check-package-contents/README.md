@@ -1,6 +1,6 @@
 # check-package-contents
 
-Verifies what the seven published crates contain, from `cargo package --list`.
+Verifies what the five published crates contain, from `cargo package --list`.
 It fails when:
 
 - a file a crate's front page or tests depend on does not ship;
@@ -11,10 +11,14 @@ It fails when:
 - a prerelease dependency example omits the exact pin, or its Cargo install
   command omits `--locked` and can resolve dependencies above the Rust floor;
 - `libtmux` carries macro source, `libtmux-macros` depends on `libtmux`, or
-  `libtmux` without its default features depends on an optional crate.
+  `libtmux` without its default features depends on an optional crate;
+- `libtmux-core`, `libtmux` with its default features, or `libtmux` with only
+  the blocking client resolves Tokio, which is a property of what a consumer
+  resolves, not of the lockfile. A `libtmux` with only the Tokio client has to
+  resolve it, or the absence checks could pass on a changed output format.
 
 It reports every problem, not the first. `just package` runs it with `--build`,
-which packages the seven crates into a fresh target directory first, and so does
+which packages the five crates into a fresh target directory first, and so does
 `just check` in CI. Cargo treats staged registry versions as immutable, so a
 fresh target keeps a same-version edit from reusing source an earlier run
 extracted.
@@ -32,29 +36,32 @@ $ uv run --project scripts pytest scripts/check-package-contents
 
 ## Installed clients
 
-`installed_clients.py` builds external consumers from the seven packaged
+`installed_clients.py` builds external consumers from the five packaged
 archives. It requires exact sibling versions and checks that every native
-dependency resolves to its extracted archive. The pure, blocking,
-blocking-control, Tokio and mixed configurations each run separately.
-The blocking readers compile and run the programs copied from the native
-client and facade READMEs. The facade lanes copy the inspection and
+dependency resolves to its extracted archive. Each way a reader selects
+`libtmux` runs separately: `libtmux-core` alone, `libtmux` with neither client,
+with the defaults, with the blocking client alone, with `control-mode`, with the
+Tokio client alone and with both. Only the Tokio and mixed lanes may resolve
+Tokio; the others fail when their `cargo tree -e normal` holds it. The blocking
+readers compile and run the programs copied from the facade README and the
+blocking guide, `docs/blocking.md`. The facade lanes copy the inspection and
 interactive CLI programs verbatim from the packaged Markdown and compare them
-with the repository README. The inspection runs on a borrowed daemon and
-checks that the same daemon and sessions survive. The interactive CLI test
-runs with the default features and with `control-mode`. The query and native
-workflow lanes use the program shown by Rustdoc with the corresponding
-features enabled. The report retains each program's digest and checks its
-stdout and owned-endpoint cleanup.
+with the repository README. The inspection runs on a borrowed daemon and checks
+that the same daemon and sessions survive. The interactive CLI test runs with
+the default features and with `control-mode`. The query and native workflow
+lanes use the program shown by Rustdoc with the corresponding features enabled.
+The report retains each program's digest and checks its stdout and
+owned-endpoint cleanup.
 
-The ordinary Tokio consumer comes from its archived README and lists the
-sessions at a supplied endpoint. Its fixture is built in a separate Cargo
-project. Resolved feature trees must keep `test-support` out of every public
-reader, including the mixed consumer.
+The ordinary Tokio consumer comes from the archived Tokio guide,
+`docs/tokio.md`, and lists the sessions at a supplied endpoint. Its fixture is
+built in a separate Cargo project. Resolved feature trees must keep
+`test-support` out of every public reader, including the mixed consumer.
 
-Seven Tokio programs use the manifest for replaying a documented source
-revision and the programs in the Tokio archive. The proof records each
-program's digest, stdout bytes and cleanup result for comparison with the
-examples copied from the documentation's HTML and Markdown.
+Seven Tokio programs use the manifest in `examples/api-tokio` for replaying a
+documented source revision and the programs in the `libtmux` archive. The proof
+records each program's digest, stdout bytes and cleanup result for comparison
+with the examples copied from the documentation's HTML and Markdown.
 
 The workspace README and library guide each supply their own dependency
 block. The gate compiles their four programs using those blocks and the
@@ -86,17 +93,20 @@ The app protocol transcript and native pane witness are recorded separately.
 The `native-clients` CI job checks out the recorder at the revision named by
 `RECORDER_REVISION`, then retains `proof.json`, the original archives and
 recorder output in the `native-clients-<source SHA>` artefact. The report
-includes source, archive, program, recorder and installed-binary hashes.
-The external fixture uses the native blocking TestServer in a Tokio-free
-feature graph. Its manifest, lockfile, source and dependency/feature records
-are retained beside the proof. Two additional native workflows compile the
-exact README programs from the blocking crate and facade archives, then
-exercise typed window creation, waits, marked plans and guarded cleanup.
-The direct blocking query example runs with default features. Its output
-must identify one active pane out of two and find the session containing
-the named window.
-The archive gate also copies each fixture example and its dev-dependencies
-from the facade, blocking and Tokio READMEs and runs it against tmux.
+includes source, archive, program, recorder and installed-binary hashes. The
+external fixture uses the native blocking TestServer in a Tokio-free feature
+graph. Its manifest, lockfile, source and dependency/feature records are
+retained beside the proof. Two additional native workflows compile the exact
+programs from the facade README and the blocking guide, then exercise typed
+window creation, waits, marked plans and guarded cleanup. The blocking guide's
+query example runs with default features. Its output must identify one active
+pane out of two and find the session containing the named window. The archive
+gate also copies each fixture example and its dev-dependencies from the facade
+README, the blocking guide and the Tokio guide and runs it against tmux. The
+public derive is compiled through each of `libtmux::Filterable`,
+`libtmux::blocking::Filterable` and `libtmux::tokio::Filterable`, with a second
+dependency in the graph that lacks `query`, and with each client alone and with
+both.
 
 Start from a clean checkout. The app installs keep the external versions and
 checksums from each archived `Cargo.lock`. The MCP check reads its advertised

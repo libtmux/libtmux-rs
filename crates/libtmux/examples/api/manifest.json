@@ -26,7 +26,7 @@
         "libtmux::ServerConfig::blocking",
         "libtmux::ServerConfig::tokio",
         "libtmux::blocking::Server::new_session",
-        "libtmux::CreatedSession::pane",
+        "libtmux_core::CreatedSession::pane",
         "libtmux::tokio::Server::capture"
       ],
       "expectedOutput": "mixed runtime"

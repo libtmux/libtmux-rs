@@ -10,8 +10,10 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-DRIVERS = ("libtmux-blocking", "libtmux-tokio")
+from inventory import CLIENTS, FACADE, split
+
 EVIDENCE = Path("crates/libtmux/docs/api-profiles.json")
+SOURCE_PACKAGES = ("libtmux-core", "libtmux-macros", FACADE)
 
 
 def sha(data: bytes) -> str:
@@ -30,7 +32,7 @@ def ledger_bytes(lines: list[str]) -> bytes:
 
 def source_inputs(root: Path) -> dict[str, str]:
     paths = {root / "Cargo.toml", root / "Cargo.lock", root / "rust-toolchain.toml"}
-    for package in (*DRIVERS, "libtmux-core", "libtmux-macros", "libtmux"):
+    for package in SOURCE_PACKAGES:
         directory = root / "crates" / package
         paths.add(directory / "Cargo.toml")
         paths.update((directory / "src").rglob("*.rs"))
@@ -58,7 +60,7 @@ def associated_types(doc: dict[str, Any], api: ModuleType) -> list[str]:
     index, paths, root = doc["index"], doc["paths"], doc["root"]
     summary = api.lookup(paths, root) or {}
     crate = (summary.get("path") or ["crate"])[0]
-    reachable = api.signature_paths(index, paths, api.public_paths(index, root, crate))
+    reachable = api.signature_paths(index, paths, api.public_paths(index, root, crate, paths))
     headers = api.explicit_impls(index, paths, reachable)
     result = []
     for item in index.values():
@@ -116,19 +118,23 @@ def decode(record: dict[str, Any], baseline: list[str]) -> list[str]:
 
 
 def required_profiles(root: Path) -> dict[str, tuple[bool, set[str]]]:
-    features = set()
-    for package in DRIVERS:
-        manifest = tomllib.loads((root / "crates" / package / "Cargo.toml").read_text())
-        features.update(manifest.get("features", {}))
-    names = features - {"default"}
+    """Each profile's Cargo flags: both clients, so each profile has two subtrees to compare.
+
+    A driver module exists only when its feature is on, so a profile with no
+    client would leave one side of the comparison empty. The default features
+    hold the blocking client; `tokio` is added to them.
+    """
+    manifest = tomllib.loads((root / "crates" / FACADE / "Cargo.toml").read_text())
+    names = set(manifest.get("features", {})) - {"default"}
+    clients = set(CLIENTS)
     result = {
-        "no-default": (False, set()),
-        "default": (True, set()),
+        "no-default": (False, clients),
+        "default": (True, {"tokio"}),
         "all": (False, names),
     }
-    result.update({name: (False, {name}) for name in names})
+    result.update({name: (False, clients | {name}) for name in names - clients})
     if {"control-mode", "plan"} <= names:
-        result["control-plan"] = (False, {"control-mode", "plan"})
+        result["control-plan"] = (False, clients | {"control-mode", "plan"})
     return result
 
 
@@ -140,8 +146,6 @@ def validate_profiles(root: Path, captures: list[dict[str, Any]]) -> None:
     if missing := required.keys() - set(names):
         raise ValueError(f"missing compiled feature profiles: {', '.join(sorted(missing))}")
     for entry in captures:
-        if set(entry["drivers"]) != set(DRIVERS):
-            raise ValueError(f"profile needs both physical driver captures: {entry['name']}")
         if not isinstance(entry["default_features"], bool) or len(entry["features"]) != len(
             set(entry["features"])
         ):
@@ -156,108 +160,109 @@ def validate_profiles(root: Path, captures: list[dict[str, Any]]) -> None:
             raise ValueError(f"profile has no captured target: {entry['name']}")
 
 
-def record(root: Path, path: Path, inventories: dict[str, list[str]]) -> dict[str, Any]:
+def record(root: Path, path: Path, baseline: list[str]) -> dict[str, Any]:
+    """Check each physical capture, then keep what the two clients' subtrees show."""
     capture = json.loads(path.read_bytes())
     entries = capture["profiles"]
     validate_profiles(root, entries)
     api = renderer(root)
     physical = {}
     for profile in entries:
-        for package in DRIVERS:
-            files = profile["drivers"][package]
-            ledger, rustdoc = Path(files["ledger"]), Path(files["rustdoc"])
-            if not ledger.is_absolute():
-                ledger = path.parent / ledger
-            if not rustdoc.is_absolute():
-                rustdoc = path.parent / rustdoc
-            data = ledger.read_bytes()
-            lines = data.decode().splitlines()
-            if lines != sorted(set(lines)) or not lines or data != ledger_bytes(lines):
-                raise ValueError(f"profile ledger must contain sorted, unique LF records: {ledger}")
-            document = json.loads(rustdoc.read_bytes())
-            if api.surface(str(rustdoc)) != lines:
-                raise ValueError(
-                    f"profile ledger does not match its physical rustdoc capture: {ledger}"
-                )
-            root_item = api.lookup(document["index"], document["root"])
-            if root_item["name"] != package.replace("-", "_"):
-                raise ValueError(f"profile rustdoc belongs to another crate: {rustdoc}")
-            target = document.get("target", {}).get("triple")
-            if target != profile["target"]:
-                raise ValueError(f"profile target disagrees with rustdoc: {rustdoc}")
-            physical[profile["name"], package] = (lines, associated_types(document, api))
-    all_types = {}
-    for package in DRIVERS:
-        all_lines, all_types[package] = physical["all", package]
-        if all_lines != inventories[package]:
-            raise ValueError(f"all profile does not reproduce the checked-in {package} baseline")
+        ledger, rustdoc = Path(profile["ledger"]), Path(profile["rustdoc"])
+        if not ledger.is_absolute():
+            ledger = path.parent / ledger
+        if not rustdoc.is_absolute():
+            rustdoc = path.parent / rustdoc
+        data = ledger.read_bytes()
+        lines = data.decode().splitlines()
+        if lines != sorted(set(lines)) or not lines or data != ledger_bytes(lines):
+            raise ValueError(f"profile ledger must contain sorted, unique LF records: {ledger}")
+        document = json.loads(rustdoc.read_bytes())
+        if api.surface(str(rustdoc)) != lines:
+            raise ValueError(
+                f"profile ledger does not match its physical rustdoc capture: {ledger}"
+            )
+        root_item = api.lookup(document["index"], document["root"])
+        if root_item["name"] != FACADE:
+            raise ValueError(f"profile rustdoc belongs to another crate: {rustdoc}")
+        target = document.get("target", {}).get("triple")
+        if target != profile["target"]:
+            raise ValueError(f"profile target disagrees with rustdoc: {rustdoc}")
+        physical[profile["name"]] = (lines, associated_types(document, api))
+    all_lines, all_types = physical["all"]
+    if all_lines != baseline:
+        raise ValueError(f"all profile does not reproduce the checked-in {FACADE} baseline")
+    baselines = split(baseline)
+    baseline_types = split(all_types)
     compact = []
     for profile in sorted(entries, key=lambda entry: entry["name"]):
-        drivers = {}
-        for package in DRIVERS:
-            lines, types = physical[profile["name"], package]
-            drivers[package] = {
-                "declarations": encode(lines, inventories[package]),
-                "associated_types": encode(types, all_types[package]),
-            }
+        lines, types = physical[profile["name"]]
+        parts, kinds = split(lines), split(types)
         compact.append(
             {
                 "name": profile["name"],
                 "default_features": profile["default_features"],
                 "features": sorted(profile["features"]),
                 "target": platform(profile["target"]),
-                "drivers": drivers,
+                "clients": {
+                    client: {
+                        "declarations": encode(parts[client], baselines[client]),
+                        "associated_types": encode(kinds[client], baseline_types[client]),
+                    }
+                    for client in CLIENTS
+                },
             }
         )
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "scope": "Exact declared coverage in the captured Cargo feature profiles; runtime behaviour is separate.",
         "source_inputs": source_inputs(root),
         "baselines": {
-            package: {
-                "sha256": sha(ledger_bytes(inventories[package])),
-                "records": len(inventories[package]),
-                "associated_types": all_types[package],
+            client: {
+                "sha256": sha(ledger_bytes(baselines[client])),
+                "records": len(baselines[client]),
+                "associated_types": baseline_types[client],
             }
-            for package in DRIVERS
+            for client in CLIENTS
         },
         "profiles": compact,
     }
 
 
-def load(root: Path, inventories: dict[str, list[str]]) -> tuple[dict[str, Any] | None, list[str]]:
+def load(root: Path, clients: dict[str, list[str]]) -> tuple[dict[str, Any] | None, list[str]]:
     path = root / EVIDENCE
     if not path.is_file():
-        features = required_profiles(root)
-        if len(features) == 3 and not any(
+        # A manifest with no feature to switch and no iteration impl has only
+        # the all-features ledger to compare, which the inventory already is.
+        if len(required_profiles(root)) == 3 and not any(
             "impl Stream " in line or "impl Iterator " in line
-            for package in DRIVERS
-            for line in inventories[package]
+            for client in CLIENTS
+            for line in clients[client]
         ):
             return None, []
         return None, [
             "Compiled per-declaration feature profiles and associated types are not recorded."
         ]
     data = json.loads(path.read_bytes())
-    if data.get("schema_version") != 1 or data["source_inputs"] != source_inputs(root):
+    if data.get("schema_version") != 2 or data["source_inputs"] != source_inputs(root):
         raise ValueError("compiled profile source inputs changed; recapture before claiming parity")
     validate_profiles(root, data["profiles"])
-    for package in DRIVERS:
-        baseline = data["baselines"][package]
-        if baseline["sha256"] != sha(ledger_bytes(inventories[package])) or baseline[
-            "records"
-        ] != len(inventories[package]):
-            raise ValueError(f"compiled profile baseline changed: {package}")
+    for client in CLIENTS:
+        baseline = data["baselines"][client]
+        if baseline["sha256"] != sha(ledger_bytes(clients[client])) or baseline["records"] != len(
+            clients[client]
+        ):
+            raise ValueError(f"compiled profile baseline changed: {client}")
         if baseline["associated_types"] != sorted(set(baseline["associated_types"])):
             raise ValueError("associated type baseline must be sorted and unique")
     for entry in data["profiles"]:
-        for package in DRIVERS:
-            evidence = entry["drivers"][package]
-            declarations = decode(evidence["declarations"], inventories[package])
+        for client in CLIENTS:
+            evidence = entry["clients"][client]
+            declarations = decode(evidence["declarations"], clients[client])
             types = decode(
-                evidence["associated_types"], data["baselines"][package]["associated_types"]
+                evidence["associated_types"], data["baselines"][client]["associated_types"]
             )
-            if entry["name"] == "all" and declarations != inventories[package]:
+            if entry["name"] == "all" and declarations != clients[client]:
                 raise ValueError("all profile is missing baseline declarations")
             for definition in types:
                 implementation, marker, _ = definition.partition(" ::type ")
@@ -273,22 +278,22 @@ def load(root: Path, inventories: dict[str, list[str]]) -> tuple[dict[str, Any] 
     return data, []
 
 
-def expanded(data: dict[str, Any], inventories: dict[str, list[str]]) -> list[dict[str, Any]]:
+def expanded(data: dict[str, Any], clients: dict[str, list[str]]) -> list[dict[str, Any]]:
     return [
         {
             "name": profile["name"],
             "target": profile["target"],
-            "drivers": {
-                package: {
+            "clients": {
+                client: {
                     "declarations": decode(
-                        profile["drivers"][package]["declarations"], inventories[package]
+                        profile["clients"][client]["declarations"], clients[client]
                     ),
                     "associated_types": decode(
-                        profile["drivers"][package]["associated_types"],
-                        data["baselines"][package]["associated_types"],
+                        profile["clients"][client]["associated_types"],
+                        data["baselines"][client]["associated_types"],
                     ),
                 }
-                for package in DRIVERS
+                for client in CLIENTS
             },
         }
         for profile in data["profiles"]

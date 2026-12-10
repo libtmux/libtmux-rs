@@ -122,9 +122,12 @@ jobs:
         with:
           tool: uv
       - name: Exercise shared operations on an isolated daemon
-        run: cargo test --locked -p libtmux-tokio --all-features --test shared_operations --test parked_channels
+        run: cargo test --locked -p libtmux --all-features --test shared_operations --test parked_channels
       - name: Exercise native process registration and cleanup
-        run: cargo test --locked -p libtmux-tokio --all-features --lib internal::subprocess::tests::typed_
+        run: >-
+          uv run scripts/require-tests/require_tests.py
+          cargo test --locked -p libtmux --all-features
+          --lib tokio::internal::subprocess::tests::typed_
       - name: Check out the shared native recorder
         uses: actions/checkout@v7
         with:
@@ -304,10 +307,10 @@ jobs:
           restore-keys: bench-criterion-
 
       - name: Benchmark the hierarchy
-        run: cargo bench --locked --package libtmux-tokio --features test-support --bench hierarchy
+        run: cargo bench --locked --package libtmux --features tokio,test-support --bench hierarchy
 
       - name: Benchmark the waits
-        run: cargo bench --locked --package libtmux-tokio --features test-support,control-mode --bench waits
+        run: cargo bench --locked --package libtmux --features tokio,test-support,control-mode --bench waits
 
       - name: Compare with the previous run
         run: uv run scripts/bench-regressions/bench_regressions.py target/criterion

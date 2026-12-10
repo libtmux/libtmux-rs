@@ -30,7 +30,7 @@
         "libtmux::tokio::ServerBuilder::build",
         "libtmux::tokio::Server::daemon_capabilities",
         "libtmux::DaemonCapabilities",
-        "libtmux::DaemonCapabilities::feature",
+        "libtmux_core::DaemonCapabilities::feature",
         "libtmux::CapabilitySupport"
       ],
       "expectedOutput": "construction: private daemon started by new_session"
@@ -77,8 +77,8 @@
       "sourceFile": "crates/libtmux/examples/api_query.rs",
       "cargoExample": "api_query",
       "targets": [
-        "libtmux::query::Filterable",
-        "libtmux::query::QueryIteratorExt::matching"
+        "libtmux_core::query::Filterable",
+        "libtmux_core::query::QueryIteratorExt::matching"
       ],
       "expectedOutput": "query: prod-api"
     },
@@ -89,10 +89,10 @@
       "sourceFile": "crates/libtmux/examples/api_cardinality.rs",
       "cargoExample": "api_cardinality",
       "targets": [
-        "libtmux::query::QueryIteratorExt::exactly_one",
-        "libtmux::query::QueryIteratorExt::one_or_none",
-        "libtmux::query::ExactlyOneError",
-        "libtmux::query::MultipleItemsError"
+        "libtmux_core::query::QueryIteratorExt::exactly_one",
+        "libtmux_core::query::QueryIteratorExt::one_or_none",
+        "libtmux_core::query::ExactlyOneError",
+        "libtmux_core::query::MultipleItemsError"
       ],
       "expectedOutput": "cardinality: none, one, multiple"
     },

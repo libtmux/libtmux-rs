@@ -18,7 +18,11 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let request = NewSession::new("stream-output").command("exec cat");
     let received = server
         .with_session(request, async |session| -> Result<_, Box<dyn Error>> {
-            let pane = session.panes().await?.pop().ok_or("the session has no pane")?;
+            let pane = session
+                .panes()
+                .await?
+                .pop()
+                .ok_or("the session has no pane")?;
             let mut output = pane.stream_output().await?;
             pane.send_line("streamed").await?;
             let mut received = Vec::new();

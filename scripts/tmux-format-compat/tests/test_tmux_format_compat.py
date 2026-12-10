@@ -50,7 +50,7 @@ def test_a_refusal_lane_names_the_tmux_it_proves_the_crate_refuses() -> None:
         assert step.env["LIBTMUX_TEST_UNSUPPORTED_TMUX"] == str(BINARY)
         assert step.env["LIBTMUX_REQUIRE_NATIVE"] == "LIBTMUX_TEST_UNSUPPORTED_TMUX"
     assert [step.argv[4] for step in steps] == [
-        "libtmux-tokio",
+        "libtmux",
         "tmux-workspace",
         "tmux-workspace",
         "tmux-mcp",
@@ -305,6 +305,6 @@ def test_a_whole_run_builds_a_pinned_commit_and_tests_it_under_the_supervisor(
     calls = [line for line in log.read_text().splitlines() if line.startswith("cargo")]
     assert calls == [
         "cargo test --locked --workspace --all-targets --all-features --no-fail-fast",
-        "cargo test --locked --package libtmux-tokio --lib --all-features real_tmux_compat_ -- --test-threads=1 --list",
-        "cargo test --locked --package libtmux-tokio --lib --all-features real_tmux_compat_ -- --test-threads=1",
+        "cargo test --locked --package libtmux --lib --all-features real_tmux_compat_ -- --test-threads=1 --list",
+        "cargo test --locked --package libtmux --lib --all-features real_tmux_compat_ -- --test-threads=1",
     ]

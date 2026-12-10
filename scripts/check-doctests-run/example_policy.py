@@ -18,19 +18,19 @@ from check_doc_blocks import RUST_NON_CODE, attribute_ends
 Reader = Callable[[Path], Iterable[tuple[int, str, str]]]
 NOT_RUST = {"console", "text", "toml", "yaml", "json", "sh", "bash", "diff", "md"}
 FIXTURE_FILES = {
-    "crates/libtmux-blocking/src/test.rs",
-    "crates/libtmux-tokio/src/test.rs",
-    "crates/libtmux-tokio/examples/sweep.rs",
+    "crates/libtmux/src/blocking/test.rs",
+    "crates/libtmux/src/tokio/test.rs",
+    "crates/libtmux/examples/sweep.rs",
 }
 FIXTURE_SECTIONS = {
     "crates/libtmux/README.md": {"Isolate a native test"},
-    "crates/libtmux-blocking/README.md": {"Isolate a native test"},
-    "crates/libtmux-tokio/README.md": {"[`TestServer`]: a private tmux per test"},
+    "crates/libtmux/docs/blocking.md": {"Isolate a native test"},
+    "crates/libtmux/docs/tokio.md": {"[`TestServer`]: a private tmux per test"},
 }
 INCLUDED = re.compile(r'include_str!\("([^\"]+)"\)')
 REFERENCE = re.compile(
     r"\bTestServer\w*\b"
-    r"|\blibtmux(?:_tokio|_blocking)?\s*::\s*(?:(?:blocking|tokio)\s*::\s*)?test\b"
+    r"|\blibtmux\s*::\s*(?:(?:blocking|tokio)\s*::\s*)?test\b"
     r"|\btest\s*::\s*(?:unique_name|retry_until|scaled|install_executable|reap_abandoned_servers)\b"
 )
 FEATURE = re.compile(r'\bcfg(?:_attr)?\s*\(\s*feature\s*=\s*"test-support"')

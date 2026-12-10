@@ -73,23 +73,26 @@ ARENA_PREFIX = "LIBTMUX_ARENA_EVIDENCE="
 # matched nothing every time; `scratch` printed a line count and none of the
 # session it built. Naming what each is for makes that a failure.
 TABLE = """
-libtmux-tokio | api_construction | query | | | construction: private daemon started by new_session
-libtmux-tokio | api_listings | query | | | listings: 1 session, 2 windows, 2 panes
-libtmux-tokio | api_creation | query | | | creation: 2 windows, 4 panes
-libtmux-tokio | api_query | query | | | query: prod-api
-libtmux-tokio | api_cardinality | query | | | cardinality: none, one, multiple
-libtmux-tokio | api_input | query | | | input: C-c is text
-libtmux-tokio | api_capture | query | | | capture: first line, second line
-libtmux-tokio | inspect  |       |    | | examples | pane | rust-inspect
-libtmux-tokio | find     | query | sh | | in window | pane | rust-find
-libtmux-tokio | scratch  |  |    |               | hello from tmux
-libtmux-tokio | sweep    | test-support                                  |    |               | fixture
-libtmux-tokio | watch    | control-mode |    |               | on the same socket | control
-libtmux-tokio | matrix   | plan,control-mode,query |    |               | every mode built the same thing: true
-libtmux-tokio | orchestrate |  |    |               | 3 of 3 jobs finished
-libtmux-tokio | recover  |  |    |               | is_object_gone: false
+libtmux | api_construction | tokio,query | | | construction: private daemon started by new_session
+libtmux | api_listings | tokio,query | | | listings: 1 session, 2 windows, 2 panes
+libtmux | api_creation | tokio,query | | | creation: 2 windows, 4 panes
+libtmux | api_query | tokio,query | | | query: prod-api
+libtmux | api_cardinality | tokio,query | | | cardinality: none, one, multiple
+libtmux | api_input | tokio,query | | | input: C-c is text
+libtmux | api_capture | tokio,query | | | capture: first line, second line
+libtmux | inspect  | tokio |    | | examples | pane | rust-inspect
+libtmux | find     | tokio,query | sh | | in window | pane | rust-find
+libtmux | scratch  | tokio |    |               | hello from tmux
+libtmux | sweep    | tokio,test-support                            |    |               | fixture
+libtmux | watch    | tokio,control-mode |    |               | on the same socket | control
+libtmux | matrix   | tokio,plan,control-mode,query |    |               | every mode built the same thing: true
+libtmux | orchestrate | tokio |    |               | 3 of 3 jobs finished
+libtmux | recover  | tokio |    |               | is_object_gone: false
 libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
-libtmux-blocking | native_workflow | plan | | | native workflow | socket copied
+libtmux | first_script | blocking | | | pane printed: ready | socket copied
+libtmux | first_service | tokio | | | pane printed: ready | socket copied
+libtmux | stream_output | blocking,control-mode | | | received | socket copied control
+libtmux | stream_output_tokio | tokio,control-mode | | | received | socket copied control
 libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
 libtmux | session_palette | blocking | examples | | Session palette restored | socket copied
 libtmux | scoped_control | blocking,control-mode | | | read the build session over control | socket copied control
@@ -152,8 +155,8 @@ class Row:
 def parse_table(text: str) -> list[Row]:
     """The rows of `text`: `#` comments and blank lines dropped, fields trimmed.
 
-    >>> parse_table("# note\\nlibtmux-tokio | scratch | | | | hello # why\\n")
-    [Row(crate='libtmux-tokio', example='scratch', features='', arguments='', driver='', expect='hello', needs='', arena_artifact='')]
+    >>> parse_table("# note\\nlibtmux | scratch | | | | hello # why\\n")
+    [Row(crate='libtmux', example='scratch', features='', arguments='', driver='', expect='hello', needs='', arena_artifact='')]
     """
     rows = []
     for raw in text.splitlines():
@@ -433,9 +436,11 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
                 "run",
                 "--quiet",
                 "--manifest-path",
-                "crates/libtmux-tokio/Cargo.toml",
+                "crates/libtmux/Cargo.toml",
                 "--example",
                 "inspect",
+                "--features",
+                "tokio",
             ],
             cwd=ROOT,
             env=environ,
