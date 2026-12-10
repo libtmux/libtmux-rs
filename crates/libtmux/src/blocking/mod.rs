@@ -300,7 +300,7 @@ impl ActiveRequest {
 ///
 /// let server = Server::at("/tmp/libtmux-rs-dev/example/socket")?;
 /// # let _ = server;
-/// # Ok::<_, std::io::Error>(())
+/// # Ok::<_, libtmux::Error>(())
 /// ```
 #[derive(Clone)]
 pub struct Server {

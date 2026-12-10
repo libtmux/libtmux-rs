@@ -98,10 +98,6 @@ pub mod tokio;
 /// Retired imports rejected by the facade.
 ///
 /// ```compile_fail,E0432
-/// use libtmux::Server;
-/// ```
-///
-/// ```compile_fail,E0432
 /// use libtmux::blocking::Runtime;
 /// ```
 ///
@@ -118,6 +114,12 @@ pub mod tokio;
 /// ```
 #[cfg(doctest)]
 mod retired_imports {}
+
+/// Without the `blocking` feature the root has no `Server`, so a Tokio-only
+/// build cannot pick the blocking client by accident.
+#[cfg(all(doctest, not(feature = "blocking")))]
+#[doc = "```compile_fail,E0432\nuse libtmux::Server;\n```"]
+mod no_blocking_root {}
 
 #[cfg(all(doctest, feature = "derive"))]
 #[doc = include_str!("../libtmux-macros-README.md")]

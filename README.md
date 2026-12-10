@@ -53,7 +53,8 @@ workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
 
 ## Quick start
 
-Add `libtmux` to your project to use the default blocking client.
+Add `libtmux` to your project to use the default blocking client. It needs no
+async runtime.
 
 ```console
 $ cargo add libtmux
@@ -64,12 +65,12 @@ Save this as `src/main.rs` to list the sessions on an existing tmux server.
 <!-- blocking-inspect-example -->
 
 ```rust,no_run
-use libtmux::{Error, blocking::Server};
+use libtmux::{Error, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
         .nth(1)
-        .ok_or("pass an absolute tmux socket path")?;
+        .ok_or("pass a tmux socket path")?;
     let server = Server::at(socket)?;
     let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
 
@@ -90,6 +91,58 @@ $ cargo run -- "$(tmux display-message -p '#{socket_path}')"
 
 It prints one session name per line and leaves the daemon and sessions running.
 
+### Create a session and read its pane
+
+`Server::with_session` creates a session, runs the body and kills that session
+when the body ends or fails. This program lists the sessions already there,
+creates one, waits for its pane to print and reads the screen.
+
+<!-- first-script-example -->
+
+```rust,no_run
+//! List sessions, create one with cleanup and read its pane, without a runtime.
+
+use std::error::Error;
+use std::time::Duration;
+
+use libtmux::{NewSession, PaneWait, Server};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+
+    for session in server.sessions()? {
+        println!("existing: {}", session.name().to_string_lossy());
+    }
+
+    let request = NewSession::new("first-script").command("printf 'ready\\n'; exec cat");
+    let lines = server.with_session(request, |session| -> Result<_, Box<dyn Error>> {
+        let pane = session.panes()?.pop().ok_or("the session has no pane")?;
+        let seen = pane.wait_for_text("ready", Duration::from_secs(5))?;
+        if seen != PaneWait::Arrived {
+            return Err(format!("waiting for output returned {seen:?}").into());
+        }
+        Ok(pane.capture()?)
+    })?;
+
+    let first = lines.first().ok_or("the pane printed nothing")?;
+    println!("pane printed: {}", first.to_string_lossy());
+    server.shutdown()?;
+    Ok(())
+}
+```
+
+<!-- /first-script-example -->
+
+Run it the same way. With one existing session named `fixture`, it prints:
+
+```text
+existing: fixture
+pane printed: ready
+```
+
 ### Test an interactive CLI
 
 Save this as `src/main.rs`. The test waits for the greeter to ask for a
@@ -99,8 +152,7 @@ reply appears, then checks the greeter's exit status.
 <!-- blocking-example -->
 
 ```rust,no_run
-use libtmux::blocking::{PaneWait, Server};
-use libtmux::{Availability, NewSession};
+use libtmux::{Availability, NewSession, PaneWait, Server};
 use std::error::Error;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -189,22 +241,141 @@ It prints `greeting test passed`. `with_session` handles session cleanup, and
 
 ### Use the Tokio client
 
-The [complete Tokio quick start](crates/libtmux-tokio/README.md#quick-start)
-lists session names from an absolute socket path you supply and shuts down
-its client. It borrows the daemon and preserves its sessions.
+For an async application, enable `tokio`. A service that does not need the
+blocking client can turn the default features off, and then has no root
+`libtmux::Server`:
 
-Add the dependencies shown there and save the program as `src/main.rs`.
-Pass the socket of an existing server with `cargo run -- /absolute/path/to/socket`.
-The program needs no fixture feature.
+```console
+$ cargo add libtmux --no-default-features --features tokio
+```
 
-The [mixed-client example](crates/libtmux/examples/api_mixed.rs) creates a
-session outside the runtime, then passes the new pane's key to a Tokio capture.
+```console
+$ cargo add tokio --features macros,rt
+```
+
+This program does what the blocking one above does, with `.await` on each call.
+Pass the socket of an existing server as the first argument.
+
+<!-- first-service-example -->
+
+```rust,no_run
+//! List sessions, create one with cleanup and read its pane on Tokio.
+
+use std::error::Error;
+use std::time::Duration;
+
+use libtmux::tokio::Server;
+use libtmux::{NewSession, PaneWait};
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+
+    for session in server.sessions().await? {
+        println!("existing: {}", session.name().to_string_lossy());
+    }
+
+    let request = NewSession::new("first-service").command("printf 'ready\\n'; exec cat");
+    let lines = server
+        .with_session(request, async |session| -> Result<_, Box<dyn Error>> {
+            let pane = session.panes().await?.pop().ok_or("the session has no pane")?;
+            let seen = pane.wait_for_text("ready", Duration::from_secs(5)).await?;
+            if seen != PaneWait::Arrived {
+                return Err(format!("waiting for output returned {seen:?}").into());
+            }
+            Ok(pane.capture().await?)
+        })
+        .await?;
+
+    let first = lines.first().ok_or("the pane printed nothing")?;
+    println!("pane printed: {}", first.to_string_lossy());
+    server.shutdown().await?;
+    Ok(())
+}
+```
+
+<!-- /first-service-example -->
+
+It prints the same two lines.
+
+`libtmux::tokio::Server::at` has the blocking client's defaults: a 30-second
+request deadline, 32 MiB of stdout and 1 MiB of stderr per command.
+[More on the Tokio client](crates/libtmux/docs/tokio.md#quick-start)
+
+### Read output as it arrives
+
+`Pane::stream_output` reads a pane's output as it is written. It needs the
+`control-mode` feature and tmux 3.7 or newer. The blocking client returns an
+iterator of byte chunks, and the Tokio client returns a stream.
+
+- [`stream_output.rs`](crates/libtmux/examples/stream_output.rs) is the blocking
+  program.
+- [`stream_output_tokio.rs`](crates/libtmux/examples/stream_output_tokio.rs) is
+  the Tokio program. It adds `tokio-stream` for `StreamExt::next`.
+
+### Use both clients
+
+`ServerConfig::at(socket)` collects the socket and limits once. `.blocking()?`
+and `.tokio()?` each build a client from it.
+
+This program creates a session with the blocking client and hands the pane's
+`PaneKey` to the Tokio client, which waits for the pane and reads it. The
+blocking scope kills the session afterwards, on success or failure.
+
+```rust,no_run
+use std::error::Error;
+use std::io::Write;
+use std::time::Duration;
+
+use libtmux::{NewSession, ServerConfig};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass a tmux socket path")?;
+    let config = ServerConfig::at(socket);
+    let script = config.blocking()?;
+    let service = config.tokio()?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+
+    let request = NewSession::new("mixed")
+        .size(40, 1)
+        .command("printf 'mixed runtime'; exec cat");
+    let bytes = script.with_session(request, |session| -> Result<_, Box<dyn Error>> {
+        let pane = session.panes()?.pop().ok_or("the session has no pane")?;
+        let key = pane.key();
+        runtime.block_on(async {
+            let pane = service.pane_by_key(key).await?.ok_or("the pane is gone")?;
+            pane.wait_for_text("mixed runtime", Duration::from_secs(5))
+                .await?;
+            Ok(service.capture(key).await?)
+        })
+    })?;
+
+    runtime.block_on(service.shutdown())?;
+    script.shutdown()?;
+    std::io::stdout().write_all(&bytes)?;
+    Ok(())
+}
+```
+
+It prints `mixed runtime`.
+
+Write `libtmux::blocking::` or `libtmux::tokio::` paths in full when one
+program holds both, because a blocking `sessions()?` also compiles inside an
+`async fn`. The [mixed-client program](crates/libtmux/examples/api_mixed.rs)
+hands over a creation receipt's pane key instead.
 
 ### Create a session with Tokio
 
 The examples below use the normal Tokio client. Each creates a session with a
 process-specific name and kills that session when its scoped body finishes.
-Enable the capabilities they use:
+Enable the capabilities they use, next to the default blocking client:
 
 ```console
 $ cargo add libtmux --features tokio,plan,query,control-mode
@@ -260,8 +431,9 @@ asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
 
 | You want to | Use |
 | --- | --- |
-| Drive tmux from synchronous Rust | [`libtmux-blocking`](crates/libtmux-blocking), or [`libtmux`](crates/libtmux) with its default features |
-| Await operations or consume an asynchronous output stream | [`libtmux-tokio`](crates/libtmux-tokio), or the facade's `tokio` feature |
+| Drive tmux from synchronous Rust | [`libtmux`](crates/libtmux) with its default features |
+| Await operations or consume an asynchronous output stream | [`libtmux`](crates/libtmux) with the `tokio` feature |
+| Use both in one program | `libtmux` with both features, and `ServerConfig` to build each client |
 | Filter sessions, windows or panes by their observed fields | Enable `query` for either client |
 | Let an AI agent read and drive tmux | [`tmux-mcp`](crates/tmux-mcp) |
 | Filter your own structs with the same grammar | [`libtmux-macros`](crates/libtmux-macros) |
@@ -569,7 +741,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 A qualified control sender can execute the same plan with `sender.run_plan(&plan)`. More:
-[the `libtmux` guide](crates/libtmux-tokio/README.md#choosing-how-commands-reach-tmux).
+[the Tokio guide](crates/libtmux/docs/tokio.md#choosing-how-commands-reach-tmux).
 
 ## Watch tmux change
 
@@ -628,7 +800,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 It prints `windows = 1`. tmux reports a value at most once a second, and says
 what it became, not the steps between. More:
-[the `libtmux` guide](crates/libtmux-tokio/README.md#watch-tmux-change).
+[the Tokio guide](crates/libtmux/docs/tokio.md#watch-tmux-change).
 
 ## Load workspaces from YAML
 
@@ -668,20 +840,14 @@ it into an MCP client.
 
 | Crate | Version | What it is |
 | --- | --- | --- |
-| [`libtmux`](crates/libtmux) | [![libtmux]][libtmux-crate] | Shared types and native client namespaces |
+| [`libtmux`](crates/libtmux) | [![libtmux]][libtmux-crate] | The application crate: the blocking client, the Tokio client and the shared types |
 | [`libtmux-core`](crates/libtmux-core) | [![libtmux-core]][core-crate] | tmux IDs, snapshots, options and commands shared by both clients |
-| [`libtmux-blocking`](crates/libtmux-blocking) | [![libtmux-blocking]][blocking-crate] | Native blocking client |
-| [`libtmux-tokio`](crates/libtmux-tokio) | [![libtmux-tokio]][tokio-crate] | Tokio client and control driver |
 | [`libtmux-macros`](crates/libtmux-macros) | [![libtmux-macros]][macros-crate] | `#[derive(Filterable)]`, for your own structs |
 | [`tmux-mcp`](crates/tmux-mcp) | [![tmux-mcp]][mcp-crate] | A Model Context Protocol server over tmux |
 | [`tmux-workspace`](crates/tmux-workspace) | [![tmux-workspace]][workspace-crate] | A tmuxp-style YAML builder |
 
 [libtmux-core]: https://img.shields.io/crates/v/libtmux-core.svg?label=libtmux-core
 [core-crate]: https://crates.io/crates/libtmux-core
-[libtmux-blocking]: https://img.shields.io/crates/v/libtmux-blocking.svg?label=libtmux-blocking
-[blocking-crate]: https://crates.io/crates/libtmux-blocking
-[libtmux-tokio]: https://img.shields.io/crates/v/libtmux-tokio.svg?label=libtmux-tokio
-[tokio-crate]: https://crates.io/crates/libtmux-tokio
 [libtmux-macros]: https://img.shields.io/crates/v/libtmux-macros.svg?label=libtmux-macros
 [macros-crate]: https://crates.io/crates/libtmux-macros
 [tmux-workspace]: https://img.shields.io/crates/v/tmux-workspace.svg?label=tmux-workspace
@@ -689,7 +855,8 @@ it into an MCP client.
 
 ### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux)
 
-The facade exports the shared types and concrete blocking and Tokio clients.
+The application crate. `libtmux::Server` is the native blocking client, and the
+`tokio` feature adds `libtmux::tokio::Server`. It re-exports the shared types.
 
 [![libtmux]][libtmux-crate] [API reference][libtmux-api] ·
 [docs.rs][libtmux-docsrs] · [Guide][libtmux-guide] ·

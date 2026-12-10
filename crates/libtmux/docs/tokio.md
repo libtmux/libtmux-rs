@@ -9,7 +9,7 @@
 
 <div align="center">
 
-# libtmux-tokio
+# libtmux::tokio
 
 [![CI]][actions] [![crates.io]][crate]
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
@@ -17,15 +17,15 @@
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
 [actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
-[crates.io]: https://img.shields.io/crates/v/libtmux-tokio.svg?label=libtmux-tokio
-[crate]: https://crates.io/crates/libtmux-tokio
+[crates.io]: https://img.shields.io/crates/v/libtmux.svg?label=libtmux
+[crate]: https://crates.io/crates/libtmux
 [MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
 [rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
 [License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
 [license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
 **Drive tmux from Rust: typed, async control over servers, sessions, windows,
-and panes.**
+and panes, with the `tokio` feature of `libtmux`.**
 
 </div>
 
@@ -42,10 +42,11 @@ tmux, and agents that share a terminal.
 > The changelog marks each break. Pin an exact version to keep using the
 > release you tested.
 
-See the [migration notes](docs/migration.md) for the native driver split.
-[`libtmux-macros`][pkg-macros], [`tmux-workspace`][pkg-workspace] and
-[`tmux-mcp`][pkg-mcp] are also in the workspace, under
-[Packages](#packages).
+See the [migration notes](migration.md) for the move from the retired
+`libtmux-tokio` package. The `blocking` feature adds the synchronous client,
+`libtmux::blocking`, without Tokio. [`libtmux-macros`][pkg-macros],
+[`tmux-workspace`][pkg-workspace] and [`tmux-mcp`][pkg-mcp] are also in the
+workspace, under [Packages](#packages).
 
 **Contents** — [Quick start](#quick-start) ·
 [Where to start](#where-to-start) ·
@@ -64,14 +65,20 @@ See the [migration notes](docs/migration.md) for the native driver split.
 
 ## Quick start
 
-Connect to a running tmux server by passing its absolute socket path. Add
-the client and a Tokio runtime to your project's `Cargo.toml`.
+Connect to a running tmux server by passing its socket path. Add `libtmux`
+with the `tokio` feature and without its default blocking client, then add a
+Tokio runtime.
 
-```toml
-[dependencies]
-libtmux-tokio = "0.2.0"
-tokio = { version = "1", features = ["rt", "time"] }
+```console
+$ cargo add libtmux --no-default-features --features tokio
 ```
+
+```console
+$ cargo add tokio --features rt,time
+```
+
+Without `blocking` there is no root `libtmux::Server`; name
+`libtmux::tokio::Server`. Add `query` to the feature list to filter listings.
 
 Save this as `src/main.rs`. It prints the session names and confirms client
 cleanup. It borrows the daemon and leaves its sessions alone.
@@ -83,10 +90,10 @@ use std::io::{self, Write};
 use libtmux::tokio::{Error, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
+    let socket = std::env::args_os().nth(1).ok_or("pass a socket path")?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let sessions = runtime.block_on(async {
-        let server = Server::builder().socket_path(socket).build()?;
+        let server = Server::at(socket)?;
         Error::after_cleanup(server.sessions().await, server.shutdown().await)
     })?;
     let mut stdout = io::stdout().lock();
@@ -100,17 +107,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /tokio-example -->
 
-Run `cargo run -- /absolute/path/to/socket` with an endpoint you already use.
-The program creates no daemon or session and needs no `test-support` feature.
+Run `cargo run -- /path/to/socket` with an endpoint you already use. A
+relative path is joined to the working directory. The program creates no daemon
+or session and needs no `test-support` feature.
 
 ### Create a session
 
 Enable Tokio's entrypoint macro for the complete programs below:
 
-```toml
-[dependencies]
-libtmux-tokio = "0.2.0"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```console
+$ cargo add tokio --features macros,rt-multi-thread
 ```
 
 Each program creates a process-specific session and kills it after its scoped
@@ -201,7 +207,7 @@ By what you came to do:
 | Tell a gone object from a gone link | [`Error::is_object_gone`], [`Error::is_transient`] | `examples/recover.rs` |
 
 Waiting needs no feature: [`Pane::wait_for_text`] and [`Pane::wait_for_quiet`]
-are in the library. [`docs/findings.md`][findings] records what they had to
+are in the library. [`findings.md`][findings] records what they had to
 survive.
 
 ## What tmux is made of
@@ -221,7 +227,8 @@ Server ──┬── Session ──── Window ──── Pane
 
 [`Server::new`] and [`Server::builder`] choose the socket in this order:
 
-1. The one you name in code.
+1. The one you name in code: `Server::at(path)` or the builder. A relative path
+   is joined to the working directory.
 2. `LIBTMUX_SOCKET_PATH`, as `-S`.
 3. `LIBTMUX_SOCKET`, as `-L`.
 4. None: tmux picks, which is the server `TMUX` names inside tmux, else its
@@ -474,9 +481,13 @@ name or value, so a comparison that has no meaning for a field does not
 compile:
 
 ```rust
+# #[cfg(feature = "query")]
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{NewSession, Pane, Server};
 
+# #[cfg(not(feature = "query"))]
+# fn main() {}
+# #[cfg(feature = "query")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-query-{}", std::process::id());
@@ -506,9 +517,13 @@ A question about what a session *contains* needs the shape that holds its
 windows, so [`SessionTree`] and [`WindowTree`] carry relations:
 
 ```rust
+# #[cfg(feature = "query")]
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{NewSession, Server, SessionTree, WindowTree};
 
+# #[cfg(not(feature = "query"))]
+# fn main() {}
+# #[cfg(feature = "query")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-relations-{}", std::process::id());
@@ -617,7 +632,7 @@ The Tokio adapter can route a typed call through a subprocess or a control conne
 The matrix runs six operations against a private tmux server, then counts the
 panes and windows. This is one subprocess run. The wall times vary by machine.
 
-<!-- example-output: matrix --package libtmux-tokio --all-features -- --baseline -->
+<!-- example-output: matrix --package libtmux --all-features -- --baseline -->
 
 ```text
 mode                     feature            dispatches processes      wall  attribution  query output
@@ -636,7 +651,7 @@ the same failure, dispatched two ways:
   reports one status for the group whichever member failed.
 ```
 
-Run `cargo run -p libtmux-tokio --all-features --example matrix` to include
+Run `cargo run -p libtmux --all-features --example matrix` to include
 control mode on a qualified daemon. The process count includes qualification
 probes and the attached client.
 
@@ -845,7 +860,7 @@ crate's own suite uses. Enable the feature in your development dependencies.
 
 ```toml
 [dev-dependencies]
-libtmux-tokio = { version = "0.2.0", features = ["test-support"] }
+libtmux = { version = "0.2.0", default-features = false, features = ["tokio", "test-support"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -888,11 +903,15 @@ the guard isolates.
 
 ## Features
 
-`query` is the only one on by default. `full` turns on every capability
-below, so a caller who wants them all does not have to list them.
+`libtmux` turns on `blocking` and `query` by default. A Tokio-only service
+sets `default-features = false` and names `tokio`, plus `query` when it filters
+listings. `full` turns on every capability below, so a caller who wants them
+all does not have to list them.
 
 | Feature | What it adds |
 | --- | --- |
+| `tokio` | This client, `libtmux::tokio`. Additive: the root `Server` stays the blocking one |
+| `blocking` | The synchronous client, `libtmux::blocking`, and the root `Server`. On by default; it adds no Tokio |
 | `query` | Typed filter expressions over listings. On by default |
 | `plan` | Recording tmux work before running it, and choosing what it costs |
 | `control-mode` | One persistent tmux connection, so the server reports changes as they happen rather than being polled |
@@ -903,8 +922,10 @@ below, so a caller who wants them all does not have to list them.
 | `test-support` | The real-tmux test guard, for your own tests |
 | `full` | Every capability above, but not `test-support` |
 
-Use `libtmux-blocking`, or the default `libtmux` facade, for a native
-synchronous client. `libtmux-tokio` has no `blocking` feature.
+A program that needs both clients enables `blocking` and `tokio` together and
+builds them from one `ServerConfig`. Write `libtmux::blocking::` or
+`libtmux::tokio::` in full there, because a blocking `sessions()?` also compiles
+inside an `async fn`, where it blocks the runtime thread.
 
 ## If you know the Python libtmux
 
@@ -924,10 +945,11 @@ are in this library and need no feature.
 
 ## Packages
 
-### [`libtmux-tokio`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio)
+### [`libtmux`](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux)
 
-This crate: the async tmux client and object model. [`examples/`][libtmux-examples]
-holds longer programs.
+This crate: the async tmux client and object model as `libtmux::tokio`, the
+native blocking client as `libtmux::blocking`, and the shared domain types.
+[`examples/`][libtmux-examples] holds longer programs.
 
 [API reference][libtmux-api] · [Source examples][libtmux-examples]
 
@@ -1018,8 +1040,9 @@ $ claude mcp add tmux \
 
 - **A mock or a replay mode.** A test talks to a real tmux, because what tmux
   answers is the thing under test. [`TestServer`] makes that cheap.
-- **Blocking calls.** The [`libtmux` facade](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md) selects
-  the native blocking driver for synchronous programs.
+- **Blocking calls on this client.** `libtmux::blocking` is the synchronous
+  client, and the [`libtmux` README](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md)
+  shows both.
 - **Text decoding.** Names, titles, and pane contents arrive as
   [`TmuxText`] bytes, and the caller decides how to decode them.
 - **A default control-mode transport.** [Control mode][`Server::over_control_mode`]
@@ -1040,43 +1063,43 @@ $ claude mcp add tmux \
 
 | | |
 | --- | --- |
-| `cargo doc --locked -p libtmux-tokio --all-features --open` | Browse the API and examples from this checkout |
+| `cargo doc --locked -p libtmux --all-features --open` | Browse the API and examples from this checkout |
 | [Published Rust reference][libtmux-api] | Browse the released API and its guides on libtmux.org |
-| [`docs/design.md`][design] | Why the crate is shaped the way it is: the transport, the snapshot and format boundary, the query grammar, the test guard, and the compatibility lanes |
-| [`docs/findings.md`][findings] | Every tmux defect and platform surprise the crate works around, each with the tmux releases it holds for and what the crate does |
-| [`docs/contracts.md`][contracts] | What the crate promises: the version check, deadlines, errors, and the test guard |
-| [`docs/migration.md`](docs/migration.md) | Moving from an earlier alpha |
-| [`CHANGELOG.md`](CHANGELOG.md) | What each release of this crate changed; the [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates |
+| [`tokio-design.md`][design] | Why the crate is shaped the way it is: the transport, the snapshot and format boundary, the query grammar, the test guard, and the compatibility lanes |
+| [`findings.md`][findings] | Every tmux defect and platform surprise the crate works around, each with the tmux releases it holds for and what the crate does |
+| [`contracts.md`][contracts] | What the crate promises: the version check, deadlines, errors, and the test guard |
+| [`migration.md`](migration.md) | Moving from an earlier release |
+| [`CHANGELOG.md`](../CHANGELOG.md) | What each release of `libtmux` changed; the [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates |
 | [`examples/`][libtmux-examples] | Programs that run and clean up after themselves |
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE)
-or [MIT license](LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](../LICENSE-APACHE)
+or [MIT license](../LICENSE-MIT) at your option.
 
-[design]: docs/design.md
-[findings]: docs/findings.md
-[contracts]: docs/contracts.md
-[contract-version]: docs/contracts.md#the-tmux-version-check
-[contract-narrow]: docs/contracts.md#operations-with-narrower-requirements
-[contract-nested]: docs/contracts.md#commands-nested-in-another-command
+[design]: tokio-design.md
+[findings]: findings.md
+[contracts]: contracts.md
+[contract-version]: contracts.md#the-tmux-version-check
+[contract-narrow]: contracts.md#operations-with-narrower-requirements
+[contract-nested]: contracts.md#commands-nested-in-another-command
 [tmux-support]: https://libtmux.org/en/tmux/guides/tmux-support/
 [tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
-[contract-cancellation]: docs/contracts.md#deadlines-cancellation-and-shutdown
-[contract-errors]: docs/contracts.md#errors
-[contract-test-guard]: docs/contracts.md#the-test-guard
-[example-orchestrate]: examples/orchestrate.rs
-[example-watch]: examples/watch.rs
-[example-recover]: examples/recover.rs
+[contract-cancellation]: contracts.md#deadlines-cancellation-and-shutdown
+[contract-errors]: contracts.md#errors
+[contract-test-guard]: contracts.md#the-test-guard
+[example-orchestrate]: ../examples/orchestrate.rs
+[example-watch]: ../examples/watch.rs
+[example-recover]: ../examples/recover.rs
 [pkg-macros]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-macros
 [pkg-workspace]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-workspace
 [pkg-mcp]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-mcp
-[error-linkgone]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-linkgone/
-[error-objectgone]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-objectgone/
-[session-windows]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-session-windows/
-[default-timeout]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-serverbuilder-default_timeout/
+[error-linkgone]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-linkgone/
+[error-objectgone]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-objectgone/
+[session-windows]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-windows/
+[default-timeout]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-default_timeout/
 [libtmux-api]: https://libtmux.org/en/rs/latest/reference/
-[libtmux-examples]: examples/
+[libtmux-examples]: ../examples/
 [macros-docsrs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
 [macros-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-macros/README.md
 [workspace-cli]: https://libtmux.org/en/rs/latest/workspace/cli/
@@ -1089,60 +1112,60 @@ or [MIT license](LICENSE-MIT) at your option.
 [mcp-connect]: https://libtmux.org/en/rs/latest/mcp/guides/connect-client/
 [mcp-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/README.md
 
-[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-unsupportedtmuxversion/
-[`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server/
-[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-serverbuilder-tmux_executable/
+[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-unsupportedtmuxversion/
+[`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server/
+[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-tmux_executable/
 [`FilterExpr<T>`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
-[`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-cmd/
-[`Server::new`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-new/
-[`Server::builder`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-builder/
-[`Server::with_session`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-with_session/
-[`Server::session`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-session/
-[`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-sessions/
-[`Pane::from_env`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-from_env/
-[`Session::new_window`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-session-new_window/
-[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-split/
-[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-send_line/
-[`Pane::send_keys`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-send_keys/
-[`Pane::send_key_names`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-send_key_names/
-[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-capture/
-[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-capture_with/
-[`Pane::wait_for_text`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-wait_for_text/
-[`Pane::wait_for_quiet`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-wait_for_quiet/
-[`Pane::stream_output`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane-stream_output/
-[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-control-controlmode-attach/
-[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-control-controlsender-subscribe/
+[`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-cmd/
+[`Server::new`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-new/
+[`Server::builder`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-builder/
+[`Server::with_session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-with_session/
+[`Server::session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-session/
+[`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-sessions/
+[`Pane::from_env`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-from_env/
+[`Session::new_window`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-new_window/
+[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-split/
+[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_line/
+[`Pane::send_keys`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_keys/
+[`Pane::send_key_names`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_key_names/
+[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-capture/
+[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-capture_with/
+[`Pane::wait_for_text`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-wait_for_text/
+[`Pane::wait_for_quiet`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-wait_for_quiet/
+[`Pane::stream_output`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-stream_output/
+[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlmode-attach/
+[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlsender-subscribe/
 [`Filterable::filter_fields`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
 [`QueryIteratorExt::matching`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-queryiteratorext-matching/
 [`plan::Plan`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-plan/
 [`plan::Planner`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner/
-[`test::reap_abandoned_servers`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-test-reap_abandoned_servers/
-[`Error::is_object_gone`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-is_object_gone/
-[`Error::is_transient`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-is_transient/
-[`PaneWait`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-panewait/
-[`PaneWait::Dead`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-panewait-dead/
+[`test::reap_abandoned_servers`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-reap_abandoned_servers/
+[`Error::is_object_gone`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-is_object_gone/
+[`Error::is_transient`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-is_transient/
+[`PaneWait`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-panewait/
+[`PaneWait::Dead`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-panewait-dead/
 [do not poll]: https://libtmux.org/en/rs/latest/topics/waiting-and-retry/
-[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-over_control_mode/
-[`Server::wait_for_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-wait_for_channel/
-[`Server::signal_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-signal_channel/
-[`ChannelWait`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-channelwait/
-[`Session`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-session/
-[`Window`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-window/
-[`Pane`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-pane/
-[`Client`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-client/
-[`Server::hierarchy`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-hierarchy/
+[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-over_control_mode/
+[`Server::wait_for_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-wait_for_channel/
+[`Server::signal_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-signal_channel/
+[`ChannelWait`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-channelwait/
+[`Session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session/
+[`Window`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window/
+[`Pane`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane/
+[`Client`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-client/
+[`Server::hierarchy`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-hierarchy/
 [Typed field handles]: https://libtmux.org/en/rs/latest/concepts/queries/
-[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-sessiontree/
-[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-windowtree/
+[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-sessiontree/
+[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-windowtree/
 [versioned JSON envelope]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
 [`TmuxText`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-tmuxtext/
-[`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error/
-[`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-kind/
-[`Error::AfterEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-aftereffect/
-[`ErrorKind::PartialEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-errorkind-partialeffect/
-[`ServerBuilder::default_timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-serverbuilder-default_timeout/
-[`Server::shutdown()`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-shutdown/
-[`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-test-testserver/
-[`TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-test-testserver/
+[`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error/
+[`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-kind/
+[`Error::AfterEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-aftereffect/
+[`ErrorKind::PartialEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-errorkind-partialeffect/
+[`ServerBuilder::default_timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-default_timeout/
+[`Server::shutdown()`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-shutdown/
+[`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-testserver/
+[`TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-testserver/
 [`CommandChain::new(a).then(b)`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-commandchain/
-[`CommandResult`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-commandresult/
+[`CommandResult`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-commandresult/

@@ -9,7 +9,7 @@
 
 <div align="center">
 
-# libtmux-blocking
+# libtmux::blocking
 
 [![CI]][actions] [![crates.io]][crate]
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
@@ -17,25 +17,29 @@
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
 [actions]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml
-[crates.io]: https://img.shields.io/crates/v/libtmux-blocking.svg?label=libtmux-blocking
-[crate]: https://crates.io/crates/libtmux-blocking
+[crates.io]: https://img.shields.io/crates/v/libtmux.svg?label=libtmux
+[crate]: https://crates.io/crates/libtmux
 [MSRV]: https://img.shields.io/badge/rustc-1.85+-lightgray.svg
 [rust-1.85]: https://blog.rust-lang.org/2025/02/20/Rust-1.85.0/
 [License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
 [license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
-Drive tmux synchronously against an explicit Unix socket. The client uses
-native pipes and deadlines. Its normal dependency graph contains no Tokio.
+Drive tmux synchronously against an explicit Unix socket. The `libtmux`
+client uses native pipes and deadlines. With the `blocking` feature on and
+`tokio` off, its normal dependency graph contains no Tokio.
 
 </div>
 
-The default `query` feature lets you [filter panes and session trees](#filter-panes-and-session-trees)
-with typed fields.
+`libtmux::blocking` is the default client of `libtmux`, and `libtmux::Server`
+is the same type as `libtmux::blocking::Server`. The default `query` feature
+lets you [filter panes and session trees](#filter-panes-and-session-trees) with
+typed fields.
 
-[`Server::at`] gives each request five seconds. The builder gives it 30 seconds.
-Both collect up to 32 MiB of stdout and one MiB of stderr. Explicit
-[`RequestOptions`] passed to methods such as [`Server::capture_with`] default
-to five seconds and one MiB per stream.
+[`Server::at`] and the builder give each request 30 seconds and collect up to
+32 MiB of stdout and one MiB of stderr. Explicit [`RequestOptions`] passed to
+methods such as [`Server::capture_with`] default to five seconds and one MiB per
+stream. A relative socket path is joined to the working directory when the
+client is built.
 
 > Before `1.0.0`, any release may change or remove exported identifiers.
 > The changelog marks each break. Pin an exact version to keep using the
@@ -44,7 +48,7 @@ to five seconds and one MiB per stream.
 ## Create and clean a session
 
 ```console
-$ cargo add libtmux-blocking
+$ cargo add libtmux
 ```
 
 Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
@@ -76,8 +80,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /blocking-example -->
 
-Pass an absolute socket path in a private directory you own. These commands
-choose a separate endpoint for this program:
+Pass a socket path in a private directory you own. These commands choose a
+separate endpoint for this program:
 
 ```console
 $ mkdir -p /tmp/libtmux-rs-dev
@@ -167,8 +171,8 @@ wide active panes: 1 of 2
 session contains build: true
 ```
 
-If you disable the crate's default features, enable `query` to use these
-traits. Through the facade, the same imports live under
+Turning off the default features of `libtmux` removes `query` along with
+`blocking`, so enable both to use these traits. The imports live under
 `libtmux::blocking::query`.
 
 ### Query application records
@@ -210,10 +214,10 @@ clone and waits up to one second per call. Admitted requests keep their
 existing deadlines and cancellation tokens. A successful close confirms that
 their children have been reaped; it does not kill the tmux daemon.
 
-After [`libtmux_core::Error::CleanupPending`], call it again to check completion.
+After [`OperationError::CleanupPending`], call it again to check completion.
 The first cleanup failure is retained in a bounded
-[`libtmux_core::Error::Shutdown`] summary, including after the original request
-has returned. New ordinary requests return [`libtmux_core::Error::Closed`].
+[`OperationError::Shutdown`] summary, including after the original request
+has returned. New ordinary requests return [`OperationError::Closed`].
 
 Persistent control connections stay open after `close_ordinary`.
 [`Server::shutdown`] also stops parked channel waits and control clients owned
@@ -252,9 +256,12 @@ $ cargo run -- /absolute/path/to/socket '%0'
 ```
 
 A pane key from this client can be passed directly to a Tokio capture on
-the same socket. Use the `libtmux` facade for both namespaces.
-The [runtime architecture decision](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0001-native-blocking-and-tokio.md)
-describes the shared operations and separate driver lifetimes.
+the same socket. Enable `tokio` beside the default features and build both
+clients from one `ServerConfig`; the
+[mixed-client program](../examples/api_mixed.rs) does so. The
+[one application crate decision](adr/0002-one-application-crate.md)
+and the [runtime architecture decision](adr/0001-native-blocking-and-tokio.md)
+describe the shared operations and separate driver lifetimes.
 
 ## Create windows, wait and run a plan
 
@@ -273,10 +280,9 @@ supports generation-guarded cleanup.
 
 use std::time::Duration;
 
-use libtmux::blocking::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::blocking::{
-    CreatedPane, NewSession, NewWindow, ObjectError, PaneWait, Server, SplitDirection, SplitPane,
-};
+use libtmux::blocking::{PaneWait, Server};
+use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
+use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = std::env::args_os()
@@ -287,7 +293,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         NewSession::new("native-workflow")
             .size(120, 40)
             .command("exec sleep 30"),
-        |session| -> Result<(), ObjectError> {
+        |session| -> Result<(), Error> {
             let window = session
                 .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
             assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
@@ -342,7 +348,7 @@ private socket and configuration. The fixture uses blocking process ownership:
 
 ```toml
 [dev-dependencies]
-libtmux-blocking = { version = "0.2.0", features = ["test-support"] }
+libtmux = { version = "0.2.0", features = ["test-support"] }
 ```
 
 ```rust,ignore
@@ -362,15 +368,15 @@ set an executable, limits and lifecycle timeout for one fixture. Explicit
 shutdown confirms child cleanup and removes the owned socket files; dropping
 the guard forces cleanup without reporting its result.
 
-[Changelog](CHANGELOG.md)
+[Changelog](../CHANGELOG.md)
 
 [`Server::at`]: #create-and-clean-a-session
 [`Server::with_session`]: #create-and-clean-a-session
-[`RequestOptions`]: #libtmux-blocking
+[`RequestOptions`]: #libtmuxblocking
 [`Server::capture_with`]: #read-pane-bytes-or-share-its-key
-[`Server::capture`]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-blocking/src/lib.rs#L547-L578
+[`Server::capture`]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/blocking/mod.rs
 [`Server::close_ordinary`]: #confirm-ordinary-subprocess-cleanup
 [`Server::shutdown`]: #confirm-ordinary-subprocess-cleanup
-[`libtmux_core::Error::CleanupPending`]: #confirm-ordinary-subprocess-cleanup
-[`libtmux_core::Error::Closed`]: #confirm-ordinary-subprocess-cleanup
-[`libtmux_core::Error::Shutdown`]: #confirm-ordinary-subprocess-cleanup
+[`OperationError::CleanupPending`]: #confirm-ordinary-subprocess-cleanup
+[`OperationError::Closed`]: #confirm-ordinary-subprocess-cleanup
+[`OperationError::Shutdown`]: #confirm-ordinary-subprocess-cleanup

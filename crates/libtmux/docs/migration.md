@@ -1,4 +1,207 @@
-# Move from 0.1.2 to the native drivers
+# Migration
+
+## Move from 0.2.0 to one application crate
+
+`libtmux-blocking` and `libtmux-tokio` are retired. Their code is now two
+modules of `libtmux`: `libtmux::blocking`, behind the `blocking` feature that is
+on by default, and `libtmux::tokio`, behind the additive `tokio` feature.
+
+`libtmux-core`, `libtmux-macros`, `tmux-workspace` and `tmux-mcp` keep their
+names. Neither retired package receives another release. Their history ends
+at the 0.2.0 tags: the changelogs of [`libtmux-blocking`][blocking-tag] and
+[`libtmux-tokio`][tokio-tag].
+
+### Replace the dependency
+
+| 0.2.0 dependency | Replace with |
+| --- | --- |
+| `libtmux-blocking` | `libtmux` |
+| `libtmux-tokio` | `libtmux` with default features off and the `tokio` and `query` features on |
+| `libtmux-blocking` and `libtmux-tokio` together | `libtmux` with the `tokio` feature, which keeps `blocking` on |
+| `libtmux` with `features = ["tokio"]` | No change |
+
+Each retired package enabled `query` by default, and `libtmux` enables
+`blocking` and `query`. Turning default features off drops `query` with
+`blocking`, so name it again when you filter listings. The other features keep
+their names: `plan`, `control-mode`, `derive`, `serde`, `schema`, `tracing` and
+`test-support`.
+
+For a Tokio-only service, this replaces `libtmux-tokio`:
+
+```console
+$ cargo remove libtmux-tokio
+```
+
+```console
+$ cargo add libtmux --no-default-features --features tokio,query
+```
+
+A build that enables `blocking` without `tokio` has no `tokio` in its normal
+dependency graph.
+
+### Update the imports
+
+| 0.2.0 import | Now |
+| --- | --- |
+| `libtmux_blocking::Server` | `libtmux::Server`, or `libtmux::blocking::Server` |
+| `libtmux_tokio::Server` | `libtmux::tokio::Server` |
+| `libtmux_blocking::test::TestServer` | `libtmux::blocking::test::TestServer` |
+| `libtmux_tokio::test::TestServer` | `libtmux::tokio::test::TestServer` |
+| `libtmux_core::NewSession`, `PaneKey` and the other shared values | `libtmux::NewSession`, `libtmux::PaneKey` and so on |
+| `libtmux_core::plan`, `libtmux_core::query` | `libtmux::plan`, `libtmux::query` |
+
+The crate root re-exports the shared values: keys, receipts, snapshots,
+`NewSession`, `PaneWait`, `CaptureOptions`, the limits and the error kinds. Each
+driver module still re-exports the ones it uses, so `libtmux::tokio::NewSession`
+and `libtmux::NewSession` are the same type. A program that needs only the
+shared values, such as an offline tool, can still depend on `libtmux-core`.
+
+Before:
+
+```rust,ignore
+use libtmux_blocking::{PaneWait, Server};
+use libtmux_core::NewSession;
+```
+
+After:
+
+```rust
+use libtmux::{NewSession, PaneWait, Server};
+```
+
+Before:
+
+```rust,ignore
+use libtmux_core::PaneKey;
+use libtmux_tokio::Server;
+```
+
+After:
+
+```rust
+use libtmux::PaneKey;
+use libtmux::tokio::Server;
+```
+
+`libtmux::Server` is the blocking `Server`. A build with default features off
+and `tokio` on has no root `Server`, and `use libtmux::Server;` fails with
+E0432. Name `libtmux::tokio::Server` there. A program that enables both clients
+should write `libtmux::blocking::` or `libtmux::tokio::` in full, because a
+blocking `server.sessions()?` also compiles inside an `async fn`, where it
+blocks the runtime thread.
+
+### Handle the blocking `Server::at` changes
+
+`Server::at(socket)` now behaves the same on both clients. It starts from the
+builder defaults: a 30-second request deadline, 32 MiB of stdout and 1 MiB of
+stderr per command. The 0.2.0 blocking shortcut differed in four ways.
+
+- It returned `std::io::Error`. It returns `libtmux::Error`, so a caller that
+  boxed the error needs no change, and a function that returned
+  `std::io::Result` now returns `Result<_, libtmux::Error>` or maps the error.
+- It gave each request five seconds. It gives each request 30. Set
+  `default_timeout` on the builder to keep the shorter deadline.
+- It refused a relative path. It joins a relative path to the working directory
+  captured when the client is built.
+- It set the dispatch admission timeout to zero, so a client with every
+  dispatch slot busy returned `Error::Overloaded` at once. It now waits for a
+  slot until the request deadline. Pass
+  `DispatchLimits::default().acquire_timeout(Some(Duration::ZERO))` to the
+  builder's `dispatch_limits` to restore that.
+
+Before:
+
+```rust,ignore
+use libtmux_blocking::Server;
+
+fn main() -> std::io::Result<()> {
+    let server = Server::at("/tmp/work.sock")?;
+    server.shutdown().map_err(std::io::Error::other)
+}
+```
+
+After:
+
+```rust
+use libtmux::Server;
+
+fn main() -> Result<(), libtmux::Error> {
+    let server = Server::at("work.sock")?;
+    server.shutdown()
+}
+```
+
+To keep the five-second deadline of 0.2.0:
+
+```rust
+use libtmux::Server;
+use std::time::Duration;
+
+fn main() -> Result<(), libtmux::Error> {
+    let server = Server::builder()
+        .socket_path("work.sock")
+        .default_timeout(Duration::from_secs(5))
+        .build()?;
+    server.shutdown()
+}
+```
+
+The Tokio client gains the same shortcut. `Server::at(path)?` replaces
+`Server::builder().socket_path(path).build()?` where the builder set nothing
+else. Per-request overrides, `RequestOptions` and the `_with` methods, are
+unchanged.
+
+### Configure both clients once
+
+A program that held both clients on one socket configured each builder. A
+`ServerConfig` collects the socket and budgets once, then builds either client.
+`blocking` and `tokio` borrow the configuration, so one value builds both.
+`ServerConfig` exists when `blocking` or `tokio` is on.
+
+Before:
+
+```rust,ignore
+let blocking = libtmux_blocking::Server::builder().socket_path(&socket).build()?;
+let service = libtmux_tokio::Server::builder().socket_path(&socket).build()?;
+```
+
+After:
+
+```rust
+use libtmux::ServerConfig;
+
+fn main() -> Result<(), libtmux::Error> {
+    let config = ServerConfig::at("work.sock");
+    let blocking = config.blocking()?;
+    let service = config.tokio()?;
+    assert_eq!(blocking.socket_path(), service.socket_path());
+    Ok(())
+}
+```
+
+A `PaneKey` from either client reaches the other unchanged, so a script can
+create a session and hand `created.pane()` to the Tokio client.
+
+### Derive
+
+`#[derive(libtmux::Filterable)]` serves both clients, and
+`libtmux::blocking::Filterable` and `libtmux::tokio::Filterable` name the same
+derive. Replace `libtmux_tokio::Filterable` or `libtmux_blocking::Filterable`
+with one of those paths. The hidden `BlockingFilterable` and `TokioFilterable`
+derives in `libtmux-macros` are removed. They were not documented, so no
+caller needs to act, and the derive no longer looks for `libtmux-blocking` or
+`libtmux-tokio`.
+
+### Capability identifiers
+
+`capabilities.json` names each client API by its `libtmux` path, such as
+`libtmux.blocking.Server.run_plan` and
+`libtmux.tokio.control.ControlMode.attach`, in place of the `libtmux_blocking.`
+and `libtmux_tokio.` identifiers. Match on the new identifiers if you read the
+manifest.
+
+## Move from 0.1.2 to the native drivers
+
 
 The facade defaults to `libtmux::blocking::Server`. For async code, enable the
 `tokio` feature and import `libtmux::tokio::Server`. A program using both
@@ -45,7 +248,7 @@ Read each invocation's operation indices from `Planner::steps`. The planner
 returns `false` from `Step::is_marked` and no longer emits
 `StepReason::MarkedFold`.
 
-## Shared types and transport APIs
+### Shared types and transport APIs
 
 Application code can import shared types such as `NewSession`, `PaneKey` and
 `PaneSnapshot` directly from `libtmux`. To validate a known option without opening a server,
@@ -55,7 +258,7 @@ returned schema. Transport authors can import
 the control protocol from `libtmux::protocol`. The runtime-independent
 `libtmux-core` crate also exposes those facilities directly.
 
-## Pane capture
+### Pane capture
 
 An ordinary full-screen capture launches two short-lived tmux clients. The
 first reads the pane identity, daemon version and viewport. The second checks
@@ -65,12 +268,11 @@ by an `after-capture-pane` hook. If the viewport changes between the two
 commands, the capture can return a read error and discard the bytes.
 [Pane capture and polling waits](contracts.md#pane-capture-and-polling-waits)
 
-## Request limits
+### Request limits
 
 | Configuration | Timeout per request | Stdout limit | Stderr limit |
 | --- | ---: | ---: | ---: |
-| Blocking or Tokio `Server::builder()` | 30 seconds | 32 MiB | 1 MiB |
-| Blocking `Server::at(socket)` | 5 seconds | 32 MiB | 1 MiB |
+| Blocking or Tokio `Server::builder()` or `Server::at(socket)` | 30 seconds | 32 MiB | 1 MiB |
 | Blocking `RequestOptions::default()` passed to a `_with` method | 5 seconds | 1 MiB | 1 MiB |
 
 Both builders accept `default_timeout` and `output_limits`. Explicit blocking
@@ -85,3 +287,6 @@ Each cleanup stage has a separate bounded allowance.
 
 Earlier migrations accompany the source version they describe.
 [0.1.2 migration notes](https://github.com/libtmux/libtmux-rs/blob/1027012583abdc8b07ea0fd071e0c6cacb051278/crates/libtmux/docs/migration.md)
+
+[blocking-tag]: https://github.com/libtmux/libtmux-rs/blob/libtmux-blocking@v0.2.0/crates/libtmux-blocking/CHANGELOG.md
+[tokio-tag]: https://github.com/libtmux/libtmux-rs/blob/libtmux-tokio@v0.2.0/crates/libtmux-tokio/CHANGELOG.md

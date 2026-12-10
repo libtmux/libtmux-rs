@@ -329,4 +329,4 @@ closures with inferred arguments.
 and `session.window(window.name())` directly. The conversion borrows the
 original bytes and never decodes them lossily.
 
-[nested]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/docs/contracts.md#commands-nested-in-another-command
+[nested]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#commands-nested-in-another-command
