@@ -290,7 +290,7 @@ impl Client {
     /// snapshot comes back with the id rather than needing a listing after it.
     ///
     /// ```console
-    /// $ cargo test --package libtmux-tokio --all-features --test command_budget \
+    /// $ cargo test --package libtmux --all-features --test command_budget \
     ///     asking_a_client
     /// ```
     ///
