@@ -14,10 +14,11 @@ pull requests live in [`CONTRIBUTING.md`](CONTRIBUTING.md).
 - Headings are sentence case: `## Platform support`, not `## Platform Support`.
 - `tmux` is lowercase everywhere, including at the start of a sentence —
   rewrite the sentence instead.
-- Crate names are as published and in backticks: `libtmux-core`,
-  `libtmux-blocking`, `libtmux-tokio`, `libtmux`, `libtmux-macros`, `tmux-mcp`
-  and `tmux-workspace`. The repository is `libtmux-rs`; `libtmux` names the
-  facade crate. They are not interchangeable.
+- Crate names are as published and in backticks: `libtmux-core`, `libtmux`,
+  `libtmux-macros`, `tmux-mcp` and `tmux-workspace`. The repository is
+  `libtmux-rs`; `libtmux` names the application crate. They are not
+  interchangeable. Name a client by its module path, `libtmux::blocking` or
+  `libtmux::tokio`; neither is a crate.
 - Write `prerelease`, not `pre-release`. Write `changelog`, not `change log`.
 - Rust is capitalised; `rustdoc`, `rustfmt`, `clippy`, and `cargo` are not,
   except at the start of a sentence.
@@ -102,11 +103,11 @@ channel inside a type is not documentation.
   something a caller has to know about. Say which of three it is: nothing
   happened; the effect may or may not have happened, so a retry can repeat it;
   or something is left held -- a lock, a queue position, a half-sent input.
-  The crate-wide model is in the README's "Cancellation and shutdown": dropping
-  a dispatch signals its process group and reaps it. A method that adds nothing
-  to that model needs no section; one that does needs one, because a caller
-  racing it against a timeout or a `select!` cannot read the answer off the
-  signature.
+  The model is in the Tokio guide's "Cancellation and shutdown"
+  (`crates/libtmux/docs/tokio.md`): dropping a dispatch signals its process
+  group and reaps it. A method that adds nothing to that model needs no
+  section; one that does needs one, because a caller racing it against a
+  timeout or a `select!` cannot read the answer off the signature.
 - No `# Safety`. `unsafe_code` is `forbid` at the workspace level, so there is
   no unsafe code here to document. If that ever changes, the section states
   the proof obligation the caller must uphold, and the reason it holds.
@@ -117,8 +118,8 @@ shows. Hide the setup with `#` so the example stays short and still compiles:
 
 ```rust
 /// ```no_run
-/// # async fn example(server: &libtmux_tokio::Server) -> Result<(), libtmux_tokio::Error> {
-/// use libtmux_tokio::AccessMode;
+/// # async fn example(server: &libtmux::tokio::Server) -> Result<(), libtmux::tokio::Error> {
+/// use libtmux::tokio::AccessMode;
 ///
 /// server.grant_access("observer", AccessMode::ReadOnly).await?;
 /// # Ok(())
@@ -166,13 +167,12 @@ keeping the same brevity and upkeep bar.
 ## Changelog
 
 Each published crate keeps its own `CHANGELOG.md` beside its `Cargo.toml`
-(`crates/libtmux-core/CHANGELOG.md`, `crates/libtmux-blocking/CHANGELOG.md`,
-`crates/libtmux-tokio/CHANGELOG.md`, `crates/libtmux/CHANGELOG.md`,
+(`crates/libtmux-core/CHANGELOG.md`, `crates/libtmux/CHANGELOG.md`,
 `crates/libtmux-macros/CHANGELOG.md`, `crates/tmux-mcp/CHANGELOG.md` and
-`crates/tmux-workspace/CHANGELOG.md`), and an
-entry lives in the single file of the crate it changes. The root
-`CHANGELOG.md` holds cross-crate changes, documentation, CI, tests, release
-tooling, and each release's opening version summary.
+`crates/tmux-workspace/CHANGELOG.md`), and an entry lives in the single file
+of the crate it changes. The root `CHANGELOG.md` holds cross-crate changes,
+documentation, CI, tests, release tooling, and each release's opening version
+summary.
 
 - Use [Keep a Changelog][keep-a-changelog] sections (`### Added`,
   `### Changed`, `### Fixed`, `### Removed`) under `## <version> - <date>`,

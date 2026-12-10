@@ -23,9 +23,9 @@ layer must not own, and the crates outside the library.
 | Layer | Crates and paths | Owns | Must not own |
 | --- | --- | --- | --- |
 | Pure domain and wire | `crates/libtmux-core` | IDs, byte-preserving text and arguments (`TmuxText`), command encoding, receipt decoding, version rules, offline plans and filters, and the format catalog (`src/formats/catalog.rs`) | Subprocess spawning, socket I/O, Tokio tasks, or CLI/MCP presentation |
-| Blocking driver | `crates/libtmux-blocking` | Blocking subprocesses, persistent control, deadlines, cancellation and child cleanup | YAML workspace schemas, MCP tool descriptions, library `.unwrap()`/`.expect()`/`panic!`, or fixed `sleep` polling |
-| Tokio driver | `crates/libtmux-tokio` | Async process I/O, control connections, live handles and execution of shared plans | The same as the blocking driver |
-| Facade | `crates/libtmux` | Runtime selection and public re-exports | Rules of its own; it re-exports what the drivers and core own |
+| Blocking driver | `crates/libtmux/src/blocking` | Blocking subprocesses, persistent control, deadlines, cancellation and child cleanup | YAML workspace schemas, MCP tool descriptions, library `.unwrap()`/`.expect()`/`panic!`, fixed `sleep` polling, a Tokio dependency behind the `blocking` feature, or a path into `libtmux::tokio` |
+| Tokio driver | `crates/libtmux/src/tokio` | Async process I/O, control connections, live handles and execution of shared plans | The same as the blocking driver, except that it may depend on Tokio, and a path into `libtmux::blocking` instead |
+| Application crate | `crates/libtmux` | Runtime selection, root re-exports, the two driver modules and the features that enable them | Operation, identity or wire rules that `libtmux-core` owns, or driver lifecycle code outside the two driver modules |
 | Derive macro | `crates/libtmux-macros` | `#[derive(Filterable)]` expansion for downstream structs | Becoming a dependency of `crates/libtmux` itself |
 | Outer adapters | `crates/tmux-mcp`, `crates/tmux-workspace` | MCP server tools/resources and tmuxp-style YAML workspace CLI/library consuming `libtmux` from outside | Raw `tmux` subprocess workarounds for missing `libtmux` capabilities or duplicated wire parsing |
 | Harness, tools, and fuzzing | `scripts/sandbox/`, `tools/readme-tests`, `tools/native-api`, `tools/mcp-swap`, `fuzz/` | Isolated `/tmp/libtmux-rs-test/` (`tmux -L <socket> -f /dev/null`) execution, README/doctest checks, blocking codegen, and parser fuzz targets | Touching sockets outside `/tmp/libtmux-rs-test/` and `/tmp/libtmux-rs-dev/` or leaking live tmux servers |
@@ -42,9 +42,9 @@ on placement.
 ### Rejected here
 
 - **Adapter workarounds in `crates/tmux-mcp` or `crates/tmux-workspace`**:
-  extend `crates/libtmux-core`, `crates/libtmux-blocking`,
-  `crates/libtmux-tokio`, or `crates/libtmux` when downstream tools hit a
-  library gap, and check sibling blocking and Tokio entry points together.
+  extend `crates/libtmux-core` or `crates/libtmux` (its `blocking` and `tokio`
+  modules) when downstream tools hit a library gap, and check sibling blocking
+  and Tokio entry points together.
 - **Control-mode and subprocess lifecycle hazards**: check split-frame reads,
   octal escape decoding, `%begin`/`%end`/`%error` pairing, and process-group
   signaling/reaping on drop or cancellation. Reject fixed `sleep` loops where
@@ -54,7 +54,7 @@ on placement.
   must isolate state with `TestServer` or `tmux -L <socket> -f /dev/null` under
   `/tmp/libtmux-rs-test/` and leave `fixture-root` empty on exit.
 - **Capability-claim drift or Python copy-paste**: `README.md`, crate READMEs,
-  `capabilities.json`, and `crates/libtmux-tokio/docs/format-coverage.txt` may
+  `capabilities.json`, and `crates/libtmux/docs/format-coverage.txt` may
   claim only implemented, tested behaviour. Reject Python-era instructions on
   Rust crates (`mypy`, `## Python typing`), UTF-8 assumptions over `TmuxText`
   bytes, and unchecked `.unwrap()`, `.expect()`, `let _ =`, or

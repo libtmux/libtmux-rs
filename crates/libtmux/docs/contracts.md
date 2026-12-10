@@ -5,7 +5,7 @@ control connections. This guide describes its futures, cancellation and
 test fixtures. The native blocking client accepts the same object keys and
 uses a synchronous `server.shutdown()` to check cleanup across its clones.
 
-The [client README](../README.md) shows how to connect. The
+The [Tokio guide](tokio.md) shows how to connect. The
 [design guide](design.md) explains ownership, and the [tmux findings](findings.md)
 describe the upstream behavior behind each workaround.
 
@@ -253,22 +253,22 @@ through pidfds, so PID reuse cannot redirect a signal.
 `LIBTMUX_TEST_TMUX` points the guard at a specific build when one release
 matters.
 
-[`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error/
-[`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-kind/
-[`Error::is_object_gone`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-is_object_gone/
-[`Error::is_transient`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-is_transient/
-[`Error::AfterEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-aftereffect/
-[`ErrorKind::PartialEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-errorkind-partialeffect/
-[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-unsupportedtmuxversion/
-[`Error::UnrecognizedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-unrecognizedtmuxversion/
-[`Error::VersionProbeFailed`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-versionprobefailed/
-[`Error::InvalidVersionOutput`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-invalidversionoutput/
-[`Error::Timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-error-timeout/
-[`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server/
-[`Server::capabilities`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-capabilities/
-[`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-cmd/
-[`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-sessions/
-[`Server::shutdown()`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-server-shutdown/
-[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-serverbuilder-tmux_executable/
-[`ServerBuilder::default_timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-serverbuilder-default_timeout/
-[`TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux::tokio-test-testserver/
+[`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error/
+[`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-kind/
+[`Error::is_object_gone`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-is_object_gone/
+[`Error::is_transient`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-is_transient/
+[`Error::AfterEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-aftereffect/
+[`ErrorKind::PartialEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-errorkind-partialeffect/
+[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-unsupportedtmuxversion/
+[`Error::UnrecognizedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-unrecognizedtmuxversion/
+[`Error::VersionProbeFailed`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-versionprobefailed/
+[`Error::InvalidVersionOutput`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-invalidversionoutput/
+[`Error::Timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-timeout/
+[`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server/
+[`Server::capabilities`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-capabilities/
+[`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-cmd/
+[`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-sessions/
+[`Server::shutdown()`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-shutdown/
+[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-tmux_executable/
+[`ServerBuilder::default_timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-default_timeout/
+[`TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-testserver/

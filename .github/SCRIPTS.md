@@ -41,7 +41,8 @@ inline (PEP 723) and run scripts with `uv run`.
 
 ## What stays
 
-- `tools/native-api` parses Rust syntax to generate the blocking object model.
+- `tools/native-api` parses the Rust syntax of `crates/libtmux/src/tokio` and
+  renders the blocking object model into `crates/libtmux/src/blocking`.
   It is a private Cargo package covered by Rust formatting, Clippy and tests.
   `just native-api-check` verifies its checked-in output. It reuses the Rust
   parser already used by the workspace's derive crate.

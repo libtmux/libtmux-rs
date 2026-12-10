@@ -1,5 +1,9 @@
 # ADR 0001: Share tmux operations between native blocking and Tokio clients
 
+**Superseded in part by [ADR 0002](0002-one-application-crate.md): the
+packaging decision; the operation, identity, effect and control decisions
+stand.**
+
 **Proposed, 28 November 2026.** The next breaking Rust release should offer
 a native blocking client by default and a native Tokio client as an additive
 feature. Both clients use the same owned observations and operation types.

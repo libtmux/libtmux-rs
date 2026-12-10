@@ -1,8 +1,10 @@
 # Tokio driver design
 
-The Tokio client shares creation requests, receipts and object keys with the
-blocking client. The [Rust architecture decision](https://github.com/libtmux/libtmux-rs/pull/186)
-describes the responsibilities of all four crates.
+The `libtmux::tokio` module shares creation requests, receipts and object keys
+with `libtmux::blocking`. The architecture decisions
+[ADR 0001](adr/0001-native-blocking-and-tokio.md) and
+[ADR 0002](adr/0002-one-application-crate.md) describe the responsibilities of
+`libtmux-core` and the two driver modules.
 
 ## Contents
 

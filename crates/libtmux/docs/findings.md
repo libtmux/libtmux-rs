@@ -798,7 +798,7 @@ changed between releases. `cargo-semver-checks` could not: it skips every lint
 on a prerelease-to-prerelease step and then reports success. Human review does
 not reliably notice a method whose signature changed.
 
-`crates/libtmux-tokio/docs/public-api.txt` records every public item with its
+`crates/libtmux/docs/public-api.txt` records every public item with its
 callable or data signature, plus each non-blanket trait implementation.
 `scripts/public-api/public_api.py` generates one record per line from rustdoc's JSON.
 `just api` regenerates it and `just api-check` fails when the tree and the
@@ -957,7 +957,7 @@ an optimisation above it.
 both paths:
 
 ```console
-$ cargo bench -p libtmux-tokio --features test-support,control-mode --bench waits
+$ cargo bench -p libtmux --features tokio,test-support,control-mode --bench waits
 ```
 
 In the original single-marker run, polling took 5.7 ms and streaming took
