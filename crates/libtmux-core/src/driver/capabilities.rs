@@ -31,8 +31,8 @@ const UNSUPPORTED: &str = "libtmux_core.driver.Error.UnsupportedCapability";
 /// caller builds, not on one named method.
 const COMMAND_PATHS: &[&str] = &[
     "libtmux_core.Command",
-    "libtmux_blocking.Server.run_plan",
-    "libtmux_tokio.Server.run_plan",
+    "libtmux.blocking.Server.run_plan",
+    "libtmux.tokio.Server.run_plan",
 ];
 
 pub(crate) const CONTROL_MODE: Capability = Capability {
@@ -43,14 +43,14 @@ pub(crate) const CONTROL_MODE: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.control.ControlMode.attach",
-        "libtmux_tokio.control.ControlMode.attach",
-        "libtmux_blocking.control.ControlMode.attach_with_limits",
-        "libtmux_tokio.control.ControlMode.attach_with_limits",
-        "libtmux_blocking.Server.over_control_mode",
-        "libtmux_tokio.Server.over_control_mode",
-        "libtmux_blocking.control.ControlSender.run_plan",
-        "libtmux_tokio.control.ControlSender.run_plan",
+        "libtmux.blocking.control.ControlMode.attach",
+        "libtmux.tokio.control.ControlMode.attach",
+        "libtmux.blocking.control.ControlMode.attach_with_limits",
+        "libtmux.tokio.control.ControlMode.attach_with_limits",
+        "libtmux.blocking.Server.over_control_mode",
+        "libtmux.tokio.Server.over_control_mode",
+        "libtmux.blocking.control.ControlSender.run_plan",
+        "libtmux.tokio.control.ControlSender.run_plan",
     ],
     commands: &[("attach-session", &[])],
 };
@@ -63,8 +63,8 @@ pub(crate) const CONTROL_PANE_OFF: Capability = Capability {
     handling: Handling::Fallback,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.control.ControlSender.mute_pane",
-        "libtmux_tokio.control.ControlSender.mute_pane",
+        "libtmux.blocking.control.ControlSender.mute_pane",
+        "libtmux.tokio.control.ControlSender.mute_pane",
     ],
     commands: &[("refresh-client", &["-A"])],
 };
@@ -77,8 +77,8 @@ pub(crate) const BUFFER_DELETE_NAMED: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.Server.delete_buffer",
-        "libtmux_tokio.Server.delete_buffer",
+        "libtmux.blocking.Server.delete_buffer",
+        "libtmux.tokio.Server.delete_buffer",
     ],
     commands: &[("delete-buffer", &["-b"])],
 };
@@ -91,8 +91,8 @@ pub(crate) const BUFFER_RENAME: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.Server.set_buffer",
-        "libtmux_tokio.Server.set_buffer",
+        "libtmux.blocking.Server.set_buffer",
+        "libtmux.tokio.Server.set_buffer",
     ],
     commands: &[("set-buffer", &["-b", "-n"])],
 };
@@ -105,8 +105,8 @@ pub(crate) const LAYOUT_WITHOUT_CHECKSUM: Capability = Capability {
     handling: Handling::Refuse,
     error: "libtmux_core.driver.Error.InvalidLayout",
     apis: &[
-        "libtmux_blocking.Window.select_layout",
-        "libtmux_tokio.Window.select_layout",
+        "libtmux.blocking.Window.select_layout",
+        "libtmux.tokio.Window.select_layout",
     ],
     commands: &[("select-layout", &[])],
 };
@@ -119,8 +119,8 @@ pub(crate) const LAYOUT_MIRRORED_MAIN: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.Window.select_layout",
-        "libtmux_tokio.Window.select_layout",
+        "libtmux.blocking.Window.select_layout",
+        "libtmux.tokio.Window.select_layout",
         "libtmux_core.Layout.MainHorizontalMirrored",
         "libtmux_core.Layout.MainVerticalMirrored",
     ],
@@ -135,8 +135,8 @@ pub(crate) const LAYOUT_JSON: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.Window.select_layout",
-        "libtmux_tokio.Window.select_layout",
+        "libtmux.blocking.Window.select_layout",
+        "libtmux.tokio.Window.select_layout",
         "libtmux_core.LayoutSpec.Saved",
     ],
     commands: &[("select-layout", &[])],
@@ -151,8 +151,8 @@ pub(crate) const CAPTURE_TRIM_BLANK_CELLS: Capability = Capability {
     error: UNSUPPORTED,
     apis: &[
         "libtmux_core.CaptureOptions.trim_blank_cells",
-        "libtmux_blocking.Pane.capture_with",
-        "libtmux_tokio.Pane.capture_with",
+        "libtmux.blocking.Pane.capture_with",
+        "libtmux.tokio.Pane.capture_with",
     ],
     commands: &[("capture-pane", &["-T"])],
 };
@@ -165,8 +165,8 @@ pub(crate) const CAPTURE_LINE_FLAGS: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.Pane.capture_lines",
-        "libtmux_tokio.Pane.capture_lines",
+        "libtmux.blocking.Pane.capture_lines",
+        "libtmux.tokio.Pane.capture_lines",
     ],
     commands: &[("capture-pane", &["-F"])],
 };
@@ -179,8 +179,8 @@ pub(crate) const LIST_KEYS_FORMAT: Capability = Capability {
     handling: Handling::Refuse,
     error: UNSUPPORTED,
     apis: &[
-        "libtmux_blocking.Server.typed_key_bindings",
-        "libtmux_tokio.Server.typed_key_bindings",
+        "libtmux.blocking.Server.typed_key_bindings",
+        "libtmux.tokio.Server.typed_key_bindings",
     ],
     commands: &[("list-keys", &["-F"])],
 };
@@ -229,8 +229,8 @@ pub(crate) const BREAK_PANE_MISNAMES_WINDOWS: Workaround = Workaround {
     broken_in: BREAK_BROKEN,
     fixed_in: BREAK_FIXED,
     apis: &[
-        "libtmux_blocking.Pane.break_out",
-        "libtmux_tokio.Pane.break_out",
+        "libtmux.blocking.Pane.break_out",
+        "libtmux.tokio.Pane.break_out",
     ],
     commands: &[("break-pane", &[])],
 };
@@ -252,14 +252,14 @@ pub(crate) const NAME_SEPARATORS_REJECTED: Workaround = Workaround {
     broken_in: BREAK_BROKEN,
     fixed_in: BREAK_FIXED,
     apis: &[
-        "libtmux_blocking.Server.new_session",
-        "libtmux_tokio.Server.new_session",
-        "libtmux_blocking.Session.new_window",
-        "libtmux_tokio.Session.new_window",
-        "libtmux_blocking.Session.rename",
-        "libtmux_tokio.Session.rename",
-        "libtmux_blocking.Window.rename",
-        "libtmux_tokio.Window.rename",
+        "libtmux.blocking.Server.new_session",
+        "libtmux.tokio.Server.new_session",
+        "libtmux.blocking.Session.new_window",
+        "libtmux.tokio.Session.new_window",
+        "libtmux.blocking.Session.rename",
+        "libtmux.tokio.Session.rename",
+        "libtmux.blocking.Window.rename",
+        "libtmux.tokio.Window.rename",
     ],
     commands: &[
         ("new-session", &["-s"]),
@@ -276,8 +276,8 @@ pub const RUN_SHELL_OUTPUT_IN_COPY_MODE: Workaround = Workaround {
     broken_in: ReleaseVersion::new(3, 3, ReleaseSuffix::FINAL),
     fixed_in: ReleaseVersion::new(3, 5, ReleaseSuffix::FINAL),
     apis: &[
-        "libtmux_blocking.Server.run_shell",
-        "libtmux_tokio.Server.run_shell",
+        "libtmux.blocking.Server.run_shell",
+        "libtmux.tokio.Server.run_shell",
     ],
     commands: &[("run-shell", &[])],
 };

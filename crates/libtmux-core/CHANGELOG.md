@@ -4,6 +4,14 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+### Changed
+
+- `capabilities.json` names each blocking and Tokio client API by its
+  `libtmux` path, such as `libtmux.blocking.Server.run_plan` and
+  `libtmux.tokio.control.ControlMode.attach`, in place of the
+  `libtmux_blocking.` and `libtmux_tokio.` identifiers of the retired
+  packages. Match on the new identifiers if you read the manifest.
+
 ## 0.2.0 - 2026-12-06
 
 No entries for `libtmux-core`.

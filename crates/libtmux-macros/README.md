@@ -175,7 +175,7 @@ with the same expressions.
   expression grammar, relations, and the versioned wire format
 - [`Filterable` in the libtmux.org reference][query-reference] — the trait the
   derive implements
-- [The `libtmux-tokio` guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/README.md#filtering)
+- [The `libtmux::tokio` guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#filtering)
   — filtering tmux objects, which uses the same grammar
 - [`CHANGELOG.md`](CHANGELOG.md) — what each release of this crate changed; the
   [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates
@@ -183,7 +183,7 @@ with the same expressions.
 [derive-docs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
 [query-docs]: https://docs.rs/libtmux/latest/libtmux/query/
 [query-reference]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
-[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/README.md#filtering
+[libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#filtering
 
 ## License
 

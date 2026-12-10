@@ -27,10 +27,10 @@
 `libtmux-core` is the common code used by the blocking and Tokio tmux clients.
 Both clients use its IDs, snapshots, options and commands.
 
-Use [`libtmux-blocking`][blocking] or [`libtmux-tokio`][tokio] to inspect or
-change a running server. The [`libtmux` facade][facade] provides
-`libtmux::blocking` by default. Enable its `tokio` feature to add
-`libtmux::tokio`.
+Use [`libtmux::blocking`][blocking] or [`libtmux::tokio`][tokio] from the
+[`libtmux` package][facade] to inspect or change a running server. The
+`blocking` client is on by default. Enable the `tokio` feature to add the
+Tokio client.
 
 Use core directly to check a configuration's option values before connecting
 to tmux. Its values and checks need no server connection or async runtime.
@@ -188,22 +188,22 @@ when listing objects or reading a field.
 [Ordinary creation receipts for driver authors][encoding-notes] ·
 [Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/CHANGELOG.md)
 
-[blocking]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-blocking
-[tokio]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio
+[blocking]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md
+[tokio]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md
 [facade]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux
-[blocking-hierarchy]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-blocking#filter-panes-and-session-trees
-[tokio-hierarchy]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio#find-sessions-windows-and-panes
-[blocking-pane]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-blocking#read-pane-bytes-or-share-its-key
-[tokio-pane]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-tokio#type-into-a-pane-and-wait
-[server-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/server.rs
-[session-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/session.rs
-[window-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/window.rs
-[pane-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/pane.rs
-[window-link-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/window/link.rs
-[client-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/client.rs
+[blocking-hierarchy]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#filter-panes-and-session-trees
+[tokio-hierarchy]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#find-sessions-windows-and-panes
+[blocking-pane]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#read-pane-bytes-or-share-its-key
+[tokio-pane]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#type-into-a-pane-and-wait
+[server-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/server.rs
+[session-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/session.rs
+[window-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/window.rs
+[pane-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/pane.rs
+[window-link-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/window/link.rs
+[client-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/client.rs
 [list-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/snapshot/list.rs
 [snapshots-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/snapshot.rs
-[hierarchy-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-tokio/src/server/discovery.rs
+[hierarchy-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/server/discovery.rs
 [options-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/options.rs
 [hooks-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/hooks.rs
 [formats-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/formats/catalog.rs

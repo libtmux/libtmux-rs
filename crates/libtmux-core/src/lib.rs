@@ -52,9 +52,10 @@ mod wire_arg;
 
 #[cfg(feature = "derive")]
 pub use libtmux_macros::Filterable;
+
 #[doc(hidden)]
 #[cfg(feature = "derive")]
-pub use libtmux_macros::{BlockingFilterable, FacadeFilterable, TokioFilterable};
+pub use libtmux_macros::FacadeFilterable;
 
 pub use capabilities::{
     CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
