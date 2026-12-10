@@ -358,6 +358,34 @@ impl Server {
         Self::builder().build()
     }
 
+    /// Bind a client to a socket path, passed to tmux as `-S`, without
+    /// connecting to it.
+    ///
+    /// The shortcut for [`Server::builder`] with only
+    /// [`ServerBuilder::socket_path`] set, so it shares the builder's
+    /// defaults: a 30-second request deadline, 32 MiB of stdout and 1 MiB of
+    /// stderr per command. A relative path is joined to the working
+    /// directory captured now.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidServerConfiguration`] when the path or the
+    /// working directory cannot be used.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::tokio::Server;
+    /// use std::time::Duration;
+    ///
+    /// let server = Server::at("/tmp/libtmux-rs-test/at-example.sock")?;
+    /// assert_eq!(server.default_timeout(), Duration::from_secs(30));
+    /// # Ok::<(), libtmux::Error>(())
+    /// ```
+    pub fn at(socket: impl Into<PathBuf>) -> Result<Self, Error> {
+        Self::builder().socket_path(socket).build()
+    }
+
     /// Start a consuming server builder.
     ///
     /// # Examples

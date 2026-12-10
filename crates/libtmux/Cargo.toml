@@ -172,6 +172,22 @@ name = "recover"
 required-features = ["tokio"]
 
 [[example]]
+name = "first_script"
+required-features = ["blocking"]
+
+[[example]]
+name = "first_service"
+required-features = ["tokio"]
+
+[[example]]
+name = "stream_output"
+required-features = ["blocking", "control-mode"]
+
+[[example]]
+name = "stream_output_tokio"
+required-features = ["tokio", "control-mode"]
+
+[[example]]
 name = "api_mixed"
 required-features = ["blocking", "tokio"]
 

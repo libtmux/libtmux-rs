@@ -1,35 +1,12 @@
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
-use std::time::Duration;
 
-use super::configuration::{BuildContext, CoreConfiguration, SocketSelection};
+use super::configuration::CoreConfiguration;
 #[cfg(feature = "control-mode")]
 use crate::blocking::ServerIdentity;
 
 impl CoreConfiguration {
-    pub(in crate::blocking) fn explicit(socket: PathBuf) -> std::io::Result<Self> {
-        Self::resolve(
-            &SocketSelection::Path(socket),
-            None,
-            None,
-            OsString::from("tmux"),
-            Duration::from_secs(5),
-            BuildContext::capture(),
-        )
-        .map(|configuration| {
-            configuration.with_limits(
-                crate::blocking::OutputLimits::default(),
-                crate::blocking::DispatchLimits::default().acquire_timeout(Some(Duration::ZERO)),
-            )
-        })
-        .map_err(|error| {
-            std::io::Error::other(crate::blocking::ObjectError::invalid_server_configuration(
-                error,
-            ))
-        })
-    }
-
     pub(in crate::blocking) fn command(&self) -> std::process::Command {
         self.launch.command(self.global_argv())
     }

@@ -30,7 +30,10 @@ extern crate self as libtmux;
 #[cfg(feature = "derive")]
 #[doc(inline)]
 pub use libtmux_core::FacadeFilterable as Filterable;
-pub use libtmux_core::driver::Error;
+pub use libtmux_core::driver::{
+    CommandResult, ControlModeErrorKind, Error, ErrorKind, ListingDecodeError, ObjectKind,
+    OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
+};
 #[cfg(feature = "plan")]
 pub use libtmux_core::plan;
 pub use libtmux_core::{
@@ -48,6 +51,23 @@ pub use libtmux_core::{
     CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
     DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
 };
+pub use libtmux_core::{
+    CaptureOptions, CapturedLine, ChannelWait, ControlClientLimits, ControlLimits, DispatchLimits,
+    EngineCapabilities, EnvironmentEntry, IndexedHooks, JoinOptions, LayoutSpec, OutputLimits,
+    PaneDirection, PaneWait, ReplaceMode, ResizeDirection, Respawn, Rotation, SparseValues,
+};
+
+/// The native blocking client's server handle, also at [`blocking::Server`].
+///
+/// Absent when the `blocking` feature is off. Enabling `tokio` adds
+/// `libtmux::tokio::Server` beside it and leaves this one blocking.
+#[cfg(feature = "blocking")]
+pub use blocking::Server;
+
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+mod config;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+pub use config::ServerConfig;
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};
 
