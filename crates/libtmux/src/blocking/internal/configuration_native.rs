@@ -1,5 +1,7 @@
+#[cfg(feature = "control-mode")]
 use std::ffi::OsString;
 use std::fmt;
+#[cfg(feature = "control-mode")]
 use std::path::PathBuf;
 
 use super::configuration::CoreConfiguration;

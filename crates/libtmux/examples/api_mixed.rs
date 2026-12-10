@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::time::Duration;
 
 use libtmux::tokio::{PaneWait, Server};
-use libtmux::{CreatedSession, Error, NewSession, blocking};
+use libtmux::{CreatedSession, Error, NewSession, ServerConfig};
 use tokio::runtime::Builder;
 
 enum CaptureOutcome {
@@ -34,8 +34,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if arguments.next().is_some() {
         return Err("pass exactly one absolute socket path".into());
     }
-    let blocking = blocking::Server::at(&socket)?;
-    let server = Server::builder().socket_path(&socket).build()?;
+    let config = ServerConfig::at(socket);
+    let blocking = config.blocking()?;
+    let server = config.tokio()?;
     let runtime = Builder::new_current_thread().enable_all().build()?;
     let creation = blocking.new_session(
         NewSession::new("work")

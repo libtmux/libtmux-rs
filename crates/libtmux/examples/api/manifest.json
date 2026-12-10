@@ -22,8 +22,11 @@
       "sourceFile": "crates/libtmux/examples/api_mixed.rs",
       "cargoExample": "api_mixed",
       "targets": [
+        "libtmux::ServerConfig::at",
+        "libtmux::ServerConfig::blocking",
+        "libtmux::ServerConfig::tokio",
         "libtmux::blocking::Server::new_session",
-        "libtmux_core::CreatedSession::pane",
+        "libtmux::CreatedSession::pane",
         "libtmux::tokio::Server::capture"
       ],
       "expectedOutput": "mixed runtime"

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "language": "rust",
-  "nativeInventory": "crates/libtmux-tokio/docs/public-api.txt",
+  "nativeInventory": "crates/libtmux/docs/public-api.txt",
   "setupFiles": [
     {
-      "sourceFile": "crates/libtmux-tokio/examples/api/consumer.toml",
+      "sourceFile": "crates/libtmux/examples/api-tokio/consumer.toml",
       "name": "Cargo.toml"
     },
     {
@@ -19,7 +19,7 @@
       "id": "rust-construction",
       "title": "Construct a private server",
       "description": "Construct a private daemon and check its capabilities before deleting a named buffer.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_construction.rs",
+      "sourceFile": "crates/libtmux/examples/api_construction.rs",
       "cargoExample": "api_construction",
       "targets": [
         "libtmux::tokio::Server",
@@ -29,9 +29,9 @@
         "libtmux::tokio::ServerBuilder::default_timeout",
         "libtmux::tokio::ServerBuilder::build",
         "libtmux::tokio::Server::daemon_capabilities",
-        "libtmux_core::DaemonCapabilities",
-        "libtmux_core::DaemonCapabilities::feature",
-        "libtmux_core::CapabilitySupport"
+        "libtmux::DaemonCapabilities",
+        "libtmux::DaemonCapabilities::feature",
+        "libtmux::CapabilitySupport"
       ],
       "expectedOutput": "construction: private daemon started by new_session"
     },
@@ -39,7 +39,7 @@
       "id": "rust-listings",
       "title": "List sessions, windows and panes",
       "description": "Read each collection and its relations, then inspect a hierarchy snapshot.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_listings.rs",
+      "sourceFile": "crates/libtmux/examples/api_listings.rs",
       "cargoExample": "api_listings",
       "targets": [
         "libtmux::tokio::Server::sessions",
@@ -56,17 +56,17 @@
       "id": "rust-creation",
       "title": "Create windows and split panes",
       "description": "Create a session and a second window, then split from a window and from a pane.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_creation.rs",
+      "sourceFile": "crates/libtmux/examples/api_creation.rs",
       "cargoExample": "api_creation",
       "targets": [
         "libtmux::tokio::Server::new_session",
         "libtmux::tokio::Server::inspect_session",
-        "libtmux_core::NewSession",
+        "libtmux::NewSession",
         "libtmux::tokio::Session::new_window",
-        "libtmux_core::NewWindow",
+        "libtmux::NewWindow",
         "libtmux::tokio::Window::split",
         "libtmux::tokio::Pane::split",
-        "libtmux_core::SplitPane"
+        "libtmux::SplitPane"
       ],
       "expectedOutput": "creation: 2 windows, 4 panes"
     },
@@ -74,11 +74,11 @@
       "id": "rust-query",
       "title": "Filter snapshots with typed fields",
       "description": "Match a session name prefix without changing the source snapshot.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_query.rs",
+      "sourceFile": "crates/libtmux/examples/api_query.rs",
       "cargoExample": "api_query",
       "targets": [
-        "libtmux_core::query::Filterable",
-        "libtmux_core::query::QueryIteratorExt::matching"
+        "libtmux::query::Filterable",
+        "libtmux::query::QueryIteratorExt::matching"
       ],
       "expectedOutput": "query: prod-api"
     },
@@ -86,13 +86,13 @@
       "id": "rust-cardinality",
       "title": "Handle missing and ambiguous matches",
       "description": "Compare exactly_one and one_or_none for no match, one match and multiple matches.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_cardinality.rs",
+      "sourceFile": "crates/libtmux/examples/api_cardinality.rs",
       "cargoExample": "api_cardinality",
       "targets": [
-        "libtmux_core::query::QueryIteratorExt::exactly_one",
-        "libtmux_core::query::QueryIteratorExt::one_or_none",
-        "libtmux_core::query::ExactlyOneError",
-        "libtmux_core::query::MultipleItemsError"
+        "libtmux::query::QueryIteratorExt::exactly_one",
+        "libtmux::query::QueryIteratorExt::one_or_none",
+        "libtmux::query::ExactlyOneError",
+        "libtmux::query::MultipleItemsError"
       ],
       "expectedOutput": "cardinality: none, one, multiple"
     },
@@ -100,7 +100,7 @@
       "id": "rust-input",
       "title": "Send literal text and named keys",
       "description": "Wait for a shell prompt, send literal text without Enter, then submit a named Enter key.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_input.rs",
+      "sourceFile": "crates/libtmux/examples/api_input.rs",
       "cargoExample": "api_input",
       "targets": [
         "libtmux::tokio::Pane::send_keys",
@@ -112,7 +112,7 @@
       "id": "rust-capture",
       "title": "Capture complete output lines",
       "description": "Submit a shell command atomically and wait for whole output lines within a deadline.",
-      "sourceFile": "crates/libtmux-tokio/examples/api_capture.rs",
+      "sourceFile": "crates/libtmux/examples/api_capture.rs",
       "cargoExample": "api_capture",
       "targets": [
         "libtmux::tokio::Pane::send_line",

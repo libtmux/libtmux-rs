@@ -22,7 +22,7 @@ $ cargo new tmux-example && cd tmux-example
 Add the published client and the dependencies shared by the examples.
 
 ```console
-$ cargo add libtmux-tokio tempfile@3.20 &&
+$ cargo add libtmux --no-default-features --features tokio,query tempfile@3.20 &&
   cargo add tokio@1.40 --features macros,rt,time
 ```
 
@@ -41,43 +41,43 @@ To try another task, save its `api_*.rs` from the same crate release as
 From the repository root, construct a handle and start its private daemon:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_construction
+$ cargo run --locked -p libtmux --features tokio --example api_construction
 ```
 
 List sessions, windows and panes, then inspect their relations:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_listings
+$ cargo run --locked -p libtmux --features tokio --example api_listings
 ```
 
 Create windows and split from both a window and a pane:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_creation
+$ cargo run --locked -p libtmux --features tokio --example api_creation
 ```
 
 Filter a session snapshot with a typed field expression:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_query
+$ cargo run --locked -p libtmux --features tokio --example api_query
 ```
 
 Handle missing, unique and ambiguous matches:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_cardinality
+$ cargo run --locked -p libtmux --features tokio --example api_cardinality
 ```
 
 Send literal text and then a named Enter key:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_input
+$ cargo run --locked -p libtmux --features tokio --example api_input
 ```
 
 Submit a shell command and capture its complete output lines:
 
 ```console
-$ cargo run --locked -p libtmux-tokio --example api_capture
+$ cargo run --locked -p libtmux --features tokio --example api_capture
 ```
 
 - `send_keys` sends literal text without Enter.
@@ -95,9 +95,9 @@ Rust toolchain file and program, then run the example.
 
 ```console
 $ mkdir src &&
-  cp libtmux-source/crates/libtmux-tokio/examples/api/consumer.toml Cargo.toml &&
+  cp libtmux-source/crates/libtmux/examples/api-tokio/consumer.toml Cargo.toml &&
   cp libtmux-source/rust-toolchain.toml rust-toolchain.toml &&
-  cp libtmux-source/crates/libtmux-tokio/examples/api_construction.rs src/main.rs &&
+  cp libtmux-source/crates/libtmux/examples/api_construction.rs src/main.rs &&
   cargo run --quiet
 ```
 
