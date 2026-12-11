@@ -102,3 +102,56 @@ def split(lines: list[str]) -> dict[str, list[str]]:
         if client is not None:
             result[client].append(line)
     return result
+
+
+class Names:
+    """Resolve public aliases of shared core types to their defining paths.
+
+    rustdoc can print the same type as `libtmux::Error`,
+    `libtmux::blocking::Error` or `libtmux::tokio::Error`.
+    """
+
+    def __init__(self, lines: list[str]) -> None:
+        self.exact: dict[str, str] = {}
+        self.globs: dict[str, str] = {}
+        for line in lines:
+            if " = " not in line or declaration_kind(line) == "impl":
+                continue
+            public, target = line.split(" = ", 1)
+            if not target.startswith("libtmux_core::"):
+                continue
+            if (
+                declaration_kind(line) == "use"
+                and public.endswith("::*")
+                and target.endswith("::*")
+            ):
+                self.globs[declaration_path(public).removesuffix("::*")] = target.removesuffix(
+                    "::*"
+                )
+            else:
+                self.exact[declaration_path(public)] = target
+        # One pass each, longest path first so a nested alias beats its parent.
+        self._exact = self._pattern(self.exact, r"(?!\w)")
+        self._globs = self._pattern(self.globs, r"::(?=\w)")
+
+    @staticmethod
+    def _pattern(paths: dict[str, str], tail: str) -> re.Pattern[str] | None:
+        if not paths:
+            return None
+        alternatives = "|".join(re.escape(path) for path in sorted(paths, key=lambda p: -len(p)))
+        return re.compile(rf"(?<![\w:])({alternatives}){tail}")
+
+    def resolve(self, line: str) -> str:
+        if self._exact is not None:
+            line = self._exact.sub(lambda match: self.exact[match[1]], line)
+        if self._globs is not None:
+            line = self._globs.sub(lambda match: self.globs[match[1]] + "::", line)
+        return line
+
+    def client(self, client: str) -> dict[str, str]:
+        """The aliases a client's own module declares."""
+        return {
+            public: target
+            for public, target in sorted(self.exact.items())
+            if public.startswith(namespace(client) + "::")
+        }

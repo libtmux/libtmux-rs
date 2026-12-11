@@ -206,10 +206,9 @@ _api-check crate: (_runtime-json crate)
         --check crates/{{ crate }}/docs/public-api.txt \
         "${CARGO_TARGET_DIR:-target}/doc/{{ replace(crate, "-", "_") }}.json"
 
-# The two native clients are modules of `libtmux`, so each profile builds that
-# package once with both on. The evidence is bound to the sources and manifests
-# it was captured from, so run this after `just api` and before `just api-parity`
-# whenever either changed. It needs nightly, like `just api`.
+# Capture mixed profiles and compare them with matched single-client builds.
+# The compact evidence is bound to the sources and manifests it was captured
+# from. Run after `just api` and before `just api-parity`. Needs nightly.
 #
 # Capture each feature profile from rustdoc and record the compact evidence
 [group: 'release']

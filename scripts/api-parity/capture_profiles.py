@@ -8,8 +8,8 @@
 Run from the workspace root with an output directory outside the checkout:
     uv run scripts/api-parity/capture_profiles.py /tmp/libtmux-api-profiles
 
-Each profile builds `libtmux` once with both native clients on, so the capture
-holds a `libtmux::blocking` and a `libtmux::tokio` subtree to compare.
+Builds `libtmux` with both clients and with each client alone under matched
+capability features.
 """
 
 from __future__ import annotations
@@ -33,7 +33,9 @@ def capture(destination: Path) -> None:
         line.removeprefix("host: ") for line in compiler.splitlines() if line.startswith("host: ")
     )
     records = []
-    for name, (defaults, features) in sorted(profiles.required_profiles(root).items()):
+    mixed = profiles.required_profiles(root)
+    extra, _ = profiles.single_client_profiles(root, mixed)
+    for name, (defaults, features) in sorted((mixed | extra).items()):
         folder = destination / name
         folder.mkdir(parents=True, exist_ok=True)
         if name == "all":
@@ -47,7 +49,6 @@ def capture(destination: Path) -> None:
                 "+nightly",
                 "rustdoc",
                 "--locked",
-                "-j1",
                 "-p",
                 profiles.FACADE,
                 "--lib",

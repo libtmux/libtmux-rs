@@ -32,6 +32,7 @@ import profiles as profile_evidence
 from inventory import (
     CLIENTS,
     FACADE,
+    Names,
     client_of,
     declaration_kind,
     declaration_path,
@@ -136,61 +137,6 @@ def read_inventory(root: Path, package: str) -> tuple[list[str], dict[str, str |
     for line in lines:
         declaration_path(line)
     return lines, {"path": relative, "sha256": digest(data), "records": len(lines)}
-
-
-class Names:
-    """What a public path stands for, so one type reads the same on both clients.
-
-    Both clients re-export core types, and a signature prints whichever public
-    path rustdoc reaches first: `libtmux::Error`, `libtmux::blocking::Error` or
-    `libtmux::tokio::Error`. Every alias of a core path resolves to that core
-    path on both sides; only a client's own namespace is then renamed.
-    """
-
-    def __init__(self, lines: list[str]) -> None:
-        self.exact: dict[str, str] = {}
-        self.globs: dict[str, str] = {}
-        for line in lines:
-            if " = " not in line or declaration_kind(line) == "impl":
-                continue
-            public, target = line.split(" = ", 1)
-            if not target.startswith("libtmux_core::"):
-                continue
-            if (
-                declaration_kind(line) == "use"
-                and public.endswith("::*")
-                and target.endswith("::*")
-            ):
-                self.globs[declaration_path(public).removesuffix("::*")] = target.removesuffix(
-                    "::*"
-                )
-            else:
-                self.exact[declaration_path(public)] = target
-        # One pass each, longest path first so a nested alias beats its parent.
-        self._exact = self._pattern(self.exact, r"(?!\w)")
-        self._globs = self._pattern(self.globs, r"::(?=\w)")
-
-    @staticmethod
-    def _pattern(paths: dict[str, str], tail: str) -> re.Pattern[str] | None:
-        if not paths:
-            return None
-        alternatives = "|".join(re.escape(path) for path in sorted(paths, key=lambda p: -len(p)))
-        return re.compile(rf"(?<![\w:])({alternatives}){tail}")
-
-    def resolve(self, line: str) -> str:
-        if self._exact is not None:
-            line = self._exact.sub(lambda match: self.exact[match[1]], line)
-        if self._globs is not None:
-            line = self._globs.sub(lambda match: self.globs[match[1]] + "::", line)
-        return line
-
-    def client(self, client: str) -> dict[str, str]:
-        """The aliases a client's own module declares."""
-        return {
-            public: target
-            for public, target in sorted(self.exact.items())
-            if public.startswith(namespace(client) + "::")
-        }
 
 
 def own_namespace(line: str, client: str) -> str:
@@ -928,7 +874,8 @@ def main(argv: list[str] | None = None) -> int:
                     "compiled profile evidence changed; review captures and run --record-profiles"
                 )
             print(
-                f"Compiled profiles {'recorded' if args.record_profiles else 'current'}: {len(captured['profiles'])}; API coverage is checked separately."
+                f"Compiled mixed profiles {'recorded' if args.record_profiles else 'current'}: "
+                f"{len(captured['profiles'])}. Single-client declarations match the mixed builds."
             )
             return 0
         report = build_report(args.root)

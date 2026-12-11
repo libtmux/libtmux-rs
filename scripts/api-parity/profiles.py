@@ -10,10 +10,11 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-from inventory import CLIENTS, FACADE, split
+from inventory import CLIENTS, FACADE, Names, declaration_kind, declaration_path, namespace, split
 
 EVIDENCE = Path("crates/libtmux/docs/api-profiles.json")
 SOURCE_PACKAGES = ("libtmux-core", "libtmux-macros", FACADE)
+ProfileFlags = tuple[bool, set[str]]
 
 
 def sha(data: bytes) -> str:
@@ -117,15 +118,19 @@ def decode(record: dict[str, Any], baseline: list[str]) -> list[str]:
     return lines
 
 
-def required_profiles(root: Path) -> dict[str, tuple[bool, set[str]]]:
-    """Each profile's Cargo flags: both clients, so each profile has two subtrees to compare.
+def cargo_features(root: Path) -> dict[str, list[str]]:
+    manifest = tomllib.loads((root / "crates" / FACADE / "Cargo.toml").read_text())
+    return manifest.get("features", {})
+
+
+def required_profiles(root: Path) -> dict[str, ProfileFlags]:
+    """The mixed profiles that compare the two clients' declarations.
 
     A driver module exists only when its feature is on, so a profile with no
     client would leave one side of the comparison empty. The default features
     hold the blocking client; `tokio` is added to them.
     """
-    manifest = tomllib.loads((root / "crates" / FACADE / "Cargo.toml").read_text())
-    names = set(manifest.get("features", {})) - {"default"}
+    names = cargo_features(root).keys() - {"default"}
     clients = set(CLIENTS)
     result = {
         "no-default": (False, clients),
@@ -138,11 +143,54 @@ def required_profiles(root: Path) -> dict[str, tuple[bool, set[str]]]:
     return result
 
 
-def validate_profiles(root: Path, captures: list[dict[str, Any]]) -> None:
+def feature_closure(definitions: dict[str, list[str]], feature: str) -> set[str]:
+    enabled = {feature}
+    pending = [feature]
+    while pending:
+        additions = (definitions.keys() & definitions.get(pending.pop(), [])) - enabled
+        enabled.update(additions)
+        pending.extend(additions)
+    return enabled
+
+
+def single_client_profiles(
+    root: Path, mixed: dict[str, ProfileFlags]
+) -> tuple[dict[str, ProfileFlags], dict[str, tuple[str, str]]]:
+    """Additional Cargo profiles and each single client's mixed counterpart."""
+    definitions = cargo_features(root)
+    clients = set(CLIENTS)
+    capabilities = {
+        feature
+        for feature in definitions.keys() - clients - {"default"}
+        if feature_closure(definitions, feature).isdisjoint(clients | {"default"})
+    }
+    groups = {
+        name: features - clients
+        for name, (defaults, features) in mixed.items()
+        if not defaults and name != "all" and (features - clients) <= capabilities
+    }
+    for name, features in (
+        ("capabilities/default", feature_closure(definitions, "default") & capabilities),
+        ("capabilities/all", capabilities),
+    ):
+        if features not in groups.values():
+            groups[name] = features
+    extra = {}
+    pairs = {}
+    for name, features in groups.items():
+        if name not in mixed:
+            extra[name] = (False, features | clients)
+        for client in CLIENTS:
+            single = f"{name}/{client}-only"
+            extra[single] = (False, features | {client})
+            pairs[single] = (name, client)
+    return extra, pairs
+
+
+def validate_profiles(captures: list[dict[str, Any]], required: dict[str, ProfileFlags]) -> None:
     names = [entry["name"] for entry in captures]
     if len(names) != len(set(names)):
         raise ValueError("duplicate feature profile name")
-    required = required_profiles(root)
     if missing := required.keys() - set(names):
         raise ValueError(f"missing compiled feature profiles: {', '.join(sorted(missing))}")
     for entry in captures:
@@ -160,11 +208,60 @@ def validate_profiles(root: Path, captures: list[dict[str, Any]]) -> None:
             raise ValueError(f"profile has no captured target: {entry['name']}")
 
 
+def check_client_exports(name: str, lines: list[str], clients: set[str]) -> None:
+    for client in CLIENTS:
+        module = namespace(client)
+        if (f"module {module}" in lines) != (client in clients):
+            expected = "export" if client in clients else "omit"
+            raise ValueError(f"profile {name} must {expected} the {module} module")
+    root = f"{FACADE}::Server"
+    exports = [line for line in lines if declaration_path(line) == root]
+    alias = f"struct {root} = {namespace('blocking')}::Server"
+    if exports != ([alias] if "blocking" in clients else []):
+        expected = (
+            f"export {root} as {namespace('blocking')}::Server"
+            if "blocking" in clients
+            else f"omit {root}"
+        )
+        raise ValueError(f"profile {name} must {expected}")
+
+
+def comparable_records(lines: list[str], types: list[str], client: str) -> dict[str, str]:
+    names = Names(lines)
+    result = {}
+    for line in split(lines)[client] + split(types)[client]:
+        kind = declaration_kind(line)
+        # Keep the exported path, even when it aliases a type with another public path.
+        prefix = "" if kind == "impl" else f"{kind} {declaration_path(line)}"
+        result[prefix + names.resolve(line[len(prefix) :])] = line
+    return result
+
+
+def check_single_client_profiles(
+    physical: dict[str, tuple[list[str], list[str], str]], pairs: dict[str, tuple[str, str]]
+) -> None:
+    for single, (mixed, client) in sorted(pairs.items()):
+        single_lines, single_types, single_target = physical[single]
+        mixed_lines, mixed_types, mixed_target = physical[mixed]
+        if single_target != mixed_target:
+            raise ValueError(f"profiles {single} and {mixed} must use the same target")
+        check_client_exports(single, single_lines, {client})
+        check_client_exports(mixed, mixed_lines, set(CLIENTS))
+        actual = comparable_records(single_lines, single_types, client)
+        expected = comparable_records(mixed_lines, mixed_types, client)
+        changes = [f"  missing {expected[key]}" for key in sorted(expected.keys() - actual.keys())]
+        changes.extend(f"  extra {actual[key]}" for key in sorted(actual.keys() - expected.keys()))
+        if changes:
+            raise ValueError("\n".join([f"profile {single} differs from {mixed}", *changes]))
+
+
 def record(root: Path, path: Path, baseline: list[str]) -> dict[str, Any]:
     """Check each physical capture, then keep what the two clients' subtrees show."""
     capture = json.loads(path.read_bytes())
     entries = capture["profiles"]
-    validate_profiles(root, entries)
+    required = required_profiles(root)
+    extra, pairs = single_client_profiles(root, required)
+    validate_profiles(entries, required | extra)
     api = renderer(root)
     physical = {}
     for profile in entries:
@@ -188,15 +285,18 @@ def record(root: Path, path: Path, baseline: list[str]) -> dict[str, Any]:
         target = document.get("target", {}).get("triple")
         if target != profile["target"]:
             raise ValueError(f"profile target disagrees with rustdoc: {rustdoc}")
-        physical[profile["name"]] = (lines, associated_types(document, api))
-    all_lines, all_types = physical["all"]
+        physical[profile["name"]] = (lines, associated_types(document, api), target)
+    check_single_client_profiles(physical, pairs)
+    all_lines, all_types, _ = physical["all"]
     if all_lines != baseline:
         raise ValueError(f"all profile does not reproduce the checked-in {FACADE} baseline")
     baselines = split(baseline)
     baseline_types = split(all_types)
     compact = []
     for profile in sorted(entries, key=lambda entry: entry["name"]):
-        lines, types = physical[profile["name"]]
+        if profile["name"] in extra:
+            continue
+        lines, types, _ = physical[profile["name"]]
         parts, kinds = split(lines), split(types)
         compact.append(
             {
@@ -246,7 +346,7 @@ def load(root: Path, clients: dict[str, list[str]]) -> tuple[dict[str, Any] | No
     data = json.loads(path.read_bytes())
     if data.get("schema_version") != 2 or data["source_inputs"] != source_inputs(root):
         raise ValueError("compiled profile source inputs changed; recapture before claiming parity")
-    validate_profiles(root, data["profiles"])
+    validate_profiles(data["profiles"], required_profiles(root))
     for client in CLIENTS:
         baseline = data["baselines"][client]
         if baseline["sha256"] != sha(ledger_bytes(clients[client])) or baseline["records"] != len(

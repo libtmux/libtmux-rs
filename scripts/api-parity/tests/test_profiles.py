@@ -6,18 +6,20 @@ from pathlib import Path
 import api_parity as api
 import profiles
 import pytest
-from inventory import split
+from inventory import CLIENTS, split
 
 FLAGS = {
     "no-default": (False, ["blocking", "tokio"]),
     "default": (True, ["tokio"]),
-    "all": (False, []),
+    "all": (False, ["blocking", "tokio"]),
+    "no-default/blocking-only": (False, ["blocking"]),
+    "no-default/tokio-only": (False, ["tokio"]),
 }
 GENERICS = {"params": [], "where_predicates": []}
 
 
-def document() -> dict:
-    """One `libtmux` with a `Server` in each client module, each an `Iterator` of `u8`."""
+def document(clients: tuple[str, ...]) -> dict:
+    """A `Server` in each enabled client module, each an `Iterator` of `u8`."""
     paths = {
         "0": {"path": ["libtmux"], "kind": "module"},
         "9": {"path": ["core", "iter", "Iterator"], "kind": "trait"},
@@ -27,10 +29,13 @@ def document() -> dict:
             "id": 0,
             "name": "libtmux",
             "visibility": "public",
-            "inner": {"module": {"items": [10, 20]}},
+            "inner": {"module": {"items": []}},
         }
     }
     for client, base in (("blocking", 10), ("tokio", 20)):
+        if client not in clients:
+            continue
+        index["0"]["inner"]["module"]["items"].append(base)
         paths[str(base)] = {"path": ["libtmux", client], "kind": "module"}
         paths[str(base + 1)] = {"path": ["libtmux", client, "Server"], "kind": "struct"}
         index[str(base)] = {
@@ -67,6 +72,13 @@ def document() -> dict:
                 "assoc_type": {"generics": GENERICS, "bounds": [], "type": {"primitive": "u8"}}
             },
         }
+    if "blocking" in clients:
+        index["0"]["inner"]["module"]["items"].append(30)
+        index["30"] = {
+            "id": 30,
+            "visibility": "public",
+            "inner": {"use": {"name": "Server", "id": 11, "is_glob": False}},
+        }
     return {
         "root": 0,
         "target": {"triple": "aarch64-unknown-linux-gnu"},
@@ -81,12 +93,15 @@ def captures(root: Path) -> tuple[Path, list[str]]:
     directory = root / "crates/libtmux"
     (directory / "src").mkdir(parents=True, exist_ok=True)
     (directory / "src/lib.rs").write_text("pub struct Server;\n")
-    (directory / "Cargo.toml").write_text('[package]\nname = "libtmux"\n[features]\ndefault = []\n')
+    (directory / "Cargo.toml").write_text(
+        '[package]\nname = "libtmux"\n[features]\ndefault = ["blocking"]\nblocking = []\ntokio = []\n'
+    )
     entries = []
-    lines: list[str] = []
     for name, (default, features) in FLAGS.items():
         raw = root / f"{name}-libtmux.json"
-        raw.write_text(json.dumps(document()))
+        raw.parent.mkdir(exist_ok=True)
+        clients = tuple(client for client in CLIENTS if client in features or default)
+        raw.write_text(json.dumps(document(clients)))
         lines = extractor.surface(str(raw))
         ledger = root / f"{name}-libtmux.txt"
         ledger.write_bytes(profiles.ledger_bytes(lines))
@@ -101,6 +116,7 @@ def captures(root: Path) -> tuple[Path, list[str]]:
             }
         )
     (directory / "docs").mkdir(exist_ok=True)
+    lines = extractor.surface(str(root / "all-libtmux.json"))
     (directory / "docs/public-api.txt").write_bytes(profiles.ledger_bytes(lines))
     path = root / "captures.json"
     path.write_text(json.dumps({"profiles": entries}))
@@ -111,6 +127,8 @@ def change_item(root: Path, client: str, definition: dict) -> None:
     """Give every profile's `client` Server a different `Iterator::Item`, leaving its ledger alone."""
     base = {"blocking": 10, "tokio": 20}[client]
     for name in FLAGS:
+        if "/" in name and client not in FLAGS[name][1]:
+            continue
         raw = root / f"{name}-libtmux.json"
         data = json.loads(raw.read_text())
         data["index"][str(base + 3)]["inner"]["assoc_type"]["type"] = definition
@@ -163,7 +181,7 @@ def test_ledger_and_rustdoc_must_be_the_same_physical_capture(tmp_path: Path) ->
 def test_missing_or_mislabelled_profiles_cannot_claim_feature_coverage(tmp_path: Path) -> None:
     path, inventory = captures(tmp_path)
     data = json.loads(path.read_text())
-    data["profiles"].pop()
+    data["profiles"] = [entry for entry in data["profiles"] if entry["name"] != "all"]
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="missing compiled feature profiles: all"):
         profiles.record(tmp_path, path, inventory)
@@ -179,6 +197,63 @@ def test_a_profile_without_both_clients_is_not_the_required_profile(tmp_path: Pa
     data["profiles"][0]["features"] = ["tokio"]
     path.write_text(json.dumps(data))
     with pytest.raises(ValueError, match="no-default does not use its required Cargo feature"):
+        profiles.record(tmp_path, path, inventory)
+
+
+def test_single_client_profiles_match_capabilities_even_when_presets_enable_clients(
+    tmp_path: Path,
+) -> None:
+    captures(tmp_path)
+    manifest = tmp_path / "crates/libtmux/Cargo.toml"
+    manifest.write_text(
+        '[features]\ndefault = ["blocking", "query", "plan"]\nblocking = []\ntokio = []\n'
+        'query = []\nplan = []\nfull = ["blocking", "tokio", "query", "plan"]\n'
+        'preset = ["full"]\n'
+    )
+    mixed = profiles.required_profiles(tmp_path)
+    extra, pairs = profiles.single_client_profiles(tmp_path, mixed)
+    assert set(pairs.values()) == {
+        (name, client)
+        for name in ("no-default", "query", "plan", "capabilities/default")
+        for client in CLIENTS
+    }
+    for single, (name, client) in pairs.items():
+        defaults, features = (mixed | extra)[name]
+        assert not defaults
+        assert extra[single] == (False, (features - set(CLIENTS)) | {client})
+    assert extra["capabilities/default"] == (False, {"blocking", "tokio", "query", "plan"})
+
+
+def test_missing_single_client_capture_fails_the_profile_check(tmp_path: Path) -> None:
+    path, inventory = captures(tmp_path)
+    data = json.loads(path.read_text())
+    data["profiles"].pop()
+    path.write_text(json.dumps(data))
+    with pytest.raises(
+        ValueError, match="missing compiled feature profiles: no-default/tokio-only"
+    ):
+        profiles.record(tmp_path, path, inventory)
+
+
+@pytest.mark.parametrize("client", CLIENTS)
+def test_root_server_export_is_checked_in_each_single_client_profile(
+    tmp_path: Path, client: str
+) -> None:
+    path, inventory = captures(tmp_path)
+    raw = tmp_path / f"no-default/{client}-only-libtmux.json"
+    doc = json.loads(raw.read_bytes())
+    if client == "blocking":
+        doc["index"]["0"]["inner"]["module"]["items"].remove(30)
+        del doc["index"]["30"]
+    else:
+        doc["index"]["0"]["inner"]["module"]["items"].append(30)
+        doc["index"]["30"] = document(CLIENTS)["index"]["30"]
+        doc["index"]["30"]["inner"]["use"]["id"] = 21
+    raw.write_text(json.dumps(doc))
+    lines = profiles.renderer(tmp_path).surface(str(raw))
+    raw.with_suffix(".txt").write_bytes(profiles.ledger_bytes(lines))
+    expectation = "export" if client == "blocking" else "omit"
+    with pytest.raises(ValueError, match=rf"{client}-only must {expectation} libtmux::Server"):
         profiles.record(tmp_path, path, inventory)
 
 
@@ -273,15 +348,18 @@ def test_an_all_feature_adapter_does_not_waive_a_missing_profile_counterpart(
 
 
 def test_stream_iterator_mapping_requires_identical_compiled_item_types(tmp_path: Path) -> None:
-    path, inventory = captures(tmp_path)
+    path, _ = captures(tmp_path)
     extractor = profiles.renderer(tmp_path)
     for name in FLAGS:
         raw = tmp_path / f"{name}-libtmux.json"
         data = json.loads(raw.read_text())
+        if "22" not in data["index"]:
+            continue
         data["index"]["22"]["inner"]["impl"]["trait"]["path"] = "Stream"
         raw.write_text(json.dumps(data))
-        inventory = extractor.surface(str(raw))
-        (tmp_path / f"{name}-libtmux.txt").write_bytes(profiles.ledger_bytes(inventory))
+        lines = extractor.surface(str(raw))
+        raw.with_suffix(".txt").write_bytes(profiles.ledger_bytes(lines))
+    inventory = extractor.surface(str(tmp_path / "all-libtmux.json"))
     assert "impl Stream for libtmux::tokio::Server" in inventory
     (tmp_path / "crates/libtmux/docs/public-api.txt").write_bytes(profiles.ledger_bytes(inventory))
     evidence = profiles.record(tmp_path, path, inventory)

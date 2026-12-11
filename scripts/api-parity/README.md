@@ -79,12 +79,24 @@ keeps the strict requirement red.
 The capture runner supplies a JSON file whose `profiles` array names the
 profile, Cargo feature flags, physical target triple, a `ledger` path and its
 paired `rustdoc` JSON path. Relative paths resolve against that capture file.
-Each profile builds `libtmux` once with both clients on, because a client
-module exists only with its feature and an empty subtree would leave one side
-of the comparison unchecked: `no-default` is `blocking` and `tokio` with
-nothing else, `default` is the defaults plus `tokio`, each other named feature
-is added to both clients, `all` is every feature, and `control-plan` combines
-`control-mode` and `plan`.
+The mixed profiles build `libtmux` with both clients. `no-default` enables
+only `blocking` and `tokio`, `default` adds `tokio` to the default features,
+each other named feature is added to both clients, `all` enables every
+feature, and `control-plan` combines `control-mode` and `plan`.
+
+The capture runner also builds each client alone and compares its public
+declarations and associated types with its module in a mixed build. Each
+pair disables Cargo defaults and uses identical capability flags. The pairs
+cover the minimal build, each independently selectable capability, the
+default capabilities, all independently selectable capabilities together,
+and `control-mode` with `plan`. Cargo presets such as `full` select both
+clients. The paired builds select the capability features directly.
+
+The comparison resolves shared core aliases from each capture because adding
+a module can change the path rustdoc prints for the same type. The check
+requires each enabled client module and the root `libtmux::Server` alias of
+`libtmux::blocking::Server` when `blocking` is enabled. A Tokio-only capture
+must omit both the blocking module and the root alias.
 
 Record the compact evidence from physical captures:
 
@@ -116,8 +128,9 @@ The compact evidence does not duplicate the full ledgers or embed a git SHA.
 Changing compiled source inputs, a presence bit, an associated type or a
 physical ledger invalidates its check.
 
-Recording profiles alone does not assert API coverage. The strict comparison
-uses them separately and still fails for uncovered declarations or adapters.
+The recorder checks the single-client matches against the live captures.
+The compact evidence holds the mixed profiles used to calculate
+Tokio-to-native coverage and to verify the adapter declarations.
 
 ## Reviewed mappings
 
