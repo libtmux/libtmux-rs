@@ -23,7 +23,7 @@ need individual positive mappings.
 | --- | ---: |
 | `libtmux-core` | 3056 |
 | `libtmux` | 125 |
-| `libtmux::blocking` | 748 |
+| `libtmux::blocking` | 749 |
 | `libtmux::tokio` | 678 |
 
 | Raw driver comparison | Records |
@@ -31,7 +31,7 @@ need individual positive mappings.
 | declaration-difference | 6 |
 | matching | 406 |
 | missing-blocking | 2 |
-| missing-tokio | 72 |
+| missing-tokio | 73 |
 | runtime-async-only | 264 |
 
 Raw missing paths can represent different runtime interfaces or additional
@@ -41,7 +41,7 @@ and status in the JSON; no namespace is exempted.
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
 | matching | 406 | 143 |
-| native-addition | 72 | 28 |
+| native-addition | 73 | 32 |
 | runtime-async-only | 264 | 264 |
 | verified-adapter | 8 | 6 |
 
@@ -79,7 +79,7 @@ counts that surface once.
 | Group | Shared core | Facade | Uncovered Tokio | Native additions | Different declarations |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | builders | 50 | 3 | 0 | 0 | 0 |
-| configuration-and-lifecycle | 30 | 2 | 0 | 26 | 0 |
+| configuration-and-lifecycle | 30 | 2 | 0 | 27 | 0 |
 | control-and-streams | 285 | 4 | 0 | 34 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
 | output-and-errors | 468 | 15 | 0 | 3 | 0 |
@@ -144,20 +144,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 678 | 748 | 0 | 0 |
-| `control-mode` | 546 | 616 | 0 | 0 |
-| `control-plan` | 568 | 638 | 0 | 0 |
-| `default` | 531 | 568 | 0 | 0 |
-| `derive` | 532 | 569 | 0 | 0 |
-| `full` | 606 | 676 | 0 | 0 |
-| `no-default` | 494 | 531 | 0 | 0 |
-| `plan` | 515 | 552 | 0 | 0 |
-| `query` | 531 | 568 | 0 | 0 |
-| `schema` | 494 | 531 | 0 | 0 |
-| `serde` | 494 | 531 | 0 | 0 |
-| `test-support` | 565 | 602 | 0 | 0 |
-| `tracing` | 494 | 531 | 0 | 0 |
-| `unstable-fuzzing` | 583 | 653 | 0 | 0 |
+| `all` | 678 | 749 | 0 | 0 |
+| `control-mode` | 546 | 617 | 0 | 0 |
+| `control-plan` | 568 | 639 | 0 | 0 |
+| `default` | 531 | 569 | 0 | 0 |
+| `derive` | 532 | 570 | 0 | 0 |
+| `full` | 606 | 677 | 0 | 0 |
+| `no-default` | 494 | 532 | 0 | 0 |
+| `plan` | 515 | 553 | 0 | 0 |
+| `query` | 531 | 569 | 0 | 0 |
+| `schema` | 494 | 532 | 0 | 0 |
+| `serde` | 494 | 532 | 0 | 0 |
+| `test-support` | 565 | 603 | 0 | 0 |
+| `tracing` | 494 | 532 | 0 | 0 |
+| `unstable-fuzzing` | 583 | 654 | 0 | 0 |
 
 ## Feature routing and proof limits
 
