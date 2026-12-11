@@ -316,8 +316,9 @@ mod tests {
         use std::path::Path;
         use std::time::Duration;
 
-        fn limited(socket: &Path) -> ServerConfig {
+        fn limited(socket: &Path, executable: &Path) -> ServerConfig {
             ServerConfig::at(socket)
+                .tmux_executable(executable)
                 .output_limits(OutputLimits::default().max_stdout_bytes(64))
                 .dispatch_limits(
                     DispatchLimits::default()
@@ -361,7 +362,8 @@ mod tests {
             let guard = blocking::test::TestServer::new().expect("private tmux starts");
             guard.session("keeper").expect("test session exists");
             let owner = guard.server();
-            let server = limited(guard.socket_path())
+            let executable = owner.resolved_tmux_executable().expect("tmux executable");
+            let server = limited(guard.socket_path(), &executable)
                 .blocking()
                 .expect("client builds");
             assert_eq!(
@@ -370,7 +372,6 @@ mod tests {
             );
             assert_output_limit(server.cmd(reply()));
 
-            let executable = owner.resolved_tmux_executable().expect("tmux executable");
             let command = hold_dispatch(guard.socket_path(), &executable);
             let admission = std::thread::scope(|scope| {
                 let holder = scope.spawn(|| server.cmd(command));
@@ -407,7 +408,10 @@ mod tests {
                 .expect("private tmux starts");
             guard.session("keeper").await.expect("test session exists");
             let owner = guard.server();
-            let server = limited(guard.socket_path()).tokio().expect("client builds");
+            let executable = owner.resolved_tmux_executable().expect("tmux executable");
+            let server = limited(guard.socket_path(), &executable)
+                .tokio()
+                .expect("client builds");
             assert_eq!(
                 owner
                     .cmd(reply())
@@ -419,7 +423,6 @@ mod tests {
             );
             assert_output_limit(server.cmd(reply()).await);
 
-            let executable = owner.resolved_tmux_executable().expect("tmux executable");
             let command = hold_dispatch(guard.socket_path(), &executable);
             let holder = ::tokio::spawn({
                 let server = server.clone();
@@ -469,11 +472,17 @@ mod tests {
                 return;
             }
             let session = guard.session("keeper").await.expect("test session exists");
-            let config = ServerConfig::at(guard.socket_path()).control_client_limits(
-                crate::ControlClientLimits::default()
-                    .max_clients(1)
-                    .acquire_timeout(Some(Duration::ZERO)),
-            );
+            let executable = guard
+                .server()
+                .resolved_tmux_executable()
+                .expect("tmux executable");
+            let config = ServerConfig::at(guard.socket_path())
+                .tmux_executable(executable)
+                .control_client_limits(
+                    crate::ControlClientLimits::default()
+                        .max_clients(1)
+                        .acquire_timeout(Some(Duration::ZERO)),
+                );
             let tokio = config.tokio().expect("Tokio client builds");
             let attached = tokio_client::control::ControlMode::attach(&tokio, session.id())
                 .await
