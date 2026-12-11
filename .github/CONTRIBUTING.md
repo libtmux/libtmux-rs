@@ -144,6 +144,11 @@ These pages are compiled along with them, so their Rust examples are tests:
 - `crates/libtmux/docs/blocking.md` and `crates/libtmux/docs/tokio.md`, by the
   same include at the top of `crates/libtmux/src/blocking/mod.rs` and
   `crates/libtmux/src/tokio/mod.rs`: each guide is its module's documentation.
+- `crates/libtmux/docs/pane-output.md` is included in the facade documentation
+  when both clients and `control-mode` are enabled. The mixed-client example
+  on the package README compiles in the all-features pass with
+  `--include-ignored`. The staged reader checks compile the raw Markdown
+  with each program's documented feature selection.
 - The three native fixture programs, one in the `libtmux` README and one in
   each driver guide, require `test-support`. The all-features doctest pass runs
   them with `--include-ignored`. Minimal builds skip those programs. A reader

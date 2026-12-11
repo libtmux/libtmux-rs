@@ -27,6 +27,7 @@ include = [
     "/docs/format-catalog.md",
     "/docs/list-profiles.txt",
     "/docs/migration.md",
+    "/docs/pane-output.md",
     "/docs/tokio.md",
     "/docs/tokio-design.md",
     "/docs/tokio-migration.md",
@@ -181,10 +182,12 @@ required-features = ["tokio"]
 
 [[example]]
 name = "stream_output"
+test = true
 required-features = ["blocking", "control-mode"]
 
 [[example]]
 name = "stream_output_tokio"
+test = true
 required-features = ["tokio", "control-mode"]
 
 [[example]]

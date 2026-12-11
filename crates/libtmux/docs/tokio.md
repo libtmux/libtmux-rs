@@ -113,45 +113,75 @@ or session and needs no `test-support` feature.
 
 ### Create a session
 
-Enable Tokio's entrypoint macro for the complete programs below:
+Save this service as `src/main.rs` and pass the same socket. It lists the
+existing sessions, creates a session, waits for its pane to print `ready`
+and captures the screen. The scope kills its session even if the wait fails.
 
-```console
-$ cargo add tokio --features macros,rt-multi-thread
+Add these dependencies to `Cargo.toml`.
+
+<!-- first-service-example -->
+
+```toml
+[dependencies]
+libtmux = { version = "=0.2.0", default-features = false, features = ["tokio"] }
+tokio = { version = "1.40", features = ["macros", "rt"] }
 ```
 
-Each program creates a process-specific session and kills it after its scoped
-body finishes. The scope retains operation and cleanup failures separately.
+```rust,no_run
+//! List sessions, create one with cleanup and read its pane on Tokio.
 
-```rust
-use libtmux::tokio::{NewSession, Server};
+use std::error::Error;
+use std::time::Duration;
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
-    server
-        .with_session(
-            NewSession::new(format!("libtmux-create-{}", std::process::id()))
-                .size(120, 40)
-                .command("exec /bin/sh"),
-            async |session| {
-                let window = session.new_window("editor").await?;
-                let pane = window.active_pane().await?.ok_or("window has no pane")?;
-                pane.send_line("echo built").await?;
-                assert_eq!(session.windows().await?.len(), 2);
-                Ok::<_, Box<dyn std::error::Error>>(())
-            },
-        )
+use libtmux::tokio::Server;
+use libtmux::{NewSession, PaneWait};
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .ok_or("pass an absolute tmux socket path")?;
+    let server = Server::at(socket)?;
+
+    for session in server.sessions().await? {
+        println!("existing: {}", session.name().to_string_lossy());
+    }
+
+    let request = NewSession::new("first-service").command("printf 'ready\\n'; exec cat");
+    let lines = server
+        .with_session(request, async |session| -> Result<_, Box<dyn Error>> {
+            let pane = session
+                .panes()
+                .await?
+                .pop()
+                .ok_or("the session has no pane")?;
+            let seen = pane.wait_for_text("ready", Duration::from_secs(5)).await?;
+            if seen != PaneWait::Arrived {
+                return Err(format!("waiting for output returned {seen:?}").into());
+            }
+            Ok(pane.capture().await?)
+        })
         .await?;
+
+    let first = lines.first().ok_or("the pane printed nothing")?;
+    println!("pane printed: {}", first.to_string_lossy());
     server.shutdown().await?;
     Ok(())
 }
 ```
 
-`Server::new` uses `LIBTMUX_SOCKET_PATH`, then `LIBTMUX_SOCKET`, then lets
-tmux choose its endpoint. `Server::shutdown` closes the client without killing the
-daemon. Tests can give the same ordinary code an isolated process environment.
-[Testing against real tmux](#testing-against-real-tmux) covers explicit fixture
-ownership when that is what the test needs.
+<!-- /first-service-example -->
+
+With an existing session named `fixture`, it prints the following.
+
+```text
+existing: fixture
+pane printed: ready
+```
+
+[The `first_service` example](../examples/first_service.rs) runs the same
+program from a checkout. To use a pane key from a blocking client, follow
+[the mixed-client example](../README.md#use-both-clients).
 
 [`Pane::send_line`] types a line and presses Enter, and [`Pane::capture`]
 reads what the pane shows. Every method that reaches tmux is `async`. Reading a
@@ -198,7 +228,7 @@ By what you came to do:
 | Type into a pane | [`Pane::send_line`], [`Pane::send_keys`], [`Pane::send_key_names`] | `examples/scratch.rs` |
 | Read what a pane printed | [`Pane::capture`], [`Pane::capture_with`] | `examples/scratch.rs` |
 | Wait for output rather than sleep | [`Pane::wait_for_text`], [`Pane::wait_for_quiet`] | `examples/scratch.rs` |
-| Follow a pane as it writes | [`Pane::stream_output`] | `examples/watch.rs` |
+| Follow a pane as it writes | [`Pane::stream_output`] | [Pane output guide](pane-output.md#tokio) |
 | Hear about changes as they happen | [`ControlMode::attach`], [`ControlSender::subscribe`] | `examples/watch.rs` |
 | Select panes by a typed expression | [`Filterable::filter_fields`], [`QueryIteratorExt::matching`] | `examples/find.rs` |
 | Send tmux something this crate has no method for | [`Server::cmd`] | below |
@@ -1094,10 +1124,10 @@ or [MIT license](../LICENSE-MIT) at your option.
 [pkg-macros]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-macros
 [pkg-workspace]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-workspace
 [pkg-mcp]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-mcp
-[error-linkgone]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-linkgone/
-[error-objectgone]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-objectgone/
-[session-windows]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-windows/
-[default-timeout]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-default_timeout/
+[error-linkgone]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-linkgone/
+[error-objectgone]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-objectgone/
+[session-windows]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-windows/
+[default-timeout]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-serverbuilder-default_timeout/
 [libtmux-api]: https://libtmux.org/en/rs/latest/reference/
 [libtmux-examples]: ../examples/
 [macros-docsrs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
@@ -1112,60 +1142,60 @@ or [MIT license](../LICENSE-MIT) at your option.
 [mcp-connect]: https://libtmux.org/en/rs/latest/mcp/guides/connect-client/
 [mcp-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/README.md
 
-[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-unsupportedtmuxversion/
-[`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server/
-[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-tmux_executable/
+[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-unsupportedtmuxversion/
+[`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server/
+[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-serverbuilder-tmux_executable/
 [`FilterExpr<T>`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
-[`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-cmd/
-[`Server::new`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-new/
-[`Server::builder`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-builder/
-[`Server::with_session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-with_session/
-[`Server::session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-session/
-[`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-sessions/
-[`Pane::from_env`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-from_env/
-[`Session::new_window`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session-new_window/
-[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-split/
-[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_line/
-[`Pane::send_keys`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_keys/
-[`Pane::send_key_names`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-send_key_names/
-[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-capture/
-[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-capture_with/
-[`Pane::wait_for_text`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-wait_for_text/
-[`Pane::wait_for_quiet`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-wait_for_quiet/
-[`Pane::stream_output`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane-stream_output/
-[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlmode-attach/
-[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-control-controlsender-subscribe/
+[`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-cmd/
+[`Server::new`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-new/
+[`Server::builder`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-builder/
+[`Server::with_session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-with_session/
+[`Server::session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-session/
+[`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-sessions/
+[`Pane::from_env`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-from_env/
+[`Session::new_window`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-new_window/
+[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-split/
+[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-send_line/
+[`Pane::send_keys`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-send_keys/
+[`Pane::send_key_names`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-send_key_names/
+[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-capture/
+[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-capture_with/
+[`Pane::wait_for_text`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-wait_for_text/
+[`Pane::wait_for_quiet`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-wait_for_quiet/
+[`Pane::stream_output`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-stream_output/
+[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlmode-attach/
+[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlsender-subscribe/
 [`Filterable::filter_fields`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
 [`QueryIteratorExt::matching`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-queryiteratorext-matching/
 [`plan::Plan`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-plan/
 [`plan::Planner`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner/
-[`test::reap_abandoned_servers`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-reap_abandoned_servers/
-[`Error::is_object_gone`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-is_object_gone/
-[`Error::is_transient`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-is_transient/
-[`PaneWait`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-panewait/
-[`PaneWait::Dead`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-panewait-dead/
+[`test::reap_abandoned_servers`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-test-reap_abandoned_servers/
+[`Error::is_object_gone`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-is_object_gone/
+[`Error::is_transient`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-is_transient/
+[`PaneWait`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-panewait/
+[`PaneWait::Dead`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-panewait-dead/
 [do not poll]: https://libtmux.org/en/rs/latest/topics/waiting-and-retry/
-[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-over_control_mode/
-[`Server::wait_for_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-wait_for_channel/
-[`Server::signal_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-signal_channel/
-[`ChannelWait`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-channelwait/
-[`Session`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-session/
-[`Window`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-window/
-[`Pane`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-pane/
-[`Client`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-client/
-[`Server::hierarchy`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-hierarchy/
+[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-over_control_mode/
+[`Server::wait_for_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-wait_for_channel/
+[`Server::signal_channel`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-signal_channel/
+[`ChannelWait`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-channelwait/
+[`Session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session/
+[`Window`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window/
+[`Pane`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane/
+[`Client`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-client/
+[`Server::hierarchy`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-hierarchy/
 [Typed field handles]: https://libtmux.org/en/rs/latest/concepts/queries/
-[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-sessiontree/
-[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-windowtree/
+[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-sessiontree/
+[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-windowtree/
 [versioned JSON envelope]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
 [`TmuxText`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-tmuxtext/
-[`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error/
-[`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-kind/
-[`Error::AfterEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-error-aftereffect/
-[`ErrorKind::PartialEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-errorkind-partialeffect/
-[`ServerBuilder::default_timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-serverbuilder-default_timeout/
-[`Server::shutdown()`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-server-shutdown/
-[`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-testserver/
-[`TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-test-testserver/
+[`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error/
+[`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-kind/
+[`Error::AfterEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-aftereffect/
+[`ErrorKind::PartialEffect`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-errorkind-partialeffect/
+[`ServerBuilder::default_timeout`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-serverbuilder-default_timeout/
+[`Server::shutdown()`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-shutdown/
+[`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-test-testserver/
+[`TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-test-testserver/
 [`CommandChain::new(a).then(b)`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-commandchain/
-[`CommandResult`]: https://libtmux.org/en/rs/latest/reference/libtmux_tokio-commandresult/
+[`CommandResult`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-commandresult/

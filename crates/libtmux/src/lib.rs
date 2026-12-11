@@ -1,5 +1,9 @@
 #![cfg_attr(feature = "blocking", doc = include_str!("../README.md"))]
 #![cfg_attr(
+    all(feature = "blocking", feature = "tokio", feature = "control-mode"),
+    doc = include_str!("../docs/pane-output.md")
+)]
+#![cfg_attr(
     not(feature = "blocking"),
     doc = r#"
 Shared tmux types with the default blocking client disabled.
@@ -114,6 +118,46 @@ pub mod tokio;
 /// ```
 #[cfg(doctest)]
 mod retired_imports {}
+
+/// Both clients require handling the successful wait's outcome.
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use libtmux::{Error, blocking::Pane};
+/// use std::time::Duration;
+///
+/// fn wait(pane: &Pane) -> Result<(), Error> {
+///     pane.wait_for_text("ready", Duration::from_secs(1))?;
+///     Ok(())
+/// }
+/// ```
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use libtmux::{Error, tokio::Pane};
+/// use std::time::Duration;
+///
+/// async fn wait(pane: &Pane) -> Result<(), Error> {
+///     pane.wait_for_text("ready", Duration::from_secs(1)).await?;
+///     Ok(())
+/// }
+/// ```
+///
+/// ```no_run
+/// #![deny(unused_must_use)]
+/// use libtmux::{Error, PaneWait, blocking, tokio};
+/// use std::time::Duration;
+///
+/// fn blocking_ready(pane: &blocking::Pane) -> Result<bool, Error> {
+///     Ok(pane.wait_for_text("ready", Duration::from_secs(1))? == PaneWait::Arrived)
+/// }
+///
+/// async fn tokio_ready(pane: &tokio::Pane) -> Result<bool, Error> {
+///     Ok(pane.wait_for_text("ready", Duration::from_secs(1)).await? == PaneWait::Arrived)
+/// }
+/// ```
+#[cfg(all(doctest, feature = "blocking", feature = "tokio"))]
+mod pane_wait_outcomes {}
 
 /// Without the `blocking` feature the root has no `Server`, so a Tokio-only
 /// build cannot pick the blocking client by accident.

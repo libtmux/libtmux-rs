@@ -105,6 +105,109 @@ the socket left by tmux and its private directory:
 $ rm -f -- "$directory/socket" && rmdir -- "$directory"
 ```
 
+The [first script](../examples/first_script.rs) also waits for its pane to
+print `ready` and captures the screen. Run it from a checkout inside tmux.
+
+```console
+$ cargo run -p libtmux --example first_script -- "$(tmux display-message -p '#{socket_path}')"
+```
+
+## Test an interactive CLI
+
+Save this as `src/main.rs`. The test waits for the greeter to ask for a
+name, types `Ada $HOME` and checks the whole reply. It presses Enter once the
+reply appears, then checks the greeter's exit status.
+
+<!-- blocking-cli-example -->
+
+```rust,no_run
+use libtmux::{Availability, NewSession, PaneWait, Server};
+use std::error::Error;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let socket = std::env::args_os()
+        .nth(1)
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or("pass an absolute socket path in a private directory")?;
+    let timeout = Duration::from_secs(5);
+    let server = Server::builder()
+        .socket_path(socket)
+        .config_file("/dev/null")
+        .default_timeout(timeout)
+        .build()?;
+    let greeter = concat!(
+        r#"exec /bin/sh -c 'printf "Name?\n"; IFS= read -r name || exit 1; "#,
+        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; read -r done || exit 1; exit 37'"#,
+    );
+
+    let request = NewSession::new("greeting-test").command(greeter);
+    let test = server.with_session(request, |session| {
+        let mut pane = session.panes()?.pop().ok_or("session has no pane")?;
+        pane.set_option("remain-on-exit", "on")?;
+        for (prompt, input) in [
+            ("Name?", "Ada $HOME"),
+            ("Hello, Ada $HOME! Press Enter to exit.", ""),
+        ] {
+            let seen = pane.wait_until(timeout, |lines| lines.iter().any(|line| line == prompt))?;
+            if seen != PaneWait::Arrived {
+                return Err(format!("waiting for {prompt:?} returned {seen:?}").into());
+            }
+            pane.send_line(input)?;
+        }
+
+        let deadline = Instant::now() + timeout;
+        loop {
+            let status = pane.refresh()?.snapshot().pane_dead_status().copied();
+            if status != Availability::Absent || Instant::now() >= deadline {
+                return Ok::<_, Box<dyn Error>>(status);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    });
+
+    let status = match (test, server.shutdown()) {
+        (Ok(status), Ok(())) => status,
+        failures => return Err(format!("CLI test and client shutdown {failures:?}").into()),
+    };
+    assert_eq!(status, Availability::Available(37));
+    println!("greeting test passed");
+    Ok(())
+}
+```
+
+<!-- /blocking-cli-example -->
+
+Run it with a socket path in a fresh private directory.
+
+```sh
+(
+  set -eu
+  mkdir -p /tmp/libtmux-rs-dev
+  directory=$(mktemp -d /tmp/libtmux-rs-dev/greeter.XXXXXX)
+  socket="$directory/greeter"
+  cleanup() {
+    attempts=0
+    while [ -S "$socket" ] && tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1; do
+      attempts=$((attempts + 1))
+      if [ "$attempts" -ge 100 ]; then
+        printf 'tmux is still running at %s\n' "$socket" >&2
+        return 1
+      fi
+      sleep 0.02
+    done
+    rm -f -- "$socket" && rmdir "$directory"
+  }
+  trap 'status=$?; cleanup || exit 1; exit "$status"' EXIT
+  cargo run -- "$socket"
+)
+```
+
+It prints `greeting test passed`. `with_session` handles session cleanup, and
+`remain-on-exit` keeps the pane until the test reads its exit status.
+
 ## Filter panes and session trees
 
 Use `Pane::filter_fields()` to select active panes at least 80 columns wide.
@@ -241,6 +344,9 @@ It yields exact byte chunks, reports gaps without ending, then returns one
 terminal error followed by exhaustion. `control::PaneOutput::snapshot`
 passes buffered chunks to a callback before an independent capture; the grid
 can overlap those chunks and does not establish output continuity.
+
+The [pane output guide](pane-output.md#blocking) shows how to wait for a
+marker with bounded memory. A silent live pane can block the iterator.
 
 ## Read pane bytes or share its key
 
