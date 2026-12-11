@@ -22,11 +22,11 @@ following.
   `libtmux_tokio` or `libtmux_blocking`. Copying the Tokio example into a
   consumer that depends on `libtmux` with only the `tokio` feature failed with
   E0432, because that consumer has no dependency by that name.
-- A feature isolates a build as well as a package does. An [optional
-  dependency][optional] behind a disabled feature is absent from the build
-  graph, and code that names it does not compile. A `dep?/feature` forward
-  still records the dependency in `Cargo.lock`. Declaring Tokio's features on
-  the optional `tokio` dependency itself avoids that.
+- [Cargo unifies features][unification] requested for the same dependency
+  in a build. Both clients compile as modules of one crate when the graph
+  enables both features. Separate packages had separate compilation units.
+  The [lockfile resolver][resolver] considers optional features, so a
+  `Cargo.lock` entry can outlast the feature selection of a particular build.
 - In 0.1.2 a ready reply waited until a blocking caller entered Tokio again. A
   dedicated worker restored progress while the caller was idle and linked Tokio
   into scripts. The native blocking supervisor that ADR 0001 chose stays.
@@ -88,10 +88,16 @@ implementation and puts Tokio in every script, as the 0.1.2 bridge did.
 - **A shorter release.** The order is `libtmux-macros`, `libtmux-core`,
   `libtmux`, `tmux-workspace` and `tmux-mcp`: two packages fewer to bump,
   package, publish and wait for on the index.
-- **The blocking guarantee moves.** A package boundary no longer proves
-  blocking without Tokio. A check of each feature profile does, using
-  `cargo tree -e normal` on `blocking` without `tokio`. This record requires
-  that check; it does not describe one that already runs.
+- The [staged consumer check][consumers] verifies that `cargo tree -e normal`
+  contains no Tokio for the blocking-only profile. A dependency that enables
+  `tokio` can add it to the same build graph.
+- With both clients disabled, enabling `control-mode` still pulls in
+  `tempfile` and enabling `tracing` pulls in `tracing` and their transitive
+  dependencies. Cargo features add dependencies and provide no condition
+  requiring both a client feature and a capability feature. Splitting
+  either feature by driver would add choices for applications using both
+  clients. Code that needs shared values and no driver can depend on
+  `libtmux-core`.
 - **The edit loop is unmeasured.** The merged crate's build and test time for
   a change to either driver had not been measured when this record was
   written.
@@ -115,4 +121,6 @@ implementation and puts Tokio in every script, as the 0.1.2 bridge did.
    breaking changelog.
 
 [release]: https://github.com/libtmux/libtmux-rs/commit/244fc230
-[optional]: https://doc.rust-lang.org/cargo/reference/features.html#optional-dependencies
+[unification]: https://doc.rust-lang.org/cargo/reference/features.html#feature-unification
+[resolver]: https://doc.rust-lang.org/cargo/reference/resolver.html#features
+[consumers]: https://github.com/libtmux/libtmux-rs/tree/master/scripts/check-package-contents
