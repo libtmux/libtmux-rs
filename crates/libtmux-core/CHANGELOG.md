@@ -6,6 +6,9 @@ Notable changes to `libtmux-core`.
 
 ### Changed
 
+- `PaneWait` warns when discarded after a successful wait. Check for
+  `Arrived` before reading the pane and handle `Dead` or `TimedOut`
+  when the marker did not arrive.
 - `capabilities.json` names each blocking and Tokio client API by its
   `libtmux` path, such as `libtmux.blocking.Server.run_plan` and
   `libtmux.tokio.control.ControlMode.attach`, in place of the
