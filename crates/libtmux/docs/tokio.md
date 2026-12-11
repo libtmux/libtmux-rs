@@ -42,7 +42,7 @@ tmux, and agents that share a terminal.
 > The changelog marks each break. Pin an exact version to keep using the
 > release you tested.
 
-See the [migration notes](migration.md) for the move from the retired
+See the [migration notes](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) for the move from the retired
 `libtmux-tokio` package. The `blocking` feature adds the synchronous client,
 `libtmux::blocking`, without Tokio. [`libtmux-macros`][pkg-macros],
 [`tmux-workspace`][pkg-workspace] and [`tmux-mcp`][pkg-mcp] are also in the
@@ -180,9 +180,9 @@ existing: fixture
 pane printed: ready
 ```
 
-[The `first_service` example](../examples/first_service.rs) runs the same
+[The `first_service` example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/first_service.rs) runs the same
 program from a checkout. To use a pane key from a blocking client, follow
-[the mixed-client example](../README.md#use-both-clients).
+[the mixed-client example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md#use-both-clients).
 
 [`Pane::send_line`] types a line and presses Enter, and [`Pane::capture`]
 reads what the pane shows. Every method that reaches tmux is `async`. Reading a
@@ -246,7 +246,7 @@ IDs, checks that the program preserved them, then stops that daemon.
 )
 ```
 
-It prints `mixed runtime`. The [standalone consumer manifest](../examples/api/consumer.toml)
+It prints `mixed runtime`. The [standalone consumer manifest](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/api/consumer.toml)
 selects only `blocking` and `tokio`; the reader needs no test fixture feature.
 
 ## Where to start
@@ -262,7 +262,7 @@ By what you came to do:
 | Type into a pane | [`Pane::send_line`], [`Pane::send_keys`], [`Pane::send_key_names`] | `examples/scratch.rs` |
 | Read what a pane printed | [`Pane::capture`], [`Pane::capture_with`] | `examples/scratch.rs` |
 | Wait for output rather than sleep | [`Pane::wait_for_text`], [`Pane::wait_for_quiet`] | `examples/scratch.rs` |
-| Follow a pane as it writes | [`Pane::stream_output`] | [Pane output guide](pane-output.md#tokio) |
+| Follow a pane as it writes | [`Pane::stream_output`] | [Pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md#tokio) |
 | Hear about changes as they happen | [`ControlMode::attach`], [`ControlSender::subscribe`] | `examples/watch.rs` |
 | Select panes by a typed expression | [`Filterable::filter_fields`], [`QueryIteratorExt::matching`] | `examples/find.rs` |
 | Send tmux something this crate has no method for | [`Server::cmd`] | below |
@@ -1132,29 +1132,29 @@ $ claude mcp add tmux \
 | [`tokio-design.md`][design] | Why the crate is shaped the way it is: the transport, the snapshot and format boundary, the query grammar, the test guard, and the compatibility lanes |
 | [`findings.md`][findings] | Every tmux defect and platform surprise the crate works around, each with the tmux releases it holds for and what the crate does |
 | [`contracts.md`][contracts] | What the crate promises: the version check, deadlines, errors, and the test guard |
-| [`migration.md`](migration.md) | Moving from an earlier release |
-| [`CHANGELOG.md`](../CHANGELOG.md) | What each release of `libtmux` changed; the [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates |
+| [`migration.md`](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) | Moving from an earlier release |
+| [`CHANGELOG.md`](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md) | What each release of `libtmux` changed; the [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates |
 | [`examples/`][libtmux-examples] | Programs that run and clean up after themselves |
 
 ## License
 
-Licensed under either of [Apache License, Version 2.0](../LICENSE-APACHE)
-or [MIT license](../LICENSE-MIT) at your option.
+Licensed under either of [Apache License, Version 2.0](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/LICENSE-APACHE)
+or [MIT license](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/LICENSE-MIT) at your option.
 
-[design]: tokio-design.md
-[findings]: findings.md
-[contracts]: contracts.md
-[contract-version]: contracts.md#the-tmux-version-check
-[contract-narrow]: contracts.md#operations-with-narrower-requirements
-[contract-nested]: contracts.md#commands-nested-in-another-command
+[design]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio-design.md
+[findings]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/findings.md
+[contracts]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md
+[contract-version]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#the-tmux-version-check
+[contract-narrow]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#operations-with-narrower-requirements
+[contract-nested]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#commands-nested-in-another-command
 [tmux-support]: https://libtmux.org/en/tmux/guides/tmux-support/
 [tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
-[contract-cancellation]: contracts.md#deadlines-cancellation-and-shutdown
-[contract-errors]: contracts.md#errors
-[contract-test-guard]: contracts.md#the-test-guard
-[example-orchestrate]: ../examples/orchestrate.rs
-[example-watch]: ../examples/watch.rs
-[example-recover]: ../examples/recover.rs
+[contract-cancellation]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#deadlines-cancellation-and-shutdown
+[contract-errors]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#errors
+[contract-test-guard]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#the-test-guard
+[example-orchestrate]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/orchestrate.rs
+[example-watch]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/watch.rs
+[example-recover]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/recover.rs
 [pkg-macros]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-macros
 [pkg-workspace]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-workspace
 [pkg-mcp]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-mcp
@@ -1163,7 +1163,7 @@ or [MIT license](../LICENSE-MIT) at your option.
 [session-windows]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-windows/
 [default-timeout]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-serverbuilder-default_timeout/
 [libtmux-api]: https://libtmux.org/en/rs/latest/reference/
-[libtmux-examples]: ../examples/
+[libtmux-examples]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux/examples/
 [macros-docsrs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
 [macros-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-macros/README.md
 [workspace-cli]: https://libtmux.org/en/rs/latest/workspace/cli/

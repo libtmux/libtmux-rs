@@ -78,12 +78,12 @@ It prints one session name per line and leaves the daemon and sessions running.
 
 ## Choose a client
 
-- [Blocking guide](docs/blocking.md) for scoped sessions and interactive
+- [Blocking guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md) for scoped sessions and interactive
   CLI tests.
-- [Tokio guide](docs/tokio.md#quick-start) for an async project and a scoped
+- [Tokio guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#quick-start) for an async project and a scoped
   service.
 - [Use both clients](#use-both-clients) to pass a pane key between them.
-- [Pane output guide](docs/pane-output.md) for reading output as either client
+- [Pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md) for reading output as either client
   receives it.
 
 ## Run commands over one attached client
@@ -97,7 +97,7 @@ The [scoped control example](https://github.com/libtmux/libtmux-rs/blob/master/c
 reads the build session and window IDs through the same attached client.
 The original server still owns its ordinary client.
 
-In the [blocking guide's private-socket example](docs/blocking.md#test-an-interactive-cli),
+In the [blocking guide's private-socket example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#test-an-interactive-cli),
 replace the `cargo run` line with the following command from a checkout.
 
 ```sh
@@ -124,8 +124,8 @@ offline. A blocking-only application can depend on `libtmux` with the
 defaults. A Tokio application can enable only `tokio` or combine both
 clients in one process.
 
-[Architecture decisions](docs/adr/0002-one-application-crate.md) ·
-[Migration guide](docs/migration.md) ·
+[Architecture decisions](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0002-one-application-crate.md) ·
+[Migration guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) ·
 [Versioned Rust guide](https://libtmux.org/en/rs/)
 
 > Before `1.0.0`, any release may change or remove exported identifiers.
@@ -134,13 +134,13 @@ clients in one process.
 
 ## Create windows, wait and run a plan
 
-The [blocking guide](docs/blocking.md#create-windows-wait-and-run-a-plan)
+The [blocking guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#create-windows-wait-and-run-a-plan)
 uses typed window names and pane receipts to run a marked plan and clean up
 the session. It shows the dependencies and a complete program.
 
 ## Preview a session palette
 
-Run [the session palette example](examples/session_palette.rs) with the name
+Run [the session palette example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/session_palette.rs) with the name
 and absolute socket path of an existing session.
 
 ```console
@@ -272,7 +272,7 @@ Run it against a server you already use, as in the quick start. It prints
 `TimedOut` when a pane exits or remains silent. The session scope handles
 cleanup in each case.
 
-The [mixed-client checkout example](docs/tokio.md#run-the-mixed-example-on-an-isolated-socket)
+The [mixed-client checkout example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#run-the-mixed-example-on-an-isolated-socket)
 uses the pane key from a creation receipt and runs on an isolated socket.
 
 ## Isolate a native test

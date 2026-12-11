@@ -97,7 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /stream-output-example -->
 
-[Standalone blocking example](../examples/stream_output.rs).
+[Standalone blocking example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/stream_output.rs).
 
 ## Tokio
 
@@ -206,4 +206,4 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /stream-output-tokio-example -->
 
-[Standalone Tokio example](../examples/stream_output_tokio.rs).
+[Standalone Tokio example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/stream_output_tokio.rs).

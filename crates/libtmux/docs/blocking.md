@@ -105,7 +105,7 @@ the socket left by tmux and its private directory:
 $ rm -f -- "$directory/socket" && rmdir -- "$directory"
 ```
 
-The [first script](../examples/first_script.rs) also waits for its pane to
+The [first script](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/first_script.rs) also waits for its pane to
 print `ready` and captures the screen. Run it from a checkout inside tmux.
 
 ```console
@@ -345,7 +345,7 @@ terminal error followed by exhaustion. `control::PaneOutput::snapshot`
 passes buffered chunks to a callback before an independent capture; the grid
 can overlap those chunks and does not establish output continuity.
 
-The [pane output guide](pane-output.md#blocking) shows how to wait for a
+The [pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md#blocking) shows how to wait for a
 marker with bounded memory. A silent live pane can block the iterator.
 
 ## Read pane bytes or share its key
@@ -365,7 +365,7 @@ $ cargo run -- /absolute/path/to/socket '%0'
 A pane key from this client can be passed directly to a Tokio capture on
 the same socket. Enable `tokio` beside the default features and build both
 clients from one `ServerConfig`; the
-[mixed-client program](../examples/api_mixed.rs) does so. The
+[mixed-client program](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/api_mixed.rs) does so. The
 [one application crate decision](adr/0002-one-application-crate.md)
 and the [runtime architecture decision](adr/0001-native-blocking-and-tokio.md)
 describe the shared operations and separate driver lifetimes.
@@ -453,7 +453,7 @@ It prints `native workflow`.
 $ cargo run -- "$(tmux display-message -p '#{socket_path}')"
 ```
 
-The [standalone example](../examples/native_workflow.rs) runs the same program
+The [standalone example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/native_workflow.rs) runs the same program
 from a checkout.
 
 ## Isolate a native test
@@ -483,7 +483,7 @@ set an executable, limits and lifecycle timeout for one fixture. Explicit
 shutdown confirms child cleanup and removes the owned socket files; dropping
 the guard forces cleanup without reporting its result.
 
-[Changelog](../CHANGELOG.md)
+[Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md)
 
 [`Server::at`]: #create-and-clean-a-session
 [`Server::with_session`]: #create-and-clean-a-session
