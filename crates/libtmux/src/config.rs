@@ -342,16 +342,16 @@ mod tests {
             ))
         }
 
-        fn assert_output_limit(result: Result<crate::CommandResult, Error>) {
+        fn assert_output_limit(result: &Result<crate::CommandResult, Error>) {
             assert!(
                 matches!(
-                    &result,
+                    result,
                     Err(Error::OutputLimitExceeded {
                         stream: "stdout",
                         limit: 64,
                         ..
                     })
-                ) || matches!(&result, Err(Error::CoreOperation { source })
+                ) || matches!(result, Err(Error::CoreOperation { source })
                         if matches!(**source, OperationError::OutputLimit { stream: "stdout", limit: 64 })),
                 "{result:?}",
             );
@@ -370,7 +370,7 @@ mod tests {
                 owner.cmd(reply()).expect("unlimited reply").stdout().len(),
                 201
             );
-            assert_output_limit(server.cmd(reply()));
+            assert_output_limit(&server.cmd(reply()));
 
             let command = hold_dispatch(guard.socket_path(), &executable);
             let admission = std::thread::scope(|scope| {
@@ -421,7 +421,7 @@ mod tests {
                     .len(),
                 201
             );
-            assert_output_limit(server.cmd(reply()).await);
+            assert_output_limit(&server.cmd(reply()).await);
 
             let command = hold_dispatch(guard.socket_path(), &executable);
             let holder = ::tokio::spawn({
