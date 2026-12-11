@@ -49,6 +49,7 @@ See the [migration notes](migration.md) for the move from the retired
 workspace, under [Packages](#packages).
 
 **Contents** — [Quick start](#quick-start) ·
+[Mixed-client checkout example](#run-the-mixed-example-on-an-isolated-socket) ·
 [Where to start](#where-to-start) ·
 [What tmux is made of](#what-tmux-is-made-of) ·
 [Find things](#find-sessions-windows-and-panes) ·
@@ -214,6 +215,39 @@ failed probes.
 Async operations need an entered Tokio runtime. The default executable is
 `tmux`, found on the `PATH` captured when the [`Server`] is built; select
 another with [`ServerBuilder::tmux_executable`].
+
+## Run the mixed example on an isolated socket
+
+Run `api_mixed` on a private socket. The shell records the daemon and session
+IDs, checks that the program preserved them, then stops that daemon.
+
+```sh
+(
+  set -eu
+  mkdir -p /tmp/libtmux-rs-dev
+  directory=$(mktemp -d /tmp/libtmux-rs-dev/mixed.XXXXXX)
+  socket="$directory/socket"
+  cleanup() {
+    tmux -S "$socket" kill-server >/dev/null 2>&1 || return
+    attempts=0
+    while tmux -N -S "$socket" list-sessions >/dev/null 2>&1; do
+      attempts=$((attempts + 1))
+      [ "$attempts" -lt 100 ] || return 1
+      sleep 0.01
+    done
+    rm -f "$socket"
+    rmdir "$directory"
+  }
+  trap 'status=$?; cleanup || { echo "cleanup failed: $directory" >&2; exit 1; }; exit "$status"' EXIT
+  tmux -S "$socket" -f /dev/null new-session -d -s fixture
+  before=$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')
+  cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"
+  [ "$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')" = "$before" ]
+)
+```
+
+It prints `mixed runtime`. The [standalone consumer manifest](../examples/api/consumer.toml)
+selects only `blocking` and `tokio`; the reader needs no test fixture feature.
 
 ## Where to start
 

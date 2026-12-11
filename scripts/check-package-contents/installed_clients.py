@@ -668,9 +668,10 @@ def check_driver_reference_examples(
     return receipts
 
 
-def native_workflow_program(crate: Path, document: str = "README.md") -> str:
+def native_workflow_program(crate: Path) -> str:
     """Require a published workflow to match its complete example file."""
-    source = rustdoc_program(crate, "native-workflow", document)
+    document = "docs/blocking.md"
+    source = readme_program(crate, "native-workflow", document)
     if source != (crate / "examples/native_workflow.rs").read_text():
         raise ValueError(f"native workflow in {document} and example source differ")
     return source
@@ -1013,15 +1014,6 @@ def consume(
             "libtmux",
             ("blocking", "plan"),
             False,
-            native_workflow_program(facade, "docs/blocking.md"),
-            workflow_output,
-            False,
-        ),
-        Lane(
-            "facade-workflow",
-            "libtmux",
-            ("blocking", "plan"),
-            False,
             native_workflow_program(facade),
             workflow_output,
             False,
@@ -1170,8 +1162,7 @@ def consume(
                 **(
                     {
                         "sourceFile": f"crates/{package}/examples/native_workflow.rs",
-                        "readmeFile": f"crates/{package}/"
-                        + ("docs/blocking.md" if lane == "blocking-workflow" else "README.md"),
+                        "readmeFile": f"crates/{package}/docs/blocking.md",
                     }
                     if lane.endswith("-workflow")
                     else {}

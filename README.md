@@ -61,6 +61,10 @@ async runtime.
 $ cargo add libtmux
 ```
 
+To use the unified crate from a checkout, add it with
+`cargo add libtmux --path /path/to/libtmux-rs/crates/libtmux`. For the manifests
+below, replace the `libtmux` version with that `path` and keep the features.
+
 Save this as `src/main.rs` to list the sessions on an existing tmux server.
 
 <!-- blocking-inspect-example -->
@@ -228,7 +232,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Choose an absolute socket path in a fresh private directory. Run
 `LIBTMUX_SOCKET_PATH="$socket" cargo run`. Remove the socket and directory
-afterward. [Private socket setup and cleanup](crates/libtmux/README.md#create-and-clean-a-session)
+afterward. [Private socket setup and cleanup](crates/libtmux/docs/blocking.md#create-and-clean-a-session)
 
 Use `.program(program)` on `NewSession`, `NewWindow` and `SplitPane` in either
 client. Plans accept it on `NewSession`, `NewWindow` and `SplitWindow`.
@@ -562,8 +566,8 @@ Run it against a server you already use, as in the quick start. It prints
 `TimedOut` when a pane exits or remains silent. The session scope handles
 cleanup in each case.
 
-The [mixed-client example](crates/libtmux/examples/api_mixed.rs) shows the same handoff using
-the pane key in a creation receipt.
+The [mixed-client checkout example](crates/libtmux/docs/tokio.md#run-the-mixed-example-on-an-isolated-socket)
+uses the pane key from a creation receipt and runs on an isolated socket.
 
 ## Load workspaces from YAML
 

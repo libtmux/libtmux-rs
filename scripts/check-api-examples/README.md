@@ -17,8 +17,8 @@ programs shipped. The mixed program may own its runtime from a synchronous
 `main`; an asynchronous `main` needs `#[tokio::main]`.
 
 Tokio examples keep `cargo run --quiet`. The mixed reader's external-fixture
-recipe must match its README shell block, with only the checkout's Cargo
-invocation replaced by the standalone invocation.
+recipe must match the shell block in the [Tokio guide](../../crates/libtmux/docs/tokio.md#run-the-mixed-example-on-an-isolated-socket).
+Only the Cargo invocation changes between the checkout and the standalone program.
 
 `just api-examples` runs it, and so does `just check` in CI. The documentation
 build reads the payload that `--output` writes.

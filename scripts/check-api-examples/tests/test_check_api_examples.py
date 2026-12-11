@@ -84,7 +84,7 @@ def root(tmp_path):
     facade = make_manifest(tmp_path, CHECK.MIXED, [mixed])
     facade["runCommand"] = json.loads((CHECKOUT / CHECK.MANIFEST).read_text())["runCommand"]
     write(tmp_path, str(CHECK.MANIFEST), json.dumps(facade) + "\n")
-    write(tmp_path, "crates/libtmux/README.md", (CHECKOUT / "crates/libtmux/README.md").read_text())
+    write(tmp_path, CHECK.MIXED_RECIPE, (CHECKOUT / CHECK.MIXED_RECIPE).read_text())
     write(tmp_path, mixed["sourceFile"], "fn main() {}\n")
     return tmp_path
 
@@ -229,15 +229,15 @@ def test_checked_in_mixed_recipe_rejects_a_changed_run(damage):
 
 
 @pytest.mark.parametrize("damage", ["missing", "duplicate", "invocation"])
-def test_checked_in_readme_requires_one_recognised_mixed_recipe(tmp_path, damage):
-    readme = (CHECKOUT / "crates/libtmux/README.md").read_text()
+def test_checked_in_guide_requires_one_recognised_mixed_recipe(tmp_path, damage):
+    guide = (CHECKOUT / CHECK.MIXED_RECIPE).read_text()
     if damage == "missing":
-        readme = readme.replace("```sh\n", "```text\n")
+        guide = guide.replace("```sh\n", "```text\n")
     elif damage == "duplicate":
-        readme += readme
+        guide += guide
     else:
-        readme = readme.replace("--features tokio", "--features test-support")
-    write(tmp_path, "crates/libtmux/README.md", readme)
+        guide = guide.replace("--features tokio", "--features test-support")
+    write(tmp_path, CHECK.MIXED_RECIPE, guide)
     with pytest.raises(ValueError, match="one mixed-reader shell recipe"):
         CHECK.expected_run_command(tmp_path, directory=CHECK.MIXED)
 

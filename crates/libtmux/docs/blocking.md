@@ -378,11 +378,13 @@ and runs a marked plan. The session scope removes its session after success,
 a failed operation or an unwinding body. The plan's typed pane receipt also
 supports generation-guarded cleanup.
 
+```console
+$ cargo add libtmux --features plan
+```
+
 <!-- native-workflow-example -->
 
-```rust,no_run
-# #[cfg(feature = "plan")]
-# mod native_example {
+```rust,no_run,ignore
 //! Create windows, wait for pane text and run a marked plan.
 
 use std::time::Duration;
@@ -440,13 +442,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("native workflow");
     Ok(())
 }
-# }
-# fn main() {}
 ```
 
 <!-- /native-workflow-example -->
 
-It prints `native workflow`. The reader has no Tokio or test-support dependency.
+Save it as `src/main.rs` and run it against an existing tmux socket.
+It prints `native workflow`.
+
+```console
+$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+```
+
+The [standalone example](../examples/native_workflow.rs) runs the same program
+from a checkout.
 
 ## Isolate a native test
 

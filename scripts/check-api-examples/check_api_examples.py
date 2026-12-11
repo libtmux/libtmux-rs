@@ -21,11 +21,12 @@ import re
 from pathlib import Path, PurePosixPath
 
 PACKAGE = "libtmux"
-# The mixed reader borrows a socket and runs through the facade recipe; the
+# The mixed reader borrows a socket and runs through the guide recipe; the
 # Tokio guide programs each run with `cargo run`. Both sit in the one package
 # and its one inventory, in the directories named here.
 MIXED = "api"
 TOKIO = "api-tokio"
+MIXED_RECIPE = f"crates/{PACKAGE}/docs/tokio.md"
 MANIFEST = Path(f"crates/{PACKAGE}/examples/{MIXED}/manifest.json")
 MANIFESTS = (TOKIO, MIXED)
 INVENTORY = f"crates/{PACKAGE}/docs/public-api.txt"
@@ -66,15 +67,15 @@ def expected_run_command(root: Path, *, directory: str) -> str:
     """Keep the mixed reader's standalone run aligned with its checkout recipe."""
     if directory != MIXED:
         return "cargo run --quiet"
-    readme = source_file(root, f"crates/{PACKAGE}/README.md")["code"]
+    guide = source_file(root, MIXED_RECIPE)["code"]
     selector = f" -p {PACKAGE} --example api_mixed --features tokio"
     recipes = [
         block
-        for block in re.findall(r"^```sh\n(.*?)\n```$", readme, re.DOTALL | re.MULTILINE)
+        for block in re.findall(r"^```sh\n(.*?)\n```$", guide, re.DOTALL | re.MULTILINE)
         if selector in block
     ]
     if len(recipes) != 1 or recipes[0].count(selector) != 1:
-        raise ValueError("expected one mixed-reader shell recipe in the facade README")
+        raise ValueError(f"expected one mixed-reader shell recipe in {MIXED_RECIPE}")
     return recipes[0].replace(selector, "")
 
 

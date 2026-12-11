@@ -47,8 +47,8 @@ blocking inspection is copied verbatim from both READMEs. It runs on a
 borrowed daemon and checks that the daemon and sessions survive. The
 interactive CLI test comes from the blocking guide, `docs/blocking.md`, and
 runs with the defaults, with blocking alone and with blocking plus
-`control-mode`. The query and native workflow lanes use the program shown
-by rustdoc with their corresponding features enabled.
+`control-mode`. The query lane copies from rustdoc. The native workflow
+lane compiles the raw program from the blocking guide.
 
 The ordinary Tokio reader comes from `docs/tokio.md` and lists the sessions
 at a supplied endpoint. Its fixture is built in a separate Cargo project.
@@ -99,9 +99,8 @@ recorder output in the `native-clients-<source SHA>` artefact. The report
 includes source, archive, program, recorder and installed-binary hashes. The
 external fixture uses the native blocking TestServer in a Tokio-free feature
 graph. Its manifest, lockfile, source and dependency/feature records are
-retained beside the proof. Two additional native workflows compile the exact
-programs from the facade README and the blocking guide, then exercise typed
-window creation, waits, marked plans and guarded cleanup. The blocking guide's
+retained beside the proof. The blocking workflow exercises typed window
+creation, waits, marked plans and guarded cleanup. The blocking guide's
 query example runs with default features. Its output must identify one active
 pane out of two and find the session containing the named window. The archive
 gate also copies each fixture example and its dev-dependencies from the facade
