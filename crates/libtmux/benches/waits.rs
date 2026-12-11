@@ -1,7 +1,7 @@
 //! What waiting on a pane costs, measured against real tmux.
 //!
 //! ```console
-//! $ cargo bench -p libtmux-tokio --features test-support,control-mode --bench waits
+//! $ cargo bench -p libtmux --features tokio,test-support,control-mode --bench waits
 //! ```
 //!
 //! Two lanes answer the same question, so the gap between them is a number
