@@ -289,8 +289,14 @@ impl CommandRequest {
         self
     }
 
-    pub(in crate::tokio) fn parked_reservation(&self) -> Option<&Arc<OwnedSemaphorePermit>> {
-        self.parked.as_ref()
+    pub(in crate::tokio) fn has_parked_reservation(&self) -> bool {
+        self.parked.is_some()
+    }
+
+    pub(in crate::tokio) fn take_parked_reservation(
+        &mut self,
+    ) -> Option<Arc<OwnedSemaphorePermit>> {
+        self.parked.take()
     }
 
     pub(in crate::tokio) fn requires_parked_admission(&self) -> bool {

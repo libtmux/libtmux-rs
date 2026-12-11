@@ -340,14 +340,13 @@ impl SubprocessExecutor {
 
     async fn reserve(
         &self,
-        request: &CommandRequest,
+        parked_permit: Option<Arc<OwnedSemaphorePermit>>,
         context: &RequestContext,
         scope_cleanup: bool,
         cancellation_sender: watch::Sender<bool>,
         cancellation: &mut watch::Receiver<bool>,
     ) -> Result<Reservation, Error> {
         // Parked admission leaves ordinary capacity for signal and unlock.
-        let parked_permit = request.parked_reservation().cloned();
         let permit = if parked_permit.is_some() {
             None
         } else {
@@ -387,7 +386,7 @@ impl SubprocessExecutor {
 
     async fn supervise_request(
         self,
-        request: CommandRequest,
+        mut request: CommandRequest,
         context: RequestContext,
         scope_cleanup: bool,
         cancellation_sender: watch::Sender<bool>,
@@ -396,7 +395,7 @@ impl SubprocessExecutor {
     ) {
         let reservation = match self
             .reserve(
-                &request,
+                request.take_parked_reservation(),
                 &context,
                 scope_cleanup,
                 cancellation_sender,
@@ -953,7 +952,7 @@ struct ChildOwnership {
 struct Reservation {
     _permit: Option<OwnedSemaphorePermit>,
     _parked_permit: Option<Arc<OwnedSemaphorePermit>>,
-    // Registry removal follows child and reader cleanup.
+    // Shutdown observes registry removal after cleanup and permit release.
     #[allow(
         dead_code,
         reason = "RAII removal must run after process and reader cleanup"

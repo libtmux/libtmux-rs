@@ -438,7 +438,7 @@ impl Core {
             return crate::tokio::internal::executor::DispatchSpan::new(&request, transport)
                 .run(async { Err(error) });
         }
-        if request.parked_reservation().is_none() && request.requires_parked_admission() {
+        if !request.has_parked_reservation() && request.requires_parked_admission() {
             match self.driver.channel_waits.reserve() {
                 Ok(reservation) => request = request.with_parked_reservation(reservation),
                 Err(error) => {
