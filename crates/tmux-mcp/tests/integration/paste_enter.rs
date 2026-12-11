@@ -14,7 +14,7 @@
 
 use std::time::Duration;
 
-use libtmux::tokio::test::TestServer;
+use libtmux::{PaneWait, tokio::test::TestServer};
 use rmcp::model::CallToolRequestParams;
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt as _, serve_server};
@@ -66,9 +66,12 @@ async fn paste_text_with_enter_runs_the_line_in_a_bracketing_shell() {
     // Settle before pasting: a pane still drawing its prompt puts the prompt on
     // the same line as what follows, which reads like a missing line rather
     // than a late one.
-    pane.wait_for_quiet(Duration::from_millis(300), Duration::from_secs(5))
-        .await
-        .expect("bash settles");
+    assert_eq!(
+        pane.wait_for_quiet(Duration::from_millis(300), Duration::from_secs(5))
+            .await
+            .expect("observe the bash prompt"),
+        PaneWait::Arrived,
+    );
 
     let tools = TmuxTools::builder(guard.server().clone())
         .selection(Selection::parse(Some("execute"), None, None).expect("selection"))
