@@ -1101,19 +1101,27 @@ impl PromptDriver<'_> {
         pane.send_line(format!("{binary} load -S {socket} {load_args}; echo RC=$?"))
             .await
             .unwrap();
-        pane.wait_for_text(prompt_needle, std::time::Duration::from_secs(5))
-            .await
-            .unwrap();
+        assert_eq!(
+            pane.wait_for_text(prompt_needle, std::time::Duration::from_secs(5))
+                .await
+                .unwrap(),
+            libtmux::PaneWait::Arrived,
+            "wait for the load prompt",
+        );
         pane.send_line(answer.to_string()).await.unwrap();
         // Not `wait_for_text("RC=", ...)`: the shell echoes the typed
         // command, including the literal `echo RC=$?` it has not run yet,
         // so that text is on screen before the load even starts.
-        pane.wait_for_quiet(
-            std::time::Duration::from_millis(300),
-            std::time::Duration::from_secs(10),
-        )
-        .await
-        .unwrap();
+        assert_eq!(
+            pane.wait_for_quiet(
+                std::time::Duration::from_millis(300),
+                std::time::Duration::from_secs(10),
+            )
+            .await
+            .unwrap(),
+            libtmux::PaneWait::Arrived,
+            "wait for the shell after answering the prompt",
+        );
         drop(client);
         pane
     }
