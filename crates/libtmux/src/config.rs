@@ -20,7 +20,8 @@ use crate::Error;
 /// address the same socket with the same defaults, and a key or receipt from
 /// one is accepted by the other. A setting left unset keeps the client
 /// default: a 30-second request deadline, 32 MiB of stdout and 1 MiB of
-/// stderr per command. Building a handle performs no I/O.
+/// stderr per command. Building a handle reads filesystem context, including
+/// the working directory. It neither starts nor connects to tmux.
 ///
 /// # Examples
 ///
@@ -109,7 +110,9 @@ impl ServerConfig {
         self
     }
 
-    /// Force tmux's color mode, as `-2` or `-T`.
+    /// Use `256` to request tmux's `-2` mode. Omit this setting to let tmux
+    /// choose its colour mode. Building with any other value returns
+    /// [`ServerConfigurationErrorKind::InvalidColorMode`](crate::ServerConfigurationErrorKind::InvalidColorMode).
     pub const fn colors(mut self, colors: u16) -> Self {
         self.colors = Some(colors);
         self
@@ -236,29 +239,60 @@ impl ServerConfig {
 #[cfg(all(test, feature = "blocking", feature = "tokio"))]
 mod tests {
     use super::ServerConfig;
-    use crate::OutputLimits;
+    use std::path::Path;
     use std::time::Duration;
 
     #[test]
-    fn both_clients_receive_every_setting_and_the_same_defaults() -> Result<(), crate::Error> {
+    fn both_clients_start_with_matching_defaults_and_apply_builder_settings()
+    -> Result<(), crate::Error> {
         let socket = "/tmp/libtmux-rs-test/server-config.sock";
         let plain = ServerConfig::at(socket);
         let (blocking, tokio) = (plain.blocking()?, plain.tokio()?);
         assert_eq!(blocking.socket_path(), tokio.socket_path());
         assert_eq!(blocking.default_timeout(), Duration::from_secs(30));
         assert_eq!(tokio.default_timeout(), Duration::from_secs(30));
+        assert!(blocking.colors().is_none());
+        assert!(tokio.colors().is_none());
 
+        let file = Path::new("/dev/null");
         let tuned = plain
             .default_timeout(Duration::from_secs(7))
             .tmux_executable("tmux-under-test")
-            .output_limits(OutputLimits::default().max_stdout_bytes(4096));
+            .config_file(file)
+            .colors(256);
         let (blocking, tokio) = (tuned.blocking()?, tuned.tokio()?);
-        for (timeout, executable) in [
-            (blocking.default_timeout(), blocking.tmux_executable()),
-            (tokio.default_timeout(), tokio.tmux_executable()),
+        for (timeout, executable, config_file, colors) in [
+            (
+                blocking.default_timeout(),
+                blocking.tmux_executable(),
+                blocking.config_file(),
+                blocking.colors(),
+            ),
+            (
+                tokio.default_timeout(),
+                tokio.tmux_executable(),
+                tokio.config_file(),
+                tokio.colors(),
+            ),
         ] {
             assert_eq!(timeout, Duration::from_secs(7));
             assert_eq!(executable, "tmux-under-test");
+            assert_eq!(config_file, Some(file));
+            assert_eq!(colors, Some(256));
+        }
+
+        let invalid = tuned.colors(16);
+        for error in [
+            invalid.blocking().expect_err("blocking rejects 16 colours"),
+            invalid.tokio().expect_err("Tokio rejects 16 colours"),
+        ] {
+            assert!(matches!(
+                error,
+                crate::Error::InvalidServerConfiguration {
+                    kind: crate::ServerConfigurationErrorKind::InvalidColorMode,
+                    ..
+                }
+            ));
         }
         Ok(())
     }
@@ -270,5 +304,208 @@ mod tests {
         assert!(blocking.socket_path().is_absolute());
         assert_eq!(blocking.socket_path(), tokio.socket_path());
         Ok(())
+    }
+
+    #[cfg(feature = "test-support")]
+    mod live {
+        use super::ServerConfig;
+        use crate::{
+            ChannelWait, Command, DispatchLimits, Error, OperationError, OutputLimits, blocking,
+            tokio as tokio_client,
+        };
+        use std::path::Path;
+        use std::time::Duration;
+
+        fn limited(socket: &Path) -> ServerConfig {
+            ServerConfig::at(socket)
+                .output_limits(OutputLimits::default().max_stdout_bytes(64))
+                .dispatch_limits(
+                    DispatchLimits::default()
+                        .max_in_flight(1)
+                        .acquire_timeout(Some(Duration::ZERO)),
+                )
+        }
+
+        fn reply() -> Command {
+            Command::new("display-message")
+                .arg("-p")
+                .arg("x".repeat(200))
+        }
+
+        fn hold_dispatch(socket: &Path, executable: &Path) -> Command {
+            let quote =
+                |path: &Path| format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"));
+            let tmux = format!("{} -S {}", quote(executable), quote(socket));
+            Command::new("run-shell").arg(format!(
+                "{tmux} wait-for -S config-entered && exec {tmux} wait-for config-release"
+            ))
+        }
+
+        fn assert_output_limit(result: Result<crate::CommandResult, Error>) {
+            let error = result.expect_err("the reply exceeds the configured stdout limit");
+            assert!(
+                matches!(
+                    error,
+                    Error::OutputLimitExceeded {
+                        stream: "stdout",
+                        limit: 64,
+                        ..
+                    }
+                ) || matches!(error, Error::CoreOperation { ref source }
+                        if matches!(**source, OperationError::OutputLimit { stream: "stdout", limit: 64 })),
+                "{error:?}",
+            );
+        }
+
+        #[test]
+        fn blocking_enforces_configured_output_and_dispatch_limits() {
+            let guard = blocking::test::TestServer::new().expect("private tmux starts");
+            guard.session("keeper").expect("test session exists");
+            let owner = guard.server();
+            let server = limited(guard.socket_path())
+                .blocking()
+                .expect("client builds");
+            assert_eq!(
+                owner.cmd(reply()).expect("unlimited reply").stdout().len(),
+                201
+            );
+            assert_output_limit(server.cmd(reply()));
+
+            let executable = owner.resolved_tmux_executable().expect("tmux executable");
+            let command = hold_dispatch(guard.socket_path(), &executable);
+            let admission = std::thread::scope(|scope| {
+                let holder = scope.spawn(|| server.cmd(command));
+                let entered = owner.wait_for_channel(
+                    "config-entered",
+                    blocking::test::scaled(Duration::from_secs(5)),
+                );
+                let admission = server.cmd(reply());
+                owner
+                    .signal_channel("config-release")
+                    .expect("release the slot");
+                assert!(
+                    holder
+                        .join()
+                        .expect("holder thread")
+                        .expect("chain completes")
+                        .success()
+                );
+                assert_eq!(entered.expect("readiness signal"), ChannelWait::Signalled);
+                admission
+            });
+            assert!(
+                matches!(admission, Err(Error::Overloaded { in_flight: 1, .. })),
+                "{admission:?}"
+            );
+            server.shutdown().expect("bounded client shuts down");
+            guard.shutdown().expect("private tmux stops");
+        }
+
+        #[::tokio::test]
+        async fn tokio_enforces_configured_output_and_dispatch_limits() {
+            let guard = tokio_client::test::TestServer::new()
+                .await
+                .expect("private tmux starts");
+            guard.session("keeper").await.expect("test session exists");
+            let owner = guard.server();
+            let server = limited(guard.socket_path()).tokio().expect("client builds");
+            assert_eq!(
+                owner
+                    .cmd(reply())
+                    .await
+                    .expect("unlimited reply")
+                    .stdout()
+                    .len(),
+                201
+            );
+            assert_output_limit(server.cmd(reply()).await);
+
+            let executable = owner.resolved_tmux_executable().expect("tmux executable");
+            let command = hold_dispatch(guard.socket_path(), &executable);
+            let holder = ::tokio::spawn({
+                let server = server.clone();
+                async move { server.cmd(command).await }
+            });
+            let entered = owner
+                .wait_for_channel(
+                    "config-entered",
+                    tokio_client::test::scaled(Duration::from_secs(5)),
+                )
+                .await;
+            let admission = server.cmd(reply()).await;
+            owner
+                .signal_channel("config-release")
+                .await
+                .expect("release the slot");
+            assert!(
+                holder
+                    .await
+                    .expect("holder task")
+                    .expect("chain completes")
+                    .success()
+            );
+            assert_eq!(entered.expect("readiness signal"), ChannelWait::Signalled);
+            assert!(
+                matches!(admission, Err(Error::Overloaded { in_flight: 1, .. })),
+                "{admission:?}"
+            );
+            server.shutdown().await.expect("bounded client shuts down");
+            guard.shutdown().await.expect("private tmux stops");
+        }
+
+        #[cfg(feature = "control-mode")]
+        #[::tokio::test]
+        async fn both_clients_enforce_their_own_control_client_capacity() {
+            let guard = tokio_client::test::TestServer::new()
+                .await
+                .expect("private tmux starts");
+            if !guard
+                .server()
+                .daemon_version()
+                .await
+                .expect("daemon version")
+                .has_behavior(&crate::since::CONTROL_ACQUISITION)
+            {
+                guard.shutdown().await.expect("private tmux stops");
+                return;
+            }
+            let session = guard.session("keeper").await.expect("test session exists");
+            let config = ServerConfig::at(guard.socket_path()).control_client_limits(
+                crate::ControlClientLimits::default()
+                    .max_clients(1)
+                    .acquire_timeout(Some(Duration::ZERO)),
+            );
+            let tokio = config.tokio().expect("Tokio client builds");
+            let attached = tokio_client::control::ControlMode::attach(&tokio, session.id())
+                .await
+                .expect("Tokio client admits one connection");
+            let id = session.id().clone();
+            ::tokio::task::spawn_blocking(move || {
+                let blocking = config.blocking().expect("blocking client builds");
+                let first = blocking::control::ControlMode::attach(&blocking, &id)
+                    .expect("blocking admission is independent of the Tokio connection");
+                let error = blocking::control::ControlMode::attach(&blocking, &id)
+                    .expect_err("the persistent slot is occupied");
+                assert!(
+                    matches!(error, Error::CoreOperation { ref source }
+                        if matches!(**source, OperationError::Busy { limit: 1 })),
+                    "{error:?}",
+                );
+                first.shutdown().expect("blocking control client closes");
+                blocking.shutdown().expect("blocking client shuts down");
+            })
+            .await
+            .expect("blocking control check finishes");
+            assert!(matches!(
+                tokio_client::control::ControlMode::attach(&tokio, session.id()).await,
+                Err(Error::Overloaded { in_flight: 1, .. }),
+            ));
+            attached
+                .shutdown()
+                .await
+                .expect("Tokio control client closes");
+            tokio.shutdown().await.expect("Tokio client shuts down");
+            guard.shutdown().await.expect("private tmux stops");
+        }
     }
 }
