@@ -64,6 +64,11 @@ which a published crate cannot link by a relative path.
   setters. Unset limits inherit the server's deadline and per-pipe budgets.
   (#307)
 
+### Fixed
+
+- Tokio shutdown releases a cancelled parked subprocess's permit after
+  reaping it and before reporting completion.
+
 ## 0.2.0 - 2026-12-06
 
 ### Fixed
