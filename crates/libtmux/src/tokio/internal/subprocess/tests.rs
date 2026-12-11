@@ -1475,19 +1475,22 @@ async fn tracing_early_failures_emit_one_sanitized_terminal_event() {
         assert_eq!(
             trace.matches("tmux command requested").count(),
             1,
-            "trace must contain one requested event: {trace:?}"
+            "trace must contain one requested event"
         );
         assert_eq!(
             trace.matches("tmux command failed").count(),
             1,
-            "trace must contain one terminal failure event: {trace:?}"
+            "trace must contain one terminal failure event"
         );
         assert!(
             trace.contains(&format!("request_id={request_id}")),
-            "trace must retain the safe request ID: {trace:?}"
+            "trace must retain request ID {request_id}"
         );
-        for secret in secrets {
-            assert!(!trace.contains(secret), "trace leaked {secret}: {trace:?}");
+        for (index, secret) in secrets.iter().enumerate() {
+            assert!(
+                !trace.contains(secret),
+                "trace exposed fixture value {index}"
+            );
         }
     }
 
@@ -1643,20 +1646,26 @@ async fn tracing_errors_and_sources_omit_sensitive_argv_and_raw_output() {
     let trace = String::from_utf8_lossy(&buffer.0.lock().unwrap()).into_owned();
     assert!(
         trace.contains("request_id=23"),
-        "captured trace did not include the safe request ID: {trace:?}"
+        "captured trace did not include request ID 23"
     );
     assert!(trace.contains("tmux command requested"));
     assert!(trace.contains("tmux command failed"));
     assert!(trace.contains("tmux command finished"));
     assert!(trace.contains("stdout_len="));
-    for secret in [
+    for (index, secret) in [
         "sentinel-argument-secret",
         "sentinel-output-secret",
         "sentinel-reader-panic",
         "sentinel-success-argument",
         "sentinel-success-output",
-    ] {
-        assert!(!trace.contains(secret), "trace leaked {secret}: {trace:?}");
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert!(
+            !trace.contains(secret),
+            "trace exposed fixture value {index}"
+        );
     }
 }
 

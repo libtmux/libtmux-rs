@@ -171,11 +171,14 @@ fn assert_configuration_error(
         Error::InvalidServerConfiguration { kind, .. } if *kind == expected
     ));
     assert!(StdError::source(error).is_none());
-    for diagnostic in [error.to_string(), format!("{error:?}")] {
-        for secret in secrets {
+    for (representation, diagnostic) in [
+        ("Display", error.to_string()),
+        ("Debug", format!("{error:?}")),
+    ] {
+        for (index, secret) in secrets.iter().enumerate() {
             assert!(
                 !diagnostic.contains(secret),
-                "leaked {secret:?} in {diagnostic:?}"
+                "{representation} exposed fixture value {index}"
             );
         }
     }

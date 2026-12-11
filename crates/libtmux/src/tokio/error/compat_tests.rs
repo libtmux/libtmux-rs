@@ -248,11 +248,17 @@ async fn real_tmux_compat_a_coordinate_miss_is_not_an_object_miss() {
         .await
         .expect("inspect created session");
 
-    for (target, gone) in [
-        // A place in a session that holds nothing there.
-        (format!("{}:9", session.id()), false),
-        // A window id no server ever issued.
-        (format!("{}:@4242", session.id()), true),
+    for (case, target, gone) in [
+        (
+            "unoccupied coordinate",
+            format!("{}:9", session.id()),
+            false,
+        ),
+        (
+            "unissued window ID",
+            format!("{}:@4242", session.id()),
+            true,
+        ),
     ] {
         let result = server
             .cmd(
@@ -262,19 +268,18 @@ async fn real_tmux_compat_a_coordinate_miss_is_not_an_object_miss() {
             )
             .await
             .expect("the command runs");
-        assert!(!result.success(), "{target} resolves to nothing");
+        assert!(!result.success(), "{case} must reject unlink-window");
 
-        let stderr = result.stderr_lossy().into_owned();
         let error = crate::tokio::Error::refused(
             "unlink-window",
             result.exit_code(),
-            stderr.clone(),
+            result.stderr_lossy().into_owned(),
             Some(std::ffi::OsStr::new(&target)),
         );
         assert_eq!(
             error.is_object_gone(),
             gone,
-            "{target} answered {stderr:?}, classified {error:?}",
+            "{case} must have the expected object-gone classification",
         );
     }
 
