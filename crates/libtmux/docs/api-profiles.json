@@ -755,7 +755,7 @@
     "crates/libtmux/src/blocking/window/link.rs": "4645def28a393acbefb0bb911d0e9f941c49e542452d8cd60a1e1d0a61a3ddff",
     "crates/libtmux/src/blocking/window/navigation.rs": "68fcce52dafa762930548c9eb5b111c1fa6b7bffd543f5da1f48bab242894684",
     "crates/libtmux/src/blocking/window/settings.rs": "140e5d13b813ec35811452fafda1e1dd61558747e2aa8f8143c1f890bc5d7f26",
-    "crates/libtmux/src/config.rs": "383037a0732cb50a4e72698a8277e7a934a3bb67933a5ac64140860e014749dc",
+    "crates/libtmux/src/config.rs": "c47637a67290c2700fa8ab400a2c0131a6aee9dfc5ff7a47866ee0a49f8b6dee",
     "crates/libtmux/src/lib.rs": "17655082e66854a71ca3536d9b7e99d27dc94c19aeb20c2c339c1e5b19bc1b65",
     "crates/libtmux/src/tokio/capabilities.rs": "17d0b7cb55b05a6fd6a1e31e170850e6d5646585bbdc22411996bb872a09ed31",
     "crates/libtmux/src/tokio/client.rs": "08b4fe1f6272aa4a4860b9d0ebf2b38f3362b201223744b7b2dcc6fbfe6e77e5",
