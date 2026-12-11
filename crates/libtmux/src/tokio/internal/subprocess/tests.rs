@@ -43,10 +43,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(1);
 const TRACE_CHILD_ENV: &str = "LIBTMUX_RS_TRACING_TEST_CHILD";
 #[cfg(feature = "tracing")]
 const TRACE_EARLY_TEST: &str =
-    "internal::subprocess::tests::tracing_early_failures_emit_one_sanitized_terminal_event";
+    "tokio::internal::subprocess::tests::tracing_early_failures_emit_one_sanitized_terminal_event";
 #[cfg(feature = "tracing")]
-const TRACE_SUPERVISOR_TEST: &str =
-    "internal::subprocess::tests::tracing_errors_and_sources_omit_sensitive_argv_and_raw_output";
+const TRACE_SUPERVISOR_TEST: &str = "tokio::internal::subprocess::tests::tracing_errors_and_sources_omit_sensitive_argv_and_raw_output";
 
 #[cfg(feature = "tracing")]
 async fn tracing_test_is_isolated_child(test_name: &str) -> bool {
@@ -70,6 +69,10 @@ async fn tracing_test_is_isolated_child(test_name: &str) -> bool {
         "isolated tracing test failed\nstdout: {}\nstderr: {}",
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("test result: ok. 1 passed;"),
+        "isolated tracing test must run once: {test_name}",
     );
     false
 }
