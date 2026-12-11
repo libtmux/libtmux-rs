@@ -59,6 +59,10 @@ which a published crate cannot link by a relative path.
   `libtmux::Error` in a return type that named `std::io::Error`, or map it with
   `std::io::Error::other`. To keep the old deadline, call
   `Server::builder().socket_path(path).default_timeout(Duration::from_secs(5)).build()?`.
+- **Breaking.** Build blocking `RequestOptions` from `RequestOptions::default()`
+  with `cancellation`, `timeout`, `max_stdout_bytes` and `max_stderr_bytes`
+  setters. Unset limits inherit the server's deadline and per-pipe budgets.
+  (#307)
 
 ## 0.2.0 - 2026-12-06
 
