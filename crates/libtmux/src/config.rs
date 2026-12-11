@@ -342,18 +342,17 @@ mod tests {
         }
 
         fn assert_output_limit(result: Result<crate::CommandResult, Error>) {
-            let error = result.expect_err("the reply exceeds the configured stdout limit");
             assert!(
                 matches!(
-                    error,
-                    Error::OutputLimitExceeded {
+                    &result,
+                    Err(Error::OutputLimitExceeded {
                         stream: "stdout",
                         limit: 64,
                         ..
-                    }
-                ) || matches!(error, Error::CoreOperation { ref source }
+                    })
+                ) || matches!(&result, Err(Error::CoreOperation { source })
                         if matches!(**source, OperationError::OutputLimit { stream: "stdout", limit: 64 })),
-                "{error:?}",
+                "{result:?}",
             );
         }
 

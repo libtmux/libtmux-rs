@@ -9,7 +9,7 @@
 //!
 //! ```no_run
 //! use libtmux::blocking::test::TestServer;
-//! # fn accepts_fixture(_: &TestServer) {}
+//! # const _: Option<TestServer> = None;
 //! ```
 //!
 //! Run the tests from the project that uses the fixture.
