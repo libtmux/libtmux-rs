@@ -1,5 +1,6 @@
 use super::*;
 use crate::blocking::native_contracts::Fixture;
+use crate::blocking::{CancellationToken, RequestTimeout};
 use libtmux_core::Effect;
 
 pub(super) fn managed() -> Option<(Fixture, ControlMode)> {
@@ -24,6 +25,76 @@ fn terminal_fault(error: &crate::blocking::Error) -> Option<ControlFault> {
         crate::blocking::Error::OperationAndCleanup { primary, .. } => terminal_fault(primary),
         _ => None,
     }
+}
+
+#[test]
+fn raw_reply_options_inherit_connection_deadline_and_wire_ceiling() {
+    let fixture = Fixture::new();
+    if !fixture
+        .server
+        .daemon_version()
+        .unwrap()
+        .managed_control_eligible(true)
+    {
+        return;
+    }
+    let ceiling = 2 * 1024 * 1024;
+    let limits = ControlLimits {
+        max_line_bytes: ceiling + 4096,
+        max_reply_bytes: ceiling,
+        ..ControlLimits::default()
+    };
+    let options = RequestOptions::default().cancellation(CancellationToken::default());
+    let mode = ControlMode::attach_with_options(
+        &fixture.server,
+        &"$0".parse().unwrap(),
+        limits,
+        options.clone(),
+    )
+    .unwrap();
+    let display = |text: &str| Command::new("display-message").arg("-p").arg(text);
+    let text = "x".repeat(1024 * 1024 + 1024);
+    let reply = mode
+        .sender
+        .send_raw_with(display(&text), options.clone())
+        .unwrap();
+    assert_eq!(
+        reply.blocks()[0].output().strip_suffix(b"\n"),
+        Some(text.as_bytes())
+    );
+
+    let mode = mode.reply_timeout(Duration::ZERO);
+    let error = mode
+        .sender
+        .send_raw_with(display("refused"), options.clone())
+        .unwrap_err();
+    assert_eq!(error.effect(), Effect::NotSubmitted);
+    assert!(matches!(
+        std::error::Error::source(&error)
+            .and_then(|source| source.downcast_ref::<libtmux_core::Error>()),
+        Some(libtmux_core::Error::BeforeSpawn),
+    ));
+    let timeout = RequestTimeout::After(Duration::from_secs(5));
+    let reply = mode
+        .sender
+        .send_raw_with(display("explicit"), options.clone().timeout(timeout))
+        .unwrap();
+    assert_eq!(reply.blocks()[0].output(), b"explicit\n");
+
+    let mode = mode.reply_timeout(Duration::from_secs(5));
+    let text = "x".repeat(ceiling + 1);
+    let error = mode
+        .sender
+        .send_raw_with(display(&text), options)
+        .unwrap_err();
+    assert_eq!(
+        error.fault(),
+        Some(ControlFault::ReplyLimit { limit: ceiling })
+    );
+    assert_eq!(
+        terminal_fault(&mode.shutdown().unwrap_err()),
+        Some(ControlFault::ReplyLimit { limit: ceiling })
+    );
 }
 
 #[test]
@@ -101,12 +172,11 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
             .core
             .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
     ));
-    let options = RequestOptions {
-        timeout: crate::blocking::RequestTimeout::After(Duration::from_millis(30)),
-        ..Default::default()
-    }
-    .start()
-    .unwrap();
+    let options = pinned
+        .request_options(
+            RequestOptions::default().timeout(RequestTimeout::After(Duration::from_millis(30))),
+        )
+        .unwrap();
     let error = qualify_client(&pinned, &options).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
     assert!(
@@ -118,7 +188,11 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
         "{error:?}"
     );
     drop(writer);
-    qualify_client(&pinned, &RequestOptions::default().start().unwrap()).unwrap();
+    qualify_client(
+        &pinned,
+        &pinned.request_options(RequestOptions::default()).unwrap(),
+    )
+    .unwrap();
 }
 
 #[test]
@@ -363,8 +437,8 @@ fn cancellation_drains_its_place_before_later_submission() {
     ]);
     let (sender, _events) = mode.split();
     let clone = sender.clone();
-    let options = RequestOptions::default();
-    let cancellation = options.cancellation.clone();
+    let cancellation = CancellationToken::default();
+    let options = RequestOptions::default().cancellation(cancellation.clone());
     let task = std::thread::spawn(move || {
         clone.send_with(
             Command::new("capture-pane")
@@ -402,8 +476,9 @@ fn cancelled_unsubmitted_request_cannot_reach_the_connection() {
     let Some((_fixture, mode)) = managed() else {
         return;
     };
-    let options = RequestOptions::default();
-    options.cancellation.cancel();
+    let cancellation = CancellationToken::default();
+    cancellation.cancel();
+    let options = RequestOptions::default().cancellation(cancellation);
     let error = mode
         .sender
         .send_with(
@@ -489,7 +564,10 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
     let identity = probe(
         &fixture.server,
         "$0".parse().unwrap(),
-        &RequestOptions::default().start().unwrap(),
+        &fixture
+            .server
+            .request_options(RequestOptions::default())
+            .unwrap(),
     );
     if identity.is_err() {
         return;
@@ -672,11 +750,10 @@ impl ProtocolFixture {
 fn cancelled_reply_flood_still_closes_at_the_original_byte_limit() {
     let fixture = ProtocolFixture::new("flood");
     let mode = fixture.attach(ControlLimits::default());
-    let options = RequestOptions {
-        bytes_per_stream: 512,
-        ..Default::default()
-    };
-    let cancellation = options.cancellation.clone();
+    let cancellation = CancellationToken::default();
+    let options = RequestOptions::default()
+        .max_stdout_bytes(512)
+        .cancellation(cancellation.clone());
     let sender = mode.sender.clone();
     let task = std::thread::spawn(move || {
         sender.send_with(
@@ -709,8 +786,8 @@ fn partial_writes_cancel_then_close_and_reap_without_replay() {
         drain_timeout: Duration::from_millis(60),
         ..ControlLimits::default()
     });
-    let options = RequestOptions::default();
-    let cancellation = options.cancellation.clone();
+    let cancellation = CancellationToken::default();
+    let options = RequestOptions::default().cancellation(cancellation.clone());
     let sender = mode.sender.clone();
     let task = std::thread::spawn(move || {
         sender.send_with(
@@ -800,8 +877,8 @@ fn queued_cancellation(gate_cancelled: bool) {
     if gate_cancelled {
         *mode.sender.shared.request_completion_gate.lock().unwrap() = gate.take();
     }
-    let options = RequestOptions::default();
-    let cancellation = options.cancellation.clone();
+    let cancellation = CancellationToken::default();
+    let options = RequestOptions::default().cancellation(cancellation.clone());
     let second = mode.sender.clone();
     let queued = std::thread::spawn(move || {
         second.send_with(
@@ -822,10 +899,7 @@ fn queued_cancellation(gate_cancelled: bool) {
             Command::new("display-message")
                 .arg("-p")
                 .arg("over-capacity"),
-            RequestOptions {
-                timeout: crate::blocking::RequestTimeout::After(Duration::from_millis(20)),
-                ..RequestOptions::default()
-            },
+            RequestOptions::default().timeout(RequestTimeout::After(Duration::from_millis(20))),
         )
         .unwrap_err();
     assert_eq!(full.effect(), Effect::NotSubmitted);

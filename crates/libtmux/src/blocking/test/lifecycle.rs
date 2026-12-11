@@ -670,14 +670,11 @@ pub(super) fn readiness_with_timeout(
     server: &Server,
     timeout: Duration,
 ) -> Result<Result<Option<u32>, ()>, ()> {
-    let request = crate::blocking::RequestOptions {
-        timeout: crate::blocking::RequestTimeout::After(
-            timeout.min(scaled(Duration::from_secs(5))),
-        ),
-        ..crate::blocking::RequestOptions::default()
-    }
-    .start()
-    .map_err(|_| ())?;
+    let request = server
+        .request_options(crate::blocking::RequestOptions::default().timeout(
+            crate::blocking::RequestTimeout::After(timeout.min(scaled(Duration::from_secs(5)))),
+        ))
+        .map_err(|_| ())?;
     let (output, late) = server
         .core
         .output(["-N", "display-message", "-p", "#{pid}"], request, None)

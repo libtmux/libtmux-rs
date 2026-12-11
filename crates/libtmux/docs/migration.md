@@ -148,8 +148,8 @@ fn main() -> Result<(), libtmux::Error> {
 
 The Tokio client gains the same shortcut. `Server::at(path)?` replaces
 `Server::builder().socket_path(path).build()?` where the builder set nothing
-else. Per-request overrides, `RequestOptions` and the `_with` methods, are
-unchanged.
+else. See [Request limits](#request-limits) to migrate a blocking call that
+supplies `RequestOptions`.
 
 ### Configure both clients once
 
@@ -273,12 +273,17 @@ commands, the capture can return a read error and discard the bytes.
 | Configuration | Timeout per request | Stdout limit | Stderr limit |
 | --- | ---: | ---: | ---: |
 | Blocking or Tokio `Server::builder()` or `Server::at(socket)` | 30 seconds | 32 MiB | 1 MiB |
-| Blocking `RequestOptions::default()` passed to a `_with` method | 5 seconds | 1 MiB | 1 MiB |
 
-Both builders accept `default_timeout` and `output_limits`. Explicit blocking
-request options apply to one call. Set `bytes_per_stream` to override both
-pipe limits. `RequestTimeout::After` starts at call entry. `RequestTimeout::At`
-shares an absolute deadline across calls.
+Both builders accept `default_timeout` and `output_limits`. Start a blocking
+override with `RequestOptions::default()`. Omitted settings inherit the server's
+policy, including an unbounded deadline. Replace the `cancellation` field with
+`.cancellation(token)` and `bytes_per_stream` with `.max_stdout_bytes(bytes)`
+and `.max_stderr_bytes(bytes)`.
+
+Pass `RequestTimeout::After(duration)` to `.timeout(...)` to start a fresh
+budget at call entry, or `RequestTimeout::At(deadline)` to share an absolute
+deadline across calls. To keep the old explicit defaults, set the timeout to
+five seconds and both limits to 1 MiB.
 
 Call `blocking::Server::close_ordinary` to close admission and drain ordinary
 commands across clones. Call `Server::shutdown` to stop owned ordinary, parked

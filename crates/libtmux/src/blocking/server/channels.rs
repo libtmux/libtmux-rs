@@ -60,10 +60,8 @@ impl Server {
         } else {
             let ticket = self.core.channel_waits().begin_observation();
             let generation = match deadline {
-                Some(end) => self.generation_with(RequestOptions {
-                    timeout: RequestTimeout::At(end),
-                    ..RequestOptions::default()
-                })?,
+                Some(end) => self
+                    .generation_with(RequestOptions::default().timeout(RequestTimeout::At(end)))?,
                 None => self.generation()?,
             };
             self.core
@@ -204,6 +202,7 @@ impl Server {
             .core
             .command(version.fence_ordinary_argv(owner.core.fence_generation(release_args)));
         let children = owner.core.children.clone();
+        let output_limits = owner.core.configuration().output_limits();
         // A zero-capacity handoff either transfers the lock to a waiting caller
         // or returns the grant to the worker, which releases it on the same daemon.
         let (grant, receiver) = mpsc::sync_channel(0);
@@ -211,11 +210,8 @@ impl Server {
             .name("tmux-channel-lock".into())
             .spawn(move || {
                 if let Err(mpsc::SendError(Ok(()))) = grant.send(request.run(reservation)) {
-                    if let Ok(options) = (RequestOptions {
-                        timeout: RequestTimeout::After(budget),
-                        ..RequestOptions::default()
-                    })
-                    .start()
+                    if let Ok(options) = RequestOptions::default()
+                        .start(Instant::now().checked_add(budget), output_limits)
                     {
                         let _ = children.dispatch_ordinary(release, options, None, false);
                     }

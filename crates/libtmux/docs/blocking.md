@@ -36,10 +36,11 @@ lets you [filter panes and session trees](#filter-panes-and-session-trees) with
 typed fields.
 
 [`Server::at`] and the builder give each request 30 seconds and collect up to
-32 MiB of stdout and one MiB of stderr. Explicit [`RequestOptions`] passed to
-methods such as [`Server::capture_with`] default to five seconds and one MiB per
-stream. A relative socket path is joined to the working directory when the
-client is built.
+32 MiB of stdout and 1 MiB of stderr. [`RequestOptions`] passed to methods
+such as [`Server::capture_with`] inherit the receiving server's deadline and
+pipe limits. The caller can add a cancellation token or override each limit
+independently. A relative socket path is joined to the working directory when
+the client is built.
 
 > Before `1.0.0`, any release may change or remove exported identifiers.
 > The changelog marks each break. Pin an exact version to keep using the

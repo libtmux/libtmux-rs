@@ -4,7 +4,9 @@ use libtmux_core::{Effect, Error};
 
 use crate::blocking::control::{ControlLimits, ControlMode};
 use crate::blocking::test::TestServer;
-use crate::blocking::{ControlClientLimits, RequestOptions, RequestTimeout, SessionId};
+use crate::blocking::{
+    CancellationToken, ControlClientLimits, RequestOptions, RequestTimeout, SessionId,
+};
 
 #[allow(
     clippy::unwrap_used,
@@ -111,11 +113,10 @@ fn configured_persistent_admission_honours_cancellation_then_waits_for_reaping()
         return;
     };
     let first = ControlMode::attach_raw(guard.server(), &session).unwrap();
-    let request = RequestOptions {
-        timeout: RequestTimeout::After(Duration::from_secs(2)),
-        ..RequestOptions::default()
-    };
-    let cancellation = request.cancellation.clone();
+    let cancellation = CancellationToken::default();
+    let request = RequestOptions::default()
+        .timeout(RequestTimeout::After(Duration::from_secs(2)))
+        .cancellation(cancellation.clone());
     let server = guard.server().clone();
     let target = session.clone();
     let waiting = std::thread::spawn(move || {
@@ -137,10 +138,7 @@ fn configured_persistent_admission_honours_cancellation_then_waits_for_reaping()
             &server,
             &target,
             ControlLimits::default(),
-            RequestOptions {
-                timeout: RequestTimeout::After(Duration::from_secs(2)),
-                ..RequestOptions::default()
-            },
+            RequestOptions::default().timeout(RequestTimeout::After(Duration::from_secs(2))),
         )
     });
     std::thread::sleep(Duration::from_millis(30));

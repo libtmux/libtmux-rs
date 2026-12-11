@@ -253,6 +253,10 @@ function libtmux::blocking::Pane::width: fn(&self) -> u32
 function libtmux::blocking::Pane::window: fn(&self) -> Result<Option<libtmux::blocking::Window>, libtmux::Error>
 function libtmux::blocking::Pane::window_id: const fn(&self) -> &libtmux::WindowId
 function libtmux::blocking::Pane::window_index: const fn(&self) -> i32
+function libtmux::blocking::RequestOptions::cancellation: fn(self, cancellation: libtmux::blocking::CancellationToken) -> Self
+function libtmux::blocking::RequestOptions::max_stderr_bytes: const fn(self, bytes: usize) -> Self
+function libtmux::blocking::RequestOptions::max_stdout_bytes: const fn(self, bytes: usize) -> Self
+function libtmux::blocking::RequestOptions::timeout: const fn(self, timeout: libtmux::blocking::RequestTimeout) -> Self
 function libtmux::blocking::Server::access_rules: fn(&self) -> Result<Vec<libtmux::blocking::AccessRule>, libtmux::Error>
 function libtmux::blocking::Server::append_array_option: fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::array_option: fn(&self, name: &str) -> Result<libtmux::SparseValues<libtmux::TmuxText>, libtmux::Error>
@@ -1477,9 +1481,6 @@ struct libtmux::tokio::test::RetryTimeout
 struct libtmux::tokio::test::TestServer
 struct libtmux::tokio::test::TestServerBuilder
 struct libtmux::tokio::test::TestServerError
-struct_field libtmux::blocking::RequestOptions::bytes_per_stream: usize
-struct_field libtmux::blocking::RequestOptions::cancellation: libtmux::blocking::CancellationToken
-struct_field libtmux::blocking::RequestOptions::timeout: libtmux::blocking::RequestTimeout
 struct_field libtmux::blocking::RequestTimeout::After::0: std::time::Duration
 struct_field libtmux::blocking::RequestTimeout::At::0: std::time::Instant
 struct_field libtmux::blocking::SessionTree::session: libtmux::blocking::Session

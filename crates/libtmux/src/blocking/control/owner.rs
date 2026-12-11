@@ -469,6 +469,7 @@ fn read_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocking::{OutputLimits, RequestOptions};
     use std::os::unix::process::CommandExt as _;
 
     #[test]
@@ -482,7 +483,10 @@ mod tests {
         let limit = shared.limits.max_pending_requests;
         let mut outcomes = Vec::new();
         for cancelled in [false, true] {
-            let mut options = crate::blocking::RequestOptions::default().start().unwrap();
+            let mut options = fixture
+                .server
+                .request_options(RequestOptions::default())
+                .unwrap();
             if cancelled {
                 options.cancellation.cancel();
             } else {
@@ -557,8 +561,11 @@ mod tests {
         let mut child = OwnedChild::new(command.spawn().unwrap());
         let mut pipes = pipes(&mut child).unwrap();
         let (_requests, queued) = mpsc::channel();
-        let mut options = crate::blocking::RequestOptions::default().start().unwrap();
-        options.output_limits = crate::blocking::OutputLimits::default().max_stderr_bytes(1);
+        let mut options = fixture
+            .server
+            .request_options(RequestOptions::default())
+            .unwrap();
+        options.output_limits = OutputLimits::default().max_stderr_bytes(1);
         let (stop, stopped) = mpsc::channel();
         let bounded = Arc::clone(&shared);
         let watchdog = std::thread::spawn(move || {
@@ -592,18 +599,20 @@ mod tests {
 
     #[test]
     fn a_delayed_control_owner_checks_the_opening_state_before_spawn() {
-        let mut expired = crate::blocking::RequestOptions::default().start().unwrap();
+        let request = || {
+            let deadline = Instant::now() + std::time::Duration::from_secs(5);
+            RequestOptions::default()
+                .start(Some(deadline), OutputLimits::default())
+                .unwrap()
+        };
+        let mut expired = request();
         expired.budget.deadline = Instant::now();
-        let cancelled = crate::blocking::RequestOptions::default().start().unwrap();
+        let cancelled = request();
         cancelled.cancellation.cancel();
         for (cause, options, stopped) in [
             ("deadline", expired, false),
             ("cancellation", cancelled, false),
-            (
-                "shutdown",
-                crate::blocking::RequestOptions::default().start().unwrap(),
-                true,
-            ),
+            ("shutdown", request(), true),
         ] {
             let mut command = Command::new("/bin/true");
             command.process_group(0);

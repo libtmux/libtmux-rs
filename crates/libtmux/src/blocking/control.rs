@@ -113,7 +113,7 @@ impl ControlMode {
         Self::attach_active(server, session, limits, &options)
     }
 
-    /// Attach under one absolute deadline and cancellation signal.
+    /// Attach with per-request options for qualification and startup.
     ///
     /// # Errors
     ///
@@ -125,7 +125,7 @@ impl ControlMode {
         limits: impl Into<ControlLimits>,
         options: RequestOptions,
     ) -> Result<Self, ControlError> {
-        let options = options.start()?;
+        let options = server.request_options(options)?;
         Self::attach_active(server, session, limits.into(), &options)
     }
 
@@ -350,10 +350,11 @@ impl ControlSender {
             .map(|reply| BlockResult::from(reply).with_sensitive_input(sensitive))
     }
 
-    /// Send with an explicit policy and retain the complete protocol reply.
+    /// Send with per-request options and retain the complete protocol reply.
     ///
-    /// The byte budget covers the complete response drain, including hooks.
-    /// Connection stderr keeps the budget selected at attachment.
+    /// The request inherits the connection's reply timeout and byte ceiling.
+    /// The stdout override can tighten the complete response drain, including
+    /// hooks. Connection stderr keeps the budget selected at attachment.
     ///
     /// # Errors
     ///
@@ -367,7 +368,7 @@ impl ControlSender {
         command: Command,
         options: RequestOptions,
     ) -> Result<ControlReply, ControlError> {
-        self.send_kind_with(&command, &options.start()?, RequestKind::Ordinary)
+        self.send_kind_with(&command, RequestKind::Ordinary, options)
     }
 
     fn send_kind(
@@ -375,27 +376,28 @@ impl ControlSender {
         command: &Command,
         kind: RequestKind,
     ) -> Result<ControlReply, ControlError> {
-        let mut options = self
-            .native_server()
-            .core
-            .request(Instant::now().checked_add(self.timeout))?;
-        options.budget.bytes_per_stream = self.shared.limits.max_reply_bytes;
-        self.send_kind_with(command, &options, kind)
+        self.send_kind_with(command, kind, RequestOptions::default())
     }
 
     fn send_kind_with(
         &self,
         command: &Command,
-        options: &ActiveRequest,
         kind: RequestKind,
+        options: RequestOptions,
     ) -> Result<ControlReply, ControlError> {
-        supervisor::check_before_spawn(options)?;
-        let nonce = fresh_nonce(options)?;
+        let output_limits = self
+            .native_server()
+            .core
+            .configuration()
+            .output_limits()
+            .max_stdout_bytes(self.shared.limits.max_reply_bytes);
+        let options = options.start(Instant::now().checked_add(self.timeout), output_limits)?;
+        let nonce = fresh_nonce(&options)?;
         let bytes = wire(command, nonce, self.shared.limits.max_line_bytes)?;
         libtmux_core::driver::feature_policy::require_command(command, self.version())?;
         let words: Vec<_> = command.logical_words().collect();
         libtmux_core::control::require_shared_control(&words)?;
-        self.submit(bytes, nonce, kind, options)
+        self.submit(bytes, nonce, kind, &options)
     }
 
     pub(in crate::blocking) fn send_chain(

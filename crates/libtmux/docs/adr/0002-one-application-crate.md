@@ -71,7 +71,8 @@ stdout and 1 MiB of stderr per command.
 
 A mixed application configures the server once. `ServerConfig::at(socket)`
 collects the socket and budgets, and `.blocking()?` or `.tokio()?` builds the
-client. Per-request overrides stay as they are.
+client. Per-request options inherit the client policy for each limit they
+leave unset.
 
 ## Alternatives and consequences
 

@@ -7,7 +7,9 @@ use std::time::{Duration, Instant};
 
 use libtmux_core::{CommandKind, Error, NewSession, PaneKey};
 
-use crate::blocking::{RequestOptions, Server};
+use crate::blocking::{
+    CancellationToken, DispatchLimits, OutputLimits, RequestOptions, RequestTimeout, Server,
+};
 
 pub(super) struct Fixture {
     root: tempfile::TempDir,
@@ -304,6 +306,172 @@ fn real_tmux_creation_observation_and_capture_share_object_identity() {
 }
 
 #[test]
+fn capture_options_inherit_the_server_stdout_limit() {
+    let fixture = Fixture::new();
+    let created = fixture
+        .server
+        .new_session(NewSession::new("wide").size(1200, 1001).command(
+            "awk 'BEGIN { line = sprintf(\"%01200d\", 0); for (i = 0; i < 1000; i++) print line; printf \"ready\" }'; exec sleep 30",
+        ))
+        .unwrap();
+    let pane = created.pane();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let expected = loop {
+        let captured = fixture.server.capture(pane).unwrap();
+        if captured.ends_with(b"ready\n") {
+            break captured;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "wide pane did not finish writing"
+        );
+    };
+    assert!(
+        expected.len() > 1024 * 1024,
+        "captured {} bytes",
+        expected.len()
+    );
+    let options = RequestOptions::default().cancellation(CancellationToken::default());
+    assert_eq!(
+        fixture.server.capture_with(pane, options.clone()).unwrap(),
+        expected
+    );
+    assert!(matches!(
+        fixture.server.capture_with(pane, options.max_stdout_bytes(1024 * 1024)),
+        Err(Error::ObservationFailed { source, .. }) if matches!(
+            *source,
+            Error::OutputLimit { stream: "stdout", limit: 1_048_576 }
+        )
+    ));
+}
+
+#[test]
+fn generation_options_inherit_stderr_and_an_unbounded_server_timeout() {
+    let fixture = Fixture::new();
+    let server = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(fixture.server.tmux_executable())
+        .default_timeout(Duration::MAX)
+        .output_limits(OutputLimits::default().max_stderr_bytes(8))
+        .build()
+        .unwrap();
+    let options = RequestOptions::default().cancellation(CancellationToken::default());
+    assert_eq!(
+        server.request_options(options.clone()).unwrap().deadline(),
+        None
+    );
+    let ordinary = server.generation().unwrap_err();
+    for error in [
+        ordinary.operation_error().unwrap(),
+        &server.generation_with(options.clone()).unwrap_err(),
+        &server
+            .generation_with(options.clone().max_stdout_bytes(128))
+            .unwrap_err(),
+    ] {
+        assert!(
+            matches!(
+                error,
+                Error::ObservationFailed { source, .. } if matches!(
+                    source.as_ref(),
+                    Error::OutputLimit { stream: "stderr", limit: 8 }
+                )
+            ),
+            "{error:?}"
+        );
+    }
+    assert_eq!(
+        server
+            .generation_with(options.clone().max_stderr_bytes(1024))
+            .unwrap(),
+        fixture.server.generation().unwrap(),
+    );
+    let unbounded = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(fixture.server.tmux_executable())
+        .default_timeout(Duration::MAX)
+        .build()
+        .unwrap();
+    assert_eq!(
+        unbounded.generation_with(options).unwrap(),
+        unbounded.generation().unwrap()
+    );
+}
+
+#[test]
+fn absolute_deadline_and_pre_cancelled_creation_leave_no_session() {
+    let fixture = Fixture::new();
+    let server = Server::builder()
+        .socket_path(fixture.server.socket_path())
+        .tmux_executable(fixture.server.tmux_executable())
+        .dispatch_limits(
+            DispatchLimits::default()
+                .max_in_flight(1)
+                .acquire_timeout(Some(Duration::from_secs(1))),
+        )
+        .build()
+        .unwrap();
+    fixture.checked([
+        "set-hook",
+        "-g",
+        "after-new-session",
+        "wait-for blocking-request-deadline",
+    ]);
+    let holder = server.clone();
+    let holding = std::thread::spawn(move || {
+        holder.new_session(NewSession::new("holding").command("exec sleep 30"))
+    });
+    let ready = Instant::now() + Duration::from_secs(5);
+    while !fixture
+        .command()
+        .args(["has-session", "-t", "=holding"])
+        .output()
+        .unwrap()
+        .status
+        .success()
+    {
+        assert!(Instant::now() < ready, "holder did not reach its hook");
+    }
+    let deadline = Instant::now() + Duration::from_millis(200);
+    let expired = server.new_session_with(
+        NewSession::new("expired"),
+        RequestOptions::default().timeout(RequestTimeout::At(deadline)),
+    );
+    let finished = Instant::now();
+    let busy = server.new_session_with(
+        NewSession::new("busy"),
+        RequestOptions::default().cancellation(CancellationToken::default()),
+    );
+    fixture.checked(["wait-for", "-S", "blocking-request-deadline"]);
+    holding.join().unwrap().unwrap();
+    let cancellation = CancellationToken::default();
+    cancellation.cancel();
+    let cancelled = server.new_session_with(
+        NewSession::new("cancelled"),
+        RequestOptions::default().cancellation(cancellation),
+    );
+
+    assert!(finished >= deadline);
+    let expired = expired.unwrap_err();
+    assert!(matches!(expired, Error::BeforeSpawn), "{expired:?}");
+    assert_eq!(expired.effect(), libtmux_core::Effect::NotSubmitted);
+    let busy = busy.unwrap_err();
+    assert!(matches!(busy, Error::Busy { limit: 1 }), "{busy:?}");
+    assert_eq!(busy.effect(), libtmux_core::Effect::NotSubmitted);
+    let cancelled = cancelled.unwrap_err();
+    assert!(
+        matches!(cancelled, Error::CancelledBeforeSpawn),
+        "{cancelled:?}"
+    );
+    assert_eq!(cancelled.effect(), libtmux_core::Effect::NotSubmitted);
+    assert_eq!(
+        fixture
+            .checked(["list-sessions", "-F", "#{session_name}"])
+            .stdout,
+        b"fixture\nholding\n"
+    );
+}
+
+#[test]
 fn observing_a_generation_leaves_the_display_hook_untouched() {
     let fixture = Fixture::new();
     let expected = fixture.screen().generation();
@@ -374,7 +542,13 @@ fn a_resized_viewport_fails_the_same_queue_extent_guard() {
     let observed = fixture
         .server
         .core
-        .probe_pane(key.id(), RequestOptions::default().start().unwrap())
+        .probe_pane(
+            key.id(),
+            fixture
+                .server
+                .request_options(RequestOptions::default())
+                .unwrap(),
+        )
         .unwrap();
     fixture.checked(["resize-window", "-t", "screen:", "-y", "7"]);
     let (output, late) = fixture
@@ -384,7 +558,10 @@ fn a_resized_viewport_fails_the_same_queue_extent_guard() {
             observed
                 .capture_arguments(fixture.server.socket_path(), &key)
                 .unwrap(),
-            RequestOptions::default().start().unwrap(),
+            fixture
+                .server
+                .request_options(RequestOptions::default())
+                .unwrap(),
             None,
         )
         .unwrap();
@@ -502,7 +679,10 @@ fn a_stale_version_witness_cannot_create_on_the_replacement_version() {
         .server
         .create_qualified(
             NewSession::new("must-not-exist").command("exec sleep 30"),
-            RequestOptions::default().start().unwrap(),
+            fixture
+                .server
+                .request_options(RequestOptions::default())
+                .unwrap(),
             &expected,
             false,
         )
@@ -526,11 +706,10 @@ fn a_parked_creation_hook_preserves_the_real_ordinary_receipt() {
         "after-new-session",
         "wait-for ordinary-receipt-gate",
     ]);
-    let options = RequestOptions {
-        timeout: crate::blocking::RequestTimeout::After(Duration::from_millis(500)),
-        bytes_per_stream: 65_536,
-        cancellation: crate::blocking::CancellationToken::default(),
-    };
+    let options = RequestOptions::default()
+        .timeout(RequestTimeout::After(Duration::from_millis(500)))
+        .max_stdout_bytes(65_536)
+        .max_stderr_bytes(65_536);
     let result = fixture.server.new_session_with(
         NewSession::new("created-before-timeout").command("exec sleep 30"),
         options,
@@ -895,8 +1074,8 @@ fn cancelling_after_native_window_output_retains_the_receipt() {
     std::fs::write(&wrapper, b"#!/usr/bin/env python3\nimport os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif 'new-window' not in sys.argv[1:]: os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'native-window-returned').write_text(str(result.returncode))\nwhile True: time.sleep(1)\n").unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
     let server = fixture.server.clone().with_executable(wrapper);
-    let options = RequestOptions::default();
-    let cancellation = options.cancellation.clone();
+    let cancellation = CancellationToken::default();
+    let options = RequestOptions::default().cancellation(cancellation.clone());
     let cancel = std::thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(4);
         while !witness.exists() {

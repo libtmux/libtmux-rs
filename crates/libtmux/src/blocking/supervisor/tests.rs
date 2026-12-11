@@ -1211,11 +1211,14 @@ fn combined_creation_failure_raw_cancellation() {
         wait_for_real_tmux_stdout(reader);
         options.cancellation.cancel();
     });
-    let options = crate::blocking::RequestOptions {
-        bytes_per_stream: 1024,
-        ..crate::blocking::RequestOptions::default()
-    };
-    let cancelled = options.cancellation.clone();
+    let cancelled = CancellationToken::default();
+    let options = crate::blocking::RequestOptions::default()
+        .timeout(crate::blocking::RequestTimeout::After(Duration::from_secs(
+            5,
+        )))
+        .max_stdout_bytes(1024)
+        .max_stderr_bytes(1024)
+        .cancellation(cancelled.clone());
     let request = libtmux_core::NewSession::new("raw-combined").command("exec sleep 30");
     let error = server.new_session_with(request, options).unwrap_err();
     assert!(cancelled.is_cancelled());

@@ -61,7 +61,7 @@ impl Server {
         if endpoint.socket_path() != self.socket_path() {
             return Err(Error::WrongEndpoint);
         }
-        let options = self.request_options(None)?;
+        let options = self.core.request(self.core.operation_deadline())?;
         let (version, _) = self
             .core
             .qualified_version(&options, false)

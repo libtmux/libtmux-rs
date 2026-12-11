@@ -11,7 +11,7 @@ use libtmux_core::{
     Command, CommandChain, EngineCapabilities, ObjectKey, ServerGeneration, TmuxVersion,
 };
 
-use crate::blocking::{ActiveRequest, CommandResult, ObjectError, supervisor};
+use crate::blocking::{ActiveRequest, CommandResult, ObjectError, RequestOptions, supervisor};
 
 use super::channel_waits::ChannelWaits;
 
@@ -168,18 +168,7 @@ impl Core {
         &self,
         deadline: Option<Instant>,
     ) -> Result<ActiveRequest, libtmux_core::Error> {
-        let request = ActiveRequest {
-            budget: libtmux_core::supervision::Budget {
-                deadline: deadline.unwrap_or_else(Instant::now),
-                bytes_per_stream: self.config.output_limits().stdout_bytes(),
-            },
-            output_limits: self.config.output_limits(),
-            unbounded: deadline.is_none(),
-            cancellation: crate::blocking::CancellationToken::default(),
-            owner_cancellation: crate::blocking::CancellationToken::default(),
-        };
-        supervisor::check_before_spawn(&request)?;
-        Ok(request)
+        RequestOptions::default().start(deadline, self.config.output_limits())
     }
 
     pub(in crate::blocking) fn format_version_until(

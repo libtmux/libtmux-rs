@@ -167,8 +167,8 @@ impl CancellationToken {
 /// use std::time::{Duration, Instant};
 ///
 /// let end = Instant::now() + Duration::from_secs(2);
-/// let options = RequestOptions { timeout: RequestTimeout::At(end), ..Default::default() };
-/// assert!(matches!(options.timeout, RequestTimeout::At(deadline) if deadline == end));
+/// let options = RequestOptions::default().timeout(RequestTimeout::At(end));
+/// # let _ = options;
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RequestTimeout {
@@ -178,69 +178,93 @@ pub enum RequestTimeout {
     At(Instant),
 }
 
-/// Time, byte and cancellation limits for a blocking call.
+/// Optional deadline and pipe overrides and a cancellation signal for one blocking call.
 ///
-/// Explicit `_with` calls use this policy in place of server defaults. Other
-/// requests use the timeout and output limits configured by [`ServerBuilder`].
-/// The policy default gives each call five seconds and each output pipe one MiB.
+/// A default value inherits the receiving server's deadline and independent
+/// stdout and stderr limits, including an unbounded server deadline.
 /// Clones share the cancellation token. Once a call starts, its probes, queued
 /// work and reads share one deadline. Cleanup has a separate reporting allowance.
 ///
 /// # Examples
 ///
 /// ```
-/// use libtmux::blocking::{RequestOptions, RequestTimeout};
-/// use std::time::Duration;
+/// use libtmux::Effect;
+/// use libtmux::blocking::{CancellationToken, NewSession, RequestOptions, Server};
 ///
-/// let request = RequestOptions {
-///     timeout: RequestTimeout::After(Duration::from_secs(2)),
-///     bytes_per_stream: 64 * 1024,
-///     ..Default::default()
-/// };
-/// let other = request.clone();
-/// request.cancellation.cancel();
-/// assert!(other.cancellation.is_cancelled());
+/// let server = Server::at("/tmp/libtmux-rs-dev/cancelled/socket")?;
+/// let cancellation = CancellationToken::default();
+/// let request = RequestOptions::default().cancellation(cancellation.clone());
+/// cancellation.cancel();
+/// let result = server.new_session_with(NewSession::new("cancelled"), request);
+/// assert!(matches!(result, Err(error) if error.effect() == Effect::NotSubmitted));
+/// # Ok::<(), libtmux::blocking::Error>(())
 /// ```
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct RequestOptions {
-    /// A timeout per call or a shared absolute deadline.
-    pub timeout: RequestTimeout,
-    /// The maximum number of bytes collected from each output pipe.
-    pub bytes_per_stream: usize,
-    /// The signal that interrupts collection and starts process cleanup.
-    pub cancellation: CancellationToken,
-}
-
-impl Default for RequestOptions {
-    fn default() -> Self {
-        Self {
-            timeout: RequestTimeout::After(Duration::from_secs(5)),
-            bytes_per_stream: 1024 * 1024,
-            cancellation: CancellationToken::default(),
-        }
-    }
+    timeout: Option<RequestTimeout>,
+    stdout_bytes: Option<usize>,
+    stderr_bytes: Option<usize>,
+    cancellation: CancellationToken,
 }
 
 impl RequestOptions {
-    fn start(self) -> Result<ActiveRequest, OperationError> {
+    /// Override the inherited deadline for this request.
+    #[must_use]
+    pub const fn timeout(mut self, timeout: RequestTimeout) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+
+    /// Override the maximum bytes collected from stdout.
+    #[must_use]
+    pub const fn max_stdout_bytes(mut self, bytes: usize) -> Self {
+        self.stdout_bytes = Some(bytes);
+        self
+    }
+
+    /// Override the maximum bytes collected from stderr.
+    #[must_use]
+    pub const fn max_stderr_bytes(mut self, bytes: usize) -> Self {
+        self.stderr_bytes = Some(bytes);
+        self
+    }
+
+    /// Set the signal that interrupts this request and starts process cleanup.
+    #[must_use]
+    pub fn cancellation(mut self, cancellation: CancellationToken) -> Self {
+        self.cancellation = cancellation;
+        self
+    }
+
+    fn start(
+        self,
+        default_deadline: Option<Instant>,
+        default_limits: OutputLimits,
+    ) -> Result<ActiveRequest, OperationError> {
         let deadline = match self.timeout {
-            RequestTimeout::After(duration) => Instant::now()
-                .checked_add(duration)
-                .ok_or(OperationError::InvalidRequestTimeout)?,
-            RequestTimeout::At(deadline) => deadline,
+            Some(RequestTimeout::After(duration)) => Some(
+                Instant::now()
+                    .checked_add(duration)
+                    .ok_or(OperationError::InvalidRequestTimeout)?,
+            ),
+            Some(RequestTimeout::At(deadline)) => Some(deadline),
+            None => default_deadline,
         };
-        Ok(ActiveRequest {
+        let output_limits = default_limits
+            .max_stdout_bytes(self.stdout_bytes.unwrap_or(default_limits.stdout_bytes()))
+            .max_stderr_bytes(self.stderr_bytes.unwrap_or(default_limits.stderr_bytes()));
+        let request = ActiveRequest {
             budget: Budget {
-                deadline,
-                bytes_per_stream: self.bytes_per_stream,
+                deadline: deadline.unwrap_or_else(Instant::now),
+                bytes_per_stream: output_limits.stdout_bytes(),
             },
-            output_limits: OutputLimits::default()
-                .max_stdout_bytes(self.bytes_per_stream)
-                .max_stderr_bytes(self.bytes_per_stream),
-            unbounded: false,
+            output_limits,
+            unbounded: deadline.is_none(),
             cancellation: self.cancellation,
             owner_cancellation: CancellationToken::default(),
-        })
+        };
+        supervisor::check_before_spawn(&request)?;
+        Ok(request)
     }
 }
 
@@ -359,11 +383,11 @@ impl Server {
     /// A dispatched failure preserves its submission, creation and cleanup
     /// evidence in [`Error::operation_effect`] and [`Error::creation_evidence`]. Entropy and startup failures precede submission.
     pub fn new_session(&self, request: impl Into<NewSession>) -> Result<CreatedSession, Error> {
-        self.new_session_request(request.into(), None)
+        self.new_session_request(request.into(), RequestOptions::default())
             .map_err(Into::into)
     }
 
-    /// Create a detached session under an explicit deadline and cancellation.
+    /// Create a detached session with per-request options.
     ///
     /// # Errors
     ///
@@ -374,13 +398,13 @@ impl Server {
         request: NewSession,
         options: RequestOptions,
     ) -> Result<CreatedSession, OperationError> {
-        self.new_session_request(request, Some(options))
+        self.new_session_request(request, options)
     }
 
     fn new_session_request(
         &self,
         request: NewSession,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<CreatedSession, OperationError> {
         let options = self.request_options(options)?;
         let (version, allow_start) = self
@@ -424,10 +448,11 @@ impl Server {
     ///
     /// Fails if the endpoint is absent or tmux cannot report its generation.
     pub fn generation(&self) -> Result<ServerGeneration, Error> {
-        self.generation_request(None).map_err(Into::into)
+        self.generation_request(RequestOptions::default())
+            .map_err(Into::into)
     }
 
-    /// Read the daemon generation within the supplied deadline and byte budget.
+    /// Read the daemon generation with per-request options.
     ///
     /// # Errors
     ///
@@ -436,12 +461,12 @@ impl Server {
         &self,
         options: RequestOptions,
     ) -> Result<ServerGeneration, OperationError> {
-        self.generation_request(Some(options))
+        self.generation_request(options)
     }
 
     fn generation_request(
         &self,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<ServerGeneration, OperationError> {
         let options = self.request_options(options)?;
         let probe = libtmux_core::OrdinaryGenerationProbe::new(fresh_nonce(&options)?);
@@ -466,10 +491,11 @@ impl Server {
     ///
     /// Returns an error when the daemon, listing, or a complete row cannot be read.
     pub fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, Error> {
-        self.snapshots_request(None).map_err(Into::into)
+        self.snapshots_request(RequestOptions::default())
+            .map_err(Into::into)
     }
 
-    /// Read snapshots within one deadline and cancellation budget.
+    /// Read snapshots with per-request options.
     ///
     /// # Errors
     ///
@@ -478,12 +504,12 @@ impl Server {
         &self,
         options: RequestOptions,
     ) -> Result<Vec<S>, OperationError> {
-        self.snapshots_request(Some(options))
+        self.snapshots_request(options)
     }
 
     fn snapshots_request<S: libtmux_core::Snapshot>(
         &self,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<Vec<S>, OperationError> {
         let options = self.request_options(options)?;
         let (version, _) = self
@@ -510,12 +536,12 @@ impl Server {
     /// version or complete metadata reply cannot be established.
     pub fn observe_pane(&self, pane: PaneId) -> Result<PaneKey, Error> {
         self.core
-            .probe_pane(pane, self.request_options(None)?)
+            .probe_pane(pane, self.request_options(RequestOptions::default())?)
             .map(|observed| observed.key().clone())
             .map_err(Into::into)
     }
 
-    /// Observe an exact pane under an explicit deadline and cancellation.
+    /// Observe an exact pane with per-request options.
     ///
     /// # Errors
     ///
@@ -526,7 +552,7 @@ impl Server {
         options: RequestOptions,
     ) -> Result<PaneKey, OperationError> {
         self.core
-            .probe_pane(pane, options.start()?)
+            .probe_pane(pane, self.request_options(options)?)
             .map(|observed| observed.key().clone())
     }
 
@@ -563,7 +589,7 @@ impl Server {
         self.capture_grid(pane, false)
     }
 
-    /// Capture a generation-checked pane under explicit request limits.
+    /// Capture a generation-checked pane with per-request options.
     ///
     /// # Errors
     ///
@@ -573,13 +599,13 @@ impl Server {
         pane: &PaneKey,
         options: RequestOptions,
     ) -> Result<Vec<u8>, OperationError> {
-        self.capture_request(pane, Some(options))
+        self.capture_request(pane, options)
     }
 
     fn capture_request(
         &self,
         pane: &PaneKey,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<Vec<u8>, OperationError> {
         if pane.server_identity().socket_path() != self.socket_path() {
             return Err(OperationError::WrongEndpoint);
@@ -594,14 +620,11 @@ impl Server {
         observed.decode_capture(output.status.code(), output.stdout, &output.stderr, late)
     }
 
-    fn request_options(
-        &self,
-        options: Option<RequestOptions>,
-    ) -> Result<ActiveRequest, OperationError> {
-        match options {
-            Some(options) => options.start(),
-            None => self.core.request(self.core.operation_deadline()),
-        }
+    fn request_options(&self, options: RequestOptions) -> Result<ActiveRequest, OperationError> {
+        options.start(
+            self.core.operation_deadline(),
+            self.core.configuration().output_limits(),
+        )
     }
 }
 
@@ -772,31 +795,29 @@ mod tests {
 
     #[test]
     fn cloning_options_restarts_a_timeout_and_preserves_an_absolute_deadline() {
-        let options = RequestOptions::default();
-        let started = options.clone().start().unwrap();
+        let server = Server::at("/tmp/libtmux-rs-test/request-timeout/socket").unwrap();
+        let duration = Duration::from_secs(5);
+        let options = RequestOptions::default().timeout(RequestTimeout::After(duration));
+        let started = server.request_options(options.clone()).unwrap();
         let after_first = Instant::now();
-        let next = options.start().unwrap();
-        assert!(next.budget.deadline >= after_first + Duration::from_secs(5));
+        let next = server.request_options(options).unwrap();
+        assert!(next.budget.deadline >= after_first + duration);
         assert!(next.budget.deadline >= started.budget.deadline);
 
-        let limited = RequestOptions {
-            timeout: RequestTimeout::At(after_first),
-            ..Default::default()
-        };
+        let end = after_first + duration;
+        let limited = RequestOptions::default().timeout(RequestTimeout::At(end));
         for request in [limited.clone(), limited] {
-            let active = request.start().unwrap();
-            assert_eq!(active.budget.deadline, after_first);
-            assert!(matches!(
-                supervisor::check_before_spawn(&active),
-                Err(OperationError::BeforeSpawn)
-            ));
+            let active = server.request_options(request).unwrap();
+            assert_eq!(active.deadline(), Some(end));
         }
-        let excessive = RequestOptions {
-            timeout: RequestTimeout::After(Duration::MAX),
-            ..Default::default()
-        };
+        let expired = RequestOptions::default().timeout(RequestTimeout::At(after_first));
         assert!(matches!(
-            excessive.start(),
+            server.request_options(expired),
+            Err(OperationError::BeforeSpawn)
+        ));
+        let excessive = RequestOptions::default().timeout(RequestTimeout::After(Duration::MAX));
+        assert!(matches!(
+            server.request_options(excessive),
             Err(OperationError::InvalidRequestTimeout)
         ));
     }
@@ -806,8 +827,9 @@ mod tests {
         let server = Server::at("/tmp/libtmux-rs-test/unqualified/socket")
             .expect("absolute socket")
             .with_executable("/libtmux-blocking-missing-executable");
-        let options = RequestOptions::default();
-        options.cancellation.cancel();
+        let cancellation = CancellationToken::default();
+        cancellation.cancel();
+        let options = RequestOptions::default().cancellation(cancellation);
         let error = server
             .new_session_with(NewSession::new("refused"), options)
             .expect_err("request was cancelled before spawn");

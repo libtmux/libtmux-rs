@@ -17,11 +17,11 @@ impl Server {
         session: &SessionKey,
         request: impl Into<NewWindow>,
     ) -> Result<CreatedWindow, crate::blocking::Error> {
-        self.new_window_request(session, &request.into(), None)
+        self.new_window_request(session, &request.into(), RequestOptions::default())
             .map_err(Into::into)
     }
 
-    /// Create a window within the supplied deadline and byte budget.
+    /// Create a window with per-request options.
     ///
     /// # Errors
     ///
@@ -32,14 +32,14 @@ impl Server {
         request: impl Into<NewWindow>,
         options: RequestOptions,
     ) -> Result<CreatedWindow, Error> {
-        self.new_window_request(session, &request.into(), Some(options))
+        self.new_window_request(session, &request.into(), options)
     }
 
     fn new_window_request(
         &self,
         session: &SessionKey,
         request: &NewWindow,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<CreatedWindow, Error> {
         let evidence = self.create_bound(
             session.server_identity(),
@@ -64,11 +64,11 @@ impl Server {
         window: &WindowKey,
         request: impl Into<SplitPane>,
     ) -> Result<CreatedPane, crate::blocking::Error> {
-        self.split_window_request(window, &request.into(), None)
+        self.split_window_request(window, &request.into(), RequestOptions::default())
             .map_err(Into::into)
     }
 
-    /// Split a window within the supplied deadline and byte budget.
+    /// Split a window with per-request options.
     ///
     /// # Errors
     ///
@@ -79,14 +79,14 @@ impl Server {
         request: impl Into<SplitPane>,
         options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
-        self.split_window_request(window, &request.into(), Some(options))
+        self.split_window_request(window, &request.into(), options)
     }
 
     fn split_window_request(
         &self,
         window: &WindowKey,
         request: &SplitPane,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
         let evidence = self.create_bound(
             window.server_identity(),
@@ -111,11 +111,11 @@ impl Server {
         pane: &PaneKey,
         request: impl Into<SplitPane>,
     ) -> Result<CreatedPane, crate::blocking::Error> {
-        self.split_pane_request(pane, &request.into(), None)
+        self.split_pane_request(pane, &request.into(), RequestOptions::default())
             .map_err(Into::into)
     }
 
-    /// Split a pane within the supplied deadline and byte budget.
+    /// Split a pane with per-request options.
     ///
     /// # Errors
     ///
@@ -126,14 +126,14 @@ impl Server {
         request: impl Into<SplitPane>,
         options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
-        self.split_pane_request(pane, &request.into(), Some(options))
+        self.split_pane_request(pane, &request.into(), options)
     }
 
     fn split_pane_request(
         &self,
         pane: &PaneKey,
         request: &SplitPane,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
     ) -> Result<CreatedPane, Error> {
         let evidence = self.create_bound(
             pane.server_identity(),
@@ -151,7 +151,7 @@ impl Server {
         &self,
         endpoint: &ServerIdentity,
         kind: CreationKind,
-        options: Option<RequestOptions>,
+        options: RequestOptions,
         arguments: impl FnOnce(CreationNonce) -> Vec<std::ffi::OsString>,
     ) -> Result<CreationReceipt, Error> {
         if endpoint.socket_path() != self.socket_path() {
