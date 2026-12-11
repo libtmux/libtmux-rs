@@ -146,8 +146,17 @@ def test_clipboard_reader_rejects_hidden_lines(tmp_path: Path) -> None:
         clients.clipboard_program(tmp_path, "mixed", "README.md")
 
 
-@pytest.mark.parametrize("document", ["README.md", "crates/libtmux/README.md"])
-def test_readme_client_guide_links_resolve(document: str) -> None:
+@pytest.mark.parametrize(
+    ("document", "guide_prefix"),
+    [
+        ("README.md", "crates/libtmux/docs/"),
+        (
+            "crates/libtmux/README.md",
+            "https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/",
+        ),
+    ],
+)
+def test_readme_client_guide_links_resolve(document: str, guide_prefix: str) -> None:
     page = clients.ROOT / document
     text = page.read_text()
     for label, target in (
@@ -155,11 +164,12 @@ def test_readme_client_guide_links_resolve(document: str) -> None:
         ("Tokio guide", "tokio.md#quick-start"),
         ("Pane output guide", "pane-output.md"),
     ):
-        [link] = re.findall(rf"\[{label}\]\(([^)]+)\)", text)
-        file, _, anchor = link.partition("#")
-        guide = (page.parent / file).resolve()
-        assert guide == clients.ROOT / "crates/libtmux/docs" / target.partition("#")[0]
-        assert anchor == target.partition("#")[2]
+        [(link, reference)] = re.findall(rf"\[{label}\](?:\(([^)]+)\)|\[([^]]+)\])", text)
+        if reference:
+            [link] = re.findall(rf"^\[{re.escape(reference)}\]: (\S+)$", text, re.MULTILINE)
+        assert link == guide_prefix + target
+        file, _, anchor = target.partition("#")
+        guide = clients.ROOT / "crates/libtmux/docs" / file
         headings = re.findall(r"^#+ (.*)$", guide.read_text(), re.MULTILINE)
         assert not anchor or anchor in {heading.lower().replace(" ", "-") for heading in headings}
 
