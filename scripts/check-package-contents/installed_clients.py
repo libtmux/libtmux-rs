@@ -70,6 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "read-failure" => ("after-list-panes", "select-pane -t %4294967295"),
                         "read-and-cleanup-failure" => ("after-list-panes", "kill-session -t work ; select-pane -t %4294967295"),
                         "creation-followup" => ("after-new-session", "select-pane -t %4294967295"),
+                        "silent" => ("after-new-session", "respawn-pane -k 'exec cat'"),
                         _ => return Err("unknown reader scenario".into()),
                     };
                     guard.server().set_hook(hook, command)?;
@@ -109,8 +110,10 @@ class Lane(NamedTuple):
     features: tuple[str, ...]
     default_features: bool
     source: str
-    expected: bytes
+    expected: bytes | None
     tokio: bool
+    reader_manifest: str = ""
+    document: str = ""
 
 
 def sha256(path: Path) -> str:
@@ -476,17 +479,24 @@ def registry_patches(staged: Mapping[str, Path]) -> str:
     )
 
 
-def readme_program(crate: Path, client: str, document: str = "README.md") -> str:
-    """Copy the Rust block as it appears in the packaged Markdown."""
+def example_blocks(crate: Path, client: str, document: str) -> tuple[str, str]:
+    """Read the complete marked program and any dependency block preceding it."""
     blocks = re.findall(
-        rf"<!-- {re.escape(client)}-example -->\s*```rust,no_run\n(.*?)\n```\s*"
+        rf"<!-- {re.escape(client)}-example -->\s*"
+        r"(?:```toml\n(.*?)```\s*)?"
+        r"```rust,no_run(?:,ignore)?\n(.*?\n)```\s*"
         rf"<!-- /{re.escape(client)}-example -->",
         (crate / document).read_text(),
         re.DOTALL,
     )
     if len(blocks) != 1:
         raise ValueError(f"expected one complete {client} README program")
-    return blocks[0] + "\n"
+    return blocks[0]
+
+
+def readme_program(crate: Path, client: str, document: str = "README.md") -> str:
+    """Copy the Rust block as it appears in the packaged Markdown."""
+    return example_blocks(crate, client, document)[1]
 
 
 def facade_readme_program(crate: Path, client: str) -> str:
@@ -497,13 +507,67 @@ def facade_readme_program(crate: Path, client: str) -> str:
     return source
 
 
-def rustdoc_program(crate: Path, client: str, document: str = "README.md") -> str:
-    """Copy the rendered feature-gated program, omitting Rustdoc's hidden lines."""
+def visible_rustdoc_source(source: str) -> str:
+    """Omit rustdoc's hidden lines."""
     return "".join(
         line
-        for line in readme_program(crate, client, document).splitlines(keepends=True)
+        for line in source.splitlines(keepends=True)
         if line != "#\n" and not line.startswith("# ")
     )
+
+
+def rustdoc_program(crate: Path, client: str, document: str = "README.md") -> str:
+    """Copy the rendered feature-gated program, omitting rustdoc's hidden lines."""
+    return visible_rustdoc_source(readme_program(crate, client, document))
+
+
+def clipboard_program(crate: Path, client: str, document: str) -> tuple[str, str]:
+    """Copy the dependency block and require identical GitHub and rustdoc text."""
+    manifest, source = example_blocks(crate, client, document)
+    if not manifest or source != visible_rustdoc_source(source):
+        raise ValueError(f"{document}: {client} needs dependencies and a complete Rust program")
+    return manifest, source
+
+
+CLIPBOARD_EXAMPLES = (
+    # Marker, page, matching standalone when present, expected stdout, Tokio.
+    (
+        "first-service",
+        "docs/tokio.md",
+        "first_service",
+        b"existing: installed-keeper\npane printed: ready\n",
+        True,
+    ),
+    ("mixed", "README.md", None, b"mixed runtime\n", True),
+    ("stream-output", "docs/pane-output.md", "stream_output", None, False),
+    ("stream-output-tokio", "docs/pane-output.md", "stream_output_tokio", None, True),
+)
+
+
+def clipboard_lanes(crate: Path) -> Iterator[Lane]:
+    """Build the raw GitHub programs with the dependencies printed above them."""
+    for marker, document, example, expected, tokio in CLIPBOARD_EXAMPLES:
+        manifest, source = clipboard_program(crate, marker, document)
+        if example is None:
+            if (manifest, source) != clipboard_program(ROOT, marker, document):
+                raise ValueError(f"the repository and facade {marker} README examples differ")
+        else:
+            native = (crate / "examples" / f"{example}.rs").read_text()
+            program, _, _ = native.partition("\n#[cfg(test)]\n")
+            if source != program.rstrip() + "\n":
+                raise ValueError(f"{document}: {marker} and its standalone program differ")
+        libtmux = tomllib.loads(manifest)["dependencies"]["libtmux"]
+        yield Lane(
+            f"clipboard-{marker}",
+            "libtmux",
+            tuple(libtmux.get("features", [])),
+            libtmux.get("default-features", True),
+            source,
+            expected,
+            tokio,
+            manifest,
+            document,
+        )
 
 
 # Each page that tells a reader how to isolate a test, with the heading of the
@@ -873,7 +937,7 @@ def consume(
     """Build and execute pure, blocking, Tokio and mixed external programs."""
     patches = registry_patches(staged)
     facade = staged["libtmux"]
-    blocking = facade_readme_program(facade, "blocking")
+    blocking = readme_program(facade, "blocking-cli", "docs/blocking.md")
     mixed = tomllib.loads((facade / "examples/api/consumer.toml").read_text())["dependencies"]
     extras = "\n".join(
         f"{name} = {{ version = {json.dumps(spec['version'])}, features = {json.dumps(spec['features'])} }}"
@@ -981,30 +1045,46 @@ def consume(
             True,
         ),
     ]
+    lanes.extend(clipboard_lanes(facade))
     consumers = []
     mixed_record = {}
     fixture_binary, fixture_record = build_fixture(cargo, directory, staged, versions, output)
-    for lane, package, features, default_features, source, expected, tokio in lanes:
+    for reader in lanes:
+        lane, package, expected = reader.name, reader.package, reader.expected
+        manifest = reader.reader_manifest
         project = directory / f"reader-{lane}"
         (project / "src").mkdir(parents=True)
+        if not manifest:
+            manifest = (
+                f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = '
+                f"{str(reader.default_features).lower()}, features = {json.dumps(reader.features)} }}\n"
+                f"{extras if reader.tokio else ''}\n"
+            )
         (project / "Cargo.toml").write_text(
             f'[package]\nname = "reader-{lane}"\nversion = "0.0.0"\nedition = "2024"\n'
-            f'[dependencies]\n{package} = {{ version = "={versions[package]}", default-features = {str(default_features).lower()}, features = {json.dumps(list(features))} }}\n'
-            f"{extras if tokio else ''}\n{patches}"
+            + manifest
+            + patches
         )
-        (project / "src/main.rs").write_text(source)
-        selected = check_dependency_tree(cargo.tree(project), staged, expect_tokio=tokio)
+        (project / "src/main.rs").write_text(reader.source)
+        selected = check_dependency_tree(cargo.tree(project), staged, expect_tokio=reader.tokio)
         reader_features = check_reader_features(cargo.features(project))
         cargo.run(project, "build", "--locked", "--quiet")
         binary = cargo.target / f"debug/reader-{lane}"
-        if lane in {"core", "neither"}:
+        failures = []
+        if expected is not None and lane in {"core", "neither"}:
             actual = subprocess.run(
                 [str(binary)], capture_output=True, check=True, timeout=30
             ).stdout
             if actual != expected:
                 raise ValueError("pure consumer emitted unexpected stdout")
-        else:
-            if lane in {"blocking-inspect", "tokio", "mixed"}:
+        elif expected is not None:
+            if lane in {
+                "blocking-inspect",
+                "tokio",
+                "mixed",
+                "clipboard-first-service",
+                "clipboard-mixed",
+            }:
                 driver = directory / f"driver-{lane}"
                 command = [
                     sys.executable,
@@ -1027,41 +1107,44 @@ def consume(
                 ) as fixture:
                     observed = record(recorder, output / lane, [str(binary), f"{fixture}/s"], "")
             check_record(observed, output / lane, expected, require_capture=lane == "mixed")
-            if lane == "mixed":
-                failures = []
-                for scenario in (
+            scenarios = {
+                "mixed": (
                     "name-conflict",
                     "creation-followup",
                     "read-failure",
                     "read-and-cleanup-failure",
-                ):
-                    driver = directory / f"driver-{lane}-{scenario}"
-                    target = output / "mixed-failures" / scenario
-                    failure = record(
-                        recorder,
-                        target,
-                        [
-                            sys.executable,
-                            str(Path(__file__).resolve()),
-                            "--drive-reader",
-                            "--reader-binary",
-                            str(binary),
-                            "--fixture-binary",
-                            str(fixture_binary),
-                            "--reader-case",
-                            scenario,
-                            "--output-dir",
-                            str(driver),
-                        ],
-                        "",
-                    )
-                    check_record(failure, target, b"", require_capture=False)
-                    failures.append(
-                        {
-                            **json.loads((driver / "reader.json").read_bytes()),
-                            "cleanup": failure["cleanup"],
-                        }
-                    )
+                ),
+                "clipboard-mixed": ("silent",),
+            }.get(lane, ())
+            for scenario in scenarios:
+                driver = directory / f"driver-{lane}-{scenario}"
+                target = output / f"{lane}-failures" / scenario
+                failure = record(
+                    recorder,
+                    target,
+                    [
+                        sys.executable,
+                        str(Path(__file__).resolve()),
+                        "--drive-reader",
+                        "--reader-binary",
+                        str(binary),
+                        "--fixture-binary",
+                        str(fixture_binary),
+                        "--reader-case",
+                        scenario,
+                        "--output-dir",
+                        str(driver),
+                    ],
+                    "",
+                )
+                check_record(failure, target, b"", require_capture=False)
+                failures.append(
+                    {
+                        **json.loads((driver / "reader.json").read_bytes()),
+                        "cleanup": failure["cleanup"],
+                    }
+                )
+            if lane == "mixed":
                 mixed_record = {
                     "programSha256": sha256(project / "src/main.rs"),
                     "stdoutHex": observed["stdoutHex"],
@@ -1093,7 +1176,11 @@ def consume(
                     if lane.endswith("-workflow")
                     else {}
                 ),
-                "stdoutHex": expected.hex(),
+                **(
+                    {"readmeFile": f"crates/{package}/{reader.document}"} if reader.document else {}
+                ),
+                **({"failureCases": failures} if lane == "clipboard-mixed" else {}),
+                **({"stdoutHex": expected.hex()} if expected is not None else {}),
             }
         )
     return consumers, mixed_record, fixture_binary, fixture_record
@@ -1276,6 +1363,8 @@ def drive_reader(reader: Path, fixture_binary: Path, output: Path, scenario: str
                 for field in (b"OperationAndCleanup", b"primary:", b"cleanup:")
             ):
                 raise ValueError("reader did not retain operation and cleanup failures together")
+            if scenario == "silent" and b"pane readiness returned TimedOut" not in result.stderr:
+                raise ValueError("the mixed reader did not report its silent pane's wait outcome")
             if scenario != "success" and result.stdout:
                 raise ValueError("a failed reader exposed pane bytes")
             sys.stderr.buffer.write(result.stderr)
@@ -1693,6 +1782,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "creation-followup",
             "read-failure",
             "read-and-cleanup-failure",
+            "silent",
         ],
         help=argparse.SUPPRESS,
     )

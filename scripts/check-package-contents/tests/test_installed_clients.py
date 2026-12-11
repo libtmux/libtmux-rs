@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import tarfile
 import tomllib
 from pathlib import Path
@@ -120,6 +121,47 @@ def test_blocking_reader_refuses_an_ambiguous_readme_program(tmp_path: Path, dam
     (tmp_path / "README.md").write_text(readme)
     with pytest.raises(ValueError, match="blocking README program"):
         clients.readme_program(tmp_path, "blocking")
+
+
+def test_clipboard_readers_use_the_printed_features_and_complete_source() -> None:
+    readers = list(clients.clipboard_lanes(clients.ROOT / "crates/libtmux"))
+    assert {reader.name: reader.features for reader in readers} == {
+        "clipboard-first-service": ("tokio",),
+        "clipboard-mixed": ("blocking", "tokio"),
+        "clipboard-stream-output": ("blocking", "control-mode"),
+        "clipboard-stream-output-tokio": ("tokio", "control-mode"),
+    }
+    assert all(not reader.default_features for reader in readers)
+
+
+def test_clipboard_reader_rejects_hidden_lines(tmp_path: Path) -> None:
+    (tmp_path / "README.md").write_text(
+        "<!-- mixed-example -->\n\n"
+        '```toml\n[dependencies]\nlibtmux = "0.2.0"\n```\n\n'
+        "```rust,no_run,ignore\n# mod mixed {\nfn main() {}\n# }\n```\n"
+        "<!-- /mixed-example -->\n"
+    )
+    assert clients.rustdoc_program(tmp_path, "mixed") == "fn main() {}\n"
+    with pytest.raises(ValueError, match="complete Rust program"):
+        clients.clipboard_program(tmp_path, "mixed", "README.md")
+
+
+@pytest.mark.parametrize("document", ["README.md", "crates/libtmux/README.md"])
+def test_readme_client_guide_links_resolve(document: str) -> None:
+    page = clients.ROOT / document
+    text = page.read_text()
+    for label, target in (
+        ("Blocking guide", "blocking.md"),
+        ("Tokio guide", "tokio.md#quick-start"),
+        ("Pane output guide", "pane-output.md"),
+    ):
+        [link] = re.findall(rf"\[{label}\]\(([^)]+)\)", text)
+        file, _, anchor = link.partition("#")
+        guide = (page.parent / file).resolve()
+        assert guide == clients.ROOT / "crates/libtmux/docs" / target.partition("#")[0]
+        assert anchor == target.partition("#")[2]
+        headings = re.findall(r"^#+ (.*)$", guide.read_text(), re.MULTILINE)
+        assert not anchor or anchor in {heading.lower().replace(" ", "-") for heading in headings}
 
 
 @pytest.mark.parametrize(("document", "heading"), clients.FIXTURE_PAGES)

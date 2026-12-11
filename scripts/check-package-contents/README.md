@@ -42,21 +42,24 @@ dependency resolves to its extracted archive. Each way a reader selects
 `libtmux` runs separately: `libtmux-core` alone, `libtmux` with neither client,
 with the defaults, with the blocking client alone, with `control-mode`, with the
 Tokio client alone and with both. Only the Tokio and mixed lanes may resolve
-Tokio; the others fail when their `cargo tree -e normal` holds it. The blocking
-readers compile and run the programs copied from the facade README and the
-blocking guide, `docs/blocking.md`. The facade lanes copy the inspection and
-interactive CLI programs verbatim from the packaged Markdown and compare them
-with the repository README. The inspection runs on a borrowed daemon and checks
-that the same daemon and sessions survive. The interactive CLI test runs with
-the default features and with `control-mode`. The query and native workflow
-lanes use the program shown by Rustdoc with the corresponding features enabled.
-The report retains each program's digest and checks its stdout and
-owned-endpoint cleanup.
+Tokio; the others fail when their `cargo tree -e normal` holds it. The
+blocking inspection is copied verbatim from both READMEs. It runs on a
+borrowed daemon and checks that the daemon and sessions survive. The
+interactive CLI test comes from the blocking guide, `docs/blocking.md`, and
+runs with the defaults, with blocking alone and with blocking plus
+`control-mode`. The query and native workflow lanes use the program shown
+by rustdoc with their corresponding features enabled.
 
-The ordinary Tokio consumer comes from the archived Tokio guide,
-`docs/tokio.md`, and lists the sessions at a supplied endpoint. Its fixture is
-built in a separate Cargo project. Resolved feature trees must keep
-`test-support` out of every public reader, including the mixed consumer.
+The ordinary Tokio reader comes from `docs/tokio.md` and lists the sessions
+at a supplied endpoint. Its fixture is built in a separate Cargo project.
+The mixed and Tokio service walkthroughs and both pane output programs
+build from the raw Markdown with the dependencies printed above them. The
+two mixed README copies must match. The three guide programs must match
+their standalone example files. The mixed walkthrough also runs against a
+silent pane and must report `TimedOut` and clean up its session. The report
+retains the exact source digests and the runtime checks retain stdout and
+endpoint cleanup. The feature trees keep `test-support` out of every public
+reader.
 
 Seven Tokio programs use the manifest in `examples/api-tokio` for replaying a
 documented source revision and the programs in the `libtmux` archive. The proof

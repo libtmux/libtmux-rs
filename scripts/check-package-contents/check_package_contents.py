@@ -81,6 +81,7 @@ REQUIRED = {
         "docs/design.md",
         "docs/findings.md",
         "docs/format-catalog.md",
+        "docs/pane-output.md",
         "docs/tokio-design.md",
         "docs/tokio.md",
         "examples/*.rs",
