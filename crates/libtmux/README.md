@@ -78,12 +78,11 @@ It prints one session name per line and leaves the daemon and sessions running.
 
 ## Choose a client
 
-- [Blocking guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md) for scoped sessions and interactive
-  CLI tests.
-- [Tokio guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#quick-start) for an async project and a scoped
-  service.
+- [Blocking guide][blocking-guide] for scoped sessions and interactive CLI
+  tests.
+- [Tokio guide][tokio-guide] for an async project and a scoped service.
 - [Use both clients](#use-both-clients) to pass a pane key between them.
-- [Pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md) for reading output as either client
+- [Pane output guide][pane-output-guide] for reading output as either client
   receives it.
 
 ## Run commands over one attached client
@@ -305,4 +304,8 @@ set an executable, limits and lifecycle timeout for one fixture. Explicit
 shutdown confirms child cleanup and removes the owned socket files; dropping
 the guard forces cleanup without reporting its result.
 
-[Changelog](CHANGELOG.md)
+[Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md)
+
+[blocking-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md
+[tokio-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#quick-start
+[pane-output-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md

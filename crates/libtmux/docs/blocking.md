@@ -363,12 +363,15 @@ $ cargo run -- /absolute/path/to/socket '%0'
 ```
 
 A pane key from this client can be passed directly to a Tokio capture on
-the same socket. Enable `tokio` beside the default features and build both
-clients from one `ServerConfig`; the
-[mixed-client program](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/api_mixed.rs) does so. The
-[one application crate decision](adr/0002-one-application-crate.md)
-and the [runtime architecture decision](adr/0001-native-blocking-and-tokio.md)
-describe the shared operations and separate driver lifetimes.
+the same socket. The [mixed-client program][mixed-client-program] enables
+both client features and builds them from one `ServerConfig`. The
+[one application crate decision][application-crate-decision] and the
+[runtime architecture decision][runtime-architecture-decision] describe
+the shared operations and separate driver lifetimes.
+
+[mixed-client-program]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/api_mixed.rs
+[application-crate-decision]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0002-one-application-crate.md
+[runtime-architecture-decision]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0001-native-blocking-and-tokio.md
 
 ## Create windows, wait and run a plan
 
