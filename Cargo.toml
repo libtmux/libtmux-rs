@@ -16,7 +16,7 @@ repository = "https://github.com/libtmux/libtmux-rs"
 # Shared dependency versions. A crate names the features it needs; the
 # version lives here so a bump is one edit rather than one per crate.
 [workspace.dependencies]
-jsonschema = { version = "=0.61.2", default-features = false }
+jsonschema = { version = "=0.64.1", default-features = false }
 # Default features off, so a member chooses its client: a workspace
 # dependency that leaves them on cannot be narrowed by `default-features`.
 libtmux = { path = "crates/libtmux", version = "=0.2.0", default-features = false }
