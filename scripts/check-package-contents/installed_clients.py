@@ -35,7 +35,7 @@ APPLICATIONS = ("tmux-mcp", "tmux-workspace")
 PACKAGES = (*LIBRARIES, *APPLICATIONS)
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path("/tmp/libtmux-rs-test")
-RECORDER_REVISION = "642b6a1f8cfb22d816df74dded41d12cdfc8745d"
+RECORDER_REVISION = "3d7920c311373a096fb7895362e35ee7b1e05a45"
 STREAM_LIMIT = 8 * 1024 * 1024
 
 FIXTURE_PROGRAM = """\
@@ -544,7 +544,64 @@ def run_fixture_readers(
         program.write_text(source)
         cargo.run(project, "run", "--example", "isolated")
         result[document] = sha256(program)
+    for client in ("blocking", "tokio"):
+        document = f"src/{client}/test.rs"
+        page = (staged["libtmux"] / document).read_text()
+        docs = "\n".join(
+            line[3:].removeprefix(" ") for line in page.splitlines() if line.startswith("//!")
+        )
+        [manifest] = re.findall(r"^```toml\n(.*?)^```$", docs, re.MULTILINE | re.DOTALL)
+        [source] = re.findall(r"^```no_run\n(.*?)^```$", docs, re.MULTILINE | re.DOTALL)
+        project = directory / f"fixture-{client}-module"
+        tests = project / "tests"
+        tests.mkdir(parents=True)
+        (project / "Cargo.toml").write_text(
+            f'[package]\nname = "fixture-{client}-module"\nversion = "0.0.0"\nedition = "2024"\n'
+            + manifest
+            + registry_patches(staged)
+        )
+        program = tests / "fixture.rs"
+        program.write_text(
+            "".join(line.removeprefix("# ") for line in source.splitlines(keepends=True))
+        )
+        cargo.run(project, "check", "--tests")
+        result[document] = sha256(program)
     return result
+
+
+def check_driver_reference_examples(
+    cargo: Cargo, directory: Path, staged: Mapping[str, Path]
+) -> dict[str, str]:
+    """Compile each pane-key example with just its documented client enabled."""
+    receipts = {}
+    crate = staged["libtmux"]
+    for client in ("blocking", "tokio"):
+        source = (crate / f"src/{client}/server/discovery.rs").read_text()
+        [docs] = re.findall(
+            r"((?:^    ///[^\n]*\n)+)^    pub (?:async )?fn pane_by_key\(",
+            source,
+            re.MULTILINE,
+        )
+        markdown = "\n".join(line[7:].removeprefix(" ") for line in docs.splitlines())
+        [example] = re.findall(r"^```no_run\n(.*?)^```$", markdown, re.MULTILINE | re.DOTALL)
+        lines = example.splitlines(keepends=True)
+        visible = "".join(line for line in lines if not line.startswith("# ") and line != "#\n")
+        program = "".join(line.removeprefix("# ") for line in lines)
+        project = directory / f"reference-{client}"
+        (project / "src").mkdir(parents=True)
+        (project / "Cargo.toml").write_text(
+            f'[package]\nname = "reference-{client}"\nversion = "0.0.0"\nedition = "2024"\n'
+            "[dependencies]\n"
+            f'libtmux = {{ path = {json.dumps(str(crate))}, default-features = false, features = ["{client}"] }}\n'
+            + registry_patches(staged)
+        )
+        (project / "src/lib.rs").write_text(program)
+        cargo.run(project, "check", "--lib")
+        check_dependency_tree(
+            cargo.tree(project, "--locked"), staged, expect_tokio=client == "tokio"
+        )
+        receipts[client] = hashlib.sha256(visible.removesuffix("\n").encode()).hexdigest()
+    return receipts
 
 
 def native_workflow_program(crate: Path, document: str = "README.md") -> str:
@@ -1548,6 +1605,7 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
     )
     mixed["recorderSha256"] = recorder_provenance["sha256"]
     fixture_readers = run_fixture_readers(cargo, directory, staged)
+    driver_reference = check_driver_reference_examples(cargo, directory, staged)
     check_derive_readers(cargo, directory, staged)
     guides = run_guide_examples(cargo, directory, staged, recorder, output)
     workspace_examples = run_workspace_examples(cargo, directory, staged, recorder, output)
@@ -1600,6 +1658,7 @@ def check_consumers(directory: Path, recorder: Path, output: Path) -> None:
         "fixture": fixture,
         "mixed": mixed,
         "fixtureReadmeSources": fixture_readers,
+        "driverReferenceExamples": driver_reference,
         "guideExamples": guides,
         "workspaceExamples": workspace_examples,
         "applications": {

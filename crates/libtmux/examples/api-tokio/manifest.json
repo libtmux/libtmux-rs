@@ -29,9 +29,9 @@
         "libtmux::tokio::ServerBuilder::default_timeout",
         "libtmux::tokio::ServerBuilder::build",
         "libtmux::tokio::Server::daemon_capabilities",
-        "libtmux::DaemonCapabilities",
+        "libtmux_core::DaemonCapabilities",
         "libtmux_core::DaemonCapabilities::feature",
-        "libtmux::CapabilitySupport"
+        "libtmux_core::CapabilitySupport"
       ],
       "expectedOutput": "construction: private daemon started by new_session"
     },
@@ -61,12 +61,12 @@
       "targets": [
         "libtmux::tokio::Server::new_session",
         "libtmux::tokio::Server::inspect_session",
-        "libtmux::NewSession",
+        "libtmux_core::NewSession",
         "libtmux::tokio::Session::new_window",
-        "libtmux::NewWindow",
+        "libtmux_core::NewWindow",
         "libtmux::tokio::Window::split",
         "libtmux::tokio::Pane::split",
-        "libtmux::SplitPane"
+        "libtmux_core::SplitPane"
       ],
       "expectedOutput": "creation: 2 windows, 4 panes"
     },

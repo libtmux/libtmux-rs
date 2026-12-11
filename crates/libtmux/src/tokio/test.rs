@@ -4,7 +4,12 @@
 //!
 //! ```toml
 //! [dev-dependencies]
-//! libtmux-tokio = { version = "0.2.0", features = ["test-support"] }
+//! libtmux = { version = "0.2.0", default-features = false, features = ["tokio", "test-support"] }
+//! ```
+//!
+//! ```no_run
+//! use libtmux::tokio::test::TestServer;
+//! # fn accepts_fixture(_: &TestServer) {}
 //! ```
 //!
 //! Run the tests from the project that uses the fixture.
