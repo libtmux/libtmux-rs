@@ -23,20 +23,6 @@ pub fn derive_filterable(input: TokenStream) -> TokenStream {
 
 #[doc(hidden)]
 #[doc = include_str!("filterable.md")]
-#[proc_macro_derive(BlockingFilterable, attributes(filterable))]
-pub fn blocking_filterable(input: TokenStream) -> TokenStream {
-    derive(input, Some("libtmux-blocking"))
-}
-
-#[doc(hidden)]
-#[doc = include_str!("filterable.md")]
-#[proc_macro_derive(TokioFilterable, attributes(filterable))]
-pub fn tokio_filterable(input: TokenStream) -> TokenStream {
-    derive(input, Some("libtmux-tokio"))
-}
-
-#[doc(hidden)]
-#[doc = include_str!("filterable.md")]
 #[proc_macro_derive(FacadeFilterable, attributes(filterable))]
 pub fn facade_filterable(input: TokenStream) -> TokenStream {
     derive(input, Some("libtmux"))

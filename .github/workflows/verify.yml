@@ -148,7 +148,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core-blocking, tokio-facade]
+        group: [core, blocking, tokio]
     steps:
       - uses: actions/checkout@v7
 

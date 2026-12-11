@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use libtmux_tokio::{CaptureOptions, Command, TmuxText};
+use libtmux::tokio::{CaptureOptions, Command, TmuxText};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
 
@@ -163,7 +163,7 @@ impl TmuxTools {
             .await
             .map_err(|e| tmux_error(&e))?
             .into_iter()
-            .map(libtmux_tokio::WindowLink::into_window)
+            .map(libtmux::tokio::WindowLink::into_window)
             .collect();
         Ok(Json(Self::render_windows(&windows)))
     }
@@ -569,7 +569,7 @@ impl TmuxTools {
             entries: entries
                 .into_iter()
                 .map(|(name, entry)| match entry {
-                    libtmux_tokio::EnvironmentEntry::Set(value) => {
+                    libtmux::tokio::EnvironmentEntry::Set(value) => {
                         let allowed = self.environment_values.contains(&name);
                         EnvironmentEntry {
                             name,
@@ -578,7 +578,7 @@ impl TmuxTools {
                             withheld: !allowed,
                         }
                     }
-                    libtmux_tokio::EnvironmentEntry::Removed => EnvironmentEntry {
+                    libtmux::tokio::EnvironmentEntry::Removed => EnvironmentEntry {
                         name,
                         state: EnvironmentState::Removed,
                         value: None,

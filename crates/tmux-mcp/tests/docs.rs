@@ -73,7 +73,7 @@ fn generated_reference() -> TestResult<String> {
 }
 
 fn append_tools(output: &mut String) -> TestResult {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new()?)
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new()?)
         .selection(Selection::parse(
             Some("inspect,manage,execute,teardown"),
             None,
@@ -353,7 +353,7 @@ impl Launch {
             self.setting(EXCLUDE_TOOLS_ENV),
         )
         .map_err(|error| error.to_string())?;
-        let server = libtmux_tokio::Server::new().map_err(|error| error.to_string())?;
+        let server = libtmux::tokio::Server::new().map_err(|error| error.to_string())?;
         TmuxTools::builder(server)
             .selection(selection)
             .try_build()
@@ -603,7 +603,7 @@ fn documents() -> TestResult<Vec<(&'static str, String)>> {
     if manifest.join("../../Cargo.toml").is_file() {
         for name in [
             "../../README.md",
-            "../libtmux-tokio/README.md",
+            "../libtmux/docs/tokio.md",
             "../tmux-workspace/README.md",
         ] {
             documents.push((name, std::fs::read_to_string(manifest.join(name))?));
@@ -717,7 +717,7 @@ const TOOL_PAGE: &str = "https://libtmux.org/en/rs/latest/mcp/tools/";
 
 /// Every tool the registry offers, with the toolset it belongs to.
 fn registered_tools() -> TestResult<Vec<(String, String)>> {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new()?)
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new()?)
         .selection(Selection::parse(
             Some("inspect,manage,execute,teardown"),
             None,

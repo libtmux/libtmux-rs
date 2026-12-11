@@ -1,7 +1,7 @@
 # Contributing
 
-This repository is a Cargo workspace of seven publishable crates and three private
-packages. The gates below are what a change has to pass. It was
+This repository is a Cargo workspace of five publishable crates and three
+private packages. The gates below are what a change has to pass. It was
 extracted from the Python libtmux repository; its `mypy` convention does not
 apply here, and its `uv`, `pytest` and `ruff` conventions apply only to the
 support scripts under `scripts/`.
@@ -42,14 +42,12 @@ justfile only groups Cargo commands.
 $ cargo build --workspace --all-features
 ```
 
-Seven crates ship. The last three packages in the table are for development.
+Five crates ship. The last three packages in the table are for development.
 
 | Crate | What it is |
 | --- | --- |
 | `crates/libtmux-core` | Pure operations, identities, plans, queries and reply decoding |
-| `crates/libtmux-blocking` | The native blocking tmux client |
-| `crates/libtmux-tokio` | The Tokio tmux client and object model |
-| `crates/libtmux` | The shared domain with optional blocking and Tokio clients |
+| `crates/libtmux` | The application crate: the native blocking client (`libtmux::blocking`, default) and the Tokio client (`libtmux::tokio`) as feature-gated modules |
 | `crates/libtmux-macros` | `#[derive(Filterable)]`, for downstream structs |
 | `crates/tmux-mcp` | A Model Context Protocol server over tmux |
 | `crates/tmux-workspace` | A tmuxp-style YAML builder |
@@ -90,9 +88,10 @@ $ just test
 ```
 
 Tests run against real tmux. There are no mocks; a test that would need one is
-usually asking for a design change. `libtmux_tokio::test::TestServer`, behind the
-`test-support` feature, gives each test an isolated socket and deterministic
-cleanup. Tests are functions, not methods on a struct.
+usually asking for a design change. `libtmux::tokio::test::TestServer` and
+`libtmux::blocking::test::TestServer`, behind the `test-support` feature, give
+each test an isolated socket and deterministic cleanup. Tests are functions,
+not methods on a struct.
 
 Every test runs against whatever `tmux` resolves to, unless
 `LIBTMUX_TEST_TMUX` names one:
@@ -142,23 +141,28 @@ These pages are compiled along with them, so their Rust examples are tests:
   `crates/libtmux/src/lib.rs`: that README is the crate documentation.
 - `crates/libtmux-core/README.md`, by the same include in
   `crates/libtmux-core/src/lib.rs`.
-- `crates/libtmux-blocking/README.md`, by the same include in
-  `crates/libtmux-blocking/src/lib.rs`.
-- `crates/libtmux-tokio/README.md`, by the same include in
-  `crates/libtmux-tokio/src/lib.rs`.
-- The three native fixture programs in the client READMEs require `test-support`.
-  The all-features doctest pass runs them with `--include-ignored`. Minimal
-  builds skip those programs. A reader can copy each complete program.
+- `crates/libtmux/docs/blocking.md` and `crates/libtmux/docs/tokio.md`, by the
+  same include at the top of `crates/libtmux/src/blocking/mod.rs` and
+  `crates/libtmux/src/tokio/mod.rs`: each guide is its module's documentation.
+- `crates/libtmux/docs/pane-output.md` is included in the facade documentation
+  when both clients and `control-mode` are enabled. The mixed-client example
+  on the package README compiles in the all-features pass with
+  `--include-ignored`. The staged reader checks compile the raw Markdown
+  with each program's documented feature selection.
+- The three native fixture programs, one in the `libtmux` README and one in
+  each driver guide, require `test-support`. The all-features doctest pass runs
+  them with `--include-ignored`. Minimal builds skip those programs. A reader
+  can copy each complete program.
 - The root `README.md` runs as doctests in the private `readme-tests` package.
 - `crates/tmux-workspace/docs/library.md`, by the same top-of-crate include
   in `crates/tmux-workspace/src/lib.rs`: that page is the library's
   documentation.
 - `crates/tmux-workspace/README.md`, by `Readme` in the same file. It is the
   command's page on crates.io, so it is compiled without being rendered.
-- The facade compiles `crates/libtmux-macros/README.md` with its `derive`
-  feature. Its package includes the README through a symlink. The Tokio
-  integration test `crates/libtmux-tokio/tests/macros_readme.rs` exercises
-  the derive through the Tokio crate name.
+- `libtmux` compiles `crates/libtmux-macros/README.md` with its `derive`
+  feature. Its package includes the README through a symlink. The integration
+  test `crates/libtmux/tests/tokio_integration/macros_readme.rs` exercises the
+  derive through the Tokio module's path.
 
 `crates/tmux-mcp/README.md` has no Rust to compile. Its commands and its JSON
 client configurations are checked instead by `crates/tmux-mcp/tests/docs.rs`,
@@ -256,7 +260,7 @@ held and `fork` failing with `No space left on device` in an unrelated build.
 Run one suite against an installed tmux by naming its executable:
 
 ```console
-$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux cargo test -p libtmux-blocking --all-features
+$ LIBTMUX_TEST_TMUX=/opt/tmux/bin/tmux cargo test -p libtmux --all-features
 ```
 
 The test harness reads `LIBTMUX_TEST_TMUX` first. An empty or
@@ -363,7 +367,7 @@ returning, including when an example cancels the client.
 - A test binary started by hand has not been through Cargo, so none of this
   applies to it. The canary refuses to run there.
 
-`crates/libtmux-tokio/tests/sandbox_canary.rs` asserts that the runner applied: the
+`crates/libtmux/tests/sandbox_canary.rs` asserts that the runner applied: the
 five variables are unset, and `TMUX_TMPDIR` is a directory of this user's that
 is not the committed fallback. It resolves the default socket under the sandbox
 and fails if a server is listening on it; a leftover socket file is not one,
@@ -372,7 +376,7 @@ or `-S`, and requires the server to listen on that default socket; a second run
 points the client elsewhere and requires the same assertion to fail. It then
 runs itself again in the environment of a tmux pane, where it must fail. A
 failure names variables and never their values.
-`crates/libtmux-tokio/tests/sandbox_runner.rs` runs the runner around small commands
+`crates/libtmux/tests/sandbox_runner.rs` runs the runner around small commands
 and has a test for each of its behaviours, among them the leaked server above.
 
 `just doctest-sandbox` runs a real default-socket client, then deliberately
@@ -534,10 +538,11 @@ selected crate features to rustdoc. Exercise the enabled configuration and
 break a reached assertion once to confirm the example runs. Use `no_run`
 when the gate only compiles the example.
 
-**The public surface is recorded.** Each of `libtmux-core`, `libtmux-blocking`,
-`libtmux-tokio` and `libtmux` owns a `docs/public-api.txt` inventory of public
-items, signatures, non-blanket trait implementations and external re-exports.
-`just api` regenerates all four; `just api-check` fails when the tree disagrees.
+**The public surface is recorded.** Each of `libtmux-core` and `libtmux` owns a
+`docs/public-api.txt` inventory of public items, signatures, non-blanket trait
+implementations and external re-exports. The `libtmux` inventory covers the
+root, `libtmux::blocking` and `libtmux::tokio`.
+`just api` regenerates both; `just api-check` fails when the tree disagrees.
 Adding or changing public API means committing the regenerated files, and
 those diffs are the review artefact. A semver gate applies from `0.1.0`
 on. Before it, every version was a prerelease, and `cargo-semver-checks` treats
@@ -549,7 +554,8 @@ recipe runs it yet. For releases before `1.0.0`, mark each API break it reports
 with `**Breaking.**` in the changelog.
 
 **Runtime parity is a separate requirement.** `just api-parity` records the
-grouped comparison of those four baselines in
+grouped comparison of the `libtmux::blocking` and `libtmux::tokio` paths, both
+in the `libtmux` inventory, in
 [`api-parity.md`](../crates/libtmux/docs/api-parity.md) and its JSON companion.
 Review both the raw path differences and the individually verified mappings
 in `scripts/api-parity/mappings.json`; shared Cargo types and runtime adapters
@@ -560,7 +566,7 @@ command proves runtime behaviour equivalence. The maintainer workflow and
 mapping rules are in [`api-parity/README.md`](../scripts/api-parity/README.md).
 
 **Check the example on a type's page.** `just example-coverage-check` reads
-all seven packages' rustdoc JSON files and resolves reexports to their defining
+all five packages' rustdoc JSON files and resolves reexports to their defining
 types. A Rust block may be runnable, compile-only or an expected compiler
 failure. Ignored and non-Rust fences leave the page uncovered. `just
 example-coverage` also lists gaps in nested public modules. Neither command
@@ -580,14 +586,15 @@ comment opens mid-sentence or sits below a non-doc attribute — the shape a
 split leaves when it lands on a sentence boundary. See
 [`WRITING.md`](WRITING.md) for the rule this enforces.
 
-**A Contents list matches its document.** `design.md` and `findings.md` open
-with one, and `just doc-contents` fails when it and the `##` sections disagree
+**A Contents list matches its document.** `design.md`, `tokio-design.md` and
+`findings.md` in `crates/libtmux/docs/` open with one, and `just doc-contents`
+fails when it and the `##` sections disagree
 in title, order or anchor. A section that indexes its `###`
 subsections under its entry, as `design.md`'s longer ones do, is held to them
 the same way.
 
 **The format catalog is measured against tmux's own source.**
-`crates/libtmux-tokio/docs/format-coverage.txt` records every format name tmux
+`crates/libtmux/docs/format-coverage.txt` records every format name tmux
 publishes and what this crate does about it: `catalogued`, `missing: <scope>`,
 or `excluded: <reason>`. The catalog itself is the table in
 `crates/libtmux-core/src/formats/catalog.rs`.
@@ -672,6 +679,20 @@ passing cases. After a toolchain bump, `just macros-ui-bless` rewrites their
   git sources are denied.
 - `libtmux` must not require proc macros. Its own `Filterable` impls are
   hand-written; the derive is for downstream structs only.
+- The `blocking` feature keeps Tokio out of its normal dependency graph. Name
+  Tokio's features on the optional `tokio` dependency itself; a
+  `tokio?/feature` forward records Tokio in a blocking caller's lockfile.
+
+This command must list no `tokio`:
+
+```console
+$ cargo tree \
+    --locked \
+    -e normal \
+    -p libtmux \
+    --no-default-features \
+    --features blocking
+```
 
 ## API conventions
 
@@ -744,23 +765,21 @@ dependencies from crates.io at publish time. For `workspace@v<version>`,
 `release.yml` validates the tag and dependency versions first, runs
 `verify.yml` once on the exact commit, stages and checksum-checks every `.crate`
 archive, publishes unpublished crates leaves-first (`libtmux-macros`,
-`libtmux-core`, `libtmux-blocking`, `libtmux-tokio`, `libtmux`,
-`tmux-workspace`, `tmux-mcp`) while waiting for crates.io index visibility
-between dependents, creates missing per-crate tags, and attaches archives to
-each crate's GitHub release. Single-crate tags fail fast in `plan` if a required
-workspace dependency version is absent from crates.io. Reruns are idempotent:
-already-published versions with matching SHA-256 checksums skip `cargo publish`
-without failing.
+`libtmux-core`, `libtmux`, `tmux-workspace`, `tmux-mcp`) while waiting for
+crates.io index visibility between dependents, creates missing per-crate tags,
+and attaches archives to each crate's GitHub release. Single-crate tags fail
+fast in `plan` if a required workspace dependency version is absent from
+crates.io. Reruns are idempotent: already-published versions with matching
+SHA-256 checksums skip `cargo publish` without failing.
 
 Stable releases use `MAJOR.MINOR.PATCH`. Use a SemVer suffix such as
 `-alpha.1` when the maintainer requests a prerelease.
 
-1. Bump `[workspace.package] version` and the exact `libtmux-core`,
-   `libtmux-blocking`, `libtmux-tokio`, `libtmux` and `libtmux-macros`
-   requirements in `[workspace.dependencies]` together — they use the same
-   number. A published crate whose dependency points at the previous version
-   will not resolve. `tmux-mcp` carries its own version and may move with the
-   workspace or separately.
+1. Bump `[workspace.package] version` and the exact `libtmux-core`, `libtmux`
+   and `libtmux-macros` requirements in `[workspace.dependencies]` together —
+   they use the same number. A published crate whose dependency points at the
+   previous version will not resolve. `tmux-mcp` carries its own version and
+   may move with the workspace or separately.
 2. Update install commands and dependency examples in READMEs and shipped
    guides. Specify prerelease versions explicitly. `just package` checks the
    versions in packaged documentation.

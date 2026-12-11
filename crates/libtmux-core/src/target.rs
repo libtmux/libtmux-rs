@@ -32,7 +32,7 @@ pub struct IdParseError {
 impl IdParseError {
     /// Construct an ID decoder error for the expected scope.
     ///
-    /// This is shared implementation support for the driver crates.
+    /// This is shared implementation support for the `libtmux` drivers.
     #[doc(hidden)]
     #[must_use]
     pub const fn new(expected_sigil: char) -> Self {
@@ -373,7 +373,7 @@ impl ServerGeneration {
     ///
     /// Drivers must validate that the timestamp is representable before
     /// constructing an observed generation. This is shared implementation
-    /// support for the driver crates.
+    /// support for the `libtmux` drivers.
     #[doc(hidden)]
     #[must_use]
     pub const fn from_raw(pid: u32, start_time: i64) -> Self {
@@ -382,7 +382,7 @@ impl ServerGeneration {
 
     /// Return the whole-second Unix timestamp used by a tmux generation guard.
     ///
-    /// This is shared implementation support for the driver crates.
+    /// This is shared implementation support for the `libtmux` drivers.
     #[doc(hidden)]
     #[must_use]
     pub const fn unix_start_time(self) -> i64 {
@@ -468,7 +468,7 @@ impl ServerIdentity {
 
     /// Borrow the captured socket path for driver dispatch.
     ///
-    /// This is shared implementation support for the driver crates.
+    /// This is shared implementation support for the `libtmux` drivers.
     #[doc(hidden)]
     #[must_use]
     pub fn socket_path(&self) -> &Path {
@@ -685,7 +685,7 @@ impl TmuxArg {
 
     /// Consume the argument without escaping its prepared bytes again.
     ///
-    /// This is shared implementation support for the driver crates.
+    /// This is shared implementation support for the `libtmux` drivers.
     #[doc(hidden)]
     #[must_use]
     pub fn into_os_string(self) -> OsString {

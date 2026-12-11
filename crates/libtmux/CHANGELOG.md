@@ -16,6 +16,59 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `libtmux::Server` is the blocking client's server, the same type as
+  `libtmux::blocking::Server`, so a first script needs `use libtmux::Server;`.
+  A build with `default-features = false` and `tokio` has no root `Server`;
+  import `libtmux::tokio::Server` there.
+- `libtmux::tokio::Server::at(socket)` builds a Tokio client from a socket
+  path with the builder defaults: a 30-second request deadline, 32 MiB of
+  stdout and 1 MiB of stderr per command. It returns `libtmux::Error`.
+- `ServerConfig::at(socket)` and `ServerConfig::named(name)` collect a socket,
+  executable and budgets once. `blocking()` and `tokio()` build either client
+  from them, and a `PaneKey` or receipt from one client reaches the other. The
+  type exists when `blocking` or `tokio` is on.
+- The crate root re-exports the shared values both clients accept: keys,
+  receipts, snapshots, `NewSession`, `PaneWait`, `CaptureOptions`, the limits
+  and the error kinds. `use libtmux::{NewSession, PaneWait};` needs no driver
+  path.
+- The `first_script`, `first_service`, `stream_output` and
+  `stream_output_tokio` examples list sessions, create one with cleanup and
+  read a pane in each client. The stream examples need `control-mode` and tmux
+  3.7 or newer.
+
+### Changed
+
+- **Breaking.** `libtmux` contains both native clients as `libtmux::blocking`
+  (feature `blocking`, on by default) and `libtmux::tokio` (feature `tokio`).
+  It no longer depends on `libtmux-blocking` or `libtmux-tokio`, whose last
+  release is 0.2.0. Depend on `libtmux` where you depended on
+  `libtmux-blocking`, and on `libtmux` with `default-features = false` and the
+  features `tokio` and `query` where you depended on `libtmux-tokio`. Replace
+  `libtmux_blocking::X` with `libtmux::blocking::X`, `libtmux_tokio::X` with
+  `libtmux::tokio::X`, and a shared value imported from `libtmux_core` with
+  `libtmux::X`. The
+  [migration guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md#move-from-020-to-one-application-crate)
+  has each replacement with its code.
+- **Breaking.** `libtmux::blocking::Server::at` returns `libtmux::Error` where
+  it returned `std::io::Error`, starts from the 30-second builder deadline
+  where it gave each request five seconds, waits for a free dispatch slot
+  until that deadline where it returned `Error::Overloaded` at once, and joins
+  a relative path to the working directory where it refused one. Name
+  `libtmux::Error` in a return type that named `std::io::Error`, or map it with
+  `std::io::Error::other`. To keep the old deadline, call
+  `Server::builder().socket_path(path).default_timeout(Duration::from_secs(5)).build()?`.
+- **Breaking.** Build blocking `RequestOptions` from `RequestOptions::default()`
+  with `cancellation`, `timeout`, `max_stdout_bytes` and `max_stderr_bytes`
+  setters. Unset limits inherit the server's deadline and per-pipe budgets.
+  (#307)
+
+### Fixed
+
+- Tokio shutdown releases a cancelled parked subprocess's permit after
+  reaping it and before reporting completion.
+
 ## 0.2.0 - 2026-12-06
 
 ### Fixed

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use libtmux_tokio::{Error, Pane, TmuxText};
+use libtmux::tokio::{Error, Pane, TmuxText};
 use tokio::sync::{mpsc, oneshot};
 
 use super::hold;
@@ -111,7 +111,7 @@ impl Tail {
                             match chunk {
                                 Some(Ok(chunk)) => hold(&ring).push(&chunk),
                                 Some(Err(Error::ControlGap { .. })) => hold(&ring).gap(),
-                                Some(Err(Error::PaneOutputEnded { cause: libtmux_tokio::control::PaneOutputEnd::PaneGone })) => {
+                                Some(Err(Error::PaneOutputEnded { cause: libtmux::tokio::control::PaneOutputEnd::PaneGone })) => {
                                     hold(&ring).closed = true;
                                     break;
                                 }

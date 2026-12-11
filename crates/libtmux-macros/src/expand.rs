@@ -74,12 +74,7 @@ fn resolve_core_path(
     if let Some(path) = override_path {
         return Ok(quote!(#path));
     }
-    let defaults = [
-        "libtmux-core",
-        "libtmux-blocking",
-        "libtmux-tokio",
-        "libtmux",
-    ];
+    let defaults = ["libtmux-core", "libtmux"];
     let providers = provider
         .as_ref()
         .map_or(defaults.as_slice(), std::slice::from_ref);

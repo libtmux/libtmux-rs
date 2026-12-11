@@ -17,10 +17,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[3]
 
 CRATES = (
     "libtmux",
-    "libtmux-blocking",
     "libtmux-core",
     "libtmux-macros",
-    "libtmux-tokio",
     "tmux-mcp",
     "tmux-workspace",
 )
@@ -110,7 +108,7 @@ def test_trunk_link_must_point_to_the_crates_own_changelog(root: pathlib.Path, l
     readme.write_text(f"```markdown\n{link.format(url=url)}\n```\n")
     assert problems(root) == ["crates/libtmux-core/README.md does not link CHANGELOG.md"]
 
-    readme.write_text(link.format(url=url.replace("/libtmux-core/", "/libtmux-tokio/")))
+    readme.write_text(link.format(url=url.replace("/libtmux-core/", "/libtmux/")))
     assert problems(root) == ["crates/libtmux-core/README.md does not link CHANGELOG.md"]
 
 

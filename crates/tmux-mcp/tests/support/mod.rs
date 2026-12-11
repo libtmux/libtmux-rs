@@ -4,8 +4,8 @@
 
 use std::time::Duration;
 
-use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Command, ReleaseVersion, Server, TmuxVersion};
+use libtmux::tokio::test::TestServer;
+use libtmux::tokio::{Command, ReleaseVersion, Server, TmuxVersion};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::{ServiceExt as _, serve_server};
@@ -23,7 +23,10 @@ pub(crate) fn json<T: serde::Serialize>(answer: Json<T>) -> Value {
 }
 
 /// Copy the exact placement from the public listing for a known fixture link.
-pub(crate) async fn listed_window_link(tools: &TmuxTools, window: &libtmux_tokio::Window) -> Value {
+pub(crate) async fn listed_window_link(
+    tools: &TmuxTools,
+    window: &libtmux::tokio::Window,
+) -> Value {
     let listed = json(tools.list_windows().await.expect("window links list"));
     listed["windows"]
         .as_array()
@@ -135,7 +138,7 @@ pub(crate) async fn supports(server: &Server, needs: &ReleaseVersion) -> bool {
 pub(crate) async fn supports_control(server: &Server) -> bool {
     daemon_version(server)
         .await
-        .has_behavior(&libtmux_tokio::since::CONTROL_ACQUISITION)
+        .has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION)
 }
 
 pub(crate) async fn feature_fixture(

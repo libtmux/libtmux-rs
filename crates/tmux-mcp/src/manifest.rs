@@ -291,7 +291,7 @@ impl ReportTool {
 /// # Examples
 ///
 /// ```
-/// use libtmux_tokio::Server;
+/// use libtmux::tokio::Server;
 /// use tmux_mcp::{CapabilityReport, Selection, TmuxTools};
 ///
 /// let tools = TmuxTools::builder(Server::new()?)
@@ -452,7 +452,7 @@ pub(crate) fn resolve(
         report: CapabilityReport {
             schema_version: 2,
             frozen: true,
-            minimum_tmux_version: libtmux_tokio::TmuxVersion::MIN_SUPPORTED.to_string(),
+            minimum_tmux_version: libtmux::tokio::TmuxVersion::MIN_SUPPORTED.to_string(),
             boundary: BoundaryReport {
                 one_socket_per_process: true,
                 per_call_socket_selection: false,

@@ -10,7 +10,7 @@
 //! $ cargo run --example refused
 //! ```
 
-use libtmux_tokio::Server;
+use libtmux::tokio::Server;
 use rmcp::ServiceExt as _;
 use rmcp::model::CallToolRequestParams;
 use serde_json::json;

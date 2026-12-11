@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import tarfile
 import tomllib
 from pathlib import Path
@@ -122,27 +123,94 @@ def test_blocking_reader_refuses_an_ambiguous_readme_program(tmp_path: Path, dam
         clients.readme_program(tmp_path, "blocking")
 
 
+def test_clipboard_readers_use_the_printed_features_and_complete_source() -> None:
+    readers = list(clients.clipboard_lanes(clients.ROOT / "crates/libtmux"))
+    assert {reader.name: reader.features for reader in readers} == {
+        "clipboard-first-service": ("tokio",),
+        "clipboard-mixed": ("blocking", "tokio"),
+        "clipboard-stream-output": ("blocking", "control-mode"),
+        "clipboard-stream-output-tokio": ("tokio", "control-mode"),
+    }
+    assert all(not reader.default_features for reader in readers)
+
+
+def test_clipboard_reader_rejects_hidden_lines(tmp_path: Path) -> None:
+    (tmp_path / "README.md").write_text(
+        "<!-- mixed-example -->\n\n"
+        '```toml\n[dependencies]\nlibtmux = "0.2.0"\n```\n\n'
+        "```rust,no_run,ignore\n# mod mixed {\nfn main() {}\n# }\n```\n"
+        "<!-- /mixed-example -->\n"
+    )
+    assert clients.rustdoc_program(tmp_path, "mixed") == "fn main() {}\n"
+    with pytest.raises(ValueError, match="complete Rust program"):
+        clients.clipboard_program(tmp_path, "mixed", "README.md")
+
+
+@pytest.mark.parametrize(
+    ("document", "guide_prefix"),
+    [
+        ("README.md", "crates/libtmux/docs/"),
+        (
+            "crates/libtmux/README.md",
+            "https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/",
+        ),
+    ],
+)
+def test_readme_client_guide_links_resolve(document: str, guide_prefix: str) -> None:
+    page = clients.ROOT / document
+    text = page.read_text()
+    for label, target in (
+        ("Blocking guide", "blocking.md"),
+        ("Tokio guide", "tokio.md#quick-start"),
+        ("Pane output guide", "pane-output.md"),
+    ):
+        [(link, reference)] = re.findall(rf"\[{label}\](?:\(([^)]+)\)|\[([^]]+)\])", text)
+        if reference:
+            [link] = re.findall(rf"^\[{re.escape(reference)}\]: (\S+)$", text, re.MULTILINE)
+        assert link == guide_prefix + target
+        file, _, anchor = target.partition("#")
+        guide = clients.ROOT / "crates/libtmux/docs" / file
+        headings = re.findall(r"^#+ (.*)$", guide.read_text(), re.MULTILINE)
+        assert not anchor or anchor in {heading.lower().replace(" ", "-") for heading in headings}
+
+
+@pytest.mark.parametrize(("document", "heading"), clients.FIXTURE_PAGES)
+def test_each_fixture_page_has_one_manifest_and_one_program(document: str, heading: str) -> None:
+    page = (clients.ROOT / "crates/libtmux" / document).read_text()
+    manifest, source = clients.fixture_reader(page, heading)
+    assert tomllib.loads(manifest)
+    assert "fn main" in source
+
+
+def test_a_fixture_page_without_its_section_is_refused() -> None:
+    with pytest.raises(ValueError):
+        clients.fixture_reader("## Elsewhere\n\n```toml\n```\n", "Isolate a native test")
+
+
 def test_archived_guides_preserve_reader_setup_and_source(tmp_path: Path) -> None:
     crate = tmp_path / "archive"
     examples = crate / "examples"
-    (examples / "api").mkdir(parents=True)
+    (examples / "api-tokio").mkdir(parents=True)
     source = b'fn main() { println!("compiled guide"); }\n'
     (examples / "api_read.rs").write_bytes(source)
-    (examples / "api/consumer.toml").write_text(
-        '[dependencies]\nlibtmux-tokio = { path = "checkout", features = ["query"] }\n'
+    (examples / "api-tokio/consumer.toml").write_text(
+        '[dependencies]\nlibtmux = { path = "checkout", features = ["tokio", "query"] }\n'
     )
-    manifest = examples / "api/manifest.json"
+    manifest = examples / "api-tokio/manifest.json"
     entry = {
         "id": "rust-read",
         "cargoExample": "api_read",
-        "sourceFile": "crates/libtmux-tokio/examples/api_read.rs",
+        "sourceFile": "crates/libtmux/examples/api_read.rs",
     }
-    staged = {"libtmux-tokio": crate}
+    staged = {"libtmux": crate}
     manifest.write_text(json.dumps({"examples": [entry]}))
     project = tmp_path / "reader"
     programs = clients.prepare_guide_readers(project, staged)
     package = tomllib.loads((project / "Cargo.toml").read_text())
-    assert package["dependencies"]["libtmux-tokio"] == {"path": str(crate), "features": ["query"]}
+    assert package["dependencies"]["libtmux"] == {
+        "path": str(crate),
+        "features": ["tokio", "query"],
+    }
     assert programs["api_read"][0].read_bytes() == source
 
     manifest.write_text(json.dumps({"examples": [{**entry, "sourceFile": "crates/other.rs"}]}))
@@ -168,14 +236,16 @@ def test_workspace_readers_use_the_dependencies_declared_on_their_page(
     workspace = tomllib.loads((clients.ROOT / "Cargo.toml").read_text())
     raw = workspace["workspace"]["package"]["version"]
     version = f"={raw}" if "-" in raw else raw
-    assert set(declared) == {"tmux-workspace", "libtmux-tokio"} | (
-        {"tokio"} if uses_runtime else set()
-    )
+    assert set(declared) == {"tmux-workspace", "libtmux"} | ({"tokio"} if uses_runtime else set())
     assert declared["tmux-workspace"] == {
         "version": version,
         "default-features": False,
     }
-    assert declared["libtmux-tokio"] == version
+    assert declared["libtmux"] == {
+        "version": version,
+        "default-features": False,
+        "features": ["tokio"],
+    }
     if uses_runtime:
         assert declared["tokio"] == {"version": "1", "features": ["rt-multi-thread", "macros"]}
     assert package["patch"]["crates-io"] == {
@@ -198,7 +268,7 @@ def test_workspace_reader_preparation_preserves_missing_dependencies(tmp_path: P
     )
     (crate / "README.md").write_text(
         f"```toml\n{dependencies}```\n"
-        "```rust\nuse libtmux_tokio::test::TestServer;\nfn main() {}\n```\n"
+        "```rust\nuse libtmux::tokio::test::TestServer;\nfn main() {}\n```\n"
     )
     project = tmp_path / "consumer"
     clients.prepare_workspace_readers(project, {"tmux-workspace": crate}, "README.md")
@@ -220,16 +290,15 @@ def test_native_dependency_identity_requires_the_selected_archive(tmp_path: Path
         clients.check_dependency_tree([row, "tokio v1.52.0"], staged, expect_tokio=False)
 
 
-@pytest.mark.parametrize("owner", ["libtmux", "libtmux-tokio"])
+@pytest.mark.parametrize("owner", ["libtmux", "libtmux-core"])
 def test_public_reader_features_exclude_the_external_fixture(owner: str) -> None:
     rows = [
-        "libtmux-core v0.1.2 (/staged/core)\t",
+        "libtmux-core v0.1.2 (/staged/core)\tquery",
         "libtmux v0.1.2 (/staged/facade)\tblocking,tokio",
-        "libtmux-tokio v0.1.2 (/staged/tokio)\tquery",
     ]
     enabled = clients.check_reader_features(rows)
     assert enabled["libtmux"] == ["blocking", "tokio"]
-    assert enabled["libtmux-tokio"] == ["query"]
+    assert enabled["libtmux-core"] == ["query"]
     mutated = [row + ",test-support" if row.startswith(owner + " v") else row for row in rows]
     with pytest.raises(ValueError, match="fixture feature"):
         clients.check_reader_features(mutated)
@@ -496,17 +565,18 @@ def test_install_preserves_external_lockfile_checksums_and_versions() -> None:
             )
 
 
-def test_native_workflow_binds_the_readme_to_the_shipped_program(tmp_path: Path) -> None:
-    crate = tmp_path / "libtmux-blocking"
+def test_native_workflow_binds_the_guide_to_the_shipped_program(tmp_path: Path) -> None:
+    crate = tmp_path / "libtmux"
     (crate / "examples").mkdir(parents=True)
+    (crate / "docs").mkdir()
     source = 'fn main() { println!("native workflow"); }\n'
     (crate / "examples/native_workflow.rs").write_text(source)
-    (crate / "README.md").write_text(
+    (crate / "docs/blocking.md").write_text(
         "<!-- native-workflow-example -->\n```rust,no_run\n"
         + source
         + "```\n<!-- /native-workflow-example -->\n"
     )
     assert clients.native_workflow_program(crate) == source
     (crate / "examples/native_workflow.rs").write_text(source.replace("native workflow", "changed"))
-    with pytest.raises(ValueError, match="README and example source differ"):
+    with pytest.raises(ValueError, match="example source differ"):
         clients.native_workflow_program(crate)

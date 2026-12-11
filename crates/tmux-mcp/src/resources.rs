@@ -58,7 +58,7 @@ pub fn templates() -> ListResourceTemplatesResult {
 /// tmux connection:
 ///
 /// ```
-/// use libtmux_tokio::Server;
+/// use libtmux::tokio::Server;
 /// use tmux_mcp::{Selection, TmuxTools, resources};
 ///
 /// let tools = TmuxTools::builder(Server::new()?)

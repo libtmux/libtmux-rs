@@ -9,8 +9,6 @@ crate is in that crate's changelog:
 
 - [`libtmux`](crates/libtmux/CHANGELOG.md)
 - [`libtmux-core`](crates/libtmux-core/CHANGELOG.md)
-- [`libtmux-blocking`](crates/libtmux-blocking/CHANGELOG.md)
-- [`libtmux-tokio`](crates/libtmux-tokio/CHANGELOG.md)
 - [`libtmux-macros`](crates/libtmux-macros/CHANGELOG.md)
 - [`tmux-workspace`](crates/tmux-workspace/CHANGELOG.md)
 - [`tmux-mcp`](crates/tmux-mcp/CHANGELOG.md)
@@ -18,11 +16,37 @@ crate is in that crate's changelog:
 Crates are versioned together except `tmux-mcp`, which moves at its own pace
 because its dependencies need a newer compiler than the libraries do.
 
+`libtmux-blocking` and `libtmux-tokio` are retired and their changelogs left
+with their directories. Read their history at the final 0.2.0 tags:
+[`libtmux-blocking`][blocking-tag] and [`libtmux-tokio`][tokio-tag].
+
 Releases are numbered `0.2.N`, and each release increments `N`. Any release
 may change or remove exported identifiers. The changelog marks each break.
 Pin an exact version to avoid one.
 
 ## Unreleased
+
+Five crates are published from this release, down from seven:
+`libtmux-macros`, `libtmux-core`, `libtmux`, `tmux-workspace` and `tmux-mcp`.
+The native blocking and Tokio clients are modules of `libtmux`.
+
+### Changed
+
+- **Breaking.** `libtmux-blocking` and `libtmux-tokio` are retired, and 0.2.0
+  is the last release of each. Depend on `libtmux` instead: its default
+  features provide `libtmux::blocking`, and the `tokio` feature adds
+  `libtmux::tokio`. Replace `libtmux_blocking::X` with `libtmux::blocking::X`
+  and `libtmux_tokio::X` with `libtmux::tokio::X`. The
+  [migration guide](crates/libtmux/docs/migration.md#move-from-020-to-one-application-crate)
+  lists each dependency, import and signature change with its code.
+- The release order is `libtmux-macros`, `libtmux-core`, `libtmux`,
+  `tmux-workspace`, then `tmux-mcp`. It has two fewer steps than before.
+- The repository README and the `libtmux` README show one install,
+  `cargo add libtmux`, with a first script, a Tokio service and a mixed
+  application that builds both clients from one `ServerConfig`. The two driver
+  guides are the module documentation of `libtmux::blocking` and
+  `libtmux::tokio`, at `crates/libtmux/docs/blocking.md` and
+  `crates/libtmux/docs/tokio.md`.
 
 ## 0.2.0 - 2026-12-06
 
@@ -572,3 +596,6 @@ No entries that span crates.
 First published alphas. These predate this repository, which was extracted from
 the Python libtmux repository without its history, so their changes are not
 itemized here.
+
+[blocking-tag]: https://github.com/libtmux/libtmux-rs/blob/libtmux-blocking@v0.2.0/crates/libtmux-blocking/CHANGELOG.md
+[tokio-tag]: https://github.com/libtmux/libtmux-rs/blob/libtmux-tokio@v0.2.0/crates/libtmux-tokio/CHANGELOG.md

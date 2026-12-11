@@ -4,9 +4,9 @@
 // in-test exemptions, and these files have them.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use libtmux_tokio::plan::Planner;
-use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{Pane, TmuxText};
+use libtmux::tokio::plan::Planner;
+use libtmux::tokio::test::TestServer;
+use libtmux::tokio::{Pane, TmuxText};
 use tmux_workspace::{
     BuildError, ConfigError, PaneConfig, ShellCommand, Workspace, WorkspaceBuilder,
 };
@@ -62,7 +62,7 @@ fn text_optional(value: Option<&TmuxText>) -> String {
 async fn assert_foreground_command(mut pane: Pane, expected: &str) {
     use std::time::Duration;
 
-    use libtmux_tokio::test::retry_until;
+    use libtmux::tokio::test::retry_until;
 
     // tmux acknowledges pane creation before the shell execs its command.
     let settled = retry_until(Duration::from_secs(10), async || {
@@ -274,10 +274,7 @@ async fn an_unconfirmed_build_does_not_adopt_an_existing_session() {
         panic!("a missing receipt must preserve its creation uncertainty: {message}");
     };
     assert_eq!(name, "taken");
-    assert_eq!(
-        source.operation_effect(),
-        Some(libtmux_core::Effect::Unknown)
-    );
+    assert_eq!(source.operation_effect(), Some(libtmux::Effect::Unknown));
     assert!(source.creation_receipt().is_none());
     assert!(!source.is_transient());
     assert!(message.contains("taken") && message.contains("inspect the server"));
@@ -306,7 +303,7 @@ async fn layout_preflight_on_a_closed_executor_preserves_its_original_error() {
         panic!("pre-dispatch rejection must retain its phase: {error}");
     };
     assert!(
-        matches!(&error, libtmux_tokio::Error::ExecutorShutdown { .. }),
+        matches!(&error, libtmux::tokio::Error::ExecutorShutdown { .. }),
         "layout validation fails before a typed creation starts: {error:?}"
     );
     assert_eq!(error.operation_effect(), None);
@@ -332,16 +329,16 @@ async fn failed_lookup_after_a_completed_build_is_a_partial_effect() {
     let BuildError::Tmux(error) = error else {
         panic!("lookup failure must remain a libtmux error");
     };
-    assert_eq!(error.kind(), libtmux_tokio::ErrorKind::PartialEffect);
+    assert_eq!(error.kind(), libtmux::tokio::ErrorKind::PartialEffect);
 
-    let libtmux_tokio::Error::AfterEffect {
+    let libtmux::tokio::Error::AfterEffect {
         operation, source, ..
     } = error
     else {
         panic!("the post-build lookup must identify its committed boundary");
     };
     assert_eq!(operation, "workspace-build");
-    assert_eq!(source.kind(), libtmux_tokio::ErrorKind::ServerGone);
+    assert_eq!(source.kind(), libtmux::tokio::ErrorKind::ServerGone);
 
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
@@ -368,14 +365,14 @@ windows: []
     let BuildError::Tmux(error) = error else {
         panic!("a refusal after creation must remain a libtmux error");
     };
-    assert_eq!(error.kind(), libtmux_tokio::ErrorKind::PartialEffect);
+    assert_eq!(error.kind(), libtmux::tokio::ErrorKind::PartialEffect);
     assert!(matches!(
         error,
-        libtmux_tokio::Error::AfterEffect {
+        libtmux::tokio::Error::AfterEffect {
             operation: "workspace-build",
             source,
             ..
-        } if source.kind() == libtmux_tokio::ErrorKind::Refused
+        } if source.kind() == libtmux::tokio::ErrorKind::Refused
     ));
     assert!(
         server
@@ -436,7 +433,7 @@ async fn build_or_cleanup_keeps_the_build_and_cleanup_failures() {
     };
     assert!(matches!(*build, BuildError::Tmux(_)), "{build:?}");
     assert!(
-        cleanup.is_object_gone() || cleanup.kind() == libtmux_tokio::ErrorKind::Refused,
+        cleanup.is_object_gone() || cleanup.kind() == libtmux::tokio::ErrorKind::Refused,
         "{cleanup:?}"
     );
     let sessions = server.sessions().await.unwrap();
@@ -604,7 +601,7 @@ windows:
     // across more than one row of an 80-column pane.
     let marker = format!("got:{value}:end");
     let printed =
-        libtmux_tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
+        libtmux::tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
             pane.capture().await.is_ok_and(|lines| {
                 lines
                     .iter()
@@ -646,7 +643,7 @@ windows:
 
     let marker = format!("got:{value}:end");
     let printed =
-        libtmux_tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
+        libtmux::tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
             pane.capture().await.is_ok_and(|lines| {
                 lines
                     .iter()
@@ -712,7 +709,7 @@ windows:
         "third:window:inherited:end",
     ] {
         let printed =
-            libtmux_tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
+            libtmux::tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
                 for pane in &panes {
                     if pane.capture().await.is_ok_and(|lines| {
                         lines
@@ -944,11 +941,11 @@ windows:
 
     assert!(matches!(
         session.environment("LIBTMUX_WORKSPACE").await.expect("read"),
-        Some(libtmux_tokio::EnvironmentEntry::Set(value)) if value.as_bytes() == b"applied",
+        Some(libtmux::tokio::EnvironmentEntry::Set(value)) if value.as_bytes() == b"applied",
     ));
     assert_eq!(
         session.typed_option("base-index").await.expect("read"),
-        Some(libtmux_tokio::OptionValue::Number(3)),
+        Some(libtmux::tokio::OptionValue::Number(3)),
     );
 
     let window = session
@@ -960,7 +957,7 @@ windows:
         .expect("one window");
     assert_eq!(
         window.typed_option("main-pane-width").await.expect("read"),
-        Some(libtmux_tokio::OptionValue::from("42")),
+        Some(libtmux::tokio::OptionValue::from("42")),
     );
 
     guard.shutdown().await.expect("tmux fixture shuts down");
@@ -1115,7 +1112,7 @@ windows:
 
     // Typed commands start once each shell reads them.
     let settled =
-        libtmux_tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
+        libtmux::tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
             let panes = built.panes().await.unwrap_or_default();
             panes.len() == 3
                 && panes.iter().skip(1).all(|pane| {
@@ -1280,10 +1277,10 @@ windows:
 /// Callers point `default-command` at `cat`, so a pane shows exactly what was
 /// typed into it: a command kept out of history is the line that starts with
 /// a space.
-async fn typed_line(session: &libtmux_tokio::Session, text: &str) -> String {
+async fn typed_line(session: &libtmux::tokio::Session, text: &str) -> String {
     let mut seen = None;
     let settled =
-        libtmux_tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
+        libtmux::tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
             for pane in session.panes().await.unwrap_or_default() {
                 seen = pane.capture().await.ok().and_then(|lines| {
                     lines
@@ -1351,8 +1348,8 @@ async fn commands_stay_out_of_history_unless_the_file_says_otherwise() {
 }
 
 /// Whether some pane of `session` shows `text`, waiting for it to.
-async fn shows(session: &libtmux_tokio::Session, text: &str) -> bool {
-    libtmux_tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
+async fn shows(session: &libtmux::tokio::Session, text: &str) -> bool {
+    libtmux::tokio::test::retry_until(std::time::Duration::from_secs(30), async || {
         for pane in session.panes().await.unwrap_or_default() {
             if pane.capture().await.is_ok_and(|lines| {
                 lines
@@ -1714,7 +1711,7 @@ windows:
 }
 
 /// The first pane of each window starts where the file says.
-async fn first_pane_directories(session: &libtmux_tokio::Session) -> Vec<String> {
+async fn first_pane_directories(session: &libtmux::tokio::Session) -> Vec<String> {
     let mut directories = Vec::new();
     for window in session.windows().await.expect("windows list") {
         let panes = window.panes().await.expect("panes list");
@@ -1875,7 +1872,7 @@ fn an_error_names_the_line_and_column_to_fix() {
 async fn sleeps_pause_the_build_between_commands() {
     use std::time::{Duration, Instant};
 
-    use libtmux_tokio::plan::Op;
+    use libtmux::tokio::plan::Op;
 
     let workspace = Workspace::from_yaml(
         "
@@ -1939,7 +1936,7 @@ windows:
 async fn freeze_omits_shell_command_for_the_default_shell_and_lists_others() {
     // The default shell round-trips with shell_command omitted; emitting
     // it would reload the shell as an explicit command inside itself.
-    use libtmux_tokio::SplitDirection;
+    use libtmux::tokio::SplitDirection;
 
     let guard = TestServer::new().await.expect("tmux starts");
     let session = guard.session("freeze-shell").await.expect("session starts");
@@ -1955,7 +1952,7 @@ async fn freeze_omits_shell_command_for_the_default_shell_and_lists_others() {
     other.send_line("sleep 300").await.expect("type command");
 
     let settled =
-        libtmux_tokio::test::retry_until(std::time::Duration::from_secs(10), async || {
+        libtmux::tokio::test::retry_until(std::time::Duration::from_secs(10), async || {
             let Ok(refreshed) = other.refreshed().await else {
                 return false;
             };
@@ -2031,7 +2028,7 @@ windows:
         .enumerate()
     {
         let seen =
-            libtmux_tokio::test::retry_until(std::time::Duration::from_secs(15), async || {
+            libtmux::tokio::test::retry_until(std::time::Duration::from_secs(15), async || {
                 pane.capture().await.is_ok_and(|lines| {
                     lines
                         .iter()
@@ -2066,7 +2063,7 @@ async fn freeze_recognizes_a_default_shell_whose_running_name_differs() {
 
     let pane = session.panes().await.expect("panes").remove(0);
     let settled =
-        libtmux_tokio::test::retry_until(std::time::Duration::from_secs(10), async || {
+        libtmux::tokio::test::retry_until(std::time::Duration::from_secs(10), async || {
             let Ok(refreshed) = pane.refreshed().await else {
                 return false;
             };

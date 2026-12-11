@@ -17,9 +17,9 @@ repository = "https://github.com/libtmux/libtmux-rs"
 # version lives here so a bump is one edit rather than one per crate.
 [workspace.dependencies]
 jsonschema = { version = "=0.61.2", default-features = false }
-libtmux = { path = "crates/libtmux", version = "=0.2.0" }
-libtmux-blocking = { path = "crates/libtmux-blocking", version = "=0.2.0", default-features = false }
-libtmux-tokio = { path = "crates/libtmux-tokio", version = "=0.2.0", default-features = false }
+# Default features off, so a member chooses its client: a workspace
+# dependency that leaves them on cannot be narrowed by `default-features`.
+libtmux = { path = "crates/libtmux", version = "=0.2.0", default-features = false }
 libtmux-core = { path = "crates/libtmux-core", version = "=0.2.0" }
 # Exact, not caret. The derive expands to paths into a hidden core surface, so
 # a macro from one release paired with a core from another is not a

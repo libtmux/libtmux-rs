@@ -6,7 +6,7 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use libtmux_tokio::Server;
+use libtmux::tokio::Server;
 use rmcp::model::ErrorData;
 use serde::{Deserialize, Serialize};
 
@@ -122,7 +122,7 @@ impl Toolset {
 /// # Examples
 ///
 /// ```
-/// use libtmux_tokio::Server;
+/// use libtmux::tokio::Server;
 /// use tmux_mcp::{Selection, TmuxTools, Toolset};
 ///
 /// let selection = Selection::parse(Some("inspect"), Some("send_keys"), Some("send_keys"))?;
@@ -394,7 +394,7 @@ fn connection_report(
 /// # Examples
 ///
 /// ```
-/// use libtmux_tokio::Server;
+/// use libtmux::tokio::Server;
 /// use tmux_mcp::{Selection, TmuxTools};
 ///
 /// let tools = TmuxTools::builder(Server::new()?)

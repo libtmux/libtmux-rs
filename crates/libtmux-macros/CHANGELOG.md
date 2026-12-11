@@ -16,6 +16,13 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Removed
+
+- `#[derive(Filterable)]` no longer looks for the retired `libtmux-blocking`
+  and `libtmux-tokio` packages. It resolves `libtmux-core` or `libtmux`, and
+  `libtmux::Filterable` serves the `blocking` and `tokio` namespaces too. The
+  hidden `BlockingFilterable` and `TokioFilterable` derives are removed.
+
 ## 0.2.0 - 2026-12-06
 
 ### Fixed

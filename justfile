@@ -18,16 +18,19 @@ test *args:
 # behind a feature it does not declare is invisible to every gate -- which is
 # how two of them survived, one since the tree was imported.
 #
-# Minimal core and facade builds, then each client's default features with its
-# fixture, cover the configurations a contributor uses. A doctest needing the
-# fixture enables `test-support`; other optional features remain off.
+# Minimal core and facade builds, then each client alone with its fixture (Tokio
+# with `query`, which its module docs use), then the defaults with it, cover the
+# configurations a contributor uses: a doctest in one client's module has to
+# compile without the other, which `--all-features` never shows. A doctest
+# needing the fixture enables `test-support`; other optional features remain off.
 #
 # Run documentation tests, including the examples on the front page
 [group: 'test']
 doctest:
     cargo test --locked --workspace --doc --all-features -- --include-ignored
-    cargo test --locked --package libtmux-core --package libtmux-blocking --package libtmux --doc --no-default-features
-    cargo test --locked --package libtmux-tokio --doc --features test-support
+    cargo test --locked --package libtmux-core --package libtmux --doc --no-default-features
+    cargo test --locked --package libtmux --doc --no-default-features --features blocking,test-support
+    cargo test --locked --package libtmux --doc --no-default-features --features tokio,query,test-support
     cargo test --locked --package libtmux --doc --features test-support
 
 # The doctest binary inherits the sandbox environment. Run the canary there,
@@ -91,14 +94,16 @@ fixture-root:
 [group: 'test']
 msrv-libs:
     rustup run 1.85.0 cargo test --locked \
-        --package libtmux-core --package libtmux-blocking --package libtmux-tokio \
-        --package libtmux --package libtmux-macros --package tmux-workspace \
-        --package mcp-swap \
+        --package libtmux-core --package libtmux --package libtmux-macros \
+        --package tmux-workspace --package mcp-swap \
         --all-targets --all-features
     rustup run 1.85.0 cargo hack check --locked \
-        --package libtmux-core --package libtmux-blocking --package libtmux-tokio \
-        --package libtmux --package libtmux-macros \
+        --package libtmux-core --package libtmux --package libtmux-macros \
         --each-feature --all-targets
+    rustup run 1.85.0 cargo hack check --locked --package libtmux \
+        --each-feature --features blocking --exclude-features tokio --all-targets
+    rustup run 1.85.0 cargo hack check --locked --package libtmux \
+        --each-feature --features tokio --exclude-features blocking --all-targets
 
 [doc("Run the tmux-mcp test suite on Rust 1.88.0")]
 [group: 'test']
@@ -143,13 +148,19 @@ compat:
 example-coverage: _example-json
     uv run scripts/example-coverage/example_coverage.py --nested --directory "${CARGO_TARGET_DIR:-target}/doc"
 
-# Check the type pages that readers reach through each crate root.
+# A client's types sit one module below the `libtmux` root, where the driver
+# crates' roots used to be, so each client module is held to the same rule.
+#
+# Check the type pages that readers reach through each crate root and client.
 [group: 'docs']
 example-coverage-check: _example-json
-    uv run scripts/example-coverage/example_coverage.py --require-all --directory "${CARGO_TARGET_DIR:-target}/doc"
+    uv run scripts/example-coverage/example_coverage.py --require-all \
+        --module libtmux::blocking \
+        --module libtmux::tokio \
+        --directory "${CARGO_TARGET_DIR:-target}/doc"
 
 [private]
-_example-json: (_runtime-json "libtmux-core") (_runtime-json "libtmux-blocking") (_runtime-json "libtmux-tokio") (_runtime-json "libtmux") (_runtime-json "libtmux-macros") (_runtime-json "tmux-workspace") (_runtime-json "tmux-mcp")
+_example-json: (_runtime-json "libtmux-core") (_runtime-json "libtmux") (_runtime-json "libtmux-macros") (_runtime-json "tmux-workspace") (_runtime-json "tmux-mcp")
 
 [private]
 _runtime-json crate:
@@ -166,7 +177,7 @@ _runtime-json crate:
 [group: 'release']
 list-profiles:
     LIBTMUX_RERECORD=1 uv run scripts/require-tests/require_tests.py \
-        cargo test --locked --package libtmux-tokio --all-features \
+        cargo test --locked --package libtmux --all-features \
         --lib each_listing_records_the_fields_it_requests
 
 # Regenerate the recorded public API surface
@@ -174,11 +185,11 @@ list-profiles:
 # Needs nightly for rustdoc's JSON output, so it is not part of `just check`.
 [doc('Regenerate the recorded public API surface')]
 [group: 'release']
-api: (_api-record "libtmux-core") (_api-record "libtmux-blocking") (_api-record "libtmux-tokio") (_api-record "libtmux")
+api: (_api-record "libtmux-core") (_api-record "libtmux")
 
 [private]
 _api-record crate: (_runtime-json crate)
-    uv run scripts/public-api/public_api.py target/doc/{{ replace(crate, "-", "_") }}.json \
+    uv run scripts/public-api/public_api.py "${CARGO_TARGET_DIR:-target}/doc/{{ replace(crate, "-", "_") }}.json" \
         > crates/{{ crate }}/docs/public-api.txt
 
 # No automated semver gate runs yet, and a 0.1.N release may break the API, so
@@ -187,13 +198,24 @@ _api-record crate: (_runtime-json crate)
 #
 # Report any change to the public API surface
 [group: 'release']
-api-check: (_api-check "libtmux-core") (_api-check "libtmux-blocking") (_api-check "libtmux-tokio") (_api-check "libtmux")
+api-check: (_api-check "libtmux-core") (_api-check "libtmux")
 
 [private]
 _api-check crate: (_runtime-json crate)
     uv run scripts/public-api/public_api.py \
         --check crates/{{ crate }}/docs/public-api.txt \
-        target/doc/{{ replace(crate, "-", "_") }}.json
+        "${CARGO_TARGET_DIR:-target}/doc/{{ replace(crate, "-", "_") }}.json"
+
+# Capture mixed profiles and compare them with matched single-client builds.
+# The compact evidence is bound to the sources and manifests it was captured
+# from. Run after `just api` and before `just api-parity`. Needs nightly.
+#
+# Capture each feature profile from rustdoc and record the compact evidence
+[group: 'release']
+api-parity-profiles:
+    uv run scripts/api-parity/capture_profiles.py "${CARGO_TARGET_DIR:-target}/api-parity-profiles"
+    uv run scripts/api-parity/api_parity.py \
+        --record-profiles "${CARGO_TARGET_DIR:-target}/api-parity-profiles/captures.json"
 
 # Record the grouped native API comparison after reviewing the public baselines
 [group: 'release']
@@ -208,8 +230,9 @@ api-parity-inventory-check:
 # Require complete declared API parity, including feature and type proof
 [group: 'release']
 api-parity-check:
-    uv run scripts/api-parity/capture_profiles.py target/api-parity-profiles
-    uv run scripts/api-parity/api_parity.py --check-profiles target/api-parity-profiles/captures.json
+    uv run scripts/api-parity/capture_profiles.py "${CARGO_TARGET_DIR:-target}/api-parity-profiles"
+    uv run scripts/api-parity/api_parity.py \
+        --check-profiles "${CARGO_TARGET_DIR:-target}/api-parity-profiles/captures.json"
     uv run scripts/api-parity/api_parity.py --require-parity
 
 # Nightly and a sanitizer, so `fuzz/` is not a workspace member and this is not
@@ -281,41 +304,62 @@ clippy:
 # what makes the combinations count, and it carries the four denied lints
 # across every one of them rather than across the single build clippy ran.
 #
+# The two native clients are features of `libtmux`, so a flat powerset would
+# put a client in only some of its combinations and build `control-mode` with
+# none. Each client is instead the base of its own sweep, and the other client
+# is kept out of it: every other feature is linted with that client present and
+# alone. `full` enables both clients, so it is linted once rather than inside a
+# sweep. See `features-group` for what each group builds.
+#
 # Lint every pair of features, denying what `check` would only mention
 [group: 'lint']
-features:
-    cargo clippy --locked --package libtmux-core --package libtmux-blocking \
-        --package libtmux-tokio --package libtmux --all-targets --no-default-features -- -D warnings
-    cargo hack clippy --locked --workspace --feature-powerset --depth 2 --all-targets -- -D warnings
+features: (features-group "core") (features-group "blocking") (features-group "tokio")
+    cargo hack clippy --locked --workspace \
+        --exclude libtmux --exclude libtmux-core --exclude tmux-workspace \
+        --feature-powerset --depth 2 --all-targets -- -D warnings
 
 # Lint each feature individually and with default features disabled
 [group: 'lint']
 features-pr:
-    cargo clippy --locked --package libtmux-core --package libtmux-blocking \
-        --package libtmux-tokio --package libtmux --all-targets --no-default-features -- -D warnings
-    cargo hack clippy --locked --workspace --each-feature --all-targets -- -D warnings
+    cargo clippy --locked --package libtmux-core --package libtmux --all-targets --no-default-features -- -D warnings
+    cargo hack clippy --locked --workspace --exclude libtmux --each-feature --all-targets -- -D warnings
+    cargo hack clippy --locked --package libtmux --each-feature --exclude-features blocking,tokio,default --all-targets -- -D warnings
+    cargo hack clippy --locked --package libtmux --each-feature --features blocking --exclude-features tokio,full --all-targets -- -D warnings
+    cargo hack clippy --locked --package libtmux --each-feature --features tokio --exclude-features blocking,full --all-targets -- -D warnings
+    cargo hack clippy --locked --package libtmux --each-feature --features blocking,tokio --exclude-features full --all-targets -- -D warnings
 
-# Lint balanced crate feature powerset groups (core-blocking or tokio-facade)
+# core: libtmux-core and tmux-workspace pairs, and libtmux with neither client.
+# blocking: libtmux pairs with the blocking client on and the Tokio one off.
+# tokio: libtmux pairs with the Tokio client on and the blocking one off, then
+# both together, the defaults, and `full`.
+#
+# Lint a balanced part of the feature powerset (core, blocking or tokio)
 [group: 'lint']
 features-group group:
     #!/usr/bin/env bash
     set -euo pipefail
+    clippy() { cargo clippy --locked --all-targets "$@" -- -D warnings; }
+    hack() { cargo hack clippy --locked --all-targets "$@" -- -D warnings; }
     case "{{ group }}" in
-        core-blocking)
-            cargo clippy --locked --package libtmux-core --all-targets --no-default-features -- -D warnings
-            cargo hack clippy --locked --package libtmux-core --feature-powerset --depth 2 --all-targets -- -D warnings
-            cargo clippy --locked --package libtmux-blocking --all-targets --no-default-features -- -D warnings
-            cargo clippy --locked --package libtmux-blocking --all-targets --features full -- -D warnings
-            cargo hack clippy --locked --package libtmux-blocking --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
+        core)
+            clippy --package libtmux-core --no-default-features
+            hack --package libtmux-core --feature-powerset --depth 2
+            clippy --package libtmux --no-default-features
+            hack --package libtmux --feature-powerset --depth 2 --exclude-features blocking,tokio,default
+            hack --package tmux-workspace --feature-powerset --depth 2
             ;;
-        tokio-facade)
-            cargo clippy --locked --package libtmux-tokio --all-targets --no-default-features -- -D warnings
-            cargo clippy --locked --package libtmux-tokio --all-targets --features full -- -D warnings
-            cargo hack clippy --locked --package libtmux-tokio --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
-            cargo clippy --locked --package libtmux --all-targets --no-default-features -- -D warnings
-            cargo clippy --locked --package libtmux --all-targets --features full -- -D warnings
-            cargo hack clippy --locked --package libtmux --feature-powerset --depth 2 --exclude-features full --all-targets -- -D warnings
-            cargo hack clippy --locked --package tmux-workspace --feature-powerset --depth 2 --all-targets -- -D warnings
+        blocking)
+            clippy --package libtmux --no-default-features --features blocking
+            hack --package libtmux --feature-powerset --depth 2 --features blocking --exclude-features tokio,full
+            ;;
+        tokio)
+            clippy --package libtmux --no-default-features --features tokio
+            hack --package libtmux --feature-powerset --depth 2 --features tokio --exclude-features blocking,full
+            clippy --package libtmux --no-default-features --features blocking,tokio
+            hack --package libtmux --each-feature --features blocking,tokio --exclude-features full
+            clippy --package libtmux
+            clippy --package libtmux --features tokio
+            clippy --package libtmux --no-default-features --features full
             ;;
         *)
             echo "unknown feature group: {{ group }}" >&2
@@ -342,17 +386,18 @@ watch-clippy:
 
 # Build the API documentation
 #
-# Every feature, as docs.rs builds it, then each runtime crate with its defaults
-# and with none, and tmux-workspace as a library dependent builds it, without the
-# command: a warning that only a partial build raises would otherwise reach
-# every such reader and no gate.
+# Every feature, as docs.rs builds it, then `libtmux` with its defaults, with
+# no client, and with each client alone (an intra-doc link from one client's
+# module to the other's would only break there), and tmux-workspace as a
+# library dependent builds it, without the command: a warning that only a
+# partial build raises would otherwise reach every such reader and no gate.
 [group: 'docs']
 docs:
     RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps
-    RUSTDOCFLAGS='-D warnings' cargo doc --locked --package libtmux-core --package libtmux-blocking \
-        --package libtmux-tokio --package libtmux --no-deps
-    RUSTDOCFLAGS='-D warnings' cargo doc --locked --package libtmux-core --package libtmux-blocking \
-        --package libtmux-tokio --package libtmux --no-default-features --no-deps
+    RUSTDOCFLAGS='-D warnings' cargo doc --locked --package libtmux-core --package libtmux --no-deps
+    RUSTDOCFLAGS='-D warnings' cargo doc --locked --package libtmux-core --package libtmux --no-default-features --no-deps
+    RUSTDOCFLAGS='-D warnings' cargo doc --locked --package libtmux --no-default-features --features blocking --no-deps
+    RUSTDOCFLAGS='-D warnings' cargo doc --locked --package libtmux --no-default-features --features tokio --no-deps
     RUSTDOCFLAGS='-D warnings' cargo doc --locked --package tmux-workspace --no-default-features --no-deps
 
 # Each published crate ships a changelog of its own, so a reader of one crate
@@ -393,7 +438,7 @@ doc-blocks:
 # and compares every column but the clock.
 [group: 'docs']
 example-tables:
-    uv run scripts/check-example-tables/check_example_tables.py crates/libtmux-tokio/README.md
+    uv run scripts/check-example-tables/check_example_tables.py crates/libtmux/docs/tokio.md
 
 # A Contents list is a copy of a document's headings, and a copy drifts: a
 # renamed section leaves the list rendering a link to an anchor that is gone.
@@ -402,7 +447,7 @@ example-tables:
 [group: 'docs']
 doc-contents:
     uv run scripts/check-contents/check_contents.py crates/libtmux/docs/design.md \
-        crates/libtmux-tokio/docs/design.md crates/libtmux-tokio/docs/findings.md
+        crates/libtmux/docs/tokio-design.md crates/libtmux/docs/findings.md
 
 # rustdoc supplies a doctest's `fn main`, so a block whose body is only a
 # hidden function definition compiles it and then runs an empty main. Every
@@ -429,12 +474,12 @@ serve-docs port='8971': docs-full
 # Run the hierarchy benchmark against real tmux
 [group: 'bench']
 bench *args:
-    cargo bench --package libtmux-tokio --features test-support --bench hierarchy -- {{ args }}
+    cargo bench --package libtmux --features tokio,test-support --bench hierarchy -- {{ args }}
 
 # Run the pane-wait benchmark against real tmux, both wait paths
 [group: 'bench']
 bench-waits *args:
-    cargo bench --package libtmux-tokio --features test-support,control-mode --bench waits -- {{ args }}
+    cargo bench --package libtmux --features tokio,test-support,control-mode --bench waits -- {{ args }}
 
 # Compare the last benchmark run with the one before it; fails past 2x
 [group: 'bench']

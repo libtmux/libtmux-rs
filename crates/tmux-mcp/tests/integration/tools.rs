@@ -2,8 +2,8 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use libtmux_tokio::test::TestServer;
-use libtmux_tokio::{SplitDirection, SplitOptions};
+use libtmux::tokio::test::TestServer;
+use libtmux::tokio::{SplitDirection, SplitOptions};
 use rmcp::model::ErrorCode;
 use serde_json::Value;
 
@@ -16,7 +16,7 @@ async fn pre_cancelled_capability_discovery_reports_cancellation_before_native_w
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
     let directory =
         tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("an owned fixture directory");
-    let server = libtmux_tokio::Server::builder()
+    let server = libtmux::tokio::Server::builder()
         .socket_path(directory.path().join("s"))
         .tmux_executable(directory.path().join("absent-tmux"))
         .build()
@@ -149,7 +149,7 @@ async fn capture_can_include_scrollback() {
         })))
         .await
         .expect("input is sent");
-    libtmux_tokio::test::retry_until(std::time::Duration::from_secs(2), async || {
+    libtmux::tokio::test::retry_until(std::time::Duration::from_secs(2), async || {
         tools
             .capture_pane(args(serde_json::json!({"pane": pane, "history": true})))
             .await

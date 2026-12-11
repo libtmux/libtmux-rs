@@ -128,3 +128,41 @@ def test_nested_inventory_keeps_alias_source_and_excludes_private_modules(tmp_pa
             "example": "runnable",
         }
     ]
+
+
+def write_modules(tmp_path: Path, documented: str) -> Path:
+    """A crate root with a public driver module and a type of its own."""
+    doc = {
+        "root": 0,
+        "index": {
+            "0": {"inner": {"module": {"items": [1, 2]}}},
+            "1": item("Facade", "```\nlet x = 1;\n```"),
+            "2": {
+                "name": "blocking",
+                "visibility": "public",
+                "inner": {"module": {"items": [3]}},
+            },
+            "3": item("Server", documented),
+        },
+    }
+    path = tmp_path / "libtmux.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return path
+
+
+def test_a_driver_module_is_held_to_the_rule_the_crate_root_is(tmp_path: Path) -> None:
+    path = write_modules(tmp_path, "no example")
+    assert example_coverage.report(str(path), True) == 0
+    assert example_coverage.report(str(path), True, module="blocking") == 1
+    path = write_modules(tmp_path, "```\nlet y = 2;\n```")
+    assert example_coverage.report(str(path), True, module="blocking") == 0
+
+
+def test_the_module_report_names_the_types_it_covers(tmp_path: Path) -> None:
+    found = example_coverage.pages(write_modules(tmp_path, "no example"), False, "blocking")
+    assert [page.public_path for page in found.values()] == ["libtmux::blocking::Server"]
+
+
+def test_a_module_that_is_not_there_fails_rather_than_passing_empty(tmp_path: Path) -> None:
+    path = write_modules(tmp_path, "```\nlet y = 2;\n```")
+    assert example_coverage.report(str(path), True, module="tokio") == 1

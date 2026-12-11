@@ -20,7 +20,7 @@ pub(crate) fn clear_server_variables(command: &mut std::process::Command) {
 }
 
 /// Resolve the backend before putting a tracing wrapper named tmux on PATH.
-pub(crate) fn wrapper_backend(guard: &libtmux_tokio::test::TestServer) -> std::path::PathBuf {
+pub(crate) fn wrapper_backend(guard: &libtmux::tokio::test::TestServer) -> std::path::PathBuf {
     guard
         .server()
         .resolved_tmux_executable()

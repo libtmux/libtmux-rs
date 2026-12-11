@@ -11,7 +11,7 @@
 //! frozen pane carries its current command and says nothing about how it got
 //! there.
 
-use libtmux_tokio::{Error, Session};
+use libtmux::tokio::{Error, Session};
 
 use crate::config::{PaneConfig, ShellCommand, WindowConfig, Workspace};
 
@@ -34,7 +34,7 @@ use crate::config::{PaneConfig, ShellCommand, WindowConfig, Workspace};
 /// # Examples
 ///
 /// ```
-/// use libtmux_tokio::{NewSession, Server, SplitDirection, SplitOptions};
+/// use libtmux::tokio::{NewSession, Server, SplitDirection, SplitOptions};
 /// use tmux_workspace::{Workspace, freeze};
 ///
 /// # #[tokio::main]

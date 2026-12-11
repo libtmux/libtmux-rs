@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use libtmux_tokio::test::TestServer;
+use libtmux::tokio::test::TestServer;
 use rmcp::model::{CallToolRequestParams, ReadResourceRequestParams, ResourceContents};
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt as _, serve_server};
@@ -50,7 +50,7 @@ fn selection(toolsets: &str) -> Selection {
 
 #[tokio::test]
 async fn client_sees_the_exact_cross_port_inventory() {
-    let server = libtmux_tokio::Server::builder()
+    let server = libtmux::tokio::Server::builder()
         .socket_name("libtmux-mcp")
         .build()
         .expect("server config");
@@ -128,7 +128,7 @@ async fn client_sees_the_exact_cross_port_inventory() {
 
 #[tokio::test]
 async fn descriptions_annotations_and_manifest_metadata_survive_the_wire() {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .selection(selection("inspect,manage,execute,teardown"))
         .build();
     let wire = Wire::connect(tools).await;
@@ -206,7 +206,7 @@ async fn an_observe_tool_discloses_whole_call_hints_when_a_configured_hook_chang
     let configured = guard
         .server()
         .cmd(
-            libtmux_tokio::Command::new("set-hook")
+            libtmux::tokio::Command::new("set-hook")
                 .arg("-g")
                 .arg("after-list-sessions")
                 .arg("set-option -g @mcp-observe-hook fired"),
@@ -227,7 +227,7 @@ async fn an_observe_tool_discloses_whole_call_hints_when_a_configured_hook_chang
     let observed = guard
         .server()
         .cmd(
-            libtmux_tokio::Command::new("show-options")
+            libtmux::tokio::Command::new("show-options")
                 .arg("-gqv")
                 .arg("@mcp-observe-hook"),
         )
@@ -255,7 +255,7 @@ async fn an_observe_tool_discloses_whole_call_hints_when_a_configured_hook_chang
 
 #[tokio::test]
 async fn read_batch_rejects_more_than_sixteen_operations() {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .selection(selection("inspect"))
         .build();
     let wire = Wire::connect(tools).await;
@@ -283,7 +283,7 @@ async fn read_batch_rejects_more_than_sixteen_operations() {
 
 #[tokio::test]
 async fn send_keys_batch_rejects_more_than_sixty_four_operations() {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .selection(selection("execute"))
         .build();
     let wire = Wire::connect(tools).await;
@@ -400,7 +400,7 @@ async fn read_batch_preserves_a_nested_protocol_error() {
 
 #[tokio::test]
 async fn withheld_tools_are_neither_listed_nor_callable() {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .selection(selection("inspect"))
         .build();
     let wire = Wire::connect(tools).await;
@@ -427,7 +427,7 @@ async fn withheld_tools_are_neither_listed_nor_callable() {
 
 #[tokio::test]
 async fn capabilities_resource_reports_the_effective_surface() {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .selection(
             Selection::parse(Some("inspect"), None, Some("capture_pane")).expect("selection"),
         )
@@ -581,7 +581,7 @@ async fn aggregate_only_selection_dispatches_hidden_native_routes() {
 
 #[tokio::test]
 async fn capability_report_uses_the_common_socket_and_boundary_shape() {
-    let server = libtmux_tokio::Server::builder()
+    let server = libtmux::tokio::Server::builder()
         .socket_name("libtmux-mcp")
         .build()
         .expect("server config");
@@ -707,7 +707,7 @@ async fn a_tmux_refusal_is_an_is_error_result_not_a_protocol_error() {
 /// the model to read.
 #[tokio::test]
 async fn an_unknown_tool_is_still_a_protocol_error() {
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .selection(selection("inspect"))
         .build();
     let wire = Wire::connect(tools).await;
@@ -727,7 +727,7 @@ async fn an_unknown_tool_is_still_a_protocol_error() {
 #[test]
 fn the_instructions_match_their_reviewed_snapshot() {
     use rmcp::ServerHandler as _;
-    let tools = TmuxTools::builder(libtmux_tokio::Server::new().expect("server config"))
+    let tools = TmuxTools::builder(libtmux::tokio::Server::new().expect("server config"))
         .caller(None)
         .build();
     let instructions = tools.get_info().instructions.expect("instructions");
@@ -749,7 +749,7 @@ async fn daemon_capability_tool_reports_a_cold_endpoint_without_starting_a_daemo
     let directory =
         tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("an owned fixture directory");
     let socket = directory.path().join("s");
-    let cold = libtmux_tokio::Server::builder()
+    let cold = libtmux::tokio::Server::builder()
         .socket_path(&socket)
         .build()
         .expect("a cold endpoint");
@@ -776,7 +776,7 @@ async fn daemon_capability_tool_projects_core_decisions_in_text_and_structured_c
         builder = builder.tmux_executable(binary);
     }
     let guard = builder.start().await.expect("an owned daemon");
-    let server = libtmux_tokio::Server::builder()
+    let server = libtmux::tokio::Server::builder()
         .socket_path(guard.socket_path())
         .build()
         .expect("the configured client");

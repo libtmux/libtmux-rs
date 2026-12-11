@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use libtmux_tokio::{CaptureOptions, Error, Pane, Server, ServerGeneration};
+use libtmux::tokio::{CaptureOptions, Error, Pane, Server, ServerGeneration};
 
 use crate::retained::RetainedBytes;
 use crate::text::{TextFilter, readable_from};
@@ -34,7 +34,7 @@ tokio::task_local! {
 
 /// A pane stream and the sentinels for one command.
 pub(crate) struct Run {
-    output: libtmux_tokio::control::PaneOutput,
+    output: libtmux::tokio::control::PaneOutput,
     scanner: Scanner,
     pane: Pane,
 }
@@ -872,7 +872,7 @@ impl Run {
             let chunk = match chunk {
                 Ok(chunk) => chunk,
                 Err(Error::PaneOutputEnded {
-                    cause: libtmux_tokio::control::PaneOutputEnd::PaneGone,
+                    cause: libtmux::tokio::control::PaneOutputEnd::PaneGone,
                 }) => {
                     ended = RunOutcome::PaneClosed;
                     break;

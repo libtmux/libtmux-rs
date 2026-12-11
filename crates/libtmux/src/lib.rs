@@ -1,5 +1,9 @@
 #![cfg_attr(feature = "blocking", doc = include_str!("../README.md"))]
 #![cfg_attr(
+    all(feature = "blocking", feature = "tokio", feature = "control-mode"),
+    doc = include_str!("../docs/pane-output.md")
+)]
+#![cfg_attr(
     not(feature = "blocking"),
     doc = r#"
 Shared tmux types with the default blocking client disabled.
@@ -16,12 +20,24 @@ assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 ```
 "#
 )]
+// docs.rs builds with this cfg set, so every gated item there carries the
+// feature that unlocks it. Nightly-only, and a no-op everywhere else.
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![forbid(unsafe_code)]
+
+// The derive names this crate `::libtmux` wherever it expands inside the
+// `libtmux` package; this alias makes that path resolve here as well as in
+// the package's tests and doctests.
+#[cfg(feature = "derive")]
+extern crate self as libtmux;
 
 #[cfg(feature = "derive")]
 #[doc(inline)]
 pub use libtmux_core::FacadeFilterable as Filterable;
-pub use libtmux_core::driver::Error;
+pub use libtmux_core::driver::{
+    CommandResult, ControlModeErrorKind, Error, ErrorKind, ListingDecodeError, ObjectKind,
+    OptionErrorKind, ScopeError, ServerConfigurationErrorKind, ServerGoneKind,
+};
 #[cfg(feature = "plan")]
 pub use libtmux_core::plan;
 pub use libtmux_core::{
@@ -39,6 +55,23 @@ pub use libtmux_core::{
     CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
     DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
 };
+pub use libtmux_core::{
+    CaptureOptions, CapturedLine, ChannelWait, ControlClientLimits, ControlLimits, DispatchLimits,
+    EngineCapabilities, EnvironmentEntry, IndexedHooks, JoinOptions, LayoutSpec, OutputLimits,
+    PaneDirection, PaneWait, ReplaceMode, ResizeDirection, Respawn, Rotation, SparseValues,
+};
+
+/// The native blocking client's server handle, also at [`blocking::Server`].
+///
+/// Absent when the `blocking` feature is off. Enabling `tokio` adds
+/// `libtmux::tokio::Server` beside it and leaves this one blocking.
+#[cfg(feature = "blocking")]
+pub use blocking::Server;
+
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+mod config;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+pub use config::ServerConfig;
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};
 
@@ -60,29 +93,13 @@ pub mod protocol {
     };
 }
 
-/// The native blocking client.
 #[cfg(feature = "blocking")]
-pub mod blocking {
-    pub use libtmux_blocking::*;
+pub mod blocking;
 
-    #[cfg(feature = "derive")]
-    pub use super::Filterable;
-}
-
-/// The native Tokio client.
 #[cfg(feature = "tokio")]
-pub mod tokio {
-    pub use libtmux_tokio::*;
-
-    #[cfg(feature = "derive")]
-    pub use super::Filterable;
-}
+pub mod tokio;
 
 /// Retired imports rejected by the facade.
-///
-/// ```compile_fail,E0432
-/// use libtmux::Server;
-/// ```
 ///
 /// ```compile_fail,E0432
 /// use libtmux::blocking::Runtime;
@@ -101,6 +118,52 @@ pub mod tokio {
 /// ```
 #[cfg(doctest)]
 mod retired_imports {}
+
+/// Both clients require handling the successful wait's outcome.
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use libtmux::{Error, blocking::Pane};
+/// use std::time::Duration;
+///
+/// fn wait(pane: &Pane) -> Result<(), Error> {
+///     pane.wait_for_text("ready", Duration::from_secs(1))?;
+///     Ok(())
+/// }
+/// ```
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use libtmux::{Error, tokio::Pane};
+/// use std::time::Duration;
+///
+/// async fn wait(pane: &Pane) -> Result<(), Error> {
+///     pane.wait_for_text("ready", Duration::from_secs(1)).await?;
+///     Ok(())
+/// }
+/// ```
+///
+/// ```no_run
+/// #![deny(unused_must_use)]
+/// use libtmux::{Error, PaneWait, blocking, tokio};
+/// use std::time::Duration;
+///
+/// fn blocking_ready(pane: &blocking::Pane) -> Result<bool, Error> {
+///     Ok(pane.wait_for_text("ready", Duration::from_secs(1))? == PaneWait::Arrived)
+/// }
+///
+/// async fn tokio_ready(pane: &tokio::Pane) -> Result<bool, Error> {
+///     Ok(pane.wait_for_text("ready", Duration::from_secs(1)).await? == PaneWait::Arrived)
+/// }
+/// ```
+#[cfg(all(doctest, feature = "blocking", feature = "tokio"))]
+mod pane_wait_outcomes {}
+
+/// Without the `blocking` feature the root has no `Server`, so a Tokio-only
+/// build cannot pick the blocking client by accident.
+#[cfg(all(doctest, not(feature = "blocking")))]
+#[doc = "```compile_fail,E0432\nuse libtmux::Server;\n```"]
+mod no_blocking_root {}
 
 #[cfg(all(doctest, feature = "derive"))]
 #[doc = include_str!("../libtmux-macros-README.md")]

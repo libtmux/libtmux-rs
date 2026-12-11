@@ -5,7 +5,7 @@ use std::{
 };
 
 use clap::ArgMatches;
-use libtmux_tokio::{
+use libtmux::tokio::{
     Command, NewSession, NewWindowOptions, Server, Session, SplitDirection, SplitOptions,
 };
 use serde_json::{Value, json};
@@ -46,7 +46,7 @@ struct Effects {
     input: usize,
     path: Option<String>,
     session: Option<Session>,
-    creation: Option<(Server, libtmux_tokio::CreatedSession)>,
+    creation: Option<(Server, libtmux::tokio::CreatedSession)>,
     unknown_creation: bool,
     owned: bool,
     changed: bool,
@@ -133,7 +133,7 @@ impl Effects {
             })
     }
 
-    fn record_creation(&mut self, server: &Server, receipt: &libtmux_tokio::CreatedSession) {
+    fn record_creation(&mut self, server: &Server, receipt: &libtmux::tokio::CreatedSession) {
         self.creation = Some((server.clone(), receipt.clone()));
         self.owned = true;
         self.changed = true;
@@ -199,7 +199,7 @@ pub(super) async fn selected_session(server: &Server, name: Option<&str>) -> Res
         // A socket with no server behind it holds no session either, so it is
         // the answer a name that is not running gets, not a transport error.
         let found = match server.session(name).await {
-            Err(libtmux_tokio::Error::ServerGone { .. }) => None,
+            Err(libtmux::tokio::Error::ServerGone { .. }) => None,
             other => other?,
         };
         return found.ok_or_else(|| {
@@ -215,7 +215,7 @@ pub(super) async fn selected_session(server: &Server, name: Option<&str>) -> Res
         }
     }
     let mut sessions = match server.sessions().await {
-        Err(libtmux_tokio::Error::ServerGone { .. }) => Vec::new(),
+        Err(libtmux::tokio::Error::ServerGone { .. }) => Vec::new(),
         other => other?,
     };
     if sessions.is_empty() {
@@ -748,7 +748,7 @@ fn tmux_context(context: &str) -> Result<(&str, u32)> {
 async fn target_context(
     server: &Server,
     target: &str,
-) -> Result<(u32, u64, libtmux_tokio::SessionId)> {
+) -> Result<(u32, u64, libtmux::tokio::SessionId)> {
     let result = server
         .cmd(
             Command::new("display-message")
@@ -764,7 +764,7 @@ async fn target_context(
     let parsed = (|| {
         let pid = fields.next()?.parse::<u32>().ok()?;
         let started = fields.next()?.parse::<u64>().ok()?;
-        let session = fields.next()?.parse::<libtmux_tokio::SessionId>().ok()?;
+        let session = fields.next()?.parse::<libtmux::tokio::SessionId>().ok()?;
         (pid > 0 && started > 0 && fields.next().is_none()).then_some((pid, started, session))
     })();
     parsed.ok_or_else(|| append_context("target has no live daemon and session identity"))
@@ -777,7 +777,7 @@ async fn target_context(
 /// other server, so it counts only once `TMUX` and `server` agree on the
 /// daemon and on the pane's session. Aimed elsewhere, there is no current
 /// session to default to, which is not an error.
-async fn invoking_session(server: &Server) -> Option<libtmux_tokio::SessionId> {
+async fn invoking_session(server: &Server) -> Option<libtmux::tokio::SessionId> {
     let pane = std::env::var("TMUX_PANE").ok()?;
     let context = std::env::var("TMUX").ok()?;
     let (socket, pid) = tmux_context(&context).ok()?;
@@ -794,7 +794,7 @@ async fn invoking_session(server: &Server) -> Option<libtmux_tokio::SessionId> {
 async fn append_target(server: &Server) -> Result<AppendTarget> {
     let pane = std::env::var("TMUX_PANE")
         .map_err(|_| CliError::usage("append requires TMUX_PANE identifying the current pane"))?
-        .parse::<libtmux_tokio::PaneId>()
+        .parse::<libtmux::tokio::PaneId>()
         .map_err(|error| append_context(error.to_string()))?;
     let context = std::env::var("TMUX")
         .map_err(|_| CliError::usage("append requires the inherited TMUX daemon identity"))?;
@@ -862,7 +862,7 @@ async fn build(
                 effects.record_creation(server, created);
             } else {
                 effects.unknown_creation =
-                    error.operation_effect() == Some(libtmux_core::Effect::Unknown);
+                    error.operation_effect() == Some(libtmux::Effect::Unknown);
             }
         })?;
         effects.record_creation(server, &receipt);
@@ -1185,7 +1185,7 @@ async fn build_window(
     effects: &mut Effects,
     window_index: usize,
     readiness: bool,
-) -> Result<libtmux_tokio::Window> {
+) -> Result<libtmux::tokio::Window> {
     if let Some(progress) = &mut report.progress {
         progress.window(window_index + 1, config)?;
     }
@@ -1249,7 +1249,7 @@ async fn build_window(
         effects.panes.push(pane.id().to_string());
         source = pane.clone();
         panes.push(pane);
-        window.select_layout(libtmux_tokio::Layout::Tiled).await?;
+        window.select_layout(libtmux::tokio::Layout::Tiled).await?;
     }
     if let Some(layout) = config.layout.as_deref().filter(|layout| !layout.is_empty()) {
         window.select_layout(layout).await?;
@@ -1295,7 +1295,7 @@ async fn build_window(
 }
 
 async fn send_commands(
-    pane: &libtmux_tokio::Pane,
+    pane: &libtmux::tokio::Pane,
     commands: &[normalize::TypedCommand],
 ) -> Result<()> {
     for command in commands {
@@ -1313,7 +1313,7 @@ async fn send_commands(
 /// Sets the options held back until the first pane's shell started, then waits
 /// for the window's name to follow it.
 async fn name_after_first_shell(
-    window: &libtmux_tokio::Window,
+    window: &libtmux::tokio::Window,
     deferred: &mut Vec<(&String, &String)>,
     wait: bool,
 ) -> Result<()> {
@@ -1333,7 +1333,7 @@ async fn name_after_first_shell(
 /// the forked `tmux` can outlive the shell's start. Without this the window
 /// is `tmux` to whatever reads it as the loader exits. A window that is not
 /// renamed automatically, or a probe that fails, ends the wait at once.
-async fn wait_for_window_name(window: &libtmux_tokio::Window) {
+async fn wait_for_window_name(window: &libtmux::tokio::Window) {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
     while tokio::time::Instant::now() < deadline {
         let Ok(reading) = window
@@ -1352,7 +1352,7 @@ async fn wait_for_window_name(window: &libtmux_tokio::Window) {
     }
 }
 
-async fn wait_for_prompt(pane: &libtmux_tokio::Pane, report: &mut Reporter) -> Result<()> {
+async fn wait_for_prompt(pane: &libtmux::tokio::Pane, report: &mut Reporter) -> Result<()> {
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(2);
     while tokio::time::Instant::now() < deadline {
         match pane.format("#{cursor_x},#{cursor_y}").await {
@@ -1467,11 +1467,11 @@ pub(super) async fn capture(session: &Session) -> Result<Value> {
     Ok(value)
 }
 
-fn option_value(value: libtmux_core::options::OptionValue) -> Value {
+fn option_value(value: libtmux::options::OptionValue) -> Value {
     match value {
-        libtmux_core::options::OptionValue::Flag(value) => json!(value),
-        libtmux_core::options::OptionValue::Number(value) => json!(value),
-        libtmux_core::options::OptionValue::Text(value) => json!(value.to_string_lossy()),
+        libtmux::options::OptionValue::Flag(value) => json!(value),
+        libtmux::options::OptionValue::Number(value) => json!(value),
+        libtmux::options::OptionValue::Text(value) => json!(value.to_string_lossy()),
         _ => Value::Null,
     }
 }
@@ -1566,7 +1566,7 @@ async fn require_attach_context(server: &Server) -> Result<bool> {
         command.arg("#{pid}")
     } else {
         let pane = pane
-            .parse::<libtmux_tokio::PaneId>()
+            .parse::<libtmux::tokio::PaneId>()
             .map_err(|_| unusable_context("TMUX_PANE does not name a pane"))?;
         // A target tmux cannot resolve is not a refusal: it answers with the
         // fields it could fill and leaves the rest empty, so the pane's own
@@ -1642,7 +1642,7 @@ async fn attach(server: &Server, session: &Session, inside_tmux: bool) -> Result
 /// reported rather than restarted by a client that was only meant to attach.
 fn handoff_command(
     server: &Server,
-    version: &libtmux_tokio::TmuxVersion,
+    version: &libtmux::tokio::TmuxVersion,
     session: String,
     inside_tmux: bool,
 ) -> tokio::process::Command {
@@ -1672,12 +1672,12 @@ mod handoff_tests {
 
     #[test]
     fn the_handoff_never_lets_the_client_start_a_daemon() {
-        let server = libtmux_tokio::Server::builder()
+        let server = libtmux::tokio::Server::builder()
             .socket_path("/tmp/libtmux-rs-test/handoff")
             .tmux_executable("tmux")
             .build()
             .expect("client configured");
-        let version = libtmux_tokio::TmuxVersion::parse_output(b"tmux 3.3a\n").expect("parses");
+        let version = libtmux::tokio::TmuxVersion::parse_output(b"tmux 3.3a\n").expect("parses");
         let command = handoff_command(&server, &version, "$1".to_owned(), false);
         let args: Vec<_> = command
             .as_std()

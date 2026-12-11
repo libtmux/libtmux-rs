@@ -70,11 +70,36 @@ def test_only_a_pane_example_is_handed_the_fixture_server(tmp_path: Path) -> Non
     assert "LIBTMUX_SANDBOX_TMUX" not in run_examples.run_environment(plain, fixture)
 
 
+def test_a_client_example_enables_the_client_it_needs_and_no_retired_package_has_a_row() -> None:
+    rows = run_examples.parse_table(run_examples.TABLE)
+    assert not {row.crate for row in rows} & {"libtmux-blocking", "libtmux-tokio"}
+    tokio_only = {
+        "api_construction",
+        "api_listings",
+        "api_creation",
+        "api_query",
+        "api_cardinality",
+        "api_input",
+        "api_capture",
+        "inspect",
+        "find",
+        "scratch",
+        "sweep",
+        "watch",
+        "matrix",
+        "orchestrate",
+        "recover",
+    }
+    for row in rows:
+        if row.crate == "libtmux" and row.example in tokio_only:
+            assert "tokio" in row.features.split(","), row.key
+
+
 def test_the_arena_readers_have_distinct_artifacts() -> None:
     rows = run_examples.parse_table(run_examples.TABLE)
     assert {row.key: row.arena_artifact for row in rows if row.arena_artifact} == {
-        "libtmux-tokio|inspect": "rust-inspect",
-        "libtmux-tokio|find": "rust-find",
+        "libtmux|inspect": "rust-inspect",
+        "libtmux|find": "rust-find",
     }
 
 
@@ -115,9 +140,7 @@ def test_mixed_reader_receives_the_socket_as_a_single_argument(tmp_path: Path) -
     ]
 
 
-@pytest.mark.parametrize(
-    "key", ["libtmux-blocking|native_workflow", "libtmux|native_workflow", "libtmux|api_mixed"]
-)
+@pytest.mark.parametrize("key", ["libtmux|native_workflow", "libtmux|api_mixed"])
 def test_copied_workflows_run_as_ordinary_readers(tmp_path: Path, key: str) -> None:
     rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
     fixture = run_examples.Fixture(tmp_path)
@@ -150,11 +173,14 @@ def test_only_the_native_and_arena_readers_need_copied_builds() -> None:
     rows = run_examples.parse_table(run_examples.TABLE)
     readers = run_examples.native_reader_keys(rows)
     assert readers == {
-        "libtmux-tokio|find",
-        "libtmux-tokio|inspect",
-        "libtmux-blocking|native_workflow",
+        "libtmux|find",
+        "libtmux|inspect",
         "libtmux|native_workflow",
         "libtmux|api_mixed",
+        "libtmux|first_script",
+        "libtmux|first_service",
+        "libtmux|stream_output",
+        "libtmux|stream_output_tokio",
         "libtmux|session_palette",
         "libtmux|scoped_control",
         "libtmux|shared_window",

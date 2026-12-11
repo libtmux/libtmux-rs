@@ -19,7 +19,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 serde_json = "1"
-libtmux-tokio = { path = "../crates/libtmux-tokio", features = ["unstable-fuzzing"] }
+libtmux = { path = "../crates/libtmux", default-features = false, features = ["tokio", "unstable-fuzzing"] }
 tmux-workspace = { path = "../crates/tmux-workspace" }
 
 [[bin]]

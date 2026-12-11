@@ -267,7 +267,7 @@ def test_records_external_globs_and_module_aliases(tmp_path: pathlib.Path) -> No
     doc = fixture()
     for identifier, source_name, exported, glob in (
         (20, "libtmux_core", "libtmux_core", True),
-        (22, "libtmux_tokio", "tokio", False),
+        (22, "libtmux_macros", "macros", False),
     ):
         doc["index"]["0"]["inner"]["module"]["items"].append(identifier)
         doc["index"][str(identifier)] = {
@@ -284,7 +284,7 @@ def test_records_external_globs_and_module_aliases(tmp_path: pathlib.Path) -> No
     source.write_text(json.dumps(doc), encoding="utf-8")
     result = run(str(source))
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "module libtmux::tokio = libtmux_tokio" in result.stdout.splitlines()
+    assert "module libtmux::macros = libtmux_macros" in result.stdout.splitlines()
     assert "use libtmux::* = libtmux_core::*" in result.stdout.splitlines()
 
 
@@ -365,3 +365,83 @@ def test_hidden_json_records_visible_alias_and_signature_types_without_helpers(
     assert "HiddenOnlyHelper" not in result.stdout
     assert "internal_method" not in result.stdout
     assert "module libtmux::implementation" not in result.stdout.splitlines()
+
+
+def client_fixture(*, reexported: bool) -> dict:
+    """A `libtmux::blocking::Server` defined in a private submodule, maybe re-exported at the root."""
+    doc = fixture()
+    doc["paths"]["31"] = {
+        "crate_id": 0,
+        "path": ["libtmux", "blocking", "server", "Server"],
+        "kind": "struct",
+    }
+    doc["index"]["30"] = {
+        "id": 30,
+        "name": "blocking",
+        "visibility": "public",
+        "inner": {"module": {"items": [31, 33]}},
+    }
+    doc["index"]["31"] = {
+        "id": 31,
+        "name": "Server",
+        "visibility": "public",
+        "inner": {"struct": {"kind": "unit", "generics": {"params": [], "where_predicates": []}}},
+    }
+    doc["index"]["33"] = {
+        "id": 33,
+        "visibility": "default",
+        "inner": {
+            "impl": {
+                "for": {"resolved_path": {"path": "Server", "id": 31, "args": None}},
+                "trait": None,
+                "items": [4],
+                "is_synthetic": False,
+                "blanket_impl": None,
+            }
+        },
+    }
+    doc["index"]["0"]["inner"]["module"]["items"] = [30, *([32] if reexported else [])]
+    if reexported:
+        doc["index"]["32"] = {
+            "id": 32,
+            "visibility": "public",
+            "inner": {"use": {"id": 31, "name": "Server", "is_glob": False}},
+        }
+    return doc
+
+
+def test_a_root_reexport_does_not_move_a_client_item_out_of_its_module(
+    tmp_path: pathlib.Path,
+) -> None:
+    source = tmp_path / "rustdoc.json"
+    source.write_text(json.dumps(client_fixture(reexported=True)), encoding="utf-8")
+    result = run(str(source))
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert "struct libtmux::blocking::Server" in lines
+    assert "function libtmux::blocking::Server::get: fn(&self) -> u64" in lines
+    assert "struct libtmux::Server = libtmux::blocking::Server" in lines
+    assert not [line for line in lines if line.startswith("function libtmux::Server")]
+
+
+def test_a_client_item_with_no_root_path_has_no_alias(tmp_path: pathlib.Path) -> None:
+    source = tmp_path / "rustdoc.json"
+    source.write_text(json.dumps(client_fixture(reexported=False)), encoding="utf-8")
+    result = run(str(source))
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert "struct libtmux::blocking::Server" in lines
+    assert not [line for line in lines if " = libtmux::blocking::Server" in line]
+
+
+def test_an_item_outside_a_client_module_keeps_its_shortest_path(tmp_path: pathlib.Path) -> None:
+    doc = client_fixture(reexported=True)
+    doc["paths"]["31"]["path"] = ["libtmux", "server", "Server"]
+    source = tmp_path / "rustdoc.json"
+    source.write_text(json.dumps(doc), encoding="utf-8")
+    result = run(str(source))
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert "struct libtmux::Server" in lines
+    assert "function libtmux::Server::get: fn(&self) -> u64" in lines
+    assert not [line for line in lines if " = libtmux::" in line]

@@ -335,8 +335,8 @@ async fn a_cancelled_baseline_is_skipped_before_capture() {
 
 #[tokio::test]
 async fn a_pane_moved_out_of_a_tail_session_is_missed_output_not_a_closed_pane() {
-    use libtmux_tokio::test::TestServer;
-    use libtmux_tokio::{JoinOptions, SplitDirection, SplitOptions};
+    use libtmux::tokio::test::TestServer;
+    use libtmux::tokio::{JoinOptions, SplitDirection, SplitOptions};
 
     let guard = TestServer::new().await.expect("tmux starts");
     let Some(guard) = crate::test_support::control_fixture(guard).await else {
@@ -358,7 +358,7 @@ async fn a_pane_moved_out_of_a_tail_session_is_missed_output_not_a_closed_pane()
         .await
         .expect("the tailed pane moves");
 
-    libtmux_tokio::test::retry_until(Duration::from_secs(5), async || {
+    libtmux::tokio::test::retry_until(Duration::from_secs(5), async || {
         tails
             .read(&pane, Some(&baseline.cursor))
             .await
@@ -379,8 +379,8 @@ async fn a_pane_moved_out_of_a_tail_session_is_missed_output_not_a_closed_pane()
 
 #[tokio::test]
 async fn opening_is_fail_fast_and_a_failed_replacement_preserves_tails() {
-    use libtmux_tokio::ControlClientLimits;
-    use libtmux_tokio::test::TestServer;
+    use libtmux::tokio::ControlClientLimits;
+    use libtmux::tokio::test::TestServer;
 
     let guard = TestServer::builder()
         .control_client_limits(

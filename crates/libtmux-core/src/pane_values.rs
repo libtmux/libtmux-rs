@@ -15,6 +15,7 @@ use std::fmt;
 ///
 /// assert_ne!(PaneWait::TimedOut, PaneWait::Dead);
 /// ```
+#[must_use = "the pane wait may return Arrived, Dead, or TimedOut"]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum PaneWait {

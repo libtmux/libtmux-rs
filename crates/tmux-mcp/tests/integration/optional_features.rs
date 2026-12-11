@@ -2,8 +2,8 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
-use libtmux_tokio::NewSession;
-use libtmux_tokio::test::TestServer;
+use libtmux::tokio::NewSession;
+use libtmux::tokio::test::TestServer;
 
 use crate::support;
 use support::{args, bare_tools, json, prompt_ready};

@@ -12,8 +12,6 @@ VERSIONS = {
     "libtmux": "0.1.2",
     "libtmux-macros": "0.1.2",
     "libtmux-core": "0.1.2",
-    "libtmux-blocking": "0.1.2",
-    "libtmux-tokio": "0.1.2",
     "tmux-mcp": "0.2.0",
     "tmux-workspace": "0.1.2",
 }
@@ -35,14 +33,14 @@ def test_a_document_naming_the_current_version_passes(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("instruction", "valid"),
     [
-        ("cargo add libtmux-tokio", False),
-        ("cargo add libtmux-tokio@0.2.0-alpha.1", False),
-        ("cargo add libtmux-tokio@=0.2.0-alpha.1", True),
-        ('cargo add "libtmux-tokio@0.2.0-alpha.1"', False),
-        ("cargo add 'libtmux-tokio@=0.2.0-alpha.1'", True),
+        ("cargo add libtmux", False),
+        ("cargo add libtmux@0.2.0-alpha.1", False),
+        ("cargo add libtmux@=0.2.0-alpha.1", True),
+        ('cargo add "libtmux@0.2.0-alpha.1"', False),
+        ("cargo add 'libtmux@=0.2.0-alpha.1'", True),
         ("cargo add tempfile@3 libtmux-core@0.2.0-alpha.1", False),
-        ('libtmux-tokio = { version = "0.2.0-alpha.1" }', False),
-        ('libtmux-tokio = { version = "=0.2.0-alpha.1" }', True),
+        ('libtmux = { version = "0.2.0-alpha.1" }', False),
+        ('libtmux = { version = "=0.2.0-alpha.1" }', True),
         ("cargo install tmux-mcp --version =0.2.0-alpha.1", False),
         ("cargo install tmux-mcp --version =0.2.0-alpha.1 --locked", True),
         ("cargo +1.88.0 install --locked tmux-mcp --version=0.2.0-alpha.1", True),
@@ -76,7 +74,7 @@ def test_each_crate_is_held_to_its_own_version(tmp_path: Path) -> None:
     assert "tmux-mcp 0.1.2, not 0.2.0" in problem
 
 
-@pytest.mark.parametrize("crate", ["libtmux-core", "libtmux-blocking", "libtmux-tokio"])
+@pytest.mark.parametrize("crate", ["libtmux-core", "libtmux"])
 def test_rustdoc_manifest_examples_check_the_named_crate(tmp_path: Path, crate: str) -> None:
     declaration = f'{crate} = {{ version = "0.1", features = ["test-support"] }}'
     listing = tree(
@@ -137,6 +135,59 @@ def test_a_shipped_sandbox_test_is_named() -> None:
     (problem,) = check.check_sandbox_tests(listing)
     assert "tests/sandbox_runner.rs" in problem
     assert check.check_sandbox_tests(["src/lib.rs", "tests/server.rs"]) == []
+
+
+def test_the_sandbox_doctest_page_is_documentation_and_ships() -> None:
+    assert check.check_sandbox_tests(["src/lib.rs", "tests/sandbox_doctest.md"]) == []
+
+
+CLEAN_EDGES = {
+    "libtmux-core": ["libtmux-core v0.2.0", "libtmux-macros v0.2.0"],
+    "libtmux-core with all features": ["libtmux-core v0.2.0", "regex v1.0.0"],
+    "libtmux with default features": ["libtmux v0.2.0", "regex v1.0.0"],
+    "libtmux without default features": ["libtmux v0.2.0", "libtmux-core v0.2.0"],
+    "libtmux with only the blocking client": ["libtmux v0.2.0", "rustix v1.0.0"],
+    "libtmux with only the Tokio client": ["libtmux v0.2.0", "tokio v1.0.0"],
+}
+
+
+def test_the_dependency_edges_of_a_sound_tree_pass() -> None:
+    assert check.edge_problems(CLEAN_EDGES) == []
+
+
+@pytest.mark.parametrize(
+    ("label", "row", "message"),
+    [
+        ("libtmux-core", "tokio v1.0.0", "libtmux-core resolves Tokio"),
+        ("libtmux with default features", "tokio v1.0.0", "default features resolves Tokio"),
+        (
+            "libtmux with only the blocking client",
+            "tokio v1.0.0",
+            "only the blocking client resolves Tokio",
+        ),
+        (
+            "libtmux with only the blocking client",
+            "regex v1.0.0",
+            "has query/regex dependency",
+        ),
+        (
+            "libtmux without default features",
+            "serde v1.0.0",
+            "has normal edges to an optional dependency",
+        ),
+    ],
+)
+def test_each_forbidden_dependency_edge_is_named(label: str, row: str, message: str) -> None:
+    resolved = {**CLEAN_EDGES, label: [*CLEAN_EDGES[label], row]}
+    (problem,) = check.edge_problems(resolved)
+    assert message in problem
+
+
+def test_a_tokio_build_that_resolves_no_tokio_fails_the_positive_control() -> None:
+    resolved = {**CLEAN_EDGES, "libtmux with only the Tokio client": ["libtmux v0.2.0"]}
+    assert check.edge_problems(resolved) == [
+        "libtmux with only the Tokio client does not resolve Tokio"
+    ]
 
 
 def test_the_required_lists_name_files_this_tree_has() -> None:

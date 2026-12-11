@@ -7,7 +7,7 @@ use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as 
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Output, Stdio};
 
-use libtmux_tokio::test::TestServer;
+use libtmux::tokio::test::TestServer;
 use serde_json::{Value, json};
 
 const BIN: &str = env!("CARGO_BIN_EXE_tmux-mcp");
@@ -231,7 +231,7 @@ fn test_tmux() -> PathBuf {
     let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
         .filter(|value| !value.as_encoded_bytes().iter().all(u8::is_ascii_whitespace))
         .unwrap_or_else(|| "tmux".into());
-    libtmux_tokio::Server::builder()
+    libtmux::tokio::Server::builder()
         .tmux_executable(executable)
         .build()
         .expect("fixture client configuration")
@@ -382,7 +382,7 @@ fn cli_sandbox_pins_a_custom_executable_for_the_program_and_children() {
     let root = PrivateRoot::new();
     let wrapper = root.0.join("custom-tmux");
     let trace = root.0.join("calls");
-    libtmux_tokio::test::install_executable(
+    libtmux::tokio::test::install_executable(
         &wrapper,
         "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MCP_TMUX_TRACE\"\nexec \"$MCP_REAL_TMUX\" \"$@\"\n",
     )
@@ -477,12 +477,12 @@ fn layout_process(guard: &TestServer) -> Process {
     )
 }
 
-async fn layout_window() -> (TestServer, libtmux_tokio::Window) {
+async fn layout_window() -> (TestServer, libtmux::tokio::Window) {
     let guard = TestServer::new().await.expect("tmux starts");
     let session = guard.session("keeper").await.expect("session starts");
     let window = session.windows().await.expect("windows").remove(0);
     window
-        .split(libtmux_tokio::SplitDirection::Below)
+        .split(libtmux::tokio::SplitDirection::Below)
         .await
         .expect("split");
     (guard, window)
@@ -547,13 +547,13 @@ fn real_tmux_compat_mcp_layout_wire_preserves_keeper_and_native_errors() {
             .format(None, "#{version}")
             .await
             .expect("version");
-        libtmux_tokio::TmuxVersion::parse_output(
+        libtmux::tokio::TmuxVersion::parse_output(
             format!("tmux {}\n", version.to_string_lossy()).as_bytes(),
         )
         .expect("native version")
     });
     eprintln!("MCP layout wire daemon: {}", version.raw());
-    let mirrored = version.has_behavior(&libtmux_tokio::since::MIRRORED_LAYOUTS);
+    let mirrored = version.has_behavior(&libtmux::tokio::since::MIRRORED_LAYOUTS);
     let cases = [
         ("not-a-layout", Some("invalid_input")),
         ("-E", Some("invalid_input")),

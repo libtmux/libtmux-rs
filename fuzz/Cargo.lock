@@ -300,6 +300,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "libtmux"
+version = "0.2.0"
+dependencies = [
+ "futures-core",
+ "getrandom 0.3.4",
+ "libtmux-core",
+ "rustix",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "libtmux-core"
 version = "0.2.0"
 dependencies = [
@@ -314,23 +328,9 @@ name = "libtmux-fuzz"
 version = "0.0.0"
 dependencies = [
  "libfuzzer-sys",
- "libtmux-tokio",
+ "libtmux",
  "serde_json",
  "tmux-workspace",
-]
-
-[[package]]
-name = "libtmux-tokio"
-version = "0.2.0"
-dependencies = [
- "futures-core",
- "getrandom 0.3.4",
- "libtmux-core",
- "rustix",
- "serde",
- "tempfile",
- "thiserror",
- "tokio",
 ]
 
 [[package]]
@@ -596,8 +596,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
- "libtmux-core",
- "libtmux-tokio",
+ "libtmux",
  "nix",
  "regex",
  "rustix",

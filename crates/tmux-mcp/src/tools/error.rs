@@ -88,15 +88,15 @@ impl IntoContents for ToolError {
 ///
 /// libtmux already draws the distinctions above, so they are carried through
 /// rather than flattened.
-pub(crate) fn tmux_error(error: &libtmux_tokio::Error) -> ToolError {
-    use libtmux_tokio::ErrorKind;
+pub(crate) fn tmux_error(error: &libtmux::tokio::Error) -> ToolError {
+    use libtmux::tokio::ErrorKind;
 
     let kind = error.kind();
     let retryable = error.is_transient();
-    let link_gone = matches!(error, libtmux_tokio::Error::LinkGone { .. });
+    let link_gone = matches!(error, libtmux::tokio::Error::LinkGone { .. });
     let wire_kind = match error {
-        libtmux_tokio::Error::LinkGone { .. } => "link_gone",
-        libtmux_tokio::Error::ServerGenerationChanged { .. } => "server_replaced",
+        libtmux::tokio::Error::LinkGone { .. } => "link_gone",
+        libtmux::tokio::Error::ServerGenerationChanged { .. } => "server_replaced",
         _ => match kind {
             ErrorKind::PartialEffect => "partial_effect",
             ErrorKind::ObjectGone => "object_gone",
@@ -173,7 +173,7 @@ impl EffectBoundary {
         self.effect_seen = true;
     }
 
-    pub(super) fn error(&self, error: libtmux_tokio::Error) -> ToolError {
+    pub(super) fn error(&self, error: libtmux::tokio::Error) -> ToolError {
         let error = if self.effect_seen {
             error.after_effect(self.operation)
         } else {
@@ -182,7 +182,7 @@ impl EffectBoundary {
         tmux_error(&error)
     }
 
-    pub(super) fn tmux<T>(&self, result: Result<T, libtmux_tokio::Error>) -> Result<T, ToolError> {
+    pub(super) fn tmux<T>(&self, result: Result<T, libtmux::tokio::Error>) -> Result<T, ToolError> {
         result.map_err(|error| self.error(error))
     }
 
@@ -316,8 +316,8 @@ pub(crate) fn unoffered_tool(tool: &str, exists: bool) -> ErrorData {
 mod tests {
     use std::time::Duration;
 
-    use libtmux_tokio::test::TestServer;
-    use libtmux_tokio::{Command, CommandChain, DispatchLimits, ErrorKind, Server};
+    use libtmux::tokio::test::TestServer;
+    use libtmux::tokio::{Command, CommandChain, DispatchLimits, ErrorKind, Server};
     use rmcp::model::ErrorCode;
 
     use super::{EffectBoundary, tmux_error};
@@ -326,8 +326,8 @@ mod tests {
     /// can branch on, not as a transport failure.
     #[test]
     fn a_version_refusal_names_its_remedy() {
-        let found = libtmux_tokio::TmuxVersion::parse_output(b"tmux 3.2a\n").expect("parses");
-        let refusal: libtmux_tokio::Error = found
+        let found = libtmux::tokio::TmuxVersion::parse_output(b"tmux 3.2a\n").expect("parses");
+        let refusal: libtmux::tokio::Error = found
             .ensure_supported()
             .expect_err("3.2a is below the floor")
             .into();
@@ -350,7 +350,7 @@ mod tests {
     fn an_effect_boundary_changes_only_later_failures() {
         let mut boundary = EffectBoundary::new("send_keys");
         let first = boundary
-            .error(libtmux_tokio::Error::UnrecognizedLayout)
+            .error(libtmux::tokio::Error::UnrecognizedLayout)
             .into_error_data();
         assert_eq!(first.code, ErrorCode::INVALID_PARAMS);
         assert_eq!(
@@ -360,7 +360,7 @@ mod tests {
 
         boundary.mark();
         let later = boundary
-            .error(libtmux_tokio::Error::UnrecognizedLayout)
+            .error(libtmux::tokio::Error::UnrecognizedLayout)
             .into_error_data();
         assert_eq!(later.code, ErrorCode::INTERNAL_ERROR);
         let detail = later.data.expect("the later error carries detail");
@@ -414,7 +414,7 @@ mod tests {
             .wait_for_channel("retry-refused-held", Duration::from_secs(2))
             .await
             .expect("the holding dispatch starts");
-        assert_eq!(held, libtmux_tokio::ChannelWait::Signalled);
+        assert_eq!(held, libtmux::tokio::ChannelWait::Signalled);
         assert!(
             !holding.is_finished(),
             "the signalled dispatch is still held"
@@ -435,7 +435,7 @@ mod tests {
         let error = refused.expect_err("the only dispatch permit is occupied");
         assert!(matches!(
             &error,
-            libtmux_tokio::Error::Overloaded { in_flight: 1, .. }
+            libtmux::tokio::Error::Overloaded { in_flight: 1, .. }
         ));
         assert_eq!(error.kind(), ErrorKind::Refused);
         let projected = tmux_error(&error).into_error_data();

@@ -49,8 +49,6 @@ DEFAULT_STAGE_DIR = "target/release-crates"
 CANONICAL_ORDER = (
     "libtmux-macros",
     "libtmux-core",
-    "libtmux-blocking",
-    "libtmux-tokio",
     "libtmux",
     "tmux-workspace",
     "tmux-mcp",

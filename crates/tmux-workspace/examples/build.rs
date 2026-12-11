@@ -8,7 +8,7 @@
 //! $ cargo run --example build
 //! ```
 
-use libtmux_tokio::{Error, Server};
+use libtmux::tokio::{Error, Server};
 use tmux_workspace::{Workspace, WorkspaceBuilder, freeze};
 
 const WORKSPACE: &str = "

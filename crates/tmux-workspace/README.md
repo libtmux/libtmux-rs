@@ -280,8 +280,8 @@ running after the client disconnects. The
 
 ## Using it from Rust
 
-The library uses `libtmux-tokio` and reads a document the way the command
-does, tmuxp's way. The command reference lists
+The library uses the Tokio client in `libtmux` and reads a document the way
+the command does, tmuxp's way. The command reference lists
 [where the two differ](docs/cli.md#where-the-command-and-the-library-differ).
 
 Create a binary project and enter its directory.
@@ -296,7 +296,7 @@ Add the library dependencies to `Cargo.toml`.
 ```toml
 [dependencies]
 tmux-workspace = { version = "0.2.0", default-features = false }
-libtmux-tokio = "0.2.0"
+libtmux = { version = "0.2.0", default-features = false, features = ["tokio"] }
 ```
 
 `default-features = false` leaves the command and its dependencies out. The
@@ -326,7 +326,7 @@ windows:
     )?;
 
     // Building a handle starts nothing; `plan` is where the commands appear.
-    let server = libtmux_tokio::Server::new()?;
+    let server = libtmux::tokio::Server::new()?;
     let plan = WorkspaceBuilder::new(&server).plan(&workspace);
 
     let commands: Vec<String> = plan

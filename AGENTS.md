@@ -12,14 +12,12 @@ was asked for.
 
 ## What is here
 
-One Cargo workspace with seven publishable crates and three private packages:
+One Cargo workspace with five publishable crates and three private packages:
 
 | Crate | What it is |
 | --- | --- |
 | `crates/libtmux-core` | Pure operations, identities, plans, queries and reply decoding |
-| `crates/libtmux-blocking` | The native blocking tmux client |
-| `crates/libtmux-tokio` | The Tokio tmux client and object model |
-| `crates/libtmux` | The shared domain with optional blocking and Tokio clients |
+| `crates/libtmux` | The application crate: the native blocking client (`libtmux::blocking`, default) and the Tokio client (`libtmux::tokio`) as feature-gated modules |
 | `crates/libtmux-macros` | `#[derive(Filterable)]`, for downstream structs |
 | `crates/tmux-mcp` | A Model Context Protocol server over tmux |
 | `crates/tmux-workspace` | A tmuxp-style YAML builder |
@@ -87,9 +85,11 @@ empty collections. Workspace lints forbid `unsafe_code` and deny `.unwrap()`,
 
 - [design.md](crates/libtmux/docs/design.md) — why the crate is shaped this
   way: shared domain, native clients, creation receipts and daemon identity
-- [Tokio design.md](crates/libtmux-tokio/docs/design.md) — the snapshot and
-  format boundary, query grammar, control mode and test architecture
-- [findings.md](crates/libtmux-tokio/docs/findings.md) — every tmux defect and
+- [ADR 0002](crates/libtmux/docs/adr/0002-one-application-crate.md) — why one
+  application crate holds both clients and `libtmux-core` stays separate
+- [Tokio design.md](crates/libtmux/docs/tokio-design.md) — connections,
+  creation-receipt recovery and parked clients in the Tokio module
+- [findings.md](crates/libtmux/docs/findings.md) — every tmux defect and
   platform surprise worked around, and what each gate turned up
 - [Rust API Guidelines](https://rust-lang.github.io/api-guidelines/) — the
   documentation baseline `.github/WRITING.md` builds on
