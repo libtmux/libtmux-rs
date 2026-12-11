@@ -971,7 +971,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "fb81d48d16fc3466464a4995e1644bdcb83ff75d892c464c74807247ea4ffa0e"
+    "sha256": "1384e377b2c4424ae715229dbbf10a139e5fdacbd2a873033ccb1c52b8ad4dc5"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -2917,7 +2917,7 @@
         },
         {
           "attribute": "#[cfg(feature = \"tracing\")]",
-          "following": "const TRACE_SUPERVISOR_TEST: &str =",
+          "following": "const TRACE_SUPERVISOR_TEST: &str = \"tokio::internal::subprocess::tests::tracing_errors_and_sources_omit_sensitive_argv_and_raw_output\";",
           "source": "crates/libtmux/src/tokio/internal/subprocess/tests.rs"
         },
         {
