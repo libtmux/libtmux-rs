@@ -426,6 +426,7 @@ pub fn native_documentation(source: &str) -> String {
             fence.push(
                 rename_driver(content)
                     .replace("# async fn ", "# fn ")
+                    .replace("# pub async fn ", "# pub fn ")
                     .replace("async |", "|")
                     .replace(".await", ""),
             );

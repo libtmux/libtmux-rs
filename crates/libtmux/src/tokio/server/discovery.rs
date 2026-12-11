@@ -218,7 +218,7 @@ impl Server {
     /// ```no_run
     /// use libtmux::tokio::{CreatedSession, Server};
     ///
-    /// # async fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
+    /// # pub async fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
     /// if let Some(pane) = server.pane_by_key(receipt.pane()).await? {
     ///     println!("{}", pane.id());
     /// }

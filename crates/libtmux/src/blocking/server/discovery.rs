@@ -216,7 +216,7 @@ impl Server {
     /// ```no_run
     /// use libtmux::blocking::{CreatedSession, Server};
     ///
-    /// # fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
+    /// # pub fn example(server: &Server, receipt: &CreatedSession) -> Result<(), Box<dyn std::error::Error>> {
     /// if let Some(pane) = server.pane_by_key(receipt.pane())? {
     ///     println!("{}", pane.id());
     /// }
