@@ -43,6 +43,12 @@ which a published crate cannot link by a relative path.
 
 ### Changed
 
+- **Breaking.** Both clients now query the running tmux server on every
+  `Server::daemon_version` call. If no server is running, the call returns
+  `ErrorKind::ServerGone`. For the configured executable's version, use
+  `server.capabilities()?.tmux_version()` or, in Tokio,
+  `server.capabilities().await?.tmux_version()`. This also works over a
+  control connection. (#356)
 - **Breaking.** `libtmux` contains both native clients as `libtmux::blocking`
   (feature `blocking`, on by default) and `libtmux::tokio` (feature `tokio`).
   It no longer depends on `libtmux-blocking` or `libtmux-tokio`, whose last
