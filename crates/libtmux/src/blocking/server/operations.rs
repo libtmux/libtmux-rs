@@ -11,6 +11,7 @@ use crate::blocking::internal::listing;
 use crate::blocking::internal::scoped;
 use crate::blocking::{
     Command, ListingDecodeError, NewSession, ObjectError as Error, Pane, ReleaseVersion, Session,
+    escape_format,
 };
 use libtmux_core::driver::capabilities::RUN_SHELL_OUTPUT_IN_COPY_MODE;
 
@@ -112,14 +113,9 @@ impl Server {
 
     /// Fill a paste buffer from a file, letting tmux read it.
     ///
-    /// [`Self::set_buffer`] carries the data as a command argument, which the
-    /// kernel caps: on Linux a single argument stops at `MAX_ARG_STRLEN`,
-    /// 128 KiB, and a larger one fails with "argument list too long" before
-    /// tmux sees it. tmux opens the file itself here, so size is the file
-    /// system's problem rather than the command line's.
-    ///
-    /// `path` is tmux's to resolve, and tmux reads it as the user running the
-    /// server, which is not necessarily this process.
+    /// Use this when the data is too large to pass to [`Self::set_buffer`] as
+    /// a command argument. tmux reads the file at the literal `path`, even
+    /// when its name contains `#` characters.
     ///
     /// # Errors
     ///
@@ -133,18 +129,14 @@ impl Server {
         listing::mutate(
             &self.core,
             "load-buffer",
-            command
-                .arg("--")
-                .arg(path.as_ref().as_os_str().to_os_string()),
+            command.arg("--").arg(escape_format(path.as_ref())),
         )
     }
 
     /// Write a paste buffer to a file, letting tmux do the writing.
     ///
-    /// The counterpart to [`Self::load_buffer`], and the same reasoning: the
-    /// bytes never cross a command line, so a buffer larger than an argument
-    /// can hold still round-trips. tmux writes as the user running the
-    /// server.
+    /// Like [`Self::load_buffer`], this takes a literal path and can transfer
+    /// more bytes than a command argument can hold.
     ///
     /// A buffer can hold a pane's text, a command line or a secret, and tmux
     /// creates a missing file with the mode its own umask leaves, `0644` under
@@ -176,7 +168,7 @@ impl Server {
         let outcome = listing::mutate(
             &self.core,
             "save-buffer",
-            command.arg("--").arg(path.as_os_str().to_os_string()),
+            command.arg("--").arg(escape_format(path)),
         );
         if created {
             if let Err(error) = &outcome {
