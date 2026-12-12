@@ -1,10 +1,7 @@
 //! Reading the command line the binary was started with.
 //!
-//! Hand-written rather than reached for a parser crate. There are two
-//! options, and a server an agent runs is a server whose dependency list gets
-//! read: a tree pulled in to format one help text is a poor trade. The flags
-//! mirror tmux's own `-S` and `-L` so that someone who knows tmux already
-//! knows these.
+//! The flags mirror tmux's own `-S` and `-L` so that someone who knows tmux
+//! already knows these.
 
 use std::ffi::OsString;
 use std::path::PathBuf;

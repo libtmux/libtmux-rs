@@ -1,13 +1,5 @@
 //! A Model Context Protocol server exposing tmux through `libtmux`.
 //!
-//! The server freezes its tool surface at startup from the unordered
-//! `inspect`, `manage`, `execute`, and `teardown` toolsets. Every native route
-//! carries its process reach, tmux effects, output classes, interpreter sinks,
-//! and whole-call annotations in one typed manifest. The effective manifest is
-//! available as `tmux://capabilities`.
-//!
-//! The dependency runs one way. `libtmux` knows nothing about MCP.
-//!
 //! # Startup boundary
 //!
 //! One process selects one socket. The binary takes it from `-S` or `-L`, else

@@ -48,15 +48,7 @@ for output you did not start, [follow][capture_since] a pane across turns, and
 
 ## Quick start
 
-You need tmux 3.3a or newer on `PATH`, and Rust 1.88 to build. Some tools need
-a newer tmux:
-
-- **3.3a:** listing, capture, direct input, layout and channel tools.
-- **3.4:** `paste_text`, for named-buffer cleanup.
-- **3.7:** `capture_since` and `run_shell_command`. `wait_for_text` streams
-  from 3.7 and polls the screen below it.
-
-A tool the daemon cannot serve returns an `unsupported_version` refusal.
+You need tmux 3.3a or newer on `PATH`, and Rust 1.88 to build.
 
 ```console
 $ cargo install tmux-mcp --locked
@@ -355,12 +347,6 @@ stop patterns for the failures you already know:
 The same example starts a background job that prints `server is ready` a second
 later, waits for that line, and prints `waited: Matched`.
 
-Streamed results from [`run_shell_command`][run_shell_command],
-[`wait_for_text`][wait_for_text], and [`capture_since`][capture_since] have
-escape sequences removed, so a line redrawn in place repeats once per redraw.
-The polling `wait_for_text` path returns the last visible screen read.
-[`capture_pane`][capture_pane] also returns what the screen displays.
-
 ### [`capture_since`][capture_since]: follow a pane across turns
 
 [`capture_since`][capture_since] returns only what is new since the cursor it
@@ -406,10 +392,19 @@ Each result row keeps its own `content`, `structuredContent`, `_meta`, and
 - **Reading tmux variables.**
   [`get_tmux_variables`][get_tmux_variables] takes validated variable names
   and builds the `#{variable}` references itself.
-- **Arranging a window.** [`select_layout`][select_layout] takes saved and
-  named tmux layouts, and returns the layout tmux applied.
 
 ## The tools
+
+Tools belong to toolsets, and an operator grants or withholds a toolset as a
+whole. The [generated tool reference](TOOLS.md) lists every tool's routes and
+capabilities, and the [tool pages][tools] publish it.
+
+| Toolset | Intent | Tools |
+|---|---|---|
+| [`inspect`][toolset-inspect] (19) | Read bounded tmux state and terminal output | [`call_read_tools_batch`][call_read_tools_batch], [`capture_pane`][capture_pane], [`capture_since`][capture_since], [`find_pane_by_position`][find_pane_by_position], [`get_pane_info`][get_pane_info], [`get_server_info`][get_server_info], [`get_session_info`][get_session_info], [`get_tmux_capabilities`][get_tmux_capabilities], [`get_tmux_variables`][get_tmux_variables], [`get_window_info`][get_window_info], [`list_panes`][list_panes], [`list_sessions`][list_sessions], [`list_windows`][list_windows], [`search_panes`][search_panes], [`show_environment`][show_environment], [`show_hooks`][show_hooks], [`show_option`][show_option], [`snapshot_pane`][snapshot_pane], [`wait_for_text`][wait_for_text] |
+| [`manage`][toolset-manage] (13) | Change tmux objects without starting a process | [`move_window`][move_window], [`rename_session`][rename_session], [`rename_window`][rename_window], [`resize_pane`][resize_pane], [`resize_window`][resize_window], [`select_layout`][select_layout], [`select_pane`][select_pane], [`select_window`][select_window], [`set_mouse_enabled`][set_mouse_enabled], [`set_pane_title`][set_pane_title], [`signal_channel`][signal_channel], [`swap_pane`][swap_pane], [`wait_for_channel`][wait_for_channel] |
+| [`execute`][toolset-execute] (9) | Start configured processes or drive pane programs | [`create_session`][create_session], [`create_window`][create_window], [`paste_text`][paste_text], [`respawn_pane`][respawn_pane], [`run_shell_command`][run_shell_command], [`send_keys`][send_keys], [`send_keys_batch`][send_keys_batch], [`set_synchronize_panes`][set_synchronize_panes], [`split_window`][split_window] |
+| [`teardown`][toolset-teardown] (5) | Delete tmux state | [`clear_pane_scrollback`][clear_pane_scrollback], [`kill_pane`][kill_pane], [`kill_session`][kill_session], [`kill_window`][kill_window], [`set_history_limit`][set_history_limit] |
 
 ### [`select_window`][select_window]: choose a listed link
 
@@ -428,21 +423,8 @@ Each result row keeps its own `content`, `structuredContent`, `_meta`, and
 }
 ```
 
-Those example values stand for the link returned by your listing. Selection
-and movement check its session, index, window and generation in the command
-queue. A `link_gone` error requires a fresh listing; another session may still
-hold the window. A successful move returns the new placement in `link`.
-
-Tools belong to toolsets, and an operator grants or withholds a toolset as a
-whole. The [generated tool reference](TOOLS.md) lists every tool's routes and
-capabilities, and the [tool pages][tools] publish it.
-
-| Toolset | Intent | Tools |
-|---|---|---|
-| [`inspect`][toolset-inspect] (19) | Read bounded tmux state and terminal output | [`call_read_tools_batch`][call_read_tools_batch], [`capture_pane`][capture_pane], [`capture_since`][capture_since], [`find_pane_by_position`][find_pane_by_position], [`get_pane_info`][get_pane_info], [`get_server_info`][get_server_info], [`get_session_info`][get_session_info], [`get_tmux_capabilities`][get_tmux_capabilities], [`get_tmux_variables`][get_tmux_variables], [`get_window_info`][get_window_info], [`list_panes`][list_panes], [`list_sessions`][list_sessions], [`list_windows`][list_windows], [`search_panes`][search_panes], [`show_environment`][show_environment], [`show_hooks`][show_hooks], [`show_option`][show_option], [`snapshot_pane`][snapshot_pane], [`wait_for_text`][wait_for_text] |
-| [`manage`][toolset-manage] (13) | Change tmux objects without starting a process | [`move_window`][move_window], [`rename_session`][rename_session], [`rename_window`][rename_window], [`resize_pane`][resize_pane], [`resize_window`][resize_window], [`select_layout`][select_layout], [`select_pane`][select_pane], [`select_window`][select_window], [`set_mouse_enabled`][set_mouse_enabled], [`set_pane_title`][set_pane_title], [`signal_channel`][signal_channel], [`swap_pane`][swap_pane], [`wait_for_channel`][wait_for_channel] |
-| [`execute`][toolset-execute] (9) | Start configured processes or drive pane programs | [`create_session`][create_session], [`create_window`][create_window], [`paste_text`][paste_text], [`respawn_pane`][respawn_pane], [`run_shell_command`][run_shell_command], [`send_keys`][send_keys], [`send_keys_batch`][send_keys_batch], [`set_synchronize_panes`][set_synchronize_panes], [`split_window`][split_window] |
-| [`teardown`][toolset-teardown] (5) | Delete tmux state | [`clear_pane_scrollback`][clear_pane_scrollback], [`kill_pane`][kill_pane], [`kill_session`][kill_session], [`kill_window`][kill_window], [`set_history_limit`][set_history_limit] |
+A `link_gone` error requires a fresh listing; another session may still hold
+the window. A successful move returns the new placement in `link`.
 
 ### [`send_keys`][send_keys]: typing into panes
 
@@ -562,6 +544,15 @@ feature availability, fallbacks and exact-release workarounds. Call it before
 choosing a version-dependent operation. Null `daemon_version` means no daemon
 exists; errors and cancellation never become executable-version fallbacks.
 Later operations still enforce their own admission.
+
+Some tools need a newer tmux:
+
+- **3.3a:** listing, capture, direct input, layout and channel tools.
+- **3.4:** `paste_text`, for named-buffer cleanup.
+- **3.7:** `capture_since` and `run_shell_command`. `wait_for_text` streams
+  from 3.7 and polls the screen below it.
+
+A tool the daemon cannot serve returns an `unsupported_version` refusal.
 
 ### Asking first: annotations
 
