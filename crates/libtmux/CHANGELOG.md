@@ -18,6 +18,9 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
+- `blocking::control::PaneOutput::next_chunk_timeout` waits up to the
+  supplied duration for pane output. Pass `Duration::ZERO` to poll. A
+  `PaneRead::TimedOut` leaves the stream open for the next read. (#347)
 - `libtmux::Server` is the blocking client's server, the same type as
   `libtmux::blocking::Server`, so a first script needs `use libtmux::Server;`.
   A build with `default-features = false` and `tokio` has no root `Server`;
