@@ -43,11 +43,44 @@ pub(crate) struct Run {
 pub(crate) struct RunProgress<'a> {
     pub(crate) appended: &'a [u8],
     pub(crate) discarded: usize,
-    pub(crate) body: Option<Range<usize>>,
-    pub(crate) body_dropped: u64,
-    pub(crate) body_checkpoint: &'a TextFilter,
-    pub(crate) bytes: usize,
-    pub(crate) truncated: bool,
+    pub(crate) output: RunOutput,
+}
+
+/// Command boundaries in the retained window and the original byte count.
+#[derive(Debug, Default)]
+pub(crate) struct RunOutput {
+    body: Option<Range<usize>>,
+    checkpoint: TextFilter,
+    bytes: usize,
+}
+
+impl RunOutput {
+    pub(crate) fn view(
+        &self,
+        stream: &[u8],
+        pane: String,
+        outcome: RunOutcome,
+        exit_status: Option<i32>,
+    ) -> RunView {
+        let outcome = if outcome == RunOutcome::Deadline && self.body.is_none() {
+            RunOutcome::NoShell
+        } else {
+            outcome
+        };
+        // Before the opening record, the pane text is the only evidence.
+        let retained = self
+            .body
+            .as_ref()
+            .map_or(stream, |range| &stream[range.clone()]);
+        RunView {
+            pane,
+            outcome,
+            exit_status,
+            output: readable_from(&self.checkpoint, retained, 0),
+            bytes: self.bytes,
+            truncated: retained.len() < self.bytes,
+        }
+    }
 }
 
 /// A collected view and any proof still needed after its watcher closed.
@@ -924,16 +957,14 @@ pub(super) struct Scanner {
     completion: Option<Completion>,
     /// Absolute offset of the first retained byte.
     retained_from: usize,
-    /// How many bytes of the command's output trimming has dropped.
-    body_dropped: u64,
     /// Filter state at the first retained byte of the command's output.
     body_checkpoint: TextFilter,
     /// Bytes the last update discards from the preceding publication.
     publish_drop: usize,
     /// Bytes from the last chunk that remain in the retained window.
     publish_append: usize,
-    bytes: usize,
-    truncated: bool,
+    /// Absolute offset after the last chunk, including the shell framing.
+    stream_end: usize,
 }
 
 impl Scanner {
@@ -952,19 +983,17 @@ impl Scanner {
             body_start: None,
             completion: None,
             retained_from: 0,
-            body_dropped: 0,
             body_checkpoint: TextFilter::new(),
             publish_drop: 0,
             publish_append: 0,
-            bytes: 0,
-            truncated: false,
+            stream_end: 0,
         }
     }
 
     /// Take one chunk, and report the run if it completed it.
     pub(super) fn push(&mut self, chunk: &[u8]) -> Option<RunView> {
-        let chunk_at = self.bytes;
-        self.bytes = self.bytes.saturating_add(chunk.len());
+        let chunk_at = self.stream_end;
+        self.stream_end = self.stream_end.saturating_add(chunk.len());
         self.scan_lines(chunk, chunk_at);
         let previously_retained = self.collected.len();
         self.collected.append(chunk);
@@ -989,28 +1018,20 @@ impl Scanner {
                     let local_to = dropped_to - self.retained_from;
                     self.body_checkpoint
                         .advance(&self.collected.as_slice()[local_from..local_to]);
-                    self.body_dropped = self
-                        .body_dropped
-                        .saturating_add((dropped_to - dropped_from) as u64);
                 }
             }
             self.collected.discard(excess);
             self.retained_from = retained_to;
-            self.truncated = true;
         }
         self.collected.settle();
 
         let completion = self.completion?;
-        let body = self.body_range()?;
-        let output = readable_from(&self.body_checkpoint, &self.collected.as_slice()[body], 0);
-        Some(RunView {
-            pane: String::new(),
-            outcome: RunOutcome::Completed,
-            exit_status: Some(completion.exit_status),
-            output,
-            bytes: self.bytes,
-            truncated: self.truncated,
-        })
+        Some(self.output().view(
+            self.collected.as_slice(),
+            String::new(),
+            RunOutcome::Completed,
+            Some(completion.exit_status),
+        ))
     }
 
     /// Borrow the state an owner needs to publish this run's progress.
@@ -1020,11 +1041,7 @@ impl Scanner {
         RunProgress {
             appended: &retained[appended_at..],
             discarded: self.publish_drop,
-            body: self.body_range(),
-            body_dropped: self.body_dropped,
-            body_checkpoint: &self.body_checkpoint,
-            bytes: self.bytes,
-            truncated: self.truncated,
+            output: self.output(),
         }
     }
 
@@ -1050,27 +1067,8 @@ impl Scanner {
 
     /// Report a run that stopped without completing.
     pub(super) fn unfinished(&self, outcome: RunOutcome, pane: String) -> RunView {
-        // Nothing came back at all: the keys went somewhere that is not a
-        // shell prompt. Worth its own answer, because retrying will not help.
-        let collected = self.collected.as_slice();
-        let outcome = if outcome == RunOutcome::Deadline && self.body_start.is_none() {
-            RunOutcome::NoShell
-        } else {
-            outcome
-        };
-        let output = self.body_range().map_or_else(
-            || readable(collected),
-            |body| readable_from(&self.body_checkpoint, &collected[body], 0),
-        );
-
-        RunView {
-            pane,
-            outcome,
-            exit_status: None,
-            output,
-            bytes: self.bytes,
-            truncated: self.truncated,
-        }
+        self.output()
+            .view(self.collected.as_slice(), pane, outcome, None)
     }
 
     fn scan_lines(&mut self, chunk: &[u8], chunk_at: usize) {
@@ -1115,16 +1113,20 @@ impl Scanner {
         }
     }
 
-    fn body_range(&self) -> Option<Range<usize>> {
-        let body_start = self.body_start?;
-        let retained = self.collected.len();
-        let body_end = self.completion.map_or_else(
-            || self.retained_from.saturating_add(retained),
-            |completion| completion.body_end,
-        );
-        let from = body_start.saturating_sub(self.retained_from).min(retained);
-        let to = body_end.saturating_sub(self.retained_from).min(retained);
-        Some(from.min(to)..to)
+    fn output(&self) -> RunOutput {
+        let end = self
+            .completion
+            .map_or(self.stream_end, |record| record.body_end);
+        let body = self.body_start.map(|start| {
+            let from = start.saturating_sub(self.retained_from);
+            let to = end.saturating_sub(self.retained_from);
+            from.min(to)..to
+        });
+        RunOutput {
+            body,
+            bytes: end.saturating_sub(self.body_start.unwrap_or(0)),
+            checkpoint: self.body_checkpoint.clone(),
+        }
     }
 }
 
@@ -1141,11 +1143,6 @@ fn completion_status(line: &[u8], closed: &[u8]) -> Option<i32> {
     }
     let status = std::str::from_utf8(digits).ok()?.parse::<u8>().ok()?;
     (status.to_string().as_bytes() == digits).then_some(i32::from(status))
-}
-
-/// Render collected bytes as text, with escape sequences removed.
-pub(crate) fn readable(bytes: &[u8]) -> String {
-    readable_from(&TextFilter::new(), bytes, 0)
 }
 
 /// Find the first occurrence of `needle` in `haystack`.

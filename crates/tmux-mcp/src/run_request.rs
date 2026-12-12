@@ -3,7 +3,6 @@
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::future::Future;
-use std::ops::Range;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -15,7 +14,6 @@ use tokio_util::sync::CancellationToken;
 use crate::ToolError;
 use crate::exec::{self, RunOutcome, RunView};
 use crate::retained::RetainedBytes;
-use crate::text::{TextFilter, readable_from};
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 struct RunKey {
@@ -221,65 +219,23 @@ impl From<exec::PrepareRunError> for RunError {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Default)]
 struct Progress {
     stream: RetainedBytes,
-    body: Option<Range<usize>>,
-    dropped: u64,
-    checkpoint: TextFilter,
-    bytes: usize,
-    truncated: bool,
+    output: exec::RunOutput,
 }
 
 impl Progress {
-    fn new() -> Self {
-        Self {
-            stream: RetainedBytes::new(),
-            body: None,
-            dropped: 0,
-            checkpoint: TextFilter::new(),
-            bytes: 0,
-            truncated: false,
-        }
-    }
-
     fn apply(&mut self, progress: exec::RunProgress<'_>) {
         self.stream.discard(progress.discarded);
         self.stream.append(progress.appended);
         self.stream.settle();
-        self.body = progress.body;
-        self.dropped = progress.body_dropped;
-        self.checkpoint = progress.body_checkpoint.clone();
-        self.bytes = progress.bytes;
-        self.truncated = progress.truncated;
-    }
-
-    fn body(&self) -> &[u8] {
-        self.body
-            .as_ref()
-            .and_then(|range| self.stream.as_slice().get(range.clone()))
-            .unwrap_or_default()
+        self.output = progress.output;
     }
 
     fn interrupted(&self, pane: String, outcome: RunOutcome) -> RunView {
-        let outcome = if outcome == RunOutcome::Deadline && self.body.is_none() {
-            RunOutcome::NoShell
-        } else {
-            outcome
-        };
-        let output = if self.body.is_some() {
-            readable_from(&self.checkpoint, self.body(), 0)
-        } else {
-            exec::readable(self.stream.as_slice())
-        };
-        RunView {
-            pane,
-            outcome,
-            exit_status: None,
-            output,
-            bytes: self.bytes,
-            truncated: self.truncated,
-        }
+        self.output
+            .view(self.stream.as_slice(), pane, outcome, None)
     }
 }
 
@@ -371,7 +327,7 @@ pub(crate) async fn run(
         }
     };
 
-    let progress = Arc::new(Mutex::new(Progress::new()));
+    let progress = Arc::new(Mutex::new(Progress::default()));
     let update = Arc::clone(&progress);
     let proof = run.proof(server.clone(), generation);
     let result = {
@@ -424,7 +380,7 @@ mod tests {
 
     #[test]
     fn a_deadline_without_a_shell_acknowledgement_is_no_shell() {
-        let progress = Progress::new();
+        let progress = Progress::default();
         let view = progress.interrupted("%1".to_owned(), RunOutcome::Deadline);
 
         assert_eq!(view.outcome, RunOutcome::NoShell);

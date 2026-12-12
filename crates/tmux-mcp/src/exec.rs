@@ -18,8 +18,6 @@ use crate::retained::MAX_BYTES as OUTPUT_LIMIT;
 #[cfg(test)]
 use crate::retained::{COMPACT_AFTER, RetainedBytes};
 use crate::text::TextFilter;
-#[cfg(test)]
-use crate::text::readable_from;
 
 const MAX_PATTERNS: usize = 32;
 const MAX_PATTERN_BYTES: usize = 4_096;
@@ -44,7 +42,7 @@ use run::{
     inherited_trap_capture, quote_shell_word, render_payload, stage_frame, staged_line,
 };
 pub(crate) use run::{
-    PrepareRunError, RunDispatch, RunProgress, prepare_run, readable, route_is_terminal_safe,
+    PrepareRunError, RunDispatch, RunOutput, RunProgress, prepare_run, route_is_terminal_safe,
     route_path_is_terminal_safe,
 };
 
@@ -199,9 +197,10 @@ pub struct RunView {
     /// repeats. Check `truncated` before treating it as complete.
     /// `capture_pane` shows the screen.
     pub output: String,
-    /// How many bytes that was, before any truncation.
+    /// Raw pane bytes of command output before trimming and text conversion.
+    /// Before the shell acknowledges the run, this counts all observed bytes.
     pub bytes: usize,
-    /// Whether the output was truncated from the front.
+    /// Whether the retained tail lost any earlier output.
     pub truncated: bool,
 }
 
