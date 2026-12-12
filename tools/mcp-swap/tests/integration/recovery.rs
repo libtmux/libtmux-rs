@@ -333,7 +333,9 @@ fn lock_interoperates_with_posix_record_lock_clients() {
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).expect("private namespace");
     let state_dir = root.path().join("state");
     let lock = TransactionLock::acquire(&state_dir).expect("native lock");
-    assert_record_lock_held(lock.path());
+    assert_record_lock(lock.path(), "blocked");
+    drop(lock);
+    assert_record_lock(&state_dir.join("state.lock"), "acquired");
 }
 
 #[test]
@@ -347,10 +349,10 @@ fn rejected_lock_alias_does_not_release_the_record_lock() {
 
     let error = stable_snapshot(&alias, 1024).expect_err("lock alias must be rejected");
     assert!(error.to_string().contains("active state lock"), "{error}");
-    assert_record_lock_held(lock.path());
+    assert_record_lock(lock.path(), "blocked");
 }
 
-fn assert_record_lock_held(path: &std::path::Path) {
+fn assert_record_lock(path: &std::path::Path, expected: &str) {
     let probe = Command::new(std::env::current_exe().expect("test executable"))
         .args([
             "--exact",
@@ -361,7 +363,7 @@ fn assert_record_lock_held(path: &std::path::Path) {
         .output()
         .expect("run record-lock probe");
     assert!(probe.status.success(), "{probe:?}");
-    assert_eq!(String::from_utf8_lossy(&probe.stderr).trim(), "blocked");
+    assert_eq!(String::from_utf8_lossy(&probe.stderr).trim(), expected);
 }
 
 fn write_ledger(path: &std::path::Path, ledger: &Ledger) {
