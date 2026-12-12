@@ -159,23 +159,46 @@ fn keys(value: &Value, names: &[&str], scope: &str) -> Result<()> {
     Ok(())
 }
 
-fn entries(value: &Value) -> Vec<Value> {
+fn entries(value: &Value) -> &[Value] {
     match value {
-        Value::Null => Vec::new(),
+        Value::Null => &[],
         Value::Array(values)
             if values.len() == 1
                 && (values[0].is_null()
                     || matches!(values[0].as_str(), Some("blank" | "pane"))) =>
         {
-            Vec::new()
+            &[]
         }
-        Value::Array(values) => values.clone(),
-        Value::String(value) if matches!(value.as_str(), "blank" | "pane") => Vec::new(),
+        Value::Array(values) => values,
+        Value::String(value) if matches!(value.as_str(), "blank" | "pane") => &[],
         Value::Object(value) if value.contains_key("shell_command") => {
             entries(&value["shell_command"])
         }
-        value => vec![value.clone()],
+        value => std::slice::from_ref(value),
     }
+}
+
+fn pane_entries(pane: &Value) -> &[Value] {
+    if pane.is_object() {
+        entries(&pane["shell_command"])
+    } else {
+        entries(pane)
+    }
+}
+
+fn command_value(entry: &Value) -> &Value {
+    if entry.is_object() {
+        &entry["cmd"]
+    } else {
+        entry
+    }
+}
+
+/// Search the commands as written, before history suppression adds a space.
+pub(super) fn pane_commands(pane: &Value) -> impl Iterator<Item = &str> {
+    pane_entries(pane)
+        .iter()
+        .filter_map(|entry| command_value(entry).as_str())
 }
 
 fn delay(value: &Value, default: Duration, name: &str) -> Result<Duration> {
@@ -190,15 +213,19 @@ fn delay(value: &Value, default: Duration, name: &str) -> Result<Duration> {
         .map_err(|_| CliError::invalid(format!("{name} must be a finite nonnegative number")))
 }
 
-fn commands(values: Vec<Value>, pane: &Value, suppress: bool) -> Result<Vec<TypedCommand>> {
+fn commands<'a>(
+    values: impl IntoIterator<Item = &'a Value>,
+    pane: &Value,
+    suppress: bool,
+) -> Result<Vec<TypedCommand>> {
     let mut enter = boolean(&pane["enter"], true, "enter")?;
     let mut before = delay(&pane["sleep_before"], Duration::ZERO, "sleep_before")?;
     let mut after = delay(&pane["sleep_after"], Duration::ZERO, "sleep_after")?;
     let mut result = Vec::new();
     for value in values {
-        let value = if value.is_object() {
+        if value.is_object() {
             keys(
-                &value,
+                value,
                 &["cmd", "enter", "sleep_before", "sleep_after"],
                 "command",
             )?;
@@ -209,11 +236,8 @@ fn commands(values: Vec<Value>, pane: &Value, suppress: bool) -> Result<Vec<Type
             if let Some(value) = value.get("sleep_after") {
                 after = delay(value, Duration::ZERO, "sleep_after")?;
             }
-            value["cmd"].clone()
-        } else {
-            value
-        };
-        let Some(mut text) = literal(&value, "command")? else {
+        }
+        let Some(mut text) = literal(command_value(value), "command")? else {
             continue;
         };
         if suppress {
@@ -503,10 +527,14 @@ fn pane(
         ],
         "pane",
     )?;
-    let mut sequence = entries(&value["shell_command_before"]);
-    sequence.extend(entries(&window["shell_command_before"]));
-    sequence.extend(entries(&pane["shell_command_before"]));
-    sequence.extend(entries(&pane["shell_command"]));
+    let sequence = [
+        entries(&value["shell_command_before"]),
+        entries(&window["shell_command_before"]),
+        entries(&pane["shell_command_before"]),
+        pane_entries(&pane),
+    ]
+    .into_iter()
+    .flatten();
     let suppress = boolean(
         &pane["suppress_history"],
         window_suppress,

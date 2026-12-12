@@ -4,7 +4,7 @@ use clap::ArgMatches;
 use regex::Regex;
 use serde_json::{Value, json};
 
-use super::{CliError, Result, document};
+use super::{CliError, Result, normalize};
 
 fn field(name: &str) -> Option<&'static str> {
     match name {
@@ -107,7 +107,7 @@ impl Query {
                             fields
                                 .entry("pane")
                                 .or_default()
-                                .push(document::scalar(pane.get("shell_command").unwrap_or(pane)));
+                                .extend(normalize::pane_commands(pane).map(str::to_owned));
                         }
                     }
                 }
