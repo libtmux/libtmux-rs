@@ -279,16 +279,26 @@ pub struct SnapshotArgs {
     pub history: bool,
 }
 
-/// Arguments naming a `wait-for` channel.
+/// Arguments for waiting on a tmux channel.
 #[doc = concat!("\n\n# Examples\n\nDecode observation arguments and inspect sample deadline and capped-search replies without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-#[schemars(description = "Arguments naming a `wait-for` channel.")]
-pub struct ChannelArgs {
-    /// The channel name, which is any string both sides agree on.
+#[schemars(description = "Arguments for waiting on a tmux channel.")]
+pub struct WaitForChannelArgs {
+    /// The channel name shared with the sender.
     pub channel: String,
     /// How long to wait, in seconds. Defaults to 30, capped at 600.
     pub seconds: Option<u64>,
+}
+
+/// Arguments for signaling a tmux channel.
+#[doc = concat!("\n\n# Examples\n\nDecode a signal and a wait for the same channel without contacting tmux.\n\n```rust\n", include_str!("../examples/wire_observation.rs"), "\n```\n")]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(description = "Arguments for signaling a tmux channel.")]
+pub struct SignalChannelArgs {
+    /// The channel name shared with the waiters.
+    pub channel: String,
 }
 
 /// Arguments for resizing a pane.
