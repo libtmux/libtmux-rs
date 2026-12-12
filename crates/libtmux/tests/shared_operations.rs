@@ -533,19 +533,20 @@ async fn window_and_pane_handles_retain_shared_creation_receipts() {
     let guard = TestServer::new().await.expect("tmux starts");
     let server = guard.server();
     let base = server
-        .new_session(NewSession::new(unique_name("window-receipt")).size(120, 40))
+        .new_session(NewSession::new("work#[1]").size(120, 40))
         .await
         .expect("session is created");
     let session = server.inspect_session(&base).await.expect("session exists");
+    assert_eq!(session.name().as_bytes(), b"work#[1]");
     let window = session
-        .new_window(NewWindow::new("literal#{window_id}").command("sleep 30"))
+        .new_window(NewWindow::new("literal##[2]#{window_id}").command("sleep 30"))
         .await
         .expect("window is created");
     let receipt = window
         .creation_receipt()
         .expect("window retains its receipt");
     assert_eq!(receipt.window_key(), *window.key());
-    assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+    assert_eq!(window.name().as_bytes(), b"literal##[2]#{window_id}");
     let pane = window
         .split(SplitPane::new(SplitDirection::Right).command("sleep 30"))
         .await

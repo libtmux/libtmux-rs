@@ -70,12 +70,10 @@ impl std::error::Error for IdParseError {}
 
 /// Escape text so tmux uses it as written rather than expanding it.
 ///
-/// tmux runs its format machinery over more than names: `#(command)` runs
-/// `command` in a shell and `#{session_id}` becomes the id, in a session or
-/// window name and in the start directory `-c` names alike. Doubling `#` is
-/// what tmux's parser reads as one literal `#`, so the text arrives as
-/// itself -- which also makes a directory whose name really contains `#`
-/// reachable, where passing it through unescaped does not.
+/// tmux expands formats such as `#{session_id}` in session and window
+/// names and in the start directory passed to `-c`. It reads `##` as one
+/// literal `#`, except that it preserves every `#` immediately before `[`
+/// for the style parser.
 ///
 /// [`TmuxArg`] converts ordinary text, and plan builders lower names and
 /// start directories, with this escaping already applied. Use this function
@@ -91,6 +89,8 @@ impl std::error::Error for IdParseError {}
 /// // Text that would otherwise run a command.
 /// assert_eq!(escape_format("#(id)"), OsString::from("##(id)"));
 ///
+/// assert_eq!(escape_format("task#[2]"), OsString::from("task#[2]"));
+///
 /// // Ordinary text is unchanged.
 /// assert_eq!(escape_format("editor"), OsString::from("editor"));
 /// ```
@@ -98,33 +98,43 @@ impl std::error::Error for IdParseError {}
 pub fn escape_format(text: impl AsRef<OsStr>) -> OsString {
     #[cfg(unix)]
     {
-        let bytes = text.as_ref().as_bytes();
-        let mut escaped = Vec::with_capacity(bytes.len());
-        for byte in bytes {
-            if *byte == b'#' {
-                escaped.push(b'#');
-            }
-            escaped.push(*byte);
-        }
-        OsString::from_vec(escaped)
+        OsString::from_vec(escape_hashes(text.as_ref().as_bytes().iter().copied()))
     }
     #[cfg(windows)]
     {
         use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
 
-        let mut escaped = Vec::new();
-        for unit in text.as_ref().encode_wide() {
-            if unit == u16::from(b'#') {
-                escaped.push(unit);
-            }
-            escaped.push(unit);
-        }
-        OsString::from_wide(&escaped)
+        OsString::from_wide(&escape_hashes(text.as_ref().encode_wide()))
     }
     #[cfg(not(any(unix, windows)))]
     {
-        OsString::from(text.as_ref().to_string_lossy().replace('#', "##"))
+        escape_hashes(text.as_ref().to_string_lossy().chars())
+            .into_iter()
+            .collect::<String>()
+            .into()
     }
+}
+
+fn escape_hashes<T: Copy + PartialEq + From<u8>>(units: impl Iterator<Item = T>) -> Vec<T> {
+    let hash = T::from(b'#');
+    let mut escaped = Vec::with_capacity(units.size_hint().0);
+    let mut units = units.peekable();
+    while let Some(unit) = units.next() {
+        if unit != hash {
+            escaped.push(unit);
+            continue;
+        }
+        let mut count = 1;
+        while units.next_if_eq(&hash).is_some() {
+            count += 1;
+        }
+        // format_expand1 leaves a whole run intact before a style bracket.
+        if units.peek() != Some(&T::from(b'[')) {
+            count *= 2;
+        }
+        escaped.extend(std::iter::repeat_n(hash, count));
+    }
+    escaped
 }
 
 fn parse_id(value: &str, sigil: char) -> Result<(u32, Box<str>), IdParseError> {
