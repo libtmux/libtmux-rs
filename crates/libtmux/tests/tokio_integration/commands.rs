@@ -19,7 +19,7 @@ async fn a_listed_buffer_name_passes_back_unchanged() {
     // neither may split or alter a name.
     let mut expected = vec![libtmux::tokio::TmuxText::from("a=b c")];
     server
-        .set_buffer(Some("a=b c"), "framed")
+        .set_buffer(Some(b"a=b c"), "framed")
         .await
         .expect("buffer is stored");
     // tmux before 3.7 stores a newline in a name; 3.7 refuses one.
@@ -85,7 +85,7 @@ async fn buffers_hold_exact_bytes_and_report_absence() {
 
     // A buffer holds bytes, including ones no string type would keep.
     server
-        .set_buffer(Some("payload"), "line one\nline two\ttabbed")
+        .set_buffer(Some(b"payload"), "line one\nline two\ttabbed")
         .await
         .expect("buffer is stored");
 
@@ -118,7 +118,7 @@ async fn flag_shaped_buffer_data_and_channels_stay_literal() {
     let server = guard.server();
 
     server
-        .set_buffer(Some("-literal-buffer"), "-literal-payload")
+        .set_buffer(Some(b"-literal-buffer"), "-literal-payload")
         .await
         .expect("flag-shaped buffer data stays literal");
     assert_eq!(
@@ -1472,33 +1472,76 @@ async fn window_flags_each_read_their_own_field() {
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
 
-/// Pasting a buffer must put its bytes into the pane.
+/// A buffer selected by its listed name must survive a file round trip
+/// and paste even when a newer buffer exists.
 #[tokio::test]
-async fn a_buffer_pastes_into_a_pane() {
+async fn real_tmux_compat_listed_buffer_round_trips_through_a_file_and_pastes_by_name() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt as _;
+
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let server = guard.server();
     let session = guard.session("pasted").await.expect("session");
     let pane = session.panes().await.expect("panes").remove(0);
 
+    // Ask tmux itself. Older daemons accept names that are not UTF-8.
+    let bytes = b"b\xff";
+    let raw = server
+        .cmd(
+            Command::new("set-buffer")
+                .arg("-b")
+                .arg(OsStr::from_bytes(bytes))
+                .arg("initial"),
+        )
+        .await
+        .expect("tmux answers");
+    let expected: &[u8] = if raw.success() {
+        bytes
+    } else {
+        server
+            .set_buffer(Some(b"greeting"), "initial")
+            .await
+            .expect("named buffer");
+        b"greeting"
+    };
+    let names = server.buffer_names().await.expect("list the buffer");
+    assert_eq!(names.len(), 1);
+    let listed = Some(names[0].as_bytes());
+    assert_eq!(listed, Some(expected));
+
+    let files = tempfile::tempdir().expect("temporary directory");
+    let path = files.path().join("greeting");
+    let script = "printf 'pasted-%s\\n' here";
     server
-        .set_buffer(Some("greeting"), "printf 'pasted-here\n'")
+        .set_buffer(listed, script)
         .await
-        .expect("the buffer is set");
-    pane.paste_buffer(Some("greeting"))
+        .expect("replace by name");
+    server
+        .save_buffer(listed, &path)
         .await
-        .expect("the buffer pastes");
+        .expect("save by name");
+    assert_eq!(std::fs::read(&path).expect("saved data"), script.as_bytes());
+    server
+        .set_buffer(listed, "false")
+        .await
+        .expect("clear the buffer");
+    server
+        .load_buffer(listed, &path)
+        .await
+        .expect("load by name");
+    server
+        .set_buffer(None, "false")
+        .await
+        .expect("newer buffer");
+    pane.paste_buffer(listed).await.expect("paste by name");
     pane.send_key_names(["Enter"]).await.expect("enter");
 
-    retry_until(Duration::from_secs(10), async || {
-        pane.capture().await.is_ok_and(|lines| {
-            lines
-                .iter()
-                .any(|line| line.as_bytes().windows(11).any(|w| w == b"pasted-here"))
-        })
-    })
-    .await
-    .expect("what was pasted runs in the pane");
-
+    assert_eq!(
+        pane.wait_for_text("pasted-here", Duration::from_secs(10))
+            .await
+            .expect("wait for the command's output"),
+        libtmux::tokio::PaneWait::Arrived
+    );
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
 

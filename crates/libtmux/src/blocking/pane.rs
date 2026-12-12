@@ -1149,18 +1149,16 @@ impl Pane {
 
     /// Paste a buffer's contents into the pane.
     ///
-    /// Passing `None` pastes the most recent buffer.
+    /// For a name from [`crate::blocking::Server::buffer_names`], pass
+    /// `Some(name.as_bytes())`. Passing `None` pastes the most recent buffer.
     ///
     /// # Errors
     ///
     /// Returns an error when no such buffer exists.
-    pub fn paste_buffer(&self, name: Option<&str>) -> Result<(), Error> {
-        let mut command = Command::new("paste-buffer")
+    pub fn paste_buffer(&self, name: Option<&[u8]>) -> Result<(), Error> {
+        let command = Command::buffer("paste-buffer", name)
             .arg("-t")
             .arg(self.id().to_string());
-        if let Some(name) = name {
-            command = command.arg("-b").arg(OsString::from(name));
-        }
 
         listing::mutate(&self.core, "paste-buffer", command)
     }

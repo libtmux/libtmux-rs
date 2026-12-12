@@ -2129,7 +2129,7 @@ async fn real_tmux_compat_capability_discovery_preserves_mutation_admission() {
         client.daemon_version().await.expect("new daemon"),
         current_version
     );
-    let attempted = client.set_buffer(Some("must-not-exist"), "payload").await;
+    let attempted = client.set_buffer(Some(b"must-not-exist"), "payload").await;
     let effect = current.server().buffer("must-not-exist").await;
     client.shutdown().await.expect("newer client closes");
     old.shutdown().await.expect("minimum daemon closes");

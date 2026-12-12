@@ -8,6 +8,23 @@ fn argv(command: &Command) -> Vec<OsString> {
     argv
 }
 
+#[cfg(unix)]
+#[test]
+fn buffer_names_stay_one_operand_and_only_none_omits_the_flag() {
+    for name in [b"".as_slice(), b"-name", b"\xff;"] {
+        let command = Command::buffer("paste-buffer", Some(name));
+        let words = command
+            .logical_words()
+            .map(OsStrExt::as_bytes)
+            .collect::<Vec<_>>();
+        assert_eq!(words, [b"paste-buffer".as_slice(), b"-b", name]);
+    }
+    assert_eq!(
+        argv(&Command::buffer("paste-buffer", None)),
+        ["paste-buffer"]
+    );
+}
+
 #[test]
 fn command_lowering_escapes_each_final_semicolon_without_changing_logical_text() {
     for (logical, physical) in [

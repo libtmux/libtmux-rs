@@ -44,7 +44,7 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
         .ok_or("the feature is not in the registry")?;
     if deletion.support() == CapabilitySupport::Available {
         server
-            .set_buffer(Some("capability-example"), "payload")
+            .set_buffer(Some(b"capability-example"), "payload")
             .await?;
         server.delete_buffer("capability-example").await?;
         check(
