@@ -31,6 +31,7 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
         "Pane",
         "stream_output_with_limits",
     ),
+    ("src/tokio/pane/observe.rs", "Pane", "wait_for_exit"),
     ("src/tokio/pane/observe.rs", "Pane", "wait_for_quiet"),
     ("src/tokio/pane/observe.rs", "Pane", "wait_for_text"),
     ("src/tokio/pane/observe.rs", "Pane", "wait_until"),

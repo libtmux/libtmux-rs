@@ -383,7 +383,7 @@ pub use libtmux_core::{
 #[cfg(feature = "control-mode")]
 pub use limits::{ControlClientLimits, ControlLimits};
 pub use limits::{DispatchLimits, OutputLimits};
-pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
+pub use pane::{CaptureOptions, CapturedLine, Pane, PaneExit, PaneWait};
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
 pub use server::__fuzz_parse_key_bindings;

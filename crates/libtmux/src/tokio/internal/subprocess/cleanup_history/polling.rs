@@ -27,7 +27,7 @@ impl PollingFixture {
         let native = guard.server().resolved_tmux_executable().unwrap();
         let quote = |path: &Path| format!("'{}'", path.to_str().unwrap().replace('\'', "'\\''"));
         crate::tokio::test::install_executable(&executable, &format!(
-            "#!/bin/sh\nfor argument; do\n case \"$argument\" in libtmux-pane:*) if [ -f {} ]; then printf '%s\\n' \"$$\" > {}; exec sleep 60; fi ;; esac\ndone\ncase \" $* \" in\n *' -N -C if-shell '*) {} \"$@\" | sed '$d' ;;\n *) exec {} \"$@\" ;;\nesac\n",
+            "#!/bin/sh\nfor argument; do\n case \"$argument\" in libtmux-pane:*|*libtmux-pane:exit:*) if [ -f {} ]; then printf '%s\\n' \"$$\" > {}; exec sleep 60; fi ;; esac\ndone\ncase \" $* \" in\n *' -N -C if-shell '*) {} \"$@\" | sed '$d' ;;\n *) exec {} \"$@\" ;;\nesac\n",
             quote(&armed), quote(&pid), quote(&native), quote(&native),
         )).unwrap();
         let budget = Duration::from_secs(5);
@@ -93,6 +93,37 @@ fn assert_capture_error(error: &Error) {
         if matches!(source.as_ref(), libtmux_core::Error::FramedRead)),
         "{error:?}"
     );
+}
+
+#[tokio::test]
+async fn pane_exit_keeps_cleanup_errors_when_a_read_times_out() {
+    for held in [false, true] {
+        let release = held.then(|| Release(Arc::new(Notify::new())));
+        let fixture = PollingFixture::start(release.as_ref().map(|r| r.0.clone())).await;
+        let error = fixture.pane.wait_for_exit(BUDGET).await.unwrap_err();
+        match error {
+            Error::OperationAndCleanup { primary, cleanup } if !held => {
+                assert_eq!(
+                    primary.kind(),
+                    crate::tokio::ErrorKind::Timeout,
+                    "{primary:?}"
+                );
+                assert_cleanup_failure(&cleanup);
+            }
+            Error::OperationCleanupPending { source } if held => {
+                assert_eq!(
+                    source.kind(),
+                    crate::tokio::ErrorKind::Timeout,
+                    "{source:?}"
+                );
+            }
+            other => panic!("the wait lost its cleanup evidence: {other:?}"),
+        }
+        drop(release);
+        assert_cleanup_failure(&fixture.client.shutdown().await.unwrap_err());
+        assert_reaped(fixture.child_pid());
+        fixture.guard.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

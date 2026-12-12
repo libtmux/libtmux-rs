@@ -12,6 +12,16 @@ case "$*" in
       mv -f "$0.next" "$0.socket"
     fi ;;
   *list-sessions*|*libtmux-pane:*)
+    if test -L "$0.next" && test -f "$0.after"; then
+      code=0
+      "${LIBTMUX_TEST_TMUX:-tmux}" "$@" || code=$?
+      mv -f "$0.next" "$0.socket"
+      exit "$code"
+    fi
+    if test -f "$0.missing"; then
+      cat "$0.missing" >&2
+      exit 1
+    fi
     if test -f "$0.refuse"; then
       echo read >> "$0.refuse"
       echo 'syntax error' >&2
@@ -64,11 +74,29 @@ macro_rules! switched_reads {
         assert_eq!(std::fs::read_to_string(&log)?, "read\nread\nread\n");
         std::fs::remove_file(&log)?;
 
+        let missing = log.with_extension("missing");
+        for reply in ["can't find pane: %999\n", "can't find window: @0\n"] {
+            std::fs::write(&missing, reply)?;
+            assert_eq!(pane.capture()$(.$wait)?.unwrap_err().kind(), ErrorKind::Decode, "{reply}");
+            assert_eq!(pane.wait_for_exit(std::time::Duration::ZERO)$(.$wait)?.unwrap_err().kind(), ErrorKind::Decode, "{reply}");
+        }
+        std::fs::remove_file(missing)?;
+
         let hook = Command::new("set-hook").arg("-g").arg("command-error")
             .arg("set-option -g @read-error ran");
         let tracks_failures = new.server().cmd(hook)$(.$wait)??.success();
         let joined = CaptureOptions::history().join_wrapped();
         assert!(!pane.capture_with(joined)$(.$wait)??.is_empty());
+
+        // Switch after the first live observation and before the next poll.
+        let after_read = log.with_extension("after");
+        std::fs::write(&after_read, "")?;
+        symlink(new.socket_path(), &next)?;
+        let between = pane.wait_for_exit(std::time::Duration::from_secs(5))$(.$wait)?.unwrap_err();
+        assert!(!next.is_symlink());
+        std::fs::remove_file(after_read)?;
+        std::fs::remove_file(&socket)?;
+        symlink(old.socket_path(), &socket)?;
 
         // The wrapper switches sockets after metadata and before capture.
         symlink(new.socket_path(), &next)?;
@@ -80,10 +108,12 @@ macro_rules! switched_reads {
         let during_joined = pane.capture_with(joined)$(.$wait)?.unwrap_err();
         assert!(!next.is_symlink());
         let failures = [
+            between,
             during,
             during_joined,
             pane.capture()$(.$wait)?.unwrap_err(),
             pane.capture_with(joined)$(.$wait)?.unwrap_err(),
+            pane.wait_for_exit(std::time::Duration::ZERO)$(.$wait)?.unwrap_err(),
             pane.refreshed()$(.$wait)?.unwrap_err(),
             window.refreshed()$(.$wait)?.unwrap_err(),
             session.refreshed()$(.$wait)?.unwrap_err(),

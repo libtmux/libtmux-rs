@@ -95,7 +95,7 @@ pub use libtmux_core::{formats::__fuzz_format_rows, layout::__fuzz_layout};
 #[cfg(feature = "control-mode")]
 pub use limits::ControlClientLimits;
 pub use limits::{DispatchLimits, OutputLimits};
-pub use pane::{CaptureOptions, CapturedLine, Pane, PaneWait};
+pub use pane::{CaptureOptions, CapturedLine, Pane, PaneExit, PaneWait};
 pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
 #[cfg(feature = "query")]
