@@ -83,7 +83,7 @@ full = ["blocking", "tokio", "control-mode", "derive", "plan", "query", "schema"
 
 [dependencies]
 futures-core = { version = "0.3", optional = true }
-getrandom = { version = "0.3", optional = true }
+getrandom = { version = "0.4", optional = true }
 libtmux-core.workspace = true
 rustix = { version = "1.1.4", optional = true, features = ["process"] }
 schemars = { workspace = true, optional = true }
