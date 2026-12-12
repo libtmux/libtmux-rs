@@ -574,8 +574,11 @@ an agent reads fields rather than parsing text:
 
 ```json
 {"pane": "%3", "outcome": "completed", "exit_status": 0,
- "output": "ok\n", "bytes": 812, "truncated": false}
+ "output": "ok", "bytes": 2, "truncated": false}
 ```
+
+Here `printf ok` wrote two bytes. `bytes` counts the command's raw pane
+output before trimming and text conversion. A silent command reports zero.
 
 Every error carries the same three fields, so an agent decides what to do next
 without reading prose:

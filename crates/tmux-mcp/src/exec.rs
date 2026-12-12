@@ -197,7 +197,8 @@ pub struct RunView {
     /// repeats. Check `truncated` before treating it as complete.
     /// `capture_pane` shows the screen.
     pub output: String,
-    /// Raw pane bytes of command output before trimming and text conversion.
+    /// The number of command output bytes before trimming and text conversion.
+    ///
     /// Before the shell acknowledges the run, this counts all observed bytes.
     pub bytes: usize,
     /// Whether the retained tail lost any earlier output.

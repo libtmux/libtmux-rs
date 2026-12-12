@@ -71,9 +71,14 @@ In a streamed result, a line redrawn in place, such as a line editor's echo
 or a progress bar, repeats once per redraw. [`capture_pane`][capture_pane]
 returns what the screen displays.
 
-`run_shell_command` retains a bounded tail of command output. Its `truncated`
-field says whether older output was discarded, and `bytes` reports the size
-before truncation.
+`run_shell_command` retains a bounded tail of command output. `bytes` counts
+the raw pane bytes between the opening and closing records. It includes
+escape sequences and both bytes of a CRLF, even when `output` shows just
+one newline. `truncated` means the collector dropped command output.
+
+If the run ends before the closing record, the count stops at the last
+observed byte. Before the opening record arrives, the result describes
+the observed pane stream because the shell has yet to acknowledge the run.
 
 ### Batches
 
