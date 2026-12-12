@@ -163,6 +163,37 @@ impl Server {
             .transpose()
     }
 
+    /// Find a session by endpoint, daemon generation and ID.
+    ///
+    /// Returns `Ok(None)` if the same daemon no longer has this session.
+    /// A new session with the same name has a different key.
+    ///
+    /// # Errors
+    ///
+    /// Refuses another endpoint or a replacement daemon. Listing and
+    /// decoding errors also reach the caller.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::blocking::{Server, SessionOutcome};
+    ///
+    /// # pub fn example(server: &Server, outcome: &SessionOutcome) -> Result<(), Box<dyn std::error::Error>> {
+    /// if let Some(session) = server.session_by_key(&outcome.session_key())? {
+    ///     println!("{}", session.id());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn session_by_key(
+        &self,
+        key: &crate::blocking::SessionKey,
+    ) -> Result<Option<Session>, Error> {
+        self.core
+            .require_same_server(key.server_identity(), "session-by-key")?;
+        self.bound_to(key.generation())?.session_by_id(&key.id())
+    }
+
     /// Find the window with this id, preferring an active link then the lowest index.
     ///
     /// A window linked into several sessions is returned once. Use

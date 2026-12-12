@@ -380,7 +380,7 @@ pub use libtmux_core::{
 };
 pub use libtmux_core::{
     CreatedPane, CreatedSession, CreatedWindow, CreationReceipt, NewSession, NewWindow, PaneKey,
-    PaneProgram, SessionKey, SplitPane, WindowKey, WindowLinkSnapshot,
+    PaneProgram, SessionKey, SessionOutcome, SplitPane, WindowKey, WindowLinkSnapshot,
 };
 #[cfg(feature = "control-mode")]
 pub use limits::{ControlClientLimits, ControlLimits};

@@ -28,6 +28,7 @@ enum libtmux::ScopeError = libtmux_core::driver::scoped::ScopeError
 enum libtmux::ServerConfigurationErrorKind = libtmux_core::driver::ServerConfigurationErrorKind
 enum libtmux::ServerGoneKind = libtmux_core::driver::ServerGoneKind
 enum libtmux::SessionNameError = libtmux_core::target::SessionNameError
+enum libtmux::SessionOutcome = libtmux_core::receipt::SessionOutcome
 enum libtmux::SessionTarget = libtmux_core::target::SessionTarget
 enum libtmux::SplitDirection = libtmux_core::placement::SplitDirection
 enum libtmux::TemporaryServerErrorKind
@@ -73,6 +74,7 @@ enum libtmux::blocking::ScopeError = libtmux_core::driver::scoped::ScopeError
 enum libtmux::blocking::ServerConfigurationErrorKind = libtmux_core::driver::ServerConfigurationErrorKind
 enum libtmux::blocking::ServerGoneKind = libtmux_core::driver::ServerGoneKind
 enum libtmux::blocking::SessionNameError = libtmux_core::target::SessionNameError
+enum libtmux::blocking::SessionOutcome = libtmux_core::receipt::SessionOutcome
 enum libtmux::blocking::SessionTarget = libtmux_core::target::SessionTarget
 enum libtmux::blocking::SplitDirection = libtmux_core::placement::SplitDirection
 enum libtmux::blocking::VersionError = libtmux_core::version::VersionError
@@ -124,6 +126,7 @@ enum libtmux::tokio::ScopeError = libtmux_core::driver::scoped::ScopeError
 enum libtmux::tokio::ServerConfigurationErrorKind = libtmux_core::driver::ServerConfigurationErrorKind
 enum libtmux::tokio::ServerGoneKind = libtmux_core::driver::ServerGoneKind
 enum libtmux::tokio::SessionNameError = libtmux_core::target::SessionNameError
+enum libtmux::tokio::SessionOutcome = libtmux_core::receipt::SessionOutcome
 enum libtmux::tokio::SessionTarget = libtmux_core::target::SessionTarget
 enum libtmux::tokio::SplitDirection = libtmux_core::placement::SplitDirection
 enum libtmux::tokio::VersionError = libtmux_core::version::VersionError
@@ -296,6 +299,8 @@ function libtmux::blocking::Server::display_panes: fn(&self, client: Option<&lib
 function libtmux::blocking::Server::display_popup: fn(&self, client: Option<&libtmux::blocking::Client>, command: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::environment: fn(&self, name: &str) -> Result<Option<libtmux::EnvironmentEntry>, libtmux::Error>
 function libtmux::blocking::Server::environment_all: fn(&self) -> Result<BTreeMap<String, libtmux::EnvironmentEntry>, libtmux::Error>
+function libtmux::blocking::Server::find_or_create_session: fn(&self, request: impl Into<libtmux::NewSession>) -> Result<libtmux::SessionOutcome, libtmux::Error>
+function libtmux::blocking::Server::find_or_create_session_with: fn(&self, request: libtmux::NewSession, options: libtmux::blocking::RequestOptions) -> Result<libtmux::SessionOutcome, libtmux::OperationError>
 function libtmux::blocking::Server::find_window: fn(&self, client: Option<&libtmux::blocking::Client>, search: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::format: fn(&self, pane: Option<&libtmux::blocking::Pane>, format: &str) -> Result<libtmux::TmuxText, libtmux::Error>
 function libtmux::blocking::Server::from_env: fn() -> Result<Self, libtmux::Error>
@@ -344,6 +349,7 @@ function libtmux::blocking::Server::run_shell: fn(&self, command: impl Into<OsSt
 function libtmux::blocking::Server::save_buffer: fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::session: fn(&self, name: impl AsRef<[u8]>) -> Result<Option<libtmux::blocking::Session>, libtmux::Error>
 function libtmux::blocking::Server::session_by_id: fn(&self, id: &libtmux::SessionId) -> Result<Option<libtmux::blocking::Session>, libtmux::Error>
+function libtmux::blocking::Server::session_by_key: fn(&self, key: &libtmux::SessionKey) -> Result<Option<libtmux::blocking::Session>, libtmux::Error>
 function libtmux::blocking::Server::sessions: fn(&self) -> Result<Vec<libtmux::blocking::Session>, libtmux::Error>
 function libtmux::blocking::Server::set_array_option: fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::set_buffer: fn(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), libtmux::Error>
@@ -745,6 +751,7 @@ function libtmux::tokio::Server::display_panes: async fn(&self, client: Option<&
 function libtmux::tokio::Server::display_popup: async fn(&self, client: Option<&libtmux::tokio::Client>, command: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::environment: async fn(&self, name: &str) -> Result<Option<libtmux::EnvironmentEntry>, libtmux::Error>
 function libtmux::tokio::Server::environment_all: async fn(&self) -> Result<BTreeMap<String, libtmux::EnvironmentEntry>, libtmux::Error>
+function libtmux::tokio::Server::find_or_create_session: async fn(&self, request: impl Into<libtmux::NewSession>) -> Result<libtmux::SessionOutcome, libtmux::Error>
 function libtmux::tokio::Server::find_window: async fn(&self, client: Option<&libtmux::tokio::Client>, search: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::format: async fn(&self, pane: Option<&libtmux::tokio::Pane>, format: &str) -> Result<libtmux::TmuxText, libtmux::Error>
 function libtmux::tokio::Server::from_env: fn() -> Result<Self, libtmux::Error>
@@ -789,6 +796,7 @@ function libtmux::tokio::Server::run_shell: async fn(&self, command: impl Into<O
 function libtmux::tokio::Server::save_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::session: async fn(&self, name: impl AsRef<[u8]>) -> Result<Option<libtmux::tokio::Session>, libtmux::Error>
 function libtmux::tokio::Server::session_by_id: async fn(&self, id: &libtmux::SessionId) -> Result<Option<libtmux::tokio::Session>, libtmux::Error>
+function libtmux::tokio::Server::session_by_key: async fn(&self, key: &libtmux::SessionKey) -> Result<Option<libtmux::tokio::Session>, libtmux::Error>
 function libtmux::tokio::Server::sessions: async fn(&self) -> Result<Vec<libtmux::tokio::Session>, libtmux::Error>
 function libtmux::tokio::Server::set_array_option: async fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::set_buffer: async fn(&self, name: Option<&[u8]>, data: impl Into<OsString>) -> Result<(), libtmux::Error>

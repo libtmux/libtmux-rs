@@ -14,7 +14,7 @@ use crate::tokio::internal::scoped;
 use crate::tokio::session::Session;
 use crate::tokio::{
     Command, CommandChain, CommandResult, EngineCapabilities, Error, NewSession, ServerGeneration,
-    ServerIdentity, TmuxVersion,
+    ServerIdentity, SessionOutcome, TmuxVersion,
 };
 
 mod builder;
@@ -817,12 +817,73 @@ impl Server {
         self.new_session_until(options.into(), deadline).await
     }
 
+    /// Reuse an exact session name or create a detached session when absent.
+    ///
+    /// tmux selects the branch on its command queue without attaching a client.
+    /// An existing session keeps its windows, environment and processes. Only
+    /// the creator gets a receipt. Use [`Self::session_by_key`] to fetch a
+    /// live handle from either result. The session can disappear before
+    /// that lookup.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{Server, SessionOutcome};
+    ///
+    /// # async fn example(server: &Server) -> Result<(), Box<dyn std::error::Error>> {
+    /// let outcome = server.find_or_create_session("build").await?;
+    /// match outcome {
+    ///     SessionOutcome::Created(receipt) => println!("Created {}", receipt.session()),
+    ///     SessionOutcome::Reused(key) => println!("Reused {}", key.id()),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Refuses NUL bytes and names outside the [`SessionOutcome`] restrictions
+    /// before dispatch. A lost reply can leave the effect unknown.
+    /// Check [`Error::creation_receipt`] for evidence after a later failure.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future asks the supervisor to stop and reap the client.
+    /// tmux may already have created the session.
+    pub async fn find_or_create_session(
+        &self,
+        request: impl Into<NewSession>,
+    ) -> Result<SessionOutcome, Error> {
+        let deadline = self.core.operation_deadline();
+        let nonce = crate::tokio::internal::operation::nonce()?;
+        let request = request.into();
+        let arguments = request.find_or_create_arguments(nonce)?;
+        let (reply, diagnostic) = self.session_reply(deadline, nonce, arguments).await?;
+        reply
+            .find_or_create_session(request, self.socket_path(), nonce, &diagnostic)
+            .map_err(Into::into)
+    }
+
     pub(in crate::tokio) async fn new_session_until(
         &self,
         options: NewSession,
         deadline: Option<tokio::time::Instant>,
     ) -> Result<libtmux_core::CreatedSession, Error> {
         let nonce = crate::tokio::internal::operation::nonce()?;
+        let (reply, diagnostic) = self
+            .session_reply(deadline, nonce, options.ordinary_arguments(nonce))
+            .await?;
+        reply
+            .ordinary_creation_with_diagnostic(options, self.socket_path(), nonce, &diagnostic)
+            .map_err(Into::into)
+    }
+
+    async fn session_reply(
+        &self,
+        deadline: Option<tokio::time::Instant>,
+        nonce: libtmux_core::CreationNonce,
+        arguments: Vec<std::ffi::OsString>,
+    ) -> Result<(libtmux_core::Reply, Vec<u8>), Error> {
         let operation = crate::tokio::internal::operation::OperationContext::creation(
             self.socket_path(),
             nonce,
@@ -830,17 +891,14 @@ impl Server {
         );
         let (result, late) = self
             .core
-            .execute_operation(
-                options.ordinary_arguments(nonce),
-                Command::new("new-session").summary(),
-                operation,
-            )
+            .execute_operation(arguments, Command::new("new-session").summary(), operation)
             .await?;
         let status = result.exit_code();
         let (stdout, stderr) = result.into_streams();
-        libtmux_core::Reply::new(status, stdout, stderr.len(), late)
-            .ordinary_creation_with_diagnostic(options, self.socket_path(), nonce, &stderr)
-            .map_err(Into::into)
+        Ok((
+            libtmux_core::Reply::new(status, stdout, stderr.len(), late),
+            stderr,
+        ))
     }
 
     /// Read owned observations of every session, window, pane or client.

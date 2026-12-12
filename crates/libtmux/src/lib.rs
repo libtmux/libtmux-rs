@@ -46,8 +46,8 @@ pub use libtmux_core::{
     FormatCodecError, IdParseError, NewSession, NewWindow, ObjectKey, OptionScope, PaneId, PaneKey,
     PaneProgram, PaneProgressState, PaneSize, PaneSnapshot, PaneTarget, ReleaseSuffix,
     ReleaseVersion, ServerGeneration, ServerIdentity, SessionId, SessionKey, SessionName,
-    SessionNameError, SessionSnapshot, SessionTarget, Snapshot, SnapshotList, SplitDirection,
-    SplitPane, TmuxArg, TmuxText, TmuxVersion, VersionError, WindowId, WindowKey,
+    SessionNameError, SessionOutcome, SessionSnapshot, SessionTarget, Snapshot, SnapshotList,
+    SplitDirection, SplitPane, TmuxArg, TmuxText, TmuxVersion, VersionError, WindowId, WindowKey,
     WindowLinkSnapshot, WindowPlacement, WindowSnapshot, WindowTarget, escape_format, options,
     since,
 };
