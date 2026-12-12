@@ -96,6 +96,14 @@ pushdown_via_display!(
     u32,
 );
 
+pub(super) struct Listing(Command);
+
+impl Listing {
+    pub(super) fn into_command(self) -> Command {
+        self.0
+    }
+}
+
 /// Run one list command and return its raw stdout.
 fn list(
     core: &Core,
@@ -110,7 +118,7 @@ fn list(
     if let Some(filter) = filter {
         command = command.arg("-f").arg(OsString::from(filter));
     }
-    let result = core.execute(command.arg("-F").arg(OsString::from(template)))?;
+    let result = core.execute_listing(Listing(command.arg("-F").arg(OsString::from(template))))?;
     if !result.success() {
         let stderr = result.stderr_lossy().into_owned();
         // A server holding no sessions has no current target, and tmux says

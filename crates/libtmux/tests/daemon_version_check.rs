@@ -1825,6 +1825,17 @@ async fn environment_parent_lookup_keeps_the_generation_that_supplied_the_pane()
     assert_eq!(original.id(), reused.id());
     assert_ne!(pane.key().generation(), other.key().generation());
 
+    let binary = current_binary();
+    let socket = replacement.socket_path();
+    for hook in ["after-list-sessions", "after-list-windows", "command-error"] {
+        let installed = native(
+            &binary,
+            socket,
+            &["set-hook", "-g", hook, "set-option -g @stale-read fired"].map(OsStr::new),
+        );
+        assert!(installed.status.success() || hook == "command-error");
+    }
+
     let mut outcomes = Vec::new();
     for lookup_window in [false, true] {
         let directory = tempfile::Builder::new()
@@ -1846,7 +1857,8 @@ async fn environment_parent_lookup_keeps_the_generation_that_supplied_the_pane()
             directory.path(),
             &format!(
                 r#"for arg do
-  if [ "$arg" = list-panes ] && [ -L {next} ]; then
+  case "$arg" in list-panes|*' ; list-panes '*) ;; *) continue ;; esac
+  if [ -L {next} ]; then
     {executable} "$@" || exit $?
     mv -f {next} {active} || exit 1
     exit 0
@@ -1878,8 +1890,12 @@ exec {executable} "$@""#,
         outcomes.push(result);
         server.shutdown().await.expect("client closes");
     }
+    assert_eq!(hook_marker(&binary, socket, "@stale-read"), "");
     assert!(
-        outcomes.iter().all(Result::is_err),
+        outcomes.iter().all(|result| matches!(result,
+            Err(Error::ServerGenerationChanged { expected, found })
+                if *expected == pane.key().generation() && *found == other.key().generation()
+        )),
         "a replacement daemon reused the session and window IDs: {outcomes:?}"
     );
     old.shutdown().await.expect("old daemon stops");

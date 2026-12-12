@@ -12,6 +12,8 @@ mod control_clients;
 #[cfg(all(feature = "blocking", feature = "tokio", feature = "test-support"))]
 mod first_pane;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod generation;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod named_keys;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod pane_program;

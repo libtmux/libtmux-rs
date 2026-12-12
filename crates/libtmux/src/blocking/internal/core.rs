@@ -265,6 +265,21 @@ impl Core {
         &self,
         chain: CommandChain,
     ) -> Result<CommandResult, ObjectError> {
+        self.run_chain(chain, None)
+    }
+
+    pub(super) fn execute_listing(
+        &self,
+        listing: super::listing::Listing,
+    ) -> Result<CommandResult, ObjectError> {
+        self.run_chain(CommandChain::new(listing.into_command()), self.generation)
+    }
+
+    fn run_chain(
+        &self,
+        chain: CommandChain,
+        listing_generation: Option<ServerGeneration>,
+    ) -> Result<CommandResult, ObjectError> {
         let deadline = self.operation_deadline();
         let id = self.next_request_id();
         let summary = chain.summary();
@@ -301,6 +316,15 @@ impl Core {
         }
         #[cfg(feature = "control-mode")]
         if let Some(result) = self.execute_control(&chain, &options, id, summary.clone())? {
+            return Ok(result);
+        }
+        if let Some(expected) = listing_generation {
+            let probe =
+                libtmux_core::OrdinaryGenerationProbe::new(crate::blocking::fresh_nonce(&options)?);
+            let (args, _) = chain.into_argv(&["-N".into()]);
+            let guarded = probe.guard_read(expected, &version.fence_ordinary_argv(args))?;
+            let result = self.collect_command(id, summary, guarded, options)?;
+            probe.check_read(expected, &result, false)?;
             return Ok(result);
         }
         let mut prefix = Vec::new();

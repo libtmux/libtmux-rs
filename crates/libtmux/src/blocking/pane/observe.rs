@@ -190,9 +190,9 @@ impl Pane {
         version: &TmuxVersion,
         deadline: Option<Instant>,
     ) -> Result<(bool, Vec<u8>), Error> {
-        let command = options.lower(self.id().as_ref(), version)?;
         let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
         if !options.is_joined() || options.is_pending_escape() {
+            let command = options.lower(self.id().as_ref(), version)?;
             let (start, end) = options.range_arguments();
             let bytes = server.capture_ordinary_until(
                 self.key(),
@@ -203,6 +203,7 @@ impl Pane {
             )?;
             return Ok((false, bytes));
         }
+        options.require_supported(version)?;
         let binary = self
             .core
             .capabilities_until(deadline)?
@@ -210,12 +211,16 @@ impl Pane {
             .clone();
         binary.ensure_supported()?;
         if capture_pair_qualified(&binary, version) {
-            let mut arguments = libtmux_core::Capture::arguments_with_dead_at_version(
+            let probe = libtmux_core::OrdinaryGenerationProbe::new(
+                crate::blocking::internal::operation::nonce()?,
+            );
+            let arguments = libtmux_core::Capture::joined_arguments(
                 server.socket_path(),
                 self.key(),
                 version,
+                options,
+                &probe,
             )?;
-            arguments.extend(command.logical_words().skip(4).map(OsStr::to_os_string));
             let (result, late) = self.core.execute_guarded_observation(
                 arguments,
                 Command::new("capture-pane").summary(),
@@ -232,9 +237,9 @@ impl Pane {
             let status = result.exit_code();
             let (stdout, stderr) = result.into_streams();
             return libtmux_core::Reply::new(status, stdout, stderr.len(), late)
-                .capture_with_dead()
-                .map_err(Into::into);
+                .joined_capture(self.key().generation(), &probe);
         }
+        let command = options.lower(self.id().as_ref(), version)?;
         let observed = server.observe_pane_until(self.id().clone(), deadline)?;
         let mut arguments = observed.capture_look_arguments(server.socket_path(), self.key())?;
         arguments.extend(command.logical_words().skip(4).map(OsStr::to_os_string));
@@ -242,10 +247,11 @@ impl Pane {
             crate::blocking::internal::operation::nonce()?,
         );
         prefix.insert(&mut arguments, self.id())?;
-        let (result, late) = self.core.execute_operation(
+        let (result, late) = server.execute_pane_read(
             arguments,
-            Command::new("capture-pane").summary(),
-            crate::blocking::internal::operation::OperationContext::observation(deadline),
+            "capture-pane",
+            Some(self.key().generation()),
+            deadline,
         )?;
         if let Some(error) = crate::blocking::CommandResult::server_gone_for_observation(
             server.socket_path(),

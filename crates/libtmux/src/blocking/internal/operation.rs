@@ -37,23 +37,6 @@ impl Core {
         }
     }
 
-    pub(in crate::blocking) fn execute_operation(
-        &self,
-        arguments: Vec<OsString>,
-        summary: CommandSummary,
-        operation: OperationContext,
-    ) -> Result<(CommandResult, bool), ObjectError> {
-        let options = self.request(operation.deadline)?;
-        let (version, _) = self
-            .qualified_version(&options, false)
-            .map_err(|error| error.during_read(observation_kind(&summary)))?;
-        self.collect_observation(
-            version.fence_ordinary_argv(self.fence_generation(arguments)),
-            summary,
-            options,
-        )
-    }
-
     pub(in crate::blocking) fn fence_generation(&self, arguments: Vec<OsString>) -> Vec<OsString> {
         let Some(generation) = self.expected_generation() else {
             return arguments;

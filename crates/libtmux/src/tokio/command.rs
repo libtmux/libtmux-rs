@@ -25,6 +25,7 @@ pub(in crate::tokio) struct CommandRequest {
     argv: Vec<OsString>,
     client_flags_end: usize,
     logical_subcommand_index: usize,
+    pub(in crate::tokio) listing_generation: Option<crate::tokio::ServerGeneration>,
     keep_stdin_open: bool,
     /// The same logical command rendered for a control-mode connection.
     ///
@@ -160,6 +161,20 @@ impl CommandRequest {
         self
     }
 
+    pub(in crate::tokio) fn fence_listing(
+        mut self,
+        probe: &libtmux_core::OrdinaryGenerationProbe,
+        expected: crate::tokio::ServerGeneration,
+        version: &crate::tokio::TmuxVersion,
+    ) -> Result<Self, crate::tokio::Error> {
+        let words = self.argv.split_off(self.logical_subcommand_index);
+        let checked = probe.guard_read(expected, &version.fence_ordinary_argv(words))?;
+        self.argv.truncate(self.client_flags_end);
+        self.logical_subcommand_index = self.client_flags_end;
+        self.argv.extend(checked);
+        Ok(self)
+    }
+
     pub(in crate::tokio) fn new(request_id: RequestId, command: Command) -> Self {
         Self::with_global_argv(request_id, &[], command)
     }
@@ -187,6 +202,7 @@ impl CommandRequest {
             argv,
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
+            listing_generation: None,
             keep_stdin_open: false,
             #[cfg(feature = "control-mode")]
             control_line: None,
@@ -221,6 +237,7 @@ impl CommandRequest {
             argv,
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
+            listing_generation: None,
             keep_stdin_open,
             #[cfg(feature = "control-mode")]
             control_line: None,
@@ -258,6 +275,7 @@ impl CommandRequest {
             argv,
             client_flags_end: logical_subcommand_index,
             logical_subcommand_index,
+            listing_generation: None,
             keep_stdin_open: false,
             #[cfg(feature = "control-mode")]
             control_line: None,

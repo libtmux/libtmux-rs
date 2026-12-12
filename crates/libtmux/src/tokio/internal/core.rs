@@ -256,6 +256,23 @@ impl Core {
     }
 
     pub(in crate::tokio) async fn execute(&self, command: Command) -> Result<CommandResult, Error> {
+        let request = self.command_request(command);
+        if request.is_client_diagnostic() {
+            return self.driver.ordinary_executor.execute(request).await;
+        }
+        self.dispatch_checked(request, false).await
+    }
+
+    pub(super) async fn execute_listing(
+        &self,
+        listing: super::listing::Listing,
+    ) -> Result<CommandResult, Error> {
+        let mut request = self.command_request(listing.into_command());
+        request.listing_generation = self.generation;
+        self.dispatch_checked(request, false).await
+    }
+
+    fn command_request(&self, command: Command) -> CommandRequest {
         // Rendered before the command is consumed, and only for the transport
         // that reads a line. A subprocess dispatch pays nothing for it.
         #[cfg(feature = "control-mode")]
@@ -274,10 +291,7 @@ impl Core {
         );
         #[cfg(feature = "control-mode")]
         let request = request.with_control_line(control_line.flatten());
-        if request.is_client_diagnostic() {
-            return self.driver.ordinary_executor.execute(request).await;
-        }
-        self.dispatch_checked(request, false).await
+        request
     }
 
     pub(in crate::tokio) fn operation_deadline(&self) -> Option<tokio::time::Instant> {

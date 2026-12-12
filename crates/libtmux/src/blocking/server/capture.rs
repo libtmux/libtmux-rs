@@ -52,11 +52,8 @@ impl Server {
         if pending {
             arguments.push(OsString::from("-C"));
         }
-        let (result, late) = self.core.execute_guarded_observation(
-            arguments,
-            Command::new("capture-pane").summary(),
-            crate::blocking::internal::operation::OperationContext::observation(deadline),
-        )?;
+        let (result, late) =
+            self.execute_pane_read(arguments, "capture-pane", Some(key.generation()), deadline)?;
         if let Some(error) = libtmux_core::Error::absent_socket(
             self.socket_path(),
             result.exit_code(),
@@ -96,19 +93,11 @@ impl Server {
             pane.clone(),
             crate::blocking::internal::operation::nonce()?,
         );
-        // The metadata reply carries the daemon version. Bound handles check their
-        // generation in the same command queue as that read.
-        let mut arguments = probe.arguments();
-        if let Some(generation) = self.core.expected_generation() {
-            let mut guard = Vec::new();
-            generation.queue_guard().extend_argv(&mut guard);
-            guard.push(OsString::from(";"));
-            arguments.splice(1..1, guard);
-        }
-        let (result, late) = self.core.execute_guarded_observation(
-            arguments,
-            Command::new("run-shell").summary(),
-            crate::blocking::internal::operation::OperationContext::observation(deadline),
+        let (result, late) = self.execute_pane_read(
+            probe.arguments(),
+            "run-shell",
+            self.core.expected_generation(),
+            deadline,
         )?;
         if !late {
             if let Some(error) = result.refusal_for("observe pane") {
@@ -126,5 +115,37 @@ impl Server {
                 late,
             )
             .map_err(Into::into)
+    }
+
+    pub(in crate::blocking) fn execute_pane_read(
+        &self,
+        arguments: Vec<OsString>,
+        command: &'static str,
+        expected: Option<crate::blocking::ServerGeneration>,
+        deadline: Option<crate::blocking::internal::time::Instant>,
+    ) -> Result<(crate::blocking::CommandResult, bool), Error> {
+        let guard = expected
+            .map(|generation| {
+                crate::blocking::internal::operation::nonce().map(|nonce| {
+                    (
+                        generation,
+                        libtmux_core::OrdinaryGenerationProbe::new(nonce),
+                    )
+                })
+            })
+            .transpose()?;
+        let arguments = match &guard {
+            Some((generation, probe)) => probe.guard_read(*generation, &arguments)?,
+            None => arguments,
+        };
+        let (result, late) = self.core.execute_guarded_observation(
+            arguments,
+            Command::new(command).summary(),
+            crate::blocking::internal::operation::OperationContext::observation(deadline),
+        )?;
+        if let Some((expected, probe)) = guard {
+            probe.check_read(expected, &result, late)?;
+        }
+        Ok((result, late))
     }
 }

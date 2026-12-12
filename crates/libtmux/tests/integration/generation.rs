@@ -1,0 +1,124 @@
+//! A read may encounter a different daemon at any subprocess boundary.
+
+use std::os::unix::fs::symlink;
+
+use libtmux::{Command, Error, ErrorKind};
+
+const CLIENT: &str = r#"#!/bin/sh
+set -eu
+case "$*" in
+  *"capture-pane -p -t "*)
+    if test -L "$0.next"; then
+      mv -f "$0.next" "$0.socket"
+    fi ;;
+  *list-sessions*|*libtmux-pane:*)
+    if test -f "$0.refuse"; then
+      echo read >> "$0.refuse"
+      echo 'syntax error' >&2
+      exit 1
+    fi ;;
+  *libtmux-generation:*)
+    if test -f "$0.refuse"; then
+      echo probe >> "$0.refuse"
+    fi ;;
+esac
+exec "${LIBTMUX_TEST_TMUX:-tmux}" "$@"
+"#;
+
+macro_rules! switched_reads {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::{CaptureOptions, Server, test::{TestServer, install_executable}};
+
+        let old = TestServer::new()$(.$wait)??;
+        let new = TestServer::new()$(.$wait)??;
+        let original = old.session("original")$(.$wait)??;
+        let other = new.session("replacement")$(.$wait)??;
+        let first = original.panes()$(.$wait)??.remove(0);
+        let second = other.panes()$(.$wait)??.remove(0);
+        assert_eq!(first.id(), second.id());
+        let before = first.key().generation();
+        let after = second.key().generation();
+        assert_ne!(before, after);
+
+        let root = old.socket_path().parent().ok_or("missing fixture directory")?;
+        let dir = tempfile::tempdir_in(root)?;
+        let client = dir.path().join("client");
+        let socket = client.with_extension("socket");
+        let next = client.with_extension("next");
+        let log = client.with_extension("refuse");
+        symlink(old.socket_path(), &socket)?;
+        install_executable(&client, CLIENT)?;
+        let server = Server::builder().socket_path(&socket).tmux_executable(client).build()?;
+        let session = server.session_by_id(original.id())$(.$wait)??.ok_or("missing session")?;
+        let pane = server.pane_by_id(first.id())$(.$wait)??.ok_or("missing pane")?;
+        let window = pane.window()$(.$wait)??.ok_or("missing window")?;
+
+        std::fs::write(&log, "")?;
+        let raw = session.cmd(Command::new("list-sessions"))$(.$wait)??;
+        let listing = session.refreshed()$(.$wait)?.unwrap_err();
+        let metadata = pane.capture()$(.$wait)?.unwrap_err();
+        assert_eq!(raw.exit_code(), Some(1));
+        assert_eq!(raw.stderr(), b"syntax error\n");
+        assert!(matches!(listing, Error::CommandFailed { stderr, .. } if stderr == "syntax error\n"));
+        assert_eq!(metadata.kind(), ErrorKind::Decode);
+        assert_eq!(std::fs::read_to_string(&log)?, "read\nread\nread\n");
+        std::fs::remove_file(&log)?;
+
+        let hook = Command::new("set-hook").arg("-g").arg("command-error")
+            .arg("set-option -g @read-error ran");
+        let tracks_failures = new.server().cmd(hook)$(.$wait)??.success();
+        let joined = CaptureOptions::history().join_wrapped();
+        assert!(!pane.capture_with(joined)$(.$wait)??.is_empty());
+
+        // The wrapper switches sockets after metadata and before capture.
+        symlink(new.socket_path(), &next)?;
+        let during = pane.capture()$(.$wait)?.unwrap_err();
+        assert!(!next.is_symlink());
+        std::fs::remove_file(&socket)?;
+        symlink(old.socket_path(), &socket)?;
+        symlink(new.socket_path(), &next)?;
+        let during_joined = pane.capture_with(joined)$(.$wait)?.unwrap_err();
+        assert!(!next.is_symlink());
+        let failures = [
+            during,
+            during_joined,
+            pane.capture()$(.$wait)?.unwrap_err(),
+            pane.capture_with(joined)$(.$wait)?.unwrap_err(),
+            pane.refreshed()$(.$wait)?.unwrap_err(),
+            window.refreshed()$(.$wait)?.unwrap_err(),
+            session.refreshed()$(.$wait)?.unwrap_err(),
+        ];
+        if tracks_failures {
+            let marker = || Command::new("show-options").arg("-gqv").arg("@read-error");
+            assert!(new.server().cmd(marker())$(.$wait)??.stdout().is_empty());
+            let invalid = Command::new("if-shell").arg("-F").arg("0").arg("").arg("}");
+            assert!(!new.server().cmd(invalid)$(.$wait)??.success());
+            assert_eq!(new.server().cmd(marker())$(.$wait)??.stdout(), b"ran\n");
+        }
+        server.shutdown()$(.$wait)??;
+        dir.close()?;
+        old.shutdown()$(.$wait)??;
+        new.shutdown()$(.$wait)??;
+        for error in failures {
+            assert!(error.is_object_gone(), "{error:?}");
+            assert!(matches!(error, Error::ServerGenerationChanged { expected, found }
+                if expected == before && found == after), "{error:?}");
+        }
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_classifies_the_daemon_that_answered_the_read() -> Result<(), Box<dyn std::error::Error>>
+{
+    switched_reads!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_classifies_the_daemon_that_answered_the_read()
+-> Result<(), Box<dyn std::error::Error>> {
+    switched_reads!(tokio.await);
+    Ok(())
+}

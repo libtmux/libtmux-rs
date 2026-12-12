@@ -139,22 +139,15 @@ pub(in crate::tokio) fn dispatch(
                 }
             }
         } else {
-            // A challenged persistent client cannot reconnect to a replacement.
-            #[cfg(feature = "control-mode")]
-            let request = if executor.renders_control_line() {
-                request
-            } else {
-                request.fence_ordinary_version(&version)
-            };
-            #[cfg(not(feature = "control-mode"))]
-            let request = request.fence_ordinary_version(&version);
-            executor
-                .execute_until(
-                    request,
-                    if unbounded { None } else { deadline },
-                    configuration.timeout(),
-                )
-                .await?
+            dispatch_command(
+                &executor,
+                request,
+                &version,
+                if unbounded { None } else { deadline },
+                configuration.timeout(),
+                &versions,
+            )
+            .await?
         };
         if !result.success() && result.stderr().trim_ascii() == b"syntax error" {
             // The ordinary guard has no private response block. Invalidating
@@ -168,6 +161,35 @@ pub(in crate::tokio) fn dispatch(
         }
         Ok(result)
     })
+}
+
+async fn dispatch_command(
+    executor: &Arc<dyn Executor>,
+    request: CommandRequest,
+    version: &TmuxVersion,
+    deadline: Option<Instant>,
+    budget: Duration,
+    versions: &VersionCache,
+) -> Result<CommandResult, Error> {
+    // A challenged persistent client cannot reconnect to a replacement.
+    #[cfg(feature = "control-mode")]
+    if executor.renders_control_line() {
+        return executor.execute_until(request, deadline, budget).await;
+    }
+    if let Some(expected) = request.listing_generation {
+        let probe =
+            libtmux_core::OrdinaryGenerationProbe::new(crate::tokio::internal::operation::nonce()?);
+        let request = request.fence_listing(&probe, expected, version)?;
+        let result = executor.execute_until(request, deadline, budget).await?;
+        if let Err(error) = probe.check_read(expected, &result, false) {
+            versions.forget(version);
+            return Err(error);
+        }
+        return Ok(result);
+    }
+    executor
+        .execute_until(request.fence_ordinary_version(version), deadline, budget)
+        .await
 }
 
 // A probe can start a child before the caller's command has been submitted.
