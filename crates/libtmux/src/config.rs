@@ -306,6 +306,77 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn native_clients_reject_overlong_socket_paths_before_launch()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use std::ffi::OsString;
+        use std::os::unix::ffi::OsStringExt as _;
+        use std::os::unix::net::SocketAddr;
+
+        let mut path = OsString::from("/tmp/libtmux-rs-test/private-");
+        let mut last = path.clone();
+        while SocketAddr::from_pathname(&path).is_ok() {
+            assert!(path.len() < 256, "unexpected Unix socket capacity");
+            last.clone_from(&path);
+            path.push(OsString::from_vec(vec![0xff]));
+        }
+        let fitting = ServerConfig::at(&last);
+        assert_eq!(fitting.blocking()?.socket_path(), Path::new(&last));
+        assert_eq!(fitting.tokio()?.socket_path(), Path::new(&last));
+        let long = ServerConfig::at(&path);
+        for error in [
+            long.blocking().err().ok_or("blocking accepted the path")?,
+            long.tokio().err().ok_or("Tokio accepted the path")?,
+        ] {
+            assert!(matches!(
+                error,
+                crate::Error::InvalidServerConfiguration {
+                    kind: crate::ServerConfigurationErrorKind::SocketPathTooLong { bytes },
+                    ..
+                } if bytes == path.len()
+            ));
+            let message = error.to_string();
+            assert!(
+                message.contains(&format!("{} bytes", path.len())),
+                "{message}"
+            );
+            assert!(!message.contains("private-"), "{message}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn socket_limits_apply_after_resolving_names_and_relative_paths()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut name = String::new();
+        while std::os::unix::net::SocketAddr::from_pathname(format!("{name}x")).is_ok() {
+            name.push('x');
+        }
+        let named = ServerConfig::named(&name);
+        let relative = ServerConfig::at(&name);
+        let short = ServerConfig::named("x").blocking()?;
+        let named_length = short.socket_path().as_os_str().len() - 1 + name.len();
+        let relative_length = std::env::current_dir()?.join(&name).as_os_str().len();
+        for (config, expected) in [(named, named_length), (relative, relative_length)] {
+            for error in [
+                config
+                    .blocking()
+                    .err()
+                    .ok_or("blocking accepted the path")?,
+                config.tokio().err().ok_or("Tokio accepted the path")?,
+            ] {
+                assert!(matches!(
+                    error,
+                    crate::Error::InvalidServerConfiguration {
+                        kind: crate::ServerConfigurationErrorKind::SocketPathTooLong { bytes },
+                        ..
+                    } if bytes == expected
+                ));
+            }
+        }
+        Ok(())
+    }
+
     #[cfg(feature = "test-support")]
     mod live {
         use super::ServerConfig;
