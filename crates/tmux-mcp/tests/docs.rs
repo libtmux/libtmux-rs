@@ -613,6 +613,27 @@ fn documents() -> TestResult<Vec<(&'static str, String)>> {
 }
 
 #[test]
+fn setup_shows_the_default_selection_before_registering_a_client() -> TestResult {
+    let defaults = Selection::parse(None, None, None)?;
+    let names = defaults
+        .toolsets()
+        .iter()
+        .map(|toolset| toolset.name())
+        .collect::<Vec<_>>()
+        .join(",");
+    let setting = format!("`{TOOLSETS_ENV}={names}`");
+    for (page, text) in documents()? {
+        if let Some((setup, _)) = text.split_once("$ claude mcp add ") {
+            assert!(
+                setup.contains(&setting),
+                "{page} must show {setting} before registration"
+            );
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn every_command_the_readmes_show_is_accepted_by_the_binary() -> TestResult {
     let mut failures = Vec::new();
     for (name, markdown) in documents()? {
