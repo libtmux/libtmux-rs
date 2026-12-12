@@ -4,20 +4,10 @@
 //! $ cargo run -p libtmux --example orchestrate --features tokio
 //! ```
 //!
-//! The shape most orchestration wants: start work in more than one pane, find
-//! out when each finishes, and collect what it produced. The waiting is the
-//! part that is easy to get wrong, so it is the part this shows.
-//!
-//! Each job ends with `tmux wait-for -S <channel>`, and this waits on that
-//! channel. Nothing polls and nothing sleeps: tmux releases the wait when the
-//! job signals it. A job that finishes before the wait starts is fine, because
-//! tmux keeps the signal -- which is what makes this safe to write in the
-//! obvious order rather than having to start every watcher first.
-//!
-//! The alternative, capturing a pane in a loop until its output looks done,
-//! costs a command per attempt and cannot tell "still running" from "finished
-//! and printed nothing".
+//! Each job signals its own channel with `tmux wait-for -S`. tmux keeps
+//! the signal if the job finishes before the client starts waiting.
 
+use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
 use libtmux::tokio::{ChannelWait, NewWindow, Server};
@@ -29,78 +19,84 @@ const JOBS: [(&str, &str); 3] = [
     ("lint", "printf 'no findings\\n'"),
 ];
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let server = Server::new()?;
+    // Use a private socket so this program leaves your tmux sessions alone.
+    let root = std::env::var_os("TMUX_TMPDIR")
+        .filter(|path| !path.is_empty())
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let directory = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in(root)?;
+    let server = Server::builder()
+        .socket_path(directory.path().join("tmux.sock"))
+        .config_file("/dev/null")
+        .default_timeout(Duration::from_secs(5))
+        .build()?;
     let tmux = server
         .resolved_tmux_executable()
         .ok_or("tmux was not found on PATH")?;
     println!("server on {}", server.socket_path().display());
 
-    // The scope kills the session whether the body succeeds or fails, so a
-    // job that misbehaves does not leave a session behind.
-    let finished = server
-        .with_session(
-            format!("libtmux-jobs-{}", std::process::id()),
-            async |session| {
-                let mut channels = Vec::new();
+    let result = server
+        .with_session("jobs", async |session| {
+            let mut channels = Vec::new();
 
-                for (name, work) in JOBS {
-                    // The channel name has to be unique on the server, not just in
-                    // this session: a channel is a name the whole server shares.
-                    let channel = format!("libtmux-done-{}-{name}", std::process::id());
+            for (name, work) in JOBS {
+                let channel = format!("done-{name}");
+                // Signal completion even if the job fails. Use the same
+                // tmux binary regardless of the PATH inside the pane.
+                let script = format!(r#"{work}; "$JOB_TMUX" wait-for -S "$JOB_CHANNEL""#);
+                // A quick job can exit before a second command inspects its window.
+                let created = server
+                    .new_window(
+                        session.key(),
+                        NewWindow::new(name)
+                            .command(script)
+                            .environment("JOB_TMUX", tmux.as_os_str())
+                            .environment("JOB_CHANNEL", &channel),
+                    )
+                    .await?;
 
-                    // `wait-for -S` runs inside the pane, where tmux finds its own
-                    // server through `$TMUX`. Held together with `;` rather than
-                    // `&&` so a failing job still reports that it ended -- an
-                    // orchestrator wants to hear about a failure, not wait out its
-                    // deadline.
-                    // The pane can have a different PATH from the launching process.
-                    let script = format!(r#"{work}; "$JOB_TMUX" wait-for -S "$JOB_CHANNEL""#);
-                    // A quick job can exit before a second command inspects its window.
-                    let created = server
-                        .new_window(
-                            session.key(),
-                            NewWindow::new(name)
-                                .command(script)
-                                .environment("JOB_TMUX", tmux.as_os_str())
-                                .environment("JOB_CHANNEL", &channel),
-                        )
-                        .await?;
+                println!("  {name} started in window {}", created.window());
+                channels.push((name, channel));
+            }
 
-                    println!("  {name} started in window {}", created.window());
-                    channels.push((name, channel));
-                }
-
-                // Every job is running by now. Waiting for them in order costs
-                // nothing extra: the last one to finish sets the total, and the
-                // ones that finished already have their signals waiting.
-                let mut finished = 0;
-                for (name, channel) in channels {
-                    match server
-                        .wait_for_channel(&channel, Duration::from_secs(10))
-                        .await?
-                    {
-                        ChannelWait::Signalled => {
-                            println!("  {name} finished");
-                            finished += 1;
-                        }
-                        // A deadline is an outcome rather than an error, so an
-                        // orchestrator can report the job that hung and still act
-                        // on the ones that did not.
-                        _ => println!("  {name} did not finish in time"),
+            // Every job is running by now. Waiting for them in order costs
+            // nothing extra: the last one to finish sets the total, and the
+            // ones that finished already have their signals waiting.
+            let mut finished = 0;
+            for (name, channel) in channels {
+                match server
+                    .wait_for_channel(&channel, Duration::from_secs(10))
+                    .await?
+                {
+                    ChannelWait::Signalled => {
+                        println!("  {name} finished");
+                        finished += 1;
                     }
+                    // Report a slow job and keep checking the others.
+                    _ => println!("  {name} did not finish in time"),
                 }
+            }
 
-                // `with_session` is generic over the body's error, so the body
-                // has to name one. Everything here fails as a `libtmux::tokio::Error`.
-                Ok::<_, libtmux::tokio::Error>(finished)
-            },
-        )
-        .await?;
+            Ok::<_, libtmux::tokio::Error>(finished)
+        })
+        .await;
 
+    // Close the client even if the session or its cleanup failed.
+    let closed = server.shutdown().await;
+    if result.is_err() || closed.is_err() {
+        let path = directory.keep();
+        eprintln!("left the temporary directory at {}", path.display());
+    } else {
+        directory.close()?;
+    }
+    if let (Err(operation), Err(close)) = (&result, &closed) {
+        return Err(format!("{operation}. Could not close the client: {close}").into());
+    }
+    closed?;
+    let finished = result?;
     println!("{finished} of {} jobs finished", JOBS.len());
-
-    server.shutdown().await?;
     Ok(())
 }
