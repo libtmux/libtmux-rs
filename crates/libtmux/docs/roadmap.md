@@ -2,13 +2,6 @@
 
 ## Where the plan lives now
 
-This file used to carry the slice-by-slice delivery plan. Every slice it
-described has shipped, and it went on claiming otherwise -- that public
-hierarchy discovery was "the next slice" -- long after that was true. A plan
-that has been overtaken is worse than no plan, because it is read as current.
-
-What replaced it:
-
 - [design.md](design.md) carries the reasoning: transport, the snapshot and
   format boundary, the query grammar, control mode, test architecture, the
   compatibility lanes, and every tmux defect worked around.
@@ -54,5 +47,4 @@ decision rather than an implementation detail:
 
 `just check` is authoritative and runs what CI runs. A slice is not done until
 it passes on the commit that claims it. Read its exit status directly: piping
-it into anything reports the pipe's status instead, which has already hidden a
-real failure once.
+it into anything reports the pipe's status instead.

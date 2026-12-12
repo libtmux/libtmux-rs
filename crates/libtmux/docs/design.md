@@ -1,9 +1,6 @@
 # Rust client design
 
 `libtmux` offers native blocking and Tokio clients as modules of one crate.
-Both clients accept the same `NewSession`. Its creation receipt identifies the
-daemon, session, first window and first pane. A caller can create the session
-synchronously and hand the pane key directly to Tokio.
 [Architecture decision](adr/0001-native-blocking-and-tokio.md) ·
 [One application crate](adr/0002-one-application-crate.md)
 
@@ -22,14 +19,8 @@ synchronously and hand the pane key directly to Tokio.
 | `libtmux::tokio` (`crates/libtmux/src/tokio`) | Async process I/O, control connections, live handles and execution of shared plans |
 | `libtmux` | Runtime selection (the root `Server` and `ServerConfig`), root re-exports and the two driver modules |
 
-Cargo enables `blocking` by default, and the root `libtmux::Server` is the
-blocking one. Enabling `tokio` adds `libtmux::tokio` beside it and leaves the
-root alone. With default features disabled, `libtmux` exposes just the shared
-types. A disabled feature leaves its optional dependencies out of the build
-graph, so a blocking-only build links no Tokio. Neither module names the other:
-a key from one is accepted by the other because both take it from
-`libtmux-core`. `tmux-mcp` uses the Tokio module. `tmux-workspace` constructs
-plans from core operations.
+Neither module names the other: a key from one is accepted by the other
+because both take it from `libtmux-core`.
 
 ## Identity and effects
 

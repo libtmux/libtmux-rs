@@ -2,8 +2,7 @@
 
 The Tokio client checks daemon versions, supervises subprocesses and owns
 control connections. This guide describes its futures, cancellation and
-test fixtures. The native blocking client accepts the same object keys and
-uses a synchronous `server.shutdown()` to check cleanup across its clones.
+test fixtures.
 
 The [Tokio guide](tokio.md) shows how to connect. The
 [design guide](design.md) explains ownership, and the [tmux findings](findings.md)
