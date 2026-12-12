@@ -45,9 +45,11 @@ def pid_alive(pid: int) -> bool:
     >>> pid_alive(os.getpid())
     True
     """
+    if pid <= 0:
+        return False
     try:
         os.kill(pid, 0)
-    except ProcessLookupError:
+    except (ProcessLookupError, OverflowError):
         return False
     except PermissionError:
         return True
@@ -72,15 +74,16 @@ def abandoned(root: Path) -> list[Path]:
     left = []
     for entry in sorted(root.iterdir()):
         owner = entry / "owner"
-        if owner.is_file():
-            try:
-                if pid_alive(int(owner.read_text().strip())):
-                    continue
-            except ValueError:
-                pass
+        try:
+            if owner.is_file() and pid_alive(int(owner.read_text().strip())):
+                continue
+        except (FileNotFoundError, PermissionError, ValueError):
+            pass
         if entry.is_socket() and server_answers(entry):
             continue
-        left.append(entry)
+        # The owner may have removed its directory since iterdir().
+        if entry.exists(follow_symlinks=False):
+            left.append(entry)
     return left
 
 

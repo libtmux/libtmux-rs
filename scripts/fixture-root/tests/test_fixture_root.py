@@ -25,15 +25,58 @@ def test_a_directory_owned_by_a_living_run_is_not_a_leak(tmp_path: Path) -> None
     assert fixture_root.abandoned(tmp_path) == []
 
 
+@pytest.mark.parametrize("leave_directory", [False, True])
+def test_owner_disappears_during_a_scan(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, leave_directory: bool
+) -> None:
+    directory = tmp_path / "ending"
+    directory.mkdir()
+    owner = directory / "owner"
+    owner.write_text(f"{os.getpid()}\n")
+    read = Path.read_text
+
+    def teardown(path: Path) -> str:
+        if path == owner:
+            owner.unlink()
+            if not leave_directory:
+                directory.rmdir()
+        return read(path)
+
+    monkeypatch.setattr(Path, "read_text", teardown)
+    assert fixture_root.abandoned(tmp_path) == ([directory] if leave_directory else [])
+
+
+def test_a_dangling_symlink_is_still_a_leak(tmp_path: Path) -> None:
+    link = tmp_path / "left"
+    link.symlink_to(tmp_path / "gone")
+    assert fixture_root.abandoned(tmp_path) == [link]
+
+
+def test_an_unreadable_owner_is_no_proof_of_a_live_process(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    directory = tmp_path / "restricted"
+    directory.mkdir()
+    owner = directory / "owner"
+    owner.write_text(f"{os.getpid()}\n")
+
+    def denied(path: Path) -> str:
+        raise PermissionError(path)
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    assert fixture_root.abandoned(tmp_path) == [directory]
+
+
 def test_a_directory_owned_by_a_run_that_is_gone_is_a_leak(tmp_path: Path) -> None:
     (tmp_path / "old").mkdir()
     (tmp_path / "old" / "owner").write_text(f"{dead_pid()}\n")
     assert fixture_root.abandoned(tmp_path) == [tmp_path / "old"]
 
 
-def test_an_owner_file_that_names_no_process_is_a_leak(tmp_path: Path) -> None:
+@pytest.mark.parametrize("owner", ["not a pid", "0", "-1", "9" * 30])
+def test_an_owner_file_that_names_no_process_is_a_leak(tmp_path: Path, owner: str) -> None:
     (tmp_path / "odd").mkdir()
-    (tmp_path / "odd" / "owner").write_text("not a pid\n")
+    (tmp_path / "odd" / "owner").write_text(owner)
     assert fixture_root.abandoned(tmp_path) == [tmp_path / "odd"]
 
 
