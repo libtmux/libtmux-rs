@@ -642,7 +642,7 @@ mod tests {
                 .expect("caller peer enters the configured cohort");
         } else {
             let command = if transition == "dead" {
-                "exit 0"
+                "exit 37"
             } else {
                 "exec sleep 30"
             };
@@ -657,6 +657,12 @@ mod tests {
                         .await
                         .expect("pane-died notification answers"),
                     libtmux::tokio::ChannelWait::Signalled
+                );
+                assert_eq!(
+                    pane.wait_for_exit(Duration::ZERO)
+                        .await
+                        .expect("read the retained status after pane-died"),
+                    libtmux::tokio::PaneExit::Exited(37)
                 );
             } else {
                 libtmux::tokio::test::retry_until(Duration::from_secs(2), async || {
