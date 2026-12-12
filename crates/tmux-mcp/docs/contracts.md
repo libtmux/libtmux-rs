@@ -186,14 +186,14 @@ explicitly.
 - [`LIBTMUX_EXCLUDE_TOOLS`] removes named tools last, including aggregate
   nested authority. Exclusions always win, and an excluded tool cannot be
   restored by naming it in `LIBTMUX_TOOLS`.
-- Hidden tools are neither listed nor callable.
+- `initialize` recommends only direct calls listed in `tools/list`.
 - Unknown tool names, unknown toolsets, and empty elements in any nonempty
   list fail before tmux is opened, so a typo never widens the surface.
 
-Named inclusion also works with the zero-toolset subset. Naming
-[`call_read_tools_batch`][call_read_tools_batch] alone exposes only the aggregate, and it keeps its 16
-eligible inspect operations as nested authority. An exclusion removes the
-named operation from both that authority and the generated `oneOf` schema.
+When [`call_read_tools_batch`][call_read_tools_batch] is the only tool in
+`tools/list`, the client can still request reads inside a batch. Its input
+schema lists the eligible operations. An exclusion removes the operation
+from both the schema and `nestedAuthority` in `tmux://capabilities`.
 
 The retired `LIBTMUX_SAFETY` and `TMUX_MCP_SAFETY` settings stop startup with
 a migration error, so they never silently widen or narrow the surface. The
