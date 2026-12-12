@@ -28,6 +28,30 @@ pub enum PaneWait {
     TimedOut,
 }
 
+/// The exit evidence tmux retained for a pane, or why the wait stopped.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::PaneExit;
+///
+/// let signal = PaneExit::Signalled("15".into());
+/// assert_ne!(signal, PaneExit::Exited(143));
+/// ```
+#[must_use = "the pane may have exited, disappeared, or reached the wait deadline"]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[non_exhaustive]
+pub enum PaneExit {
+    /// The pane process exited with this `pane_dead_status`, including zero.
+    Exited(u8),
+    /// The signal tmux reported in `pane_dead_signal`, in its original spelling.
+    Signalled(TmuxText),
+    /// The daemon no longer has this pane. Its exit status is unavailable.
+    Gone,
+    /// No complete exit report or pane removal was observed in time.
+    TimedOut,
+}
+
 /// How far back a capture reaches, and in what form.
 ///
 /// Line numbers follow tmux: zero is the top of the visible screen, negative

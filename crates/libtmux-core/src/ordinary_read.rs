@@ -4,7 +4,8 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use crate::{
-    CommandKind, CreationNonce, Error, ObservePane, PaneId, PaneKey, TmuxVersion, parse_number,
+    CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, TmuxText,
+    TmuxVersion, parse_number,
 };
 
 /// Reads the PID and whole-second start time of a running daemon.
@@ -184,10 +185,11 @@ fn probe_report<'a>(stderr: &'a [u8], marker: &str) -> Option<&'a str> {
 }
 
 fn marked_report<'a>(message: &'a [u8], marker: &str) -> Option<&'a str> {
-    let bytes = message
-        .strip_prefix(marker.as_bytes())?
-        .strip_suffix(b"\n")?;
-    std::str::from_utf8(bytes).ok()
+    std::str::from_utf8(marked_bytes(message, marker)?).ok()
+}
+
+fn marked_bytes<'a>(message: &'a [u8], marker: &str) -> Option<&'a [u8]> {
+    message.strip_prefix(marker.as_bytes())?.strip_suffix(b"\n")
 }
 
 fn probe_message(stderr: &[u8]) -> Option<&[u8]> {
@@ -215,6 +217,7 @@ pub struct OrdinaryPaneProbe {
     pane: PaneId,
     marker: String,
     nonce: CreationNonce,
+    include_exit: bool,
 }
 
 impl std::fmt::Debug for OrdinaryPaneProbe {
@@ -234,12 +237,27 @@ impl OrdinaryPaneProbe {
             pane,
             marker: format!("libtmux-pane:{}:", nonce.encoded()),
             nonce,
+            include_exit: false,
         }
+    }
+
+    /// Request the exit evidence in the same report as the death flag.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_exit(mut self) -> Self {
+        self.include_exit = true;
+        self.marker = format!("libtmux-pane:exit:{}:", self.nonce.encoded());
+        self
     }
 
     /// Encode an ordinary, non-starting client with an exact pane target.
     #[must_use]
     pub fn arguments(&self) -> Vec<OsString> {
+        let extra = if self.include_exit {
+            ",#{pane_dead_status},#{q:pane_dead_signal}"
+        } else {
+            ""
+        };
         [
             "-N",
             "run-shell",
@@ -247,12 +265,39 @@ impl OrdinaryPaneProbe {
             "-t",
             self.pane.as_ref(),
             &format!(
-                "{}#{{pid}},#{{start_time}},#{{pane_id}},#{{pane_height}},#{{version}},#{{history_size}},#{{pane_dead}}",
+                "{}#{{pid}},#{{start_time}},#{{pane_id}},#{{pane_height}},#{{version}},#{{history_size}},#{{pane_dead}}{extra}",
                 self.marker
             ),
         ]
         .map(OsString::from)
         .into()
+    }
+
+    /// Decode the ordinary client's response for the exact requested pane.
+    #[doc(hidden)]
+    pub fn decode_result(
+        self,
+        socket: &Path,
+        result: &crate::driver::CommandResult,
+        late: bool,
+    ) -> Result<OrdinaryPaneObservation, Error> {
+        if !late
+            && matches!(
+                result.refusal_for("observe pane"),
+                Some(crate::driver::Error::ObjectGone {
+                    kind: crate::driver::ObjectKind::Pane, id, ..
+                }) if id == self.pane.as_ref()
+            )
+        {
+            return Err(Error::PaneNotFound(self.pane));
+        }
+        self.decode(
+            socket,
+            result.exit_code(),
+            result.stdout(),
+            result.stderr(),
+            late,
+        )
     }
 
     /// Validate the exact diagnostic and qualify its pane generation and extent.
@@ -285,7 +330,15 @@ impl OrdinaryPaneProbe {
         if let Some(error) = crate::version::unsupported_probe(stderr.trim_ascii()) {
             return Err(error.into());
         }
-        let report = probe_report(stderr, &self.marker).ok_or(Error::InvalidKey)?;
+        let report = probe_message(stderr)
+            .and_then(|message| marked_bytes(message, &self.marker))
+            .ok_or(Error::InvalidKey)?;
+        let (metadata, exit) = if self.include_exit {
+            split_exit(report)?
+        } else {
+            (report, None)
+        };
+        let report = std::str::from_utf8(metadata).map_err(|_| Error::InvalidKey)?;
         let fields: Vec<_> = report.split(',').collect();
         let [pid, started, pane, height, version, history, dead] = fields.as_slice() else {
             return Err(Error::InvalidKey);
@@ -297,9 +350,10 @@ impl OrdinaryPaneProbe {
         }
         let qualified = TmuxVersion::parse_output(format!("tmux {version}\n").as_bytes())?;
         qualified.ensure_supported()?;
-        if [pane, height, history, dead]
-            .iter()
-            .all(|field| field.is_empty())
+        if exit.is_none()
+            && [pane, height, history, dead]
+                .iter()
+                .all(|field| field.is_empty())
         {
             return Err(Error::PaneNotFound(self.pane.clone()));
         }
@@ -327,10 +381,32 @@ impl OrdinaryPaneProbe {
             height,
             history,
             dead,
+            exit,
             version: (*version).to_owned(),
             nonce: self.nonce,
         })
     }
+}
+
+fn split_exit(report: &[u8]) -> Result<(&[u8], Option<PaneExit>), Error> {
+    let mut fields = report.rsplitn(3, |&byte| byte == b',');
+    let signal = fields.next().ok_or(Error::InvalidKey)?;
+    let status = fields.next().ok_or(Error::InvalidKey)?;
+    let metadata = fields.next().ok_or(Error::InvalidKey)?;
+    let exit = match (status, signal) {
+        (b"", b"") => None,
+        (code, b"") => {
+            let code = std::str::from_utf8(code).map_err(|_| Error::InvalidKey)?;
+            Some(PaneExit::Exited(
+                parse_number(code).ok_or(Error::InvalidKey)?,
+            ))
+        }
+        (b"", bytes) if !bytes.iter().any(u8::is_ascii_control) => {
+            Some(PaneExit::Signalled(TmuxText::from(bytes.to_vec())))
+        }
+        _ => return Err(Error::InvalidKey),
+    };
+    Ok((metadata, exit))
 }
 
 /// A pane generation and viewport extent verified by an ordinary metadata probe.
@@ -358,6 +434,7 @@ pub struct OrdinaryPaneObservation {
     height: u32,
     history: u32,
     dead: bool,
+    exit: Option<PaneExit>,
     version: String,
     nonce: CreationNonce,
 }
@@ -374,6 +451,13 @@ impl OrdinaryPaneObservation {
     #[must_use]
     pub const fn pane_dead(&self) -> bool {
         self.dead
+    }
+
+    /// The retained process result, once both death and its cause are visible.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn into_exit(self) -> Option<PaneExit> {
+        if self.dead { self.exit } else { None }
     }
 
     /// Encode a same-queue generation and height check followed by capture.
@@ -619,6 +703,52 @@ mod tests {
 
     fn probe() -> OrdinaryPaneProbe {
         OrdinaryPaneProbe::new("%7".parse().unwrap(), CreationNonce::from_bytes([0x12; 16]))
+    }
+
+    fn exit_report(fields: &[u8], late: bool) -> Result<OrdinaryPaneObservation, Error> {
+        let probe = probe().with_exit();
+        let mut report =
+            format!("unknown command: {}123,456,%7,24,3.8,0,", probe.marker).into_bytes();
+        report.extend_from_slice(fields);
+        report.push(b'\n');
+        probe.decode(Path::new("/socket"), Some(1), b"", &report, late)
+    }
+
+    #[test]
+    fn pane_exit_waits_for_both_death_and_the_retained_result() {
+        let pending = exit_report(b"1,,", false).unwrap();
+        assert!(pending.pane_dead());
+        assert_eq!(pending.into_exit(), None);
+        for (fields, expected) in [
+            (b"0,,".as_slice(), None),
+            (b"0,37,", None),
+            (b"0,,15", None),
+            (b"1,0,", Some(PaneExit::Exited(0))),
+            (b"1,255,", Some(PaneExit::Exited(255))),
+            (b"1,,TERM", Some(PaneExit::Signalled("TERM".into()))),
+            (b"1,,\xff", Some(PaneExit::Signalled(vec![0xff].into()))),
+        ] {
+            assert_eq!(exit_report(fields, false).unwrap().into_exit(), expected);
+        }
+    }
+
+    #[test]
+    fn pane_exit_refuses_ambiguous_malformed_and_late_evidence() {
+        for fields in [
+            b"1,37,15".as_slice(),
+            b"1,256,",
+            b"1,-1,",
+            b"1,+1,",
+            b"1,1",
+            b"1,,TERM,extra",
+            b"1,,TERM\nextra",
+        ] {
+            assert!(matches!(exit_report(fields, false), Err(Error::InvalidKey)));
+        }
+        assert!(matches!(
+            exit_report(b"1,37,", true),
+            Err(Error::LateObservation { .. })
+        ));
     }
 
     #[test]
