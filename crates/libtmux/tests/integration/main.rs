@@ -15,6 +15,8 @@ mod control_clients;
     any(feature = "blocking", feature = "tokio")
 ))]
 mod control_wrappers;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod find_or_create;
 #[cfg(all(feature = "blocking", feature = "tokio", feature = "test-support"))]
 mod first_pane;
 #[cfg(any(feature = "blocking", feature = "tokio"))]

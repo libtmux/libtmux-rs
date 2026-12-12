@@ -433,6 +433,11 @@ fn absolute_deadline_and_pre_cancelled_creation_leave_no_session() {
     holding.join().unwrap().unwrap();
     let cancellation = CancellationToken::default();
     cancellation.cancel();
+    let lookup = server.find_or_create_session_with(
+        NewSession::new("cancelled-lookup"),
+        RequestOptions::default().cancellation(cancellation.clone()),
+    );
+    assert!(matches!(lookup, Err(Error::CancelledBeforeSpawn)));
     let cancelled = server.new_session_with(
         NewSession::new("cancelled"),
         RequestOptions::default().cancellation(cancellation),
@@ -608,6 +613,31 @@ fn a_cold_endpoint_uses_only_a_supported_executable_and_a_version_fence() {
     assert_eq!(
         server.observe_pane(created.pane().id()).unwrap(),
         *created.pane()
+    );
+}
+
+#[test]
+fn find_or_create_starts_a_cold_daemon_and_refuses_its_replacement() {
+    let fixture = Fixture::empty();
+    let server = fixture
+        .server
+        .clone()
+        .with_executable(fixture.isolated_client(None));
+    let first = server
+        .find_or_create_session(NewSession::new("fixture").command("exec cat"))
+        .unwrap();
+    assert!(matches!(first, crate::SessionOutcome::Created(_)));
+    let old = server.bound_to(first.session_key().generation()).unwrap();
+    fixture.stop();
+    assert!(old.find_or_create_session("fixture").is_err());
+    fixture.start();
+    assert!(old.find_or_create_session("fixture").is_err());
+    assert!(old.find_or_create_session("unexpected").is_err());
+    assert_eq!(
+        fixture
+            .checked(["list-sessions", "-F", "#{session_name}"])
+            .stdout,
+        b"fixture\n",
     );
 }
 

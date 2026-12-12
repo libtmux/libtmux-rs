@@ -60,6 +60,8 @@ macro_rules! switched_reads {
         install_executable(&client, CLIENT)?;
         let server = Server::builder().socket_path(&socket).tmux_executable(client).build()?;
         let session = server.session_by_id(original.id())$(.$wait)??.ok_or("missing session")?;
+        let reused = server.find_or_create_session("original")$(.$wait)??;
+        assert_eq!(&reused.session_key(), session.key());
         let pane = server.pane_by_id(first.id())$(.$wait)??.ok_or("missing pane")?;
         let window = pane.window()$(.$wait)??.ok_or("missing window")?;
 
@@ -117,6 +119,7 @@ macro_rules! switched_reads {
             pane.refreshed()$(.$wait)?.unwrap_err(),
             window.refreshed()$(.$wait)?.unwrap_err(),
             session.refreshed()$(.$wait)?.unwrap_err(),
+            server.session_by_key(&reused.session_key())$(.$wait)?.unwrap_err(),
         ];
         if tracks_failures {
             let marker = || Command::new("show-options").arg("-gqv").arg("@read-error");
