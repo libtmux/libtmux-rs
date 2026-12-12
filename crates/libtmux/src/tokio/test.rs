@@ -18,7 +18,6 @@
 //! $ cargo test
 //! ```
 
-mod containment;
 mod lifecycle;
 
 use std::ffi::{OsStr, OsString};
@@ -38,6 +37,7 @@ use self::lifecycle::{
     readiness_with_timeout, remaining_timeout, server_startup_failure, startup_failure,
     startup_timeout,
 };
+use crate::fixture_cleanup::CLEANUP_POLL_INTERVAL;
 #[cfg(feature = "control-mode")]
 use crate::tokio::ControlClientLimits;
 use crate::tokio::Server;
@@ -145,17 +145,6 @@ pub fn scaled(base: Duration) -> Duration {
 fn platform_fallback_grace_ceiling() -> Option<Duration> {
     PLATFORM_FALLBACK_GRACE_CEILING.map(scaled)
 }
-/// How long a blocking wait sleeps before looking again.
-///
-/// Sleeping rather than yielding, for the reason [findings.md] gives about the
-/// async poll loops and which applies with more force here: this runs inside
-/// `spawn_blocking` while waiting for a *process* to exit, so a spin holds a
-/// core the daemon needs to handle the signal it was just sent. On a machine
-/// with fewer cores than the suite has concurrent fixtures, that is the
-/// difference between a clean shutdown and a grace window that expires.
-///
-/// [findings.md]: ../docs/findings.md
-pub(in crate::tokio) const CLEANUP_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
 #[cfg(any(
     target_os = "cygwin",

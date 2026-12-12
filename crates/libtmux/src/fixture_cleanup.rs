@@ -4,6 +4,22 @@ use std::ffi::OsString;
 use std::process::Command;
 use std::time::Duration;
 
+// Yield the CPU while waiting for a child to handle its shutdown signal.
+pub(super) const CLEANUP_POLL_INTERVAL: Duration = Duration::from_millis(1);
+
+pub(super) fn leader_grace(timeout: Duration, ceiling: Option<Duration>) -> Duration {
+    ceiling.map_or(timeout, |cap| timeout.min(cap))
+}
+
+#[test]
+fn the_grace_ceiling_can_only_shorten_the_leader_wait() {
+    let cap = Duration::from_millis(25);
+    let shorter = Duration::from_millis(5);
+    assert_eq!(leader_grace(shorter, Some(cap)), shorter);
+    assert_eq!(leader_grace(Duration::MAX, Some(cap)), cap);
+    assert_eq!(leader_grace(Duration::MAX, None), Duration::MAX);
+}
+
 #[cfg(target_os = "linux")]
 const OWNER_ENV: &str = "LIBTMUX_TEST_SERVER_OWNER";
 
@@ -168,7 +184,8 @@ mod linux {
     impl Drop for FrozenProcesses {
         fn drop(&mut self) {
             for process in self.processes.values() {
-                let _ = pidfd_send_signal(&process.pidfd, Signal::KILL);
+                // A sweep that leaves frozen children already reports failure.
+                signal_process(process, Signal::KILL);
             }
         }
     }
@@ -232,7 +249,7 @@ mod linux {
             if timed_out(started, timeout) {
                 return Err(SweepFailure::DiscoveryDeadline);
             }
-            std::thread::sleep(crate::blocking::test::CLEANUP_POLL_INTERVAL);
+            std::thread::sleep(crate::fixture_cleanup::CLEANUP_POLL_INTERVAL);
         }
 
         let mut signaled = true;
@@ -279,7 +296,7 @@ mod linux {
             if timed_out(started, timeout) {
                 return Err(SweepFailure::TerminationDeadline);
             }
-            std::thread::sleep(crate::blocking::test::CLEANUP_POLL_INTERVAL);
+            std::thread::sleep(crate::fixture_cleanup::CLEANUP_POLL_INTERVAL);
         }
     }
 
@@ -299,7 +316,7 @@ mod linux {
                 Ok(observed) => return Ok(observed),
                 Err(()) => retrying = true,
             }
-            std::thread::sleep(crate::blocking::test::CLEANUP_POLL_INTERVAL);
+            std::thread::sleep(crate::fixture_cleanup::CLEANUP_POLL_INTERVAL);
         }
     }
 
@@ -312,9 +329,12 @@ mod linux {
         paths: impl IntoIterator<Item = (u32, PathBuf)>,
     ) -> Result<Vec<AdmittedProcess>, ()> {
         let expected = environment_entry(marker);
+        // The owner and a child can start in the same clock tick.
+        // Scan all candidates if procfs cannot report the owner's start.
+        let earliest = read_stat(Path::new("/proc/self/stat")).map_or(0, |(_, start)| start);
         let mut admitted = Vec::new();
         for (pid, path) in paths {
-            let Some(snapshot) = read_process(pid, &path) else {
+            let Some(snapshot) = read_process(pid, &path, earliest) else {
                 continue;
             };
             let identity = snapshot.identity;
@@ -343,14 +363,14 @@ mod linux {
                 Err(Errno::SRCH) => continue,
                 Err(_) => return Err(()),
             };
-            let Some(current) = read_process(pid, &path) else {
+            let Some(current) = read_process(pid, &path, earliest) else {
                 continue;
             };
             if !same_live_process(identity, current) {
                 continue;
             }
             let Ok(marker_matches) = environment_matches(&path, &expected) else {
-                let Some(current) = read_process(pid, &path) else {
+                let Some(current) = read_process(pid, &path, earliest) else {
                     continue;
                 };
                 if !same_live_process(identity, current) {
@@ -358,7 +378,7 @@ mod linux {
                 }
                 return Err(());
             };
-            let Some(current) = read_process(pid, &path) else {
+            let Some(current) = read_process(pid, &path, earliest) else {
                 continue;
             };
             if !revalidated_candidate(identity, current, marker_matches) {
@@ -401,9 +421,12 @@ mod linux {
         })
     }
 
-    fn read_process(pid: u32, path: &Path) -> Option<ProcessSnapshot> {
-        let uid = read_uid(&path.join("status"))?;
+    fn read_process(pid: u32, path: &Path, earliest: u64) -> Option<ProcessSnapshot> {
         let (state, start_time) = read_stat(&path.join("stat"))?;
+        if start_time < earliest {
+            return None;
+        }
+        let uid = read_uid(&path.join("status"))?;
         Some(ProcessSnapshot {
             identity: ProcessIdentity {
                 pid,
@@ -453,7 +476,7 @@ mod linux {
 
     fn terminate_and_is_terminal(process: &AdmittedProcess) -> Result<bool, ()> {
         let path = PathBuf::from(format!("/proc/{}", process.identity.pid));
-        if read_process(process.identity.pid, &path)
+        if read_process(process.identity.pid, &path, process.identity.start_time)
             .is_some_and(|current| current.identity == process.identity && current.state == b'Z')
         {
             return Ok(true);
@@ -486,7 +509,7 @@ mod linux {
             revalidated_candidate, scan, scan_process_paths, terminate_all,
             terminate_all_with_scanner,
         };
-        use crate::blocking::test::containment::OwnerContainment;
+        use crate::fixture_cleanup::OwnerContainment;
 
         struct ChildGuard {
             child: Child,
@@ -498,7 +521,7 @@ mod linux {
                     match self.child.try_wait() {
                         Ok(Some(_)) => return true,
                         Ok(None) if Instant::now() < deadline => {
-                            std::thread::sleep(crate::blocking::test::CLEANUP_POLL_INTERVAL);
+                            std::thread::sleep(crate::fixture_cleanup::CLEANUP_POLL_INTERVAL);
                         }
                         Ok(None) | Err(_) => return false,
                     }
@@ -508,8 +531,8 @@ mod linux {
 
         impl Drop for ChildGuard {
             fn drop(&mut self) {
-                let _ = self.child.kill();
-                let _ = self.child.wait();
+                drop(self.child.kill());
+                drop(self.child.wait());
             }
         }
 
@@ -594,9 +617,9 @@ mod linux {
             );
 
             let first =
-                read_process(41, first_root.path()).expect("first live identity is readable");
+                read_process(41, first_root.path(), 0).expect("first live identity is readable");
             let second =
-                read_process(41, second_root.path()).expect("second live identity is readable");
+                read_process(41, second_root.path(), 0).expect("second live identity is readable");
             let marker_matches =
                 environment_matches(second_root.path(), &environment_entry(marker))
                     .expect("second environment is readable");
@@ -615,9 +638,9 @@ mod linux {
             write_process_view(second_root.path(), 41, 73, OsStr::new("replacement"));
 
             let first =
-                read_process(41, first_root.path()).expect("first live identity is readable");
+                read_process(41, first_root.path(), 0).expect("first live identity is readable");
             let second =
-                read_process(41, second_root.path()).expect("second live identity is readable");
+                read_process(41, second_root.path(), 0).expect("second live identity is readable");
             let marker_matches =
                 environment_matches(second_root.path(), &environment_entry(marker))
                     .expect("replacement environment is readable");
@@ -629,11 +652,31 @@ mod linux {
         }
 
         #[test]
+        fn cleanup_skips_processes_older_than_the_fixture_owner() {
+            let containment = OwnerContainment::new(OsStr::new("birth-tick"));
+            let child = spawn_marked_process(&containment);
+            let pid = child.child.id();
+            let view = tempfile::tempdir().expect("proc view is created");
+            let scan_tick = |tick| {
+                write_process_view(view.path(), pid, tick, &containment.marker);
+                scan_process_paths(&containment.marker, [(pid, view.path().to_path_buf())])
+                    .expect("candidate scan completes")
+                    .len()
+            };
+            let (_, owner_start) = super::read_stat(std::path::Path::new("/proc/self/stat"))
+                .expect("fixture owner start is readable");
+            assert_eq!(scan_tick(owner_start), 1);
+            if let Some(earlier) = owner_start.checked_sub(1) {
+                assert_eq!(scan_tick(earlier), 0);
+            }
+        }
+
+        #[test]
         fn initial_unreadable_candidate_does_not_hide_readable_exact_marker() {
             let containment = OwnerContainment::new(OsStr::new("unreadable-before-readable"));
             let mut marked = spawn_marked_process(&containment);
             let unreadable_root = tempfile::tempdir().expect("unreadable proc view is created");
-            write_process_view(unreadable_root.path(), 41, 73, &containment.marker);
+            write_process_view(unreadable_root.path(), 41, u64::MAX, &containment.marker);
             let unreadable_environment = unreadable_root.path().join("environ");
             fs::remove_file(&unreadable_environment).expect("fixture environment is removed");
             fs::create_dir(&unreadable_environment)
