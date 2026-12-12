@@ -972,7 +972,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "51a5176d9809f81367d5dfd9a9aacc44f403679cca585c7d176af9f0758e4ccd"
+    "sha256": "ebfc9f95fe417d89cbd358b93e47eff50abc4a41545a5aaa750ff22736fa959e"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -982,7 +982,7 @@
   },
   "coverage": {
     "libtmux": 125,
-    "libtmux-core": 3059,
+    "libtmux-core": 3062,
     "libtmux::blocking": 758,
     "libtmux::tokio": 678
   },
@@ -9531,6 +9531,7 @@
         "impl Display for libtmux_core::VersionError",
         "impl Display for libtmux_core::driver::Error",
         "impl Display for libtmux_core::driver::ListingDecodeError",
+        "impl Display for libtmux_core::driver::ServerConfigurationErrorKind",
         "impl Display for libtmux_core::supervision::CleanupErrors",
         "impl Eq for libtmux_core::CreatedSession",
         "impl Eq for libtmux_core::Effect",
@@ -9737,6 +9738,7 @@
         "struct_field libtmux_core::driver::ScopeError::Operation::0: E",
         "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: libtmux_core::driver::Error",
         "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::operation: E",
+        "struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::bytes: usize",
         "struct_field libtmux_core::supervision::CleanupErrors::kill: Option<std::io::Error>",
         "struct_field libtmux_core::supervision::CleanupErrors::reap: Option<std::io::Error>",
         "variant libtmux_core::Effect::Created",
@@ -9865,6 +9867,7 @@
         "variant libtmux_core::driver::ServerConfigurationErrorKind::InvalidSocketPath",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::MalformedTmuxVariable",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::NotInsideTmux",
+        "variant libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::SocketRootUnavailable",
         "variant libtmux_core::driver::ServerConfigurationErrorKind::WorkingDirectoryUnavailable",
         "variant libtmux_core::formats::row::FormatCodecErrorKind::DanglingEscape",
@@ -15074,8 +15077,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3059,
-      "sha256": "f3809540e8225e2b87528517e91f8d4fdb2eff5add0d8c366ac67b1c78c3602e"
+      "records": 3062,
+      "sha256": "b332f2b5b0137832a299b8786dc595c309edaa5f4e4b8118d636e62688b9aeaf"
     }
   },
   "mapping_policy": {
