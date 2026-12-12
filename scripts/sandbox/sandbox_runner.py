@@ -168,6 +168,18 @@ def clean_environment(environ: Mapping[str, str]) -> dict[str, str]:
     return kept
 
 
+def can_link_tmux(path: Path) -> bool:
+    """A script can call tmux by name, so it needs the original PATH."""
+    try:
+        if not path.is_file():
+            return False
+        with path.open("rb") as executable:
+            return executable.read(2) != b"#!"
+    except OSError:
+        # Execute-only files can still run through the launcher.
+        return False
+
+
 def use_selected_tmux(environ: dict[str, str], sandbox: Path) -> None:
     """Let ordinary programs invoking `tmux` use the same executable as fixtures."""
     wanted = environ.get("LIBTMUX_TEST_TMUX")
@@ -181,13 +193,16 @@ def use_selected_tmux(environ: dict[str, str], sandbox: Path) -> None:
     tools = sandbox / "harness-bin"
     tools.mkdir(mode=0o700)
     launcher = tools / "tmux"
-    # A selected script can itself call tmux. Give it the original search path.
-    launcher.write_bytes(
-        os.fsencode(
-            f'#!/bin/sh\nexport PATH={shlex.quote(path)}\nexec {shlex.quote(executable)} "$@"\n'
+    if selected and can_link_tmux(Path(executable)):
+        # The server passes PATH to each pane. Keep the selected client there too.
+        launcher.symlink_to(executable)
+    else:
+        launcher.write_bytes(
+            os.fsencode(
+                f'#!/bin/sh\nexport PATH={shlex.quote(path)}\nexec {shlex.quote(executable)} "$@"\n'
+            )
         )
-    )
-    launcher.chmod(0o700)
+        launcher.chmod(0o700)
     environ["PATH"] = str(tools) + os.pathsep + path
     environ["LIBTMUX_TEST_TMUX"] = str(launcher)
 

@@ -48,6 +48,12 @@ The native blocking and Tokio clients are modules of `libtmux`.
   `libtmux::tokio`, at `crates/libtmux/docs/blocking.md` and
   `crates/libtmux/docs/tokio.md`.
 
+### Fixed
+
+- `LIBTMUX_TEST_TMUX` selects the same binary for the test server and for
+  `tmux` commands inside its panes. A different client on `PATH` could leave
+  a test waiting for a signal that never arrived.
+
 ## 0.2.0 - 2026-12-06
 
 All seven crates graduate to `0.2.0`: `libtmux`, `libtmux-core`,

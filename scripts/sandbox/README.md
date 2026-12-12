@@ -18,6 +18,11 @@ Cargo runs `sandbox_runner.py` through `uv run --script` for every binary, so
 `uv` must be on `PATH`. It removes the `PATH` entry and the variables `uv`
 adds, so the binary sees the caller's environment.
 
+When `LIBTMUX_TEST_TMUX` names a binary, the runner puts a private link to it
+first on `PATH`. Commands such as `tmux wait-for -S` inside a pane then use
+the same release as the fixture server. A wrapper script receives the original
+`PATH` so it can invoke `tmux` without calling itself.
+
 Run the check:
 
 ```console
