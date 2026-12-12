@@ -32,6 +32,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Changed
 
+- The README’s split-pane example prints `42` on its own line even when
+  the first command reaches the shell before its prompt appears. (#340)
 - **Breaking.** `libtmux-blocking` and `libtmux-tokio` are retired, and 0.2.0
   is the last release of each. Depend on `libtmux` instead: its default
   features provide `libtmux::blocking`, and the `tokio` feature adds
