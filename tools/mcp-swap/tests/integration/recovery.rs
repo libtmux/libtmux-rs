@@ -12,6 +12,8 @@ use mcp_swap::lock::TransactionLock;
 use mcp_swap::recovery::{
     Ledger, RecoveryEntry, STATE_MAX_BYTES, ledger_bytes, load_ledger, state_key,
 };
+use rustix::fs::{FlockOperation, fcntl_lock};
+use rustix::io::Errno;
 use tempfile::tempdir;
 
 #[test]
@@ -307,13 +309,33 @@ fn lock_detects_its_directory_replacement_even_when_the_file_inode_survives() {
     assert!(error.to_string().contains("directory changed"), "{error}");
 }
 
+const LOCK_PROBE: &str = "MCP_SWAP_TEST_RECORD_LOCK";
+
 #[test]
 fn lock_interoperates_with_posix_record_lock_clients() {
+    // POSIX record locks belong to the process. A second descriptor here
+    // would replace our lock instead of competing for it.
+    if let Some(path) = std::env::var_os(LOCK_PROBE) {
+        let file = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(path)
+            .expect("open lock");
+        match fcntl_lock(file, FlockOperation::NonBlockingLockExclusive) {
+            Ok(()) => eprintln!("acquired"),
+            Err(Errno::AGAIN | Errno::ACCESS) => eprintln!("blocked"),
+            Err(error) => panic!("record-lock probe: {error}"),
+        }
+        return;
+    }
+
     let root = tempdir().expect("temporary root");
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).expect("private namespace");
     let state_dir = root.path().join("state");
     let lock = TransactionLock::acquire(&state_dir).expect("native lock");
-    assert_record_lock_held(lock.path());
+    assert_record_lock(lock.path(), "blocked");
+    drop(lock);
+    assert_record_lock(&state_dir.join("state.lock"), "acquired");
 }
 
 #[test]
@@ -327,23 +349,21 @@ fn rejected_lock_alias_does_not_release_the_record_lock() {
 
     let error = stable_snapshot(&alias, 1024).expect_err("lock alias must be rejected");
     assert!(error.to_string().contains("active state lock"), "{error}");
-    assert_record_lock_held(lock.path());
+    assert_record_lock(lock.path(), "blocked");
 }
 
-fn assert_record_lock_held(path: &std::path::Path) {
-    let probe = Command::new("python3")
+fn assert_record_lock(path: &std::path::Path, expected: &str) {
+    let probe = Command::new(std::env::current_exe().expect("test executable"))
         .args([
-            "-c",
-            "import fcntl, os, sys\nf = os.fdopen(os.open(sys.argv[1], os.O_RDWR), 'r+')\ntry:\n fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)\nexcept BlockingIOError:\n sys.exit(0)\nsys.exit(1)",
+            "--exact",
+            "--nocapture",
+            "recovery::lock_interoperates_with_posix_record_lock_clients",
         ])
-        .arg(path)
-        .status()
-        .expect("POSIX record-lock probe");
-
-    assert!(
-        probe.success(),
-        "external fcntl client acquired the shared lock"
-    );
+        .env(LOCK_PROBE, path)
+        .output()
+        .expect("run record-lock probe");
+    assert!(probe.status.success(), "{probe:?}");
+    assert_eq!(String::from_utf8_lossy(&probe.stderr).trim(), expected);
 }
 
 fn write_ledger(path: &std::path::Path, ledger: &Ledger) {
