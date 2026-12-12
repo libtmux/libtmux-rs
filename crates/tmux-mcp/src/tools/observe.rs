@@ -103,10 +103,10 @@ fn run_error(error: run_request::RunError) -> ToolError {
         run_request::RunError::Tmux(error) => tmux_error(&error),
         run_request::RunError::DispatchUnknown(cause) => ErrorData::internal_error(
             format!(
-                "tmux did not confirm whether it started the pane command: {cause}; inspect the pane \
-                     before acting because the command may be running. Do not retry \
-                     automatically. To interrupt, use pane-wide send_keys with keys=[\"C-c\"], \
-                     which can discard unrelated queued input"
+                "tmux did not confirm whether the command started ({cause}). \
+                 Do not retry automatically. First inspect the pane for a running command. \
+                 If enabled, send_keys with keys=[\"C-c\"] can interrupt the whole pane \
+                 and discard unrelated queued input"
             ),
             Some(serde_json::json!({
                 "kind": "dispatch_unknown",
@@ -214,14 +214,12 @@ impl TmuxTools {
     /// Run a command in a pane and report how it went.
     #[tool(
         name = "run_shell_command",
-        description = "Run a shell command in a pane, wait for it to finish, and report its \
-                       exit status with retained output. This is the tool for \"run this \
-                       and tell me if it worked\". Output is the pane's raw output stream, not \
-                       the rendered screen. Output is a bounded tail; check truncated before \
-                       treating it as complete. The shell prompt is not \
-                       included, and a line redrawn in place repeats; capture_pane shows the \
-                       screen. The command \
-                       runs in a subshell, so cd and export do not persist and invalid syntax \
+        description = "Run a shell command in a pane on tmux 3.7 or newer and wait for its \
+                       exit status. Output is the tail of the raw output stream, not the \
+                       rendered screen. Check truncated before treating it as complete. \
+                       Redrawn lines repeat and the shell prompt is omitted. When enabled, \
+                       capture_pane shows the screen. The command runs in a subshell, \
+                       so cd and export do not persist and invalid syntax \
                        completes with a nonzero status. Valid inherited Bash and zsh ERR and \
                        DEBUG traps remain visible to the command while parent-shell traps and \
                        options remain unchanged. It requires one configured input \
@@ -235,9 +233,9 @@ impl TmuxTools {
                        race with dispatch. The pane shell, tmux server, and configuration must be \
                        trusted. Reaching the deadline, cancelling, or an uncertain dispatch stops \
                        this request while its watcher keeps the reservation until completion is \
-                       proved. To stop the command, send_keys with keys [\"C-c\"] alone passes \
-                       the reservation, and the command reports completion when it ends; \
-                       respawn_pane with kill_first replaces a program that ignores C-c and C-\\.",
+                       proved. Check tools/list for recovery options. Sending [\"C-c\"] \
+                       alone through send_keys can interrupt the command. Using respawn_pane \
+                       with kill_first replaces a program that ignores C-c and C-\\.",
         title = "Run Command In Pane",
         meta = crate::capability_meta!(Execute, PaneCommand, [Change], [TmuxMetadata, TerminalContent], true, true, {
             "pane" => [TmuxLookup],
@@ -355,15 +353,11 @@ impl TmuxTools {
                        still seen, and the returned text is that raw stream, not the rendered \
                        screen: a line redrawn in place repeats. Below 3.7 it polls the \
                        visible screen about every 120 ms and misses text that appears and \
-                       scrolls off between two reads. capture_pane shows the screen. Prefer \
-                       run_shell_command for commands you are sending yourself: it reports an \
-                       exit status instead of guessing from output. Use this for output you did \
-                       not author, such as a server logging that it is ready. A line this server \
-                       itself types and submits -- with send_keys, paste_text, or \
-                       run_shell_command's own dispatch -- is discounted from a match for a \
-                       short time afterward, so waiting for text you just sent does not match \
-                       its own echo; output that happens to repeat the same words still does. A \
-                       submitted line that wrapped across terminal rows is discounted as one line. \
+                       scrolls off between two reads. When enabled, capture_pane shows \
+                       the screen. A match can tell you a server logged that it was ready. \
+                       It cannot give you a command's exit status. The wait briefly ignores \
+                       the echo of a line this server submitted, even if the line wrapped \
+                       across rows. Output that repeats the same words still matches. \
                        A pattern still on the row being typed into, not yet \
                        submitted, reports outcome pending instead of matched, and one already on \
                        a completed row before this call attached reports present_at_entry. A \
@@ -445,12 +439,11 @@ impl TmuxTools {
 
     /// Report what a pane has written since the last look.
     #[tool(
-        description = "Read what a pane wrote since the previous call. The first call, with no \
-                       cursor, starts watching and returns a cursor; later calls pass it back \
-                       and receive only what is new, as the raw output stream, not the rendered \
-                       screen: a line redrawn in place repeats; capture_pane shows the screen. \
-                       Use this to follow a pane over several \
-                       turns without re-reading the whole screen. The answer says missed=true \
+        description = "Follow a pane across turns on tmux 3.7 or newer. Omit the cursor to \
+                       start watching and get the current screen and a cursor. Pass it back \
+                       to read new text from the raw output stream, not the rendered screen. \
+                       Redrawn lines repeat. When enabled, capture_pane shows the screen. \
+                       The answer says missed=true \
                        if the cursor no longer names retained output, including when the pane \
                        outran the buffer, its live tail was evicted, or the server restarted. \
                        Starting a tail owns a retained observer until the tail is evicted or \

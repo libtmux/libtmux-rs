@@ -29,6 +29,11 @@ which a published crate cannot link by a relative path.
   `libtmux-tokio` dependency with `libtmux`, features `["tokio"]`. The
   `tmux-mcp` command and its tools behave as before.
 
+### Fixed
+
+- `initialize` recommends only tools the client can call. For a batch-only
+  client it points to the batch schema for the available reads. (#338)
+
 ## 0.2.0 - 2026-12-06
 
 ### Fixed

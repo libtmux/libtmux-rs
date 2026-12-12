@@ -373,13 +373,11 @@ impl TmuxTools {
                        dispatch. Before input, the configured synchronized-pane cohort is \
                        observed; a dead, \
                        input-disabled, mode-owned, terminal-attended, or inherited-caller member \
-                       refuses the whole call, and so does an active run_shell_command, except \
-                       for keys C-c or C-\\ sent alone, which interrupt it. Returned pane IDs \
-                       describe configured membership, not confirmed delivery. The \
-                       observation can race with tmux processing the input. A submitted line is \
-                       remembered briefly so wait_for_text can discount its own echo; an \
-                       unrecognized key stops that for the pane's current line rather than mask \
-                       it inaccurately.",
+                       refuses the whole call. While this server has a command running in \
+                       the pane, only C-c or C-\\ sent alone can pass its reservation. \
+                       Returned pane IDs describe configured membership. Delivery can race \
+                       with changes to the pane. Text waits briefly ignore the echo of a \
+                       submitted line unless an unrecognized key made the line uncertain.",
         title = "Send Keys To Pane",
         meta = crate::capability_meta!(Execute, PaneInput, [Change], [TmuxMetadata], true, true, {
             "pane" => [TmuxLookup],
@@ -600,9 +598,7 @@ impl TmuxTools {
     /// Empty a pane's scrollback.
     #[tool(
         name = "clear_pane_scrollback",
-        description = "Discard a pane's retained scrollback. The visible screen is left \
-                       alone and remains in subsequent capture_pane results. Use capture_since \
-                       to follow later output.",
+        description = "Discard a pane's retained scrollback. The visible screen stays intact.",
         title = "Clear Pane History",
         meta = crate::capability_meta!(Teardown, None, [Delete], [TmuxMetadata], true, true, {
             "pane" => [TmuxLookup]
@@ -622,18 +618,15 @@ impl TmuxTools {
 
     /// Deliver text to a pane without typing it.
     #[tool(
-        description = "Put text into a pane through a tmux paste buffer instead of typing it \
-                       key by key. Use this for anything long or awkward: send_keys types the \
-                       text, so a shell reading it can react to each character, and a \
-                       bracketed-paste aware program treats a paste as one block. Optional \
+        description = "Put text into a pane through a tmux paste buffer. A program that \
+                       supports bracketed paste can treat the text as one block. Optional \
                        Enter is appended to that same block. Empty text without Enter is a \
                        guarded buffer-free no-op. Paste targets only the named pane, even when \
                        synchronized input is enabled. A dead, input-disabled, mode-owned, \
                        terminal-attended, or inherited-caller target is refused before setup \
                        and again immediately before paste. The private buffer is deleted after \
                        setup, refusal, and paste outcomes; observations can still race with tmux. \
-                       A submitted paste is remembered briefly so wait_for_text can discount its \
-                       own echo.",
+                       Text waits briefly ignore the echo of a submitted paste.",
         title = "Paste Text Into Pane",
         meta = crate::capability_meta!(Execute, PaneInput, [Change], [TmuxMetadata], true, true, {
             "pane" => [TmuxLookup],
