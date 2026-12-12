@@ -69,6 +69,8 @@ impl ControlMode {
     ///
     /// Refuses unsupported versions, failed probes, changed endpoints,
     /// incompatible protocol behaviour and incomplete attachment or cleanup.
+    /// Control mode starts a pinned copy of a script. A wrapper that uses a
+    /// sibling helper needs its absolute path.
     pub fn attach(server: &Server, session: &SessionId) -> Result<Self, crate::blocking::Error> {
         Self::attach_with_limits(server, session, crate::blocking::ControlLimits::default())
     }
@@ -142,7 +144,7 @@ impl ControlMode {
         let ordinary = Server::from_core(Arc::new(server.core.ordinary_view()));
         let server = &ordinary;
         let permit = server.core.children.reserve_persistent(options)?;
-        let initial = probe(server, session.clone(), options)?;
+        let initial = probe(server, session.clone(), options, None)?;
         let generation = initial.generation();
         let source = server
             .core
@@ -155,8 +157,8 @@ impl ControlMode {
                 .core
                 .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
         ));
-        qualify_client(&pinned, options)?;
-        let identity = probe(&pinned, session.clone(), options)?;
+        qualify_client(&pinned, options, endpoint.wrapper())?;
+        let identity = probe(&pinned, session.clone(), options, endpoint.wrapper())?;
         if identity != initial {
             return Err(ControlError::protocol(
                 ControlFault::InvalidChallenge,
@@ -906,12 +908,19 @@ fn run_probe(
     }
 }
 
-fn qualify_client(server: &Server, options: &ActiveRequest) -> Result<(), ControlError> {
+fn qualify_client(
+    server: &Server,
+    options: &ActiveRequest,
+    wrapper: Option<&std::path::Path>,
+) -> Result<(), ControlError> {
     let (output, late) = run_probe(options, || {
         server.core.output(["-V"], options.clone(), None)
     })?;
     if late || !output.status.success() {
-        return Err(ControlError::protocol(ControlFault::AttachRejected, false));
+        let context = wrapper.filter(|_| !late && output.status.code().is_some());
+        return Err(
+            ControlError::protocol(ControlFault::AttachRejected, false).with_wrapper(context)
+        );
     }
     let client = libtmux_core::TmuxVersion::parse_executable_output(
         server.tmux_executable(),
@@ -928,6 +937,7 @@ fn probe(
     server: &Server,
     session: SessionId,
     options: &ActiveRequest,
+    wrapper: Option<&std::path::Path>,
 ) -> Result<ControlIdentity, ControlError> {
     let probe = ControlProbe::new(session, fresh_nonce(options)?);
     let (output, late) = run_probe(options, || {
@@ -936,7 +946,12 @@ fn probe(
             .children
             .dispatch_probe(server.core.command(probe.arguments()), options.clone())
     })?;
-    Ok(probe.decode_ordinary(output.status.code(), &output.stdout, &output.stderr, late)?)
+    probe
+        .decode_ordinary(output.status.code(), &output.stdout, &output.stderr, late)
+        .map_err(|error| {
+            let context = wrapper.filter(|_| error.is_probe_exit());
+            ControlError::from(error).with_wrapper(context)
+        })
 }
 
 #[cfg(test)]

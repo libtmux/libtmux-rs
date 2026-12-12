@@ -9,6 +9,12 @@ mod client_errors;
     any(feature = "blocking", feature = "tokio")
 ))]
 mod control_clients;
+#[cfg(all(
+    feature = "control-mode",
+    feature = "test-support",
+    any(feature = "blocking", feature = "tokio")
+))]
+mod control_wrappers;
 #[cfg(all(feature = "blocking", feature = "tokio", feature = "test-support"))]
 mod first_pane;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]

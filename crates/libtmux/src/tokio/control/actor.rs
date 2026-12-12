@@ -466,7 +466,7 @@ impl Connection {
                 read = self.stdout.read(&mut bytes) => read.map_err(Error::control_mode)?,
             };
             if read == 0 {
-                return Err(Error::control_mode_closed());
+                return Err(Error::control_mode_closed().with_control_wrapper(self.child.wrapper()));
             }
             self.shared
                 .tracker()

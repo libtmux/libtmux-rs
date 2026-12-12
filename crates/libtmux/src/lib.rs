@@ -78,6 +78,8 @@ mod config;
 mod fixture_file;
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 pub use config::ServerConfig;
+#[cfg(all(feature = "control-mode", any(feature = "blocking", feature = "tokio")))]
+mod control_executable;
 #[cfg(feature = "query")]
 pub use libtmux_core::{ClientFields, PaneFields, SessionFields, WindowFields, query};
 
