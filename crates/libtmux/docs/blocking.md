@@ -24,9 +24,7 @@
 [License]: https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg
 [license]: https://github.com/libtmux/libtmux-rs/blob/master/LICENSE-MIT
 
-Drive tmux synchronously against an explicit Unix socket. The `libtmux`
-client uses native pipes and deadlines. With the `blocking` feature on and
-`tokio` off, its normal dependency graph contains no Tokio.
+Drive tmux synchronously against an explicit Unix socket.
 
 </div>
 
@@ -34,13 +32,6 @@ client uses native pipes and deadlines. With the `blocking` feature on and
 is the same type as `libtmux::blocking::Server`. The default `query` feature
 lets you [filter panes and session trees](#filter-panes-and-session-trees) with
 typed fields.
-
-[`Server::at`] and the builder give each request 30 seconds and collect up to
-32 MiB of stdout and 1 MiB of stderr. [`RequestOptions`] passed to methods
-such as [`Server::capture_with`] inherit the receiving server's deadline and
-pipe limits. The caller can add a cancellation token or override each limit
-independently. A relative socket path is joined to the working directory when
-the client is built.
 
 > Before `1.0.0`, any release may change or remove exported identifiers.
 > The changelog marks each break. Pin an exact version to keep using the
@@ -97,9 +88,8 @@ $ cargo run -- "$directory/socket"
 ```
 
 It prints `created and cleaned one session`. The scope kills its session even
-if reading the panes fails. It also cleans up a verified creation receipt
-when creation reports a later failure. After the example succeeds, remove
-the socket left by tmux and its private directory:
+if reading the panes fails. After the example succeeds, remove the socket left
+by tmux and its private directory:
 
 ```console
 $ rm -f -- "$directory/socket" && rmdir -- "$directory"
@@ -323,21 +313,7 @@ The first cleanup failure is retained in a bounded
 [`OperationError::Shutdown`] summary, including after the original request
 has returned. New ordinary requests return [`OperationError::Closed`].
 
-Persistent control connections stay open after `close_ordinary`.
-[`Server::shutdown`] also stops parked channel waits and control clients owned
-by this server. New attachments use ordinary subprocesses for qualification,
-which cannot complete after close. Admitted workers retain ownership until
-reaping, including after their caller has stopped waiting.
-
-## Route commands and watch pane bytes
-
-With `control-mode` enabled, `Server::over_control_mode` borrows a qualified
-`control::ControlSender`. Safe commands use that connection; captures and
-client waits use the source server's generation-bound ordinary pool.
-
-Clones and related routed views share ordinary admission and request IDs.
-Shutting a routed view seals that shared pool and stops its own clients. The
-borrowed sender and event receiver keep their original owner's lifetime.
+## Watch pane bytes
 
 `Pane::stream_output` returns a blocking `control::PaneOutput` iterator.
 It yields exact byte chunks, reports gaps without ending, then returns one
@@ -364,22 +340,16 @@ $ cargo run -- /absolute/path/to/socket '%0'
 
 A pane key from this client can be passed directly to a Tokio capture on
 the same socket. The [mixed-client program][mixed-client-program] enables
-both client features and builds them from one `ServerConfig`. The
-[one application crate decision][application-crate-decision] and the
-[runtime architecture decision][runtime-architecture-decision] describe
-the shared operations and separate driver lifetimes.
+both client features and builds them from one `ServerConfig`.
 
 [mixed-client-program]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/api_mixed.rs
-[application-crate-decision]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0002-one-application-crate.md
-[runtime-architecture-decision]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0001-native-blocking-and-tokio.md
 
 ## Create windows, wait and run a plan
 
 Enable `plan` for the selected blocking client. This complete program takes
 an absolute socket path, creates literal window names, waits for pane text,
 and runs a marked plan. The session scope removes its session after success,
-a failed operation or an unwinding body. The plan's typed pane receipt also
-supports generation-guarded cleanup.
+a failed operation or an unwinding body.
 
 ```console
 $ cargo add libtmux --features plan
@@ -481,20 +451,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`LIBTMUX_TEST_TMUX` selects the fixture binary. `TestServer::builder` can
-set an executable, limits and lifecycle timeout for one fixture. Explicit
-shutdown confirms child cleanup and removes the owned socket files; dropping
-the guard forces cleanup without reporting its result.
+Explicit shutdown confirms child cleanup and removes the owned socket files;
+dropping the guard forces cleanup without reporting its result.
 
 [Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md)
 
 [`Server::at`]: #create-and-clean-a-session
 [`Server::with_session`]: #create-and-clean-a-session
-[`RequestOptions`]: #libtmuxblocking
-[`Server::capture_with`]: #read-pane-bytes-or-share-its-key
 [`Server::capture`]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/blocking/mod.rs
 [`Server::close_ordinary`]: #confirm-ordinary-subprocess-cleanup
-[`Server::shutdown`]: #confirm-ordinary-subprocess-cleanup
 [`OperationError::CleanupPending`]: #confirm-ordinary-subprocess-cleanup
 [`OperationError::Closed`]: #confirm-ordinary-subprocess-cleanup
 [`OperationError::Shutdown`]: #confirm-ordinary-subprocess-cleanup

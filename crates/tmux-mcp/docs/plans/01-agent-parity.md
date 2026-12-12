@@ -199,28 +199,6 @@ description, annotations, and schemas the tool already carries; the resource
 reports all of them together. Listing, calling, documentation generation,
 and reporting therefore cannot disagree without a registry test failing.
 
-Selection is frozen before the first tmux command. The four toolsets are an
-unordered subset; named inclusion follows expansion, and exclusion wins last.
-An empty `LIBTMUX_TOOLSETS` value is the valid zero subset, while an empty
-element in a nonempty list is an error. This distinction matters for an
-aggregate-only server: `call_read_tools_batch` can be the only advertised tool
-and still own its 16 nested inspect routes. Excluding one route prunes both its
-dispatch authority and the native operation union in the input schema. With
-all 16 excluded, the operation item schema is deliberately unsatisfiable.
-
-Interpreter disclosure follows the value to its actual boundary. A name used
-to construct `#{name}` remains a `tmux-format` sink even after validation;
-`inputLiteralization.names = validated-variable-name` says why it cannot inject
-a format. Literal names, titles, and start directories instead report
-`double-hash-once` under the same schema-keyed field.
-
-The read aggregate keeps the full nested MCP envelope rather than extracting
-only structured content. Its 1,000,000-byte ceiling is measured on the
-serialized outer `CallToolResult`, including the SDK's text rendering. When a
-row would cross the ceiling, payload removal is rolled back into explicit
-`resultTruncated` and `truncatedBytes` accounting before the response is
-emitted.
-
 ## A cancelled wait used to keep its connection
 
 rmcp cancels a withdrawn request by firing a `CancellationToken`. Nothing

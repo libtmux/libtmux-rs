@@ -36,9 +36,6 @@ $ cargo remove libtmux-tokio
 $ cargo add libtmux --no-default-features --features tokio,query
 ```
 
-A build that enables `blocking` without `tokio` has no `tokio` in its normal
-dependency graph.
-
 ### Update the imports
 
 | 0.2.0 import | Now |
@@ -284,11 +281,6 @@ Pass `RequestTimeout::After(duration)` to `.timeout(...)` to start a fresh
 budget at call entry, or `RequestTimeout::At(deadline)` to share an absolute
 deadline across calls. To keep the old explicit defaults, set the timeout to
 five seconds and both limits to 1 MiB.
-
-Call `blocking::Server::close_ordinary` to close admission and drain ordinary
-commands across clones. Call `Server::shutdown` to stop owned ordinary, parked
-and persistent clients. A borrowed control connection keeps its own lifetime.
-Each cleanup stage has a separate bounded allowance.
 
 Earlier migrations accompany the source version they describe.
 [0.1.2 migration notes](https://github.com/libtmux/libtmux-rs/blob/1027012583abdc8b07ea0fd071e0c6cacb051278/crates/libtmux/docs/migration.md)

@@ -24,6 +24,9 @@ is shaped the way it is.
 - [Limits on tmux output and concurrent dispatches](#limits-on-tmux-output-and-concurrent-dispatches)
 - [Control-mode limits and reply deadlines](#control-mode-limits-and-reply-deadlines)
 - [Which tmux releases the lanes build](#which-tmux-releases-the-lanes-build)
+- [Native buffer, `break-pane` and `split-window -p` defects](#native-buffer-break-pane-and-split-window--p-defects)
+- [tmux 3.3a frees an uninitialized layout error cause](#tmux-33a-frees-an-uninitialized-layout-error-cause)
+- [Replacing the socket between preflight and `-C`](#replacing-the-socket-between-preflight-and--c)
 - [The macOS lane and what it found](#the-macos-lane-and-what-it-found)
 - [On macOS a pane accepts about a kilobyte of input at once](#on-macos-a-pane-accepts-about-a-kilobyte-of-input-at-once)
 - [Listing methods return `Result` under the short name](#listing-methods-return-result-under-the-short-name)
@@ -628,6 +631,8 @@ polling still run on the older supported daemons. Separate 3.2a and raw 3.3
 lanes prove the core refusal boundary. An exact 3.7 lane proves the known
 `break-pane` refusal without treating that defect as a higher core minimum.
 
+## Native buffer, `break-pane` and `split-window -p` defects
+
 `optional_features` pins two native buffer defects: 3.3a falls back to the top
 buffer when an explicit `-b` name is absent in `delete-buffer` or
 `set-buffer -n`. Both require 3.4. `paste-buffer -b ... -d` explicitly checks
@@ -636,6 +641,8 @@ cleanup before creating its buffer. The same target exercises exact 3.7
 `break-pane`, which can crash without a name and ignores an explicit name in
 the multi-pane branch, and 3.4's broken `split-window -p` interval. Typed
 percentage splits retain the portable `-l N%` lowering.
+
+## tmux 3.3a frees an uninitialized layout error cause
 
 tmux 3.3a leaves its layout error cause uninitialized when the serialized
 header cannot be read, then formats and frees that pointer. Upstream
@@ -647,19 +654,13 @@ lookup, and a four-hex header followed by a comma and body reaches initialized
 native error paths. `-n`, `-p`, `-E` and operand-free calls keep their native
 behavior. This check does not establish that a serialized tree fits its target.
 
+## Replacing the socket between preflight and `-C`
+
 `optional_control` replaces the original socket between preflight and `-C`.
 A version guard in the initial command queue is reached after control
 initialization; the private inode alias prevents the replacement from being
 acquired. The target also checks carrier lifetime, a native-valid long socket,
 cancellation and the shared acquisition deadline.
-
-Native client/daemon compatibility remains a separate boundary. On the pinned
-Linux builds, 3.3a, 3.4 and 3.5 clients exit before control registration against
-an exact 3.7 daemon, with stdin held open and no input sent. The same daemon
-PID/start time remains live after each plain or guarded attempt; 3.7d registers
-and exchanges commands. The mixed-client policy witness therefore uses
-3.7d against exact 3.7: its diagnostic executable version contains the
-`break-pane` fix, while the checked daemon still requires refusal.
 
 ## The macOS lane and what it found
 

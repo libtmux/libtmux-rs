@@ -7,15 +7,10 @@
 //! [`query::QueryIteratorExt::matching`] for a portable expression or a named
 //! [`query::Matcher`]. Exact cardinality inspects at most two items.
 //!
-//! `matching` and `matching_owned` are this trait's own; `exactly_one` and
-//! `one_or_none` deliberately overlap with `itertools::Itertools`, which has
-//! `exactly_one` and `at_most_one`. The overlap is kept rather than renamed
-//! around: the names are the obvious ones, and the shapes differ where it
-//! matters. [`query::ExactlyOneError`] is a plain `NoItems`/`MultipleItems`
-//! enum that is `Eq` and cheap to match, where itertools' error owns the
-//! iterator so it can replay it. With both traits imported a call is
-//! ambiguous, which is a compile error naming both candidates rather than a
-//! silent choice; universal function call syntax picks one:
+//! `exactly_one` and `one_or_none` overlap with `itertools::Itertools`. With
+//! both traits imported a call is ambiguous, which is a compile error naming
+//! both candidates rather than a silent choice; universal function call
+//! syntax picks one:
 //!
 //! ```
 //! use libtmux::tokio::query::QueryIteratorExt;

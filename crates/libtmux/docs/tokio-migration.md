@@ -20,28 +20,6 @@ newer; captured `run-shell` output requires 3.5 or newer. Refused operations
 return an error before creating temporary buffers or running an earlier
 command in the same flat chain.
 
-Exact tmux 3.7 refuses `break-pane`; upgrade that daemon to 3.7a or newer.
-On 3.4, replace a literal `split-window -p N` with `split-window -l N%`.
-Typed percentage splits already use that spelling. A literal
-`refresh-client -l` is refused below 3.6a; upgrade to 3.6a to ask a terminal
-for its clipboard. On 3.3a, use a unique
-layout preset, a serialized layout with a four-hex header and nonempty body,
-or the validated `Window::select_layout` API. The guard checks the command
-it is given. It does not look inside a command carried in the text of
-another command (`if-shell`, `run-shell -C`, `bind-key`, `set-hook`,
-`confirm-before`, menus, prompt and `choose-*` templates, brace blocks) or
-inside alias bodies, so a refused command nested that way is sent as
-written. Nested `break-pane` without `-n` ends the server on exactly 3.7
-(fixed in 3.7a), as does an invalid, checksum-less `select-layout` string on
-3.3 and 3.3a and `refresh-client -l` below 3.6a when an attached client
-leaves or does not answer. Nested `delete-buffer -b NAME` and
-`set-buffer -b NAME -n` below 3.4 act on the most recent buffer when `NAME`
-does not exist. Nested `split-window -p` on exactly 3.4, and `:` or `.` in a
-session or window name on exactly 3.7, only produce a tmux error. On exact
-3.7, name every nested or bound `break-pane` with `-n NAME`, including the
-one `prefix !` runs, or upgrade to 3.7a; the
-[contract][nested] has the table.
-
 ### Upgrade the workspace Python backend
 
 Python extension hooks and `shell` require tmuxp 1.74.x with a Python libtmux
@@ -329,4 +307,3 @@ closures with inferred arguments.
 and `session.window(window.name())` directly. The conversion borrows the
 original bytes and never decodes them lossily.
 
-[nested]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#commands-nested-in-another-command

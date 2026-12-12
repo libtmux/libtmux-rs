@@ -62,10 +62,6 @@ Linking a window into another session shares the same panes and layout.
 `WindowLink` selects, moves or unlinks that placement. `Window::kill` kills
 the window through all its links.
 
-The drivers read the live objects and build their `SessionTree` and
-`WindowTree` with [`Server::hierarchy`][hierarchy-source]. Each driver owns
-the connections and processes used to do that work.
-
 Follow the [blocking hierarchy example][blocking-hierarchy] or the
 [Tokio hierarchy example][tokio-hierarchy] to walk a running server.
 
@@ -84,14 +80,6 @@ Use the live pane's `send_line` to type into it and `capture` to read its screen
 The [Tokio example][tokio-pane] types into a live pane and waits for text.
 The [blocking example][blocking-pane] passes a saved pane key to
 `Server::capture` to read the screen as bytes.
-
-A `WindowKey` identifies one window on one daemon, independent of its links.
-`WindowSnapshot` keeps that window's fields. `WindowLinkSnapshot` keeps its
-key and the session and index where it was listed.
-
-The same window might be at index 1 in `work` and index 4 in `review`.
-Those placements share a `WindowKey` and have different link snapshots.
-Renumbering a session can make a saved placement stale.
 
 ## Prepare a session
 
@@ -203,7 +191,6 @@ when listing objects or reading a field.
 [client-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/client.rs
 [list-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/snapshot/list.rs
 [snapshots-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/snapshot.rs
-[hierarchy-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/src/tokio/server/discovery.rs
 [options-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/options.rs
 [hooks-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/hooks.rs
 [formats-source]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-core/src/formats/catalog.rs
