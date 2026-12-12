@@ -721,6 +721,58 @@ async fn an_unknown_tool_is_still_a_protocol_error() {
     wire.shutdown().await;
 }
 
+#[tokio::test]
+async fn instructions_recommend_only_tools_the_client_can_call_directly() {
+    let server = libtmux::tokio::Server::new().unwrap();
+    let all = TmuxTools::builder(server.clone())
+        .selection(selection("inspect,manage,execute,teardown"))
+        .build()
+        .offered();
+    let names: BTreeSet<_> = all.iter().map(|tool| tool.name.as_ref()).collect();
+    for (toolsets, include, exclude, expected) in [
+        ("inspect", None, None, "wait_for_text"),
+        ("manage", None, None, "wait_for_channel"),
+        ("execute", None, None, "run_shell_command"),
+        ("", Some("list_sessions"), None, "list_sessions"),
+        (
+            "",
+            Some("call_read_tools_batch"),
+            None,
+            "call_read_tools_batch",
+        ),
+        (
+            "inspect",
+            Some("run_shell_command"),
+            Some("wait_for_text"),
+            "run_shell_command",
+        ),
+        ("", None, None, "No tools"),
+    ] {
+        let selected = Selection::parse(Some(toolsets), include, exclude).unwrap();
+        let wire = Wire::connect(
+            TmuxTools::builder(server.clone())
+                .selection(selected)
+                .build(),
+        )
+        .await;
+        let peer = wire.client.peer_info().unwrap();
+        let instructions = peer.instructions.as_deref().unwrap();
+        let listed = wire.client.list_all_tools().await.unwrap();
+        let direct: BTreeSet<_> = listed.iter().map(|tool| tool.name.as_ref()).collect();
+        for word in instructions.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+            if names.contains(word) {
+                assert!(direct.contains(word), "{toolsets:?} recommends {word}");
+            }
+        }
+        assert!(instructions.contains(expected), "{instructions}");
+        assert!(instructions.contains("tmux://capabilities"));
+        if toolsets.is_empty() {
+            assert!(!instructions.contains("Waits default"));
+        }
+        wire.shutdown().await;
+    }
+}
+
 /// What an agent reads at connect time is reviewed as text, not assembled
 /// out of sight: a change to it shows up as a diff of the snapshot. Set
 /// `TMUX_MCP_BLESS=1` to rewrite the snapshot after a deliberate change.
