@@ -165,7 +165,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 pane.resize(100, 10).await?;
                 assert_eq!((pane.width(), pane.height()), (100, 10));
 
-                pane.send_line("echo $((6 * 7))").await?;
+                // Start a new row even if the shell has yet to print its prompt.
+                pane.send_line("echo; echo $((6 * 7))").await?;
                 assert_eq!(
                     pane.wait_for_text("42", Duration::from_secs(5)).await?,
                     PaneWait::Arrived
