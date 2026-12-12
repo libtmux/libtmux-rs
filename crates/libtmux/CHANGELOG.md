@@ -66,6 +66,9 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- Tokio control clients now deliver the last queued notification before
+  reporting the end of the stream, even when the connection closes as
+  the reader polls it. (#342)
 - Tokio shutdown releases a cancelled parked subprocess's permit after
   reaping it and before reporting completion.
 
