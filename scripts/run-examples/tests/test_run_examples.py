@@ -60,6 +60,14 @@ def test_control_examples_need_tmux_3_7_or_later(version: str, qualified: bool) 
     assert run_examples.control_qualified(version) is qualified
 
 
+def test_watch_explains_why_older_daemons_cannot_attach() -> None:
+    rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
+    watch = rows["libtmux|watch"]
+    assert watch.expected_output(control=False) == "managed control acquisition needs tmux"
+    assert watch.expected_output(control=True) == "on the same socket"
+    assert rows["libtmux|stream_output"].expected_output(control=False) is None
+
+
 def test_only_a_pane_example_is_handed_the_fixture_server(tmp_path: Path) -> None:
     fixture = run_examples.Fixture(tmp_path)
     fixture.tmux_value = "/s,1,0"

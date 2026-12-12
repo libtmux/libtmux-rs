@@ -5,13 +5,14 @@
 //! ```
 //!
 //! A control connection carries both commands and notifications from tmux.
+//! On a daemon older than tmux 3.7 the example prints the version requirement.
 
 #![allow(clippy::print_stdout, reason = "an example")]
 
 use std::time::Duration;
 
 use libtmux::tokio::control::{ControlMode, Event};
-use libtmux::tokio::{Command, Server};
+use libtmux::tokio::{Command, ErrorKind, Server, since};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -31,7 +32,10 @@ async fn watch(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let control = match ControlMode::attach(server, session.id()).await {
         Ok(control) => control,
-        Err(error @ libtmux::tokio::Error::UnsupportedCapability { .. }) => {
+        Err(error)
+            if error.kind() == ErrorKind::UnsupportedVersion
+                && error.minimum_version() == Some(&since::CONTROL_ACQUISITION) =>
+        {
             println!("{error}");
             return Ok(());
         }
