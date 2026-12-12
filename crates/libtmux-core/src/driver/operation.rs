@@ -214,7 +214,10 @@ pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
         | CoreError::InvalidKey
         | CoreError::FramedRead
         | CoreError::UnconfirmedCreation { .. } => ErrorKind::Decode,
-        CoreError::WrongEndpoint | CoreError::InvalidRequestTimeout => ErrorKind::InvalidInput,
+        CoreError::WrongEndpoint
+        | CoreError::InvalidRequestTimeout
+        | CoreError::InvalidSessionName
+        | CoreError::InvalidSessionOperand => ErrorKind::InvalidInput,
         CoreError::PaneNotFound(_) | CoreError::StalePane => ErrorKind::ObjectGone,
         CoreError::ObservationFailed { source, .. } | CoreError::AdmissionFailed { source } => {
             core_kind(source)

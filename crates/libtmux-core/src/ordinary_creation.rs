@@ -1,4 +1,5 @@
-use crate::{NewSession, Operand};
+use crate::{Command, CommandChain, Error, NewSession, Operand, SessionName};
+use std::ffi::{OsStr, OsString};
 use std::fmt;
 
 /// A fresh per-dispatch marker for an ordinary creation receipt.
@@ -50,21 +51,23 @@ impl CreationNonce {
     }
 
     pub(crate) fn receipt_row(self, stdout: &[u8]) -> Option<Vec<u8>> {
+        let mut row = self.marked_row(stdout, "libtmux-create")?.to_vec();
+        row.push(b'\n');
+        Some(row)
+    }
+
+    pub(crate) fn marked_row<'a>(self, stdout: &'a [u8], marker: &str) -> Option<&'a [u8]> {
         let encoded = self.encoded();
+        let prefix = format!("{marker}:{encoded} ");
+        let payload = stdout.strip_prefix(prefix.as_bytes())?;
         let mut occurrences = stdout
             .windows(encoded.len())
             .filter(|candidate| *candidate == encoded.as_bytes());
         if occurrences.next().is_none() || occurrences.next().is_some() {
             return None;
         }
-        let end = stdout.iter().position(|byte| *byte == b'\n')?;
-        let prefix = format!("libtmux-create:{encoded} ");
-        let row = stdout[..end]
-            .strip_prefix(prefix.as_bytes())?
-            .strip_suffix(b" :end")?;
-        let mut row = row.to_vec();
-        row.push(b'\n');
-        Some(row)
+        let end = payload.iter().position(|byte| *byte == b'\n')?;
+        payload[..end].strip_suffix(b" :end")
     }
 }
 
@@ -74,7 +77,70 @@ impl fmt::Debug for CreationNonce {
     }
 }
 
+fn exact_session_format(name: &SessionName) -> Result<String, Error> {
+    let literal = name.as_str();
+    // Older tmux escapes dollar variables and control bytes. Every supported
+    // release doubles backslashes in stored names.
+    if literal.contains('\\')
+        || literal.chars().any(char::is_control)
+        || literal.as_bytes().windows(2).any(|pair| {
+            pair[0] == b'$' && (pair[1].is_ascii_alphabetic() || matches!(pair[1], b'_' | b'{'))
+        })
+    {
+        return Err(Error::InvalidSessionName);
+    }
+    // The comparison sits inside a session loop. Expand punctuation only
+    // after tmux has split the comparison and the loop into arguments.
+    let mut encoded = String::with_capacity(literal.len());
+    for character in literal.chars() {
+        match character {
+            '#' => encoded.push_str("#{a:35}"),
+            '%' => encoded.push_str("#{a:37}"),
+            ',' => encoded.push_str("#{a:44}"),
+            '}' => encoded.push_str("#{a:125}"),
+            _ => encoded.push(character),
+        }
+    }
+    Ok(encoded)
+}
+
 impl NewSession {
+    /// Encode one detached request with distinct creation and exact lookup replies.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a format name, a name tmux may rewrite or an operand containing NUL.
+    #[doc(hidden)]
+    pub fn find_or_create_arguments(&self, nonce: CreationNonce) -> Result<Vec<OsString>, Error> {
+        let name = self
+            .name
+            .literal_value()
+            .and_then(OsStr::to_str)
+            .ok_or(Error::InvalidSessionName)?;
+        let name = SessionName::new(name).map_err(|_| Error::InvalidSessionName)?;
+        let literal = exact_session_format(&name)?;
+        let exact = format!("#{{==:#{{session_name}},{literal}}}");
+        let reuse = Command::new("list-sessions")
+            .arg("-f")
+            .arg(&exact)
+            .arg("-F")
+            .sensitive_arg(format!(
+                "libtmux-reuse:{} #{{pid}},#{{start_time}} #{{session_id}} :end",
+                nonce.encoded()
+            ));
+        let create = Command::new_session(self, &nonce.projection());
+        let choose = Command::new("if-shell")
+            .arg("-F")
+            .sensitive_arg(format!("#{{S:#{{?{exact},1,}}}}"))
+            .sensitive_arg(reuse.nested_line().ok_or(Error::InvalidSessionOperand)?)
+            .sensitive_arg(create.nested_line().ok_or(Error::InvalidSessionOperand)?);
+        // A nested new-session alone cannot start a cold endpoint.
+        Ok(CommandChain::new(Command::new("start-server"))
+            .then(choose)
+            .into_argv(&[])
+            .0)
+    }
+
     /// Encode ordinary creation operands with a request-specific print marker.
     ///
     /// A native driver must generate a fresh [`CreationNonce`] for every
@@ -92,8 +158,8 @@ impl NewSession {
     /// before the returned vector. Literal trailing semicolons remain values.
     #[cfg(any(unix, windows))]
     #[must_use]
-    pub fn ordinary_arguments(&self, nonce: CreationNonce) -> Vec<std::ffi::OsString> {
-        let mut arguments = vec![std::ffi::OsString::from("new-session")];
+    pub fn ordinary_arguments(&self, nonce: CreationNonce) -> Vec<OsString> {
+        let mut arguments = vec![OsString::from("new-session")];
         arguments.extend(
             self.ordinary_operands(nonce)
                 .iter()
@@ -113,6 +179,51 @@ mod tests {
     const NONCE: CreationNonce = CreationNonce::from_bytes([0xab; 16]);
     const RECEIPT: &[u8] =
         b"libtmux-create:abababababababababababababababab 123 456 %1 $2 @3 :end\n";
+    const REUSE: &[u8] = b"libtmux-reuse:abababababababababababababababab 123,456 $2 :end\n";
+
+    #[test]
+    fn find_or_create_requires_a_unique_complete_branch_marker() {
+        let socket = Path::new("/socket");
+        let decode = |status, stdout: &[u8], late| {
+            Reply::new(status, stdout.to_vec(), 0, late).find_or_create_session(
+                NewSession::new("work"),
+                socket,
+                NONCE,
+                b"",
+            )
+        };
+        let receipt = creation(Some(0), RECEIPT, false).unwrap();
+        assert_eq!(
+            decode(Some(0), REUSE, false).unwrap(),
+            crate::SessionOutcome::Reused(receipt.session_key())
+        );
+        for stdout in [
+            Vec::new(),
+            REUSE[..REUSE.len() - 1].to_vec(),
+            [REUSE, REUSE].concat(),
+            [REUSE, RECEIPT].concat(),
+            [RECEIPT, REUSE].concat(),
+            [b"hook output\n".as_slice(), REUSE].concat(),
+            b"libtmux-reuse:abababababababababababababababab 0,456 $2 :end\n".to_vec(),
+            b"libtmux-reuse:abababababababababababababababab 123,456 %2 :end\n".to_vec(),
+            b"libtmux-reuse:abababababababababababababababab 123,456 $2 extra :end\n".to_vec(),
+            b"libtmux-reuse:abababababababababababababababac 123,456 $2 :end\n".to_vec(),
+        ] {
+            let error = decode(Some(0), &stdout, false).unwrap_err();
+            assert_eq!(error.effect(), Effect::Unknown);
+            assert!(error.creation_evidence().is_none());
+        }
+        for (status, late) in [(Some(0), true), (Some(1), false), (None, false)] {
+            let error = decode(status, REUSE, late).unwrap_err();
+            assert_eq!(error.effect(), Effect::Observation);
+            assert!(error.creation_evidence().is_none());
+            let error = decode(status, RECEIPT, late).unwrap_err();
+            assert_eq!(error.creation_receipt(), Some(&receipt));
+        }
+        let interrupted =
+            Reply::interrupted_ordinary_creation(socket, NONCE, REUSE, Error::Deadline);
+        assert!(interrupted.creation_evidence().is_none());
+    }
 
     fn creation(status: Option<i32>, bytes: &[u8], late: bool) -> Result<CreatedSession, Error> {
         Reply::new(status, bytes.to_vec(), 0, late).ordinary_creation(

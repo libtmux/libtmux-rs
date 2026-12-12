@@ -136,6 +136,12 @@ pub enum Error {
     /// The requested duration exceeds the range of the monotonic clock.
     #[error("request timeout exceeds the monotonic clock range")]
     InvalidRequestTimeout,
+    /// The requested name cannot be matched and created literally on every release.
+    #[error("exact session lookup needs a literal UTF-8 name that tmux preserves")]
+    InvalidSessionName,
+    /// An operand of the nested creation command contains a NUL byte.
+    #[error("remove the NUL byte from the session request before submitting it")]
+    InvalidSessionOperand,
     /// The request deadline elapsed before a process could start.
     #[error("deadline elapsed before spawn")]
     BeforeSpawn,
@@ -487,6 +493,8 @@ impl Error {
             Self::Busy { .. }
             | Self::Closed
             | Self::InvalidRequestTimeout
+            | Self::InvalidSessionName
+            | Self::InvalidSessionOperand
             | Self::BeforeSpawn
             | Self::CancelledBeforeSpawn
             | Self::UnsupportedVersion

@@ -200,6 +200,47 @@ impl CreatedSession {
     }
 }
 
+/// A detached session created by this request or observed by exact name.
+///
+/// Only the creator receives a receipt for cleanup. Both outcomes carry
+/// the session's endpoint, daemon generation and ID.
+///
+/// Exact lookup accepts a literal UTF-8 [`crate::SessionName`] without control
+/// characters, backslashes or a dollar sign before an ASCII letter,
+/// underscore or opening brace. Some supported tmux releases rewrite those
+/// names during creation. A name such as `$1` matches the literal name.
+///
+/// # Examples
+///
+/// ```
+/// use libtmux_core::{NewSession, SessionOutcome};
+///
+/// let created = NewSession::new("work")
+///     .decode("/socket".as_ref(), b"123 456 %7 $8 @9\n")?;
+/// let reuse = SessionOutcome::Reused(created.session_key());
+/// assert_eq!(reuse.session_key(), created.session_key());
+/// # Ok::<(), libtmux_core::Error>(())
+/// ```
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[must_use = "only a newly created session carries a cleanup receipt"]
+pub enum SessionOutcome {
+    /// This request created the session, first window and first pane.
+    Created(CreatedSession),
+    /// The session already existed. Its owner retains responsibility for cleanup.
+    Reused(SessionKey),
+}
+
+impl SessionOutcome {
+    /// The session identity observed by this request.
+    #[must_use]
+    pub fn session_key(&self) -> SessionKey {
+        match self {
+            Self::Created(receipt) => receipt.session_key(),
+            Self::Reused(key) => key.clone(),
+        }
+    }
+}
+
 /// A newly created window and its first pane on one daemon generation.
 ///
 /// # Examples
