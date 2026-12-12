@@ -20,6 +20,9 @@ use std::sync::{Mutex, PoisonError};
 
 use libtmux::tokio::Server;
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 /// A case: the finding it must produce, and the variables it changes (`None` removes one).
 type Case<'a> = (&'a str, &'a [(&'a str, Option<&'a str>)]);
 
@@ -149,6 +152,35 @@ fn assert_sandboxed() {
 #[test]
 fn the_environment_cargo_gave_this_process_is_the_sandbox() {
     assert_sandboxed();
+}
+
+#[test]
+fn scratch_lives_under_the_runner_until_its_guard_drops() {
+    assert_sandboxed();
+    let sandbox = PathBuf::from(std::env::var_os("LIBTMUX_TEST_SANDBOX").unwrap());
+    let directory = fixture::directory().expect("private test directory");
+    let path = directory.path().to_owned();
+    assert_eq!(path.metadata().unwrap().mode() & 0o777, 0o700);
+    let root = Path::new("/tmp/libtmux-rs-test");
+    if sandbox.parent() == Some(root) {
+        assert!(
+            path.parent() == Some(sandbox.as_path()),
+            "fixture-root sees a scratch directory outside the runner's sandbox"
+        );
+        let owner = std::fs::read_to_string(sandbox.join("owner")).expect("runner PID");
+        let runner = rustix::process::getppid().expect("the runner is alive");
+        assert_eq!(owner.trim(), runner.as_raw_nonzero().to_string());
+    } else {
+        assert!(
+            path.parent() == Some(root),
+            "scratch must stay in the fixture root"
+        );
+        let owner = std::fs::read_to_string(path.join("owner")).expect("test PID");
+        assert_eq!(owner.trim(), std::process::id().to_string());
+    }
+    drop(directory);
+    assert!(!path.try_exists().unwrap());
+    assert!(sandbox.is_dir());
 }
 
 #[test]

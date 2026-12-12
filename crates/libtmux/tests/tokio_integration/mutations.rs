@@ -104,7 +104,7 @@ async fn real_tmux_compat_layout_preflight_cold_and_empty_daemons() {
     } else {
         "main-h"
     };
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = crate::fixture::directory().unwrap();
     let cold = libtmux::tokio::Server::builder()
         .socket_path(directory.path().join("s"))
         .tmux_executable(guard.server().tmux_executable())

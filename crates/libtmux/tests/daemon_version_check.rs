@@ -3,6 +3,9 @@
 #![cfg(feature = "test-support")]
 #![allow(clippy::expect_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Output};
@@ -191,8 +194,7 @@ async fn real_tmux_compat_cold_old_executable_refuses_before_starting() {
     let Some(old) = optional_binary("LIBTMUX_TEST_UNSUPPORTED_TMUX") else {
         return;
     };
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let socket = directory.path().join("s");
     let server = Server::builder()
         .socket_path(&socket)
@@ -247,7 +249,7 @@ async fn real_tmux_compat_old_client_never_restarts_a_missing_daemon() {
         .start()
         .await
         .expect("minimum daemon starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = fixture::directory().expect("owned directory");
     let marker = directory.path().join("started");
     let config = directory.path().join("tmux.conf");
     std::fs::write(
@@ -447,8 +449,7 @@ enum Refusal {
 /// Run `new-session` against a wrapper whose probe answers `probe`, and
 /// return the refusal together with whether the effect ever ran.
 async fn refusal_for(probe: &str) -> (Error, bool) {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let marker = directory.path().join("effect");
     let executable = wrapper(
         directory.path(),
@@ -529,8 +530,7 @@ async fn invalid_version_output_counts_the_bytes_the_check_read() {
 /// usage line. That is an unsupported daemon, not a transport or parse error.
 #[tokio::test]
 async fn a_daemon_older_than_the_probe_is_refused_as_unsupported() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let marker = directory.path().join("effect");
     let executable = wrapper(
         directory.path(),
@@ -572,8 +572,7 @@ async fn a_daemon_older_than_the_probe_is_refused_as_unsupported() {
 /// stdout to its end would wait for that process instead of the refusal.
 #[tokio::test]
 async fn a_pre_probe_daemon_holding_stdout_is_refused_promptly() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let holder = directory.path().join("holder.pid");
     let executable = wrapper(
         directory.path(),
@@ -614,11 +613,7 @@ async fn real_tmux_compat_pre_probe_daemon_behind_a_current_client_is_refused() 
     let Some(old) = optional_binary("LIBTMUX_TEST_PRE_PROBE_TMUX") else {
         return;
     };
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -672,11 +667,7 @@ async fn real_tmux_compat_pre_probe_daemon_is_refused_as_unsupported() {
     let Some(old) = optional_binary("LIBTMUX_TEST_PRE_PROBE_TMUX") else {
         return;
     };
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -719,8 +710,7 @@ async fn real_tmux_compat_pre_probe_daemon_is_refused_as_unsupported() {
 /// Discovery asks the daemon on each call. Commands share their admission check.
 #[tokio::test]
 async fn daemon_version_is_fresh_while_admission_stays_cached() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let log = directory.path().join("probes");
     let executable = wrapper(
         directory.path(),
@@ -755,9 +745,7 @@ async fn daemon_version_is_fresh_while_admission_stays_cached() {
 #[tokio::test]
 async fn daemon_version_refuses_what_the_check_refuses() {
     for (reported, unrecognized) in [("3.2a", false), ("openbsd-7.5", true)] {
-        std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-        let directory =
-            tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+        let directory = fixture::directory().expect("owned fixture directory");
         let executable = wrapper(directory.path(), &query_report(reported));
         let server = Server::builder()
             .socket_path(directory.path().join("s"))
@@ -826,9 +814,7 @@ async fn a_cold_executable_naming_no_release_is_refused_as_unrecognized() {
             Refusal::Invalid("tmux 3.3a trailing\n".len()),
         ),
     ] {
-        std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-        let directory =
-            tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+        let directory = fixture::directory().expect("owned fixture directory");
         let marker = directory.path().join("effect");
         let executable = wrapper(
             directory.path(),
@@ -854,8 +840,7 @@ async fn a_cold_executable_naming_no_release_is_refused_as_unrecognized() {
 
 #[tokio::test]
 async fn version_check_timeout_is_charged_to_the_logical_request() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let executable = wrapper(directory.path(), "exec sleep 30");
     let server = Server::builder()
         .socket_path(directory.path().join("s"))
@@ -881,8 +866,7 @@ async fn version_check_timeout_is_charged_to_the_logical_request() {
 
 #[tokio::test]
 async fn version_check_and_dispatch_share_one_deadline() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let executable = wrapper(
         directory.path(),
         &format!(
@@ -920,8 +904,7 @@ async fn version_check_and_dispatch_share_one_deadline() {
 
 #[tokio::test]
 async fn cancellation_during_version_check_reaps_the_probe() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let ready = directory.path().join("ready");
     let executable = wrapper(
         directory.path(),
@@ -1049,8 +1032,7 @@ async fn ordinary_fallback_does_not_read_a_later_diagnostic_as_replay_proof() {
 /// An unparseable guard refusal cannot be forged into replay-safe evidence.
 #[tokio::test]
 async fn a_fence_failure_keeps_the_result_without_claiming_replay_safety() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let arguments = directory.path().join("arguments");
     let executable = wrapper(
         directory.path(),
@@ -1083,8 +1065,7 @@ async fn a_fence_failure_keeps_the_result_without_claiming_replay_safety() {
 /// A failed native guard invalidates its observation for the next admission.
 #[tokio::test]
 async fn a_fence_failure_rechecks_the_floor_on_the_next_call() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let attempts = directory.path().join("attempts");
     let swapped = directory.path().join("swapped");
     let executable = wrapper(
@@ -1122,8 +1103,7 @@ async fn a_fence_failure_rechecks_the_floor_on_the_next_call() {
 /// Diagnostic text must not launch another client or reset submission provenance.
 #[tokio::test]
 async fn a_fence_failure_does_not_start_a_diagnostic_reprobe() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
+    let directory = fixture::directory().expect("owned fixture directory");
     let attempts = directory.path().join("attempts");
     let swapped = directory.path().join("swapped");
     let executable = wrapper(
@@ -1171,10 +1151,7 @@ async fn real_tmux_compat_replacement_between_probe_and_dispatch_refuses_effects
         .start()
         .await
         .expect("replacement daemon starts");
-    let directory = tempfile::Builder::new()
-        .permissions(std::fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("private socket directory");
+    let directory = fixture::directory().expect("private socket directory");
     let mode = directory
         .path()
         .metadata()
@@ -1249,8 +1226,7 @@ exec {tmux} "$@""#,
 }
 
 async fn assert_undated_master_refused(cold: bool) {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = fixture::directory().expect("owned directory");
     let marker = directory.path().join("effect");
     let endpoint = if cold {
         "printf 'no server running on fixture\\n' >&2; exit 1".to_owned()
@@ -1322,7 +1298,7 @@ async fn strict_version_check_does_not_reuse_creating_executable_permission() {
         .start()
         .await
         .expect("daemon starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = fixture::directory().expect("owned directory");
     let old_mode = directory.path().join("old-mode");
     let startup = directory.path().join("started");
     let config = directory.path().join("tmux.conf");
@@ -1464,11 +1440,7 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
         return;
     };
     let current = current_binary();
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let mut directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("owned directory");
+    let mut directory = fixture::directory().expect("owned directory");
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path())
@@ -1508,11 +1480,6 @@ async fn assert_fresh_start_after_cold_metadata(swap: bool) {
     if swap {
         std::fs::write(&old_mode, "old").expect("executable changes after preflight");
     }
-    std::fs::write(
-        directory.path().join("owner"),
-        std::process::id().to_string(),
-    )
-    .expect("record the fixture owner");
     // Keep the socket reachable if teardown fails.
     directory.disable_cleanup(true);
     let result = server.new_session("freshly-checked").await;
@@ -1552,8 +1519,7 @@ async fn strict_version_check_cold_metadata_preserves_the_first_explicit_start()
 #[tokio::test]
 async fn strict_probe_program_prefixes_refuse_unrelated_reports_before_effects() {
     for cold in [false, true] {
-        std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture");
+        let directory = fixture::directory().expect("owned fixture");
         let marker = directory.path().join("effect");
         let endpoint = if cold {
             "printf 'no server running on missing\\n' >&2; exit 1".to_owned()
@@ -1599,11 +1565,7 @@ async fn strict_probe_accepts_the_actual_3_3a_creating_executable_basename() {
     let Some(minimum) = optional_binary("LIBTMUX_TEST_MINIMUM_TMUX") else {
         return;
     };
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("owned fixture");
+    let directory = fixture::directory().expect("owned fixture");
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -1838,10 +1800,7 @@ async fn environment_parent_lookup_keeps_the_generation_that_supplied_the_pane()
 
     let mut outcomes = Vec::new();
     for lookup_window in [false, true] {
-        let directory = tempfile::Builder::new()
-            .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-            .tempdir_in("/tmp/libtmux-rs-test")
-            .expect("fixture directory");
+        let directory = fixture::directory().expect("fixture directory");
         assert_eq!(
             std::os::unix::fs::PermissionsExt::mode(
                 &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -2082,7 +2041,7 @@ async fn real_tmux_compat_capability_discovery_preserves_mutation_admission() {
     }
     older_client.shutdown().await.expect("older client closes");
 
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned alias directory");
+    let directory = fixture::directory().expect("owned alias directory");
     let socket = directory.path().join("s");
     std::fs::hard_link(old.socket_path(), &socket).expect("alias minimum daemon");
     let client = Server::builder()
@@ -2199,8 +2158,7 @@ async fn capability_discovery_avoids_run_shell_and_if_shell_aliases() {
 
 #[tokio::test]
 async fn cancelling_capability_discovery_reaps_its_native_client() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = fixture::directory().expect("owned directory");
     let ready = directory.path().join("ready");
     let executable = wrapper(
         directory.path(),

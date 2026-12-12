@@ -246,7 +246,7 @@ async fn joined_capture_checks_hooks_for_an_unqualified_client_pair() {
             .expect("pane prints"),
         PaneWait::Arrived
     );
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned wrapper directory");
+    let directory = crate::fixture::directory().expect("owned wrapper directory");
     let wrapper = directory.path().join("reported-client");
     let executable = native
         .resolved_tmux_executable()

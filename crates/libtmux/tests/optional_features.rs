@@ -3,6 +3,9 @@
 #![cfg(feature = "test-support")]
 #![allow(clippy::expect_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::path::PathBuf;
 
 use libtmux::tokio::test::TestServer;
@@ -783,7 +786,7 @@ async fn real_tmux_compat_optional_shell_output_uses_the_daemon_release() {
         .await
         .expect("3.3a starts");
     guard.server().new_session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned effect witness");
+    let directory = fixture::directory().expect("owned effect witness");
     let marker = directory.path().join("effect");
     let modern = std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into());
     let server = libtmux::tokio::Server::builder()

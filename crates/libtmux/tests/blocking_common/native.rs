@@ -1,7 +1,5 @@
 use std::ffi::{OsStr, OsString};
-use std::fs::DirBuilder;
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -26,17 +24,7 @@ impl Fixture {
     }
 
     fn empty() -> Self {
-        let fixture_root = Path::new("/tmp/libtmux-rs-test");
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(fixture_root)
-            .unwrap();
-        let root = tempfile::Builder::new()
-            .prefix("blocking-native-")
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in(fixture_root)
-            .unwrap();
+        let root = crate::fixture::directory().unwrap();
         let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
             .filter(|value| !value.to_string_lossy().trim().is_empty())
             .unwrap_or_else(|| "tmux".into());

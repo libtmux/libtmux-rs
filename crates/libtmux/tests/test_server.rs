@@ -5,6 +5,9 @@
 // in-test exemptions, and these files have them.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::error::Error as StdError;
 use std::ffi::OsStr;
 use std::fmt::{Debug, Display};
@@ -1868,6 +1871,18 @@ async fn consuming_shutdown_reports_descriptor_cleanup_failure_after_reaping() {
 
 #[test]
 fn caller_umask_is_overridden_to_exact_mode_0700() {
+    fn assert_owner(directory: &Path) {
+        let owner = directory.join("owner");
+        assert_eq!(
+            fs::metadata(&owner).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            fs::read_to_string(owner).unwrap(),
+            process::id().to_string()
+        );
+    }
+
     if std::env::var_os(UMASK_CHILD).is_some() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
@@ -1895,8 +1910,17 @@ fn caller_umask_is_overridden_to_exact_mode_0700() {
                 .mode()
                 & 0o777;
             assert_eq!(config_mode, 0o600);
+            assert_owner(directory);
             guard.shutdown().await.expect("fixture shuts down");
         });
+        #[cfg(feature = "blocking")]
+        {
+            let guard = libtmux::blocking::test::TestServer::new().unwrap();
+            assert_owner(guard.socket_path().parent().unwrap());
+            guard.shutdown().unwrap();
+        }
+        let scratch = fixture::directory().unwrap();
+        assert_owner(scratch.path());
         return;
     }
 
@@ -2119,12 +2143,7 @@ async fn a_sweep_reaps_a_fixture_whose_owner_is_gone() {
 /// with it and would leave the second daemon nowhere to bind.
 #[tokio::test]
 async fn a_replacement_daemon_on_the_same_socket_is_a_different_generation() {
-    fs::create_dir_all("/tmp/libtmux-rs-test").expect("the fixture root is writable");
-    let directory = tempfile::Builder::new()
-        .prefix("generation-reuse-")
-        .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("fresh generation fixture");
+    let directory = fixture::directory().expect("fresh generation fixture");
     let root = directory.path();
     assert_eq!(
         fs::metadata(root).unwrap().permissions().mode() & 0o7777,

@@ -1,6 +1,10 @@
 //! Consolidated integration test suite for `libtmux-tokio`.
 
 #[cfg(feature = "test-support")]
+#[path = "../support/fixture.rs"]
+mod fixture;
+
+#[cfg(feature = "test-support")]
 #[path = "../support/versions.rs"]
 mod versions;
 

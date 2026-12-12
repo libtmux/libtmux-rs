@@ -3,6 +3,9 @@
 #![cfg(feature = "test-support")]
 #![allow(clippy::expect_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::fmt::Debug;
 use std::future::Future;
 use std::path::Path;
@@ -100,7 +103,7 @@ exec {binary} \"$@\"
 async fn distinct_timed_out_waits_cannot_accumulate_unlimited_native_clients() {
     let guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let witness = directory.path().join("pids");
     let budget = scaled(Duration::from_secs(3));
     let server = client(&guard, directory.path(), DispatchLimits::default(), budget);
@@ -142,7 +145,7 @@ async fn distinct_timed_out_waits_cannot_accumulate_unlimited_native_clients() {
 async fn a_preflight_timeout_starts_no_native_waiter() {
     let guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let server = client(
         &guard,
         directory.path(),
@@ -264,7 +267,7 @@ async fn signals_and_joins(left: &Server, right: &Server, directory: &Path) {
 async fn cloned_waits_keep_signals_and_leave_a_lane_for_release() {
     let guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let server = client(
         &guard,
         directory.path(),
@@ -293,7 +296,7 @@ async fn control_derived_waits_share_the_native_parked_budget() {
         return;
     }
     let session = guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let server = client(
         &guard,
         directory.path(),
@@ -318,7 +321,7 @@ async fn control_derived_waits_share_the_native_parked_budget() {
 async fn a_cancelled_locker_retains_capacity_until_its_deferred_unlock() {
     let guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let server = client(
         &guard,
         directory.path(),
@@ -372,7 +375,7 @@ async fn a_cancelled_locker_retains_capacity_until_its_deferred_unlock() {
 async fn a_raw_wait_uses_parked_capacity_and_keeps_its_ordinary_deadline() {
     let guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let server = client(
         &guard,
         directory.path(),
@@ -425,7 +428,7 @@ async fn a_raw_wait_uses_parked_capacity_and_keeps_its_ordinary_deadline() {
 async fn fresh_discovery_retires_a_kept_signal_from_the_replaced_daemon() {
     let mut guard = TestServer::new().await.expect("private daemon starts");
     guard.session("keeper").await.expect("private session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witnesses");
+    let directory = fixture::directory().expect("owned witnesses");
     let server = client(
         &guard,
         directory.path(),

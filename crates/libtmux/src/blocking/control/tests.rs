@@ -699,16 +699,8 @@ fn public_control_renders_and_bounds_bytes_before_semantic_policy() {
 
 impl ProtocolFixture {
     pub(super) fn new(scenario: &str) -> Self {
-        use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
-        std::fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create("/tmp/libtmux-rs-test")
-            .unwrap();
-        let root = tempfile::Builder::new()
-            .prefix("blocking-control-")
-            .tempdir_in("/tmp/libtmux-rs-test")
-            .unwrap();
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = crate::fixture::directory().unwrap();
         let socket = std::os::unix::net::UnixListener::bind(root.path().join("s")).unwrap();
         let executable = root.path().join("protocol-client");
         let source = PROTOCOL_FIXTURE

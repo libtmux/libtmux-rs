@@ -45,12 +45,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(mode: &str, version: &str, timeout: Duration) -> Self {
-        let root = Path::new("/tmp/libtmux-rs-test");
-        fs::create_dir_all(root).unwrap();
-        let directory = tempfile::Builder::new()
-            .prefix("control-wire-")
-            .tempdir_in(root)
-            .unwrap();
+        let directory = crate::fixture::directory().unwrap();
         let socket = directory.path().join("socket;");
         let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
         let executable = directory.path().join("wire-client");

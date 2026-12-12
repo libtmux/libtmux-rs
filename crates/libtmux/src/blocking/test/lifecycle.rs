@@ -8,7 +8,7 @@ use std::process::Child;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{AtFlags, Mode, OFlags, fchmod, fstat, openat, unlinkat};
-use rustix::io::{Errno, write as write_all};
+use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 
 use super::containment::OwnerContainment;
@@ -118,44 +118,20 @@ impl OwnedFiles {
                 TestServerErrorKind::FilesystemSetupFailed,
             ));
         }
-        let config = openat(
+        crate::fixture_file::create(
             &files.directory,
-            &files.config_name,
-            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC,
-            Mode::from_raw_mode(0o600),
+            &files.owner_name,
+            std::process::id().to_string().as_bytes(),
         )
+        .and_then(|()| {
+            crate::fixture_file::create(
+                &files.directory,
+                &files.config_name,
+                FIXTURE_CONFIG.as_bytes(),
+            )
+        })
         .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
-        fchmod(&config, Mode::from_raw_mode(0o600))
-            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
-        if fstat(&config)
-            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?
-            .st_mode
-            & 0o777
-            != 0o600
-        {
-            return Err(TestServerError::new(
-                TestServerErrorKind::FilesystemSetupFailed,
-            ));
-        }
-        write_all(&config, FIXTURE_CONFIG.as_bytes())
-            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
-        files.record_owner()?;
         Ok(files)
-    }
-
-    /// Name the process that owns this fixture, so a sweep can tell an
-    /// abandoned one from a running one.
-    fn record_owner(&self) -> Result<(), TestServerError> {
-        let owner = openat(
-            &self.directory,
-            &self.owner_name,
-            OFlags::CREATE | OFlags::EXCL | OFlags::WRONLY | OFlags::CLOEXEC,
-            Mode::from_raw_mode(0o600),
-        )
-        .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
-        write_all(&owner, std::process::id().to_string().as_bytes())
-            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
-        Ok(())
     }
 
     pub(super) fn retain_until_contained(&mut self) {

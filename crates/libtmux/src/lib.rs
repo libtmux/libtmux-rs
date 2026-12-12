@@ -68,8 +68,14 @@ pub use libtmux_core::{
 #[cfg(feature = "blocking")]
 pub use blocking::Server;
 
+#[cfg(all(test, any(feature = "blocking", feature = "tokio")))]
+#[path = "../tests/support/fixture.rs"]
+mod fixture;
+
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 mod config;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod fixture_file;
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 pub use config::ServerConfig;
 #[cfg(feature = "query")]

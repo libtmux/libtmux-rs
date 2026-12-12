@@ -561,8 +561,7 @@ fn a_busy_executable_is_waited_for_not_reported() {
 
 #[test]
 fn installed_executable_accepts_coercible_text() -> std::io::Result<()> {
-    fs::create_dir_all(super::FIXTURE_ROOT)?;
-    let directory = tempfile::tempdir_in(super::FIXTURE_ROOT)?;
+    let directory = crate::fixture::directory()?;
     let executable = directory.path().join("tool");
     let script = "#!/bin/sh\nexit 0\n";
     let boxed = Box::<str>::from(script);
@@ -576,8 +575,7 @@ fn installed_executable_accepts_coercible_text() -> std::io::Result<()> {
 
 #[test]
 fn installed_executable_preserves_script_bytes() -> std::io::Result<()> {
-    fs::create_dir_all(super::FIXTURE_ROOT)?;
-    let directory = tempfile::tempdir_in(super::FIXTURE_ROOT)?;
+    let directory = crate::fixture::directory()?;
     let executable = directory.path().join("tool");
     let shebang = b"#!/bin/sh\n";
     let body = b"printf '%s' 'caf\xc3\xa9-\xff\n'\nexit 73";
@@ -611,11 +609,7 @@ fn executable_selection_preserves_nonblank_os_strings() {
 }
 
 fn reaper_listener_fixture() -> (tempfile::TempDir, PathBuf, std::os::unix::net::UnixListener) {
-    fs::create_dir_all(super::FIXTURE_ROOT).unwrap();
-    let root = tempfile::Builder::new()
-        .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir_in(super::FIXTURE_ROOT)
-        .unwrap();
+    let root = crate::fixture::directory().unwrap();
     let socket = root.path().join("s");
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     (root, socket, listener)
