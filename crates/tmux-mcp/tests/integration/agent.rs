@@ -2952,6 +2952,45 @@ fi
     }
 }
 
+// The wait opens its stream before reading the entry screen. Only a later
+// marker exercises the live match instead of present_at_entry.
+async fn watch_live_text(
+    server: &Server,
+    tools: &TmuxTools,
+    pane: &str,
+    pattern: &str,
+    seconds: u64,
+) -> tokio::task::JoinHandle<Value> {
+    server
+        .set_hook("after-capture-pane", "wait-for -S entry-read")
+        .await
+        .expect("signal after the entry capture");
+    let request = args(serde_json::json!({
+        "pane": pane,
+        "patterns": [pattern],
+        "seconds": seconds
+    }));
+    let tools = tools.clone();
+    let waiting = tokio::spawn(async move {
+        json(
+            tools
+                .wait_for_text(
+                    request,
+                    CancellationToken::new(),
+                    tmux_mcp::Reporter::none(),
+                )
+                .await
+                .expect("wait answers"),
+        )
+    });
+    await_channel(server, "entry-read").await;
+    server
+        .unset_hook("after-capture-pane")
+        .await
+        .expect("remove the entry capture hook");
+    waiting
+}
+
 #[tokio::test]
 async fn wait_and_cursor_tools_observe_live_output() {
     let (guard, tools, pane) = typing_fixture("observe").await;
@@ -2965,54 +3004,33 @@ async fn wait_and_cursor_tools_observe_live_output() {
             .expect("tail opens"),
     );
     let cursor = opened["cursor"].as_str().expect("cursor").to_owned();
-    let waiting = tokio::spawn({
-        let tools = tools.clone();
-        let pane = pane.clone();
-        async move {
-            tools
-                .wait_for_text(
-                    args(serde_json::json!({
-                        "pane": pane,
-                        "patterns": ["live-marker"],
-                        "seconds": 20
-                    })),
-                    CancellationToken::new(),
-                    tmux_mcp::Reporter::none(),
-                )
-                .await
-        }
-    });
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let waiting = watch_live_text(guard.server(), &tools, &pane, "live-marker", 20).await;
     tools
         .send_keys(args(serde_json::json!({
             "pane": pane,
-            "text": "printf live-marker",
+            "text": "printf 'live-%s\\n' marker",
             "enter": true
         })))
         .await
         .expect("input is sent");
 
-    let waited = json(waiting.await.expect("wait joins").expect("wait answers"));
-    assert_eq!(waited["outcome"], "matched");
-    let mut since = Value::Null;
-    for _ in 0..40 {
-        since = json(
+    let waited = waiting.await.expect("wait joins");
+    let observed = libtmux::tokio::test::retry_until(Duration::from_secs(2), async || {
+        let since = json(
             tools
                 .capture_since(args(serde_json::json!({"pane": pane, "cursor": cursor})))
                 .await
                 .expect("tail reads"),
         );
-        if since["text"]
+        since["text"]
             .as_str()
             .is_some_and(|text| text.contains("live-marker"))
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    assert!(since["text"].as_str().unwrap().contains("live-marker"));
+    })
+    .await;
 
     guard.shutdown().await.expect("tmux fixture shuts down");
+    assert_eq!(waited["outcome"], "matched");
+    observed.expect("the cursor also sees the live marker");
 }
 
 /// `list_sessions` must not read a session as attached while this server's
@@ -3273,25 +3291,7 @@ async fn a_match_after_the_wait_attaches_is_still_reported() {
     .await
     .expect("the shell echoes the typed line");
 
-    let waiting = tokio::spawn({
-        let tools = tools.clone();
-        let pane = pane.clone();
-        async move {
-            tools
-                .wait_for_text(
-                    args(serde_json::json!({
-                        "pane": pane,
-                        "patterns": ["submitted-MCPMARKER3"],
-                        "seconds": 10
-                    })),
-                    CancellationToken::new(),
-                    tmux_mcp::Reporter::none(),
-                )
-                .await
-        }
-    });
-    tokio::time::sleep(Duration::from_millis(200)).await;
-
+    let waiting = watch_live_text(guard.server(), &tools, &pane, "submitted-MCPMARKER3", 10).await;
     tools
         .send_keys(args(serde_json::json!({"pane": pane, "enter": true})))
         .await
@@ -3305,10 +3305,9 @@ async fn a_match_after_the_wait_attaches_is_still_reported() {
         .await
         .expect("a second command runs and prints the awaited marker");
 
-    let waited = json(waiting.await.expect("wait joins").expect("wait answers"));
-    assert_eq!(waited["outcome"], "matched", "{waited}");
-
+    let waited = waiting.await.expect("wait joins");
     guard.shutdown().await.expect("tmux fixture shuts down");
+    assert_eq!(waited["outcome"], "matched", "{waited}");
 }
 
 /// Typing a marker without submitting it while a wait is already attached
@@ -3328,27 +3327,7 @@ async fn typing_a_marker_without_submitting_while_a_wait_is_open_is_not_matched(
         return;
     };
 
-    let waiting = tokio::spawn({
-        let tools = tools.clone();
-        let pane = pane.clone();
-        async move {
-            tools
-                .wait_for_text(
-                    args(serde_json::json!({
-                        "pane": pane,
-                        "patterns": ["MCPMARKER4"],
-                        "seconds": 3
-                    })),
-                    CancellationToken::new(),
-                    tmux_mcp::Reporter::none(),
-                )
-                .await
-        }
-    });
-    // The wait must be attached before the marker is typed: the point is a
-    // pattern arriving as fresh stream output, not one already on the
-    // screen `read_present_at_entry` reads before this task even starts.
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    let waiting = watch_live_text(guard.server(), &tools, &pane, "MCPMARKER4", 3).await;
     tools
         .send_keys(args(serde_json::json!({
             "pane": pane,
@@ -3358,13 +3337,12 @@ async fn typing_a_marker_without_submitting_while_a_wait_is_open_is_not_matched(
         .await
         .expect("input is sent, not submitted");
 
-    let waited = json(waiting.await.expect("wait joins").expect("wait answers"));
+    let waited = waiting.await.expect("wait joins");
+    guard.shutdown().await.expect("tmux fixture shuts down");
     assert_eq!(
         waited["outcome"], "deadline",
         "typed but never submitted text must not be reported matched: {waited}",
     );
-
-    guard.shutdown().await.expect("tmux fixture shuts down");
 }
 
 #[tokio::test]
