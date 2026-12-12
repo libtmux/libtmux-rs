@@ -52,6 +52,7 @@ impl Error {
                 source.kind()
             }
             Self::OperationAndCleanup { primary, .. } => primary.kind(),
+            Self::ControlWrapperFailed { source, .. } => source.kind(),
             Self::AfterEffect { .. } | Self::ScopedCleanupFailed { .. } => ErrorKind::PartialEffect,
             // A replaced daemon reissues ids from the start, so every handle
             // captured from the previous one names something that is not
@@ -151,6 +152,7 @@ impl Error {
     #[must_use]
     pub fn is_transient(&self) -> bool {
         match self {
+            Self::ControlWrapperFailed { source, .. } => source.is_transient(),
             Self::CaptureRangeChanged => true,
             Self::ControlGap { .. }
             | Self::ControlProtocol { .. }
