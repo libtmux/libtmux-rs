@@ -503,10 +503,13 @@ mod linux {
     }
 
     pub(super) fn terminate_all(marker: &OsStr, deadline: Instant) -> Result<(), FsError> {
+        // A descendant cannot predate this process. Include the same clock
+        // tick and scan all processes if procfs cannot report our start.
+        let earliest = read_stat(Path::new("/proc/self/stat")).map_or(0, |(_, start)| start);
         let mut frozen = FrozenProcesses::default();
         loop {
             let mut discovered = false;
-            for process in scan(marker)? {
+            for process in scan(marker, earliest)? {
                 if frozen.0.contains_key(&process.identity) {
                     continue;
                 }
@@ -541,7 +544,7 @@ mod linux {
             for identity in terminal {
                 frozen.0.remove(&identity);
             }
-            for process in scan(marker)? {
+            for process in scan(marker, earliest)? {
                 if frozen.0.contains_key(&process.identity) {
                     continue;
                 }
@@ -560,11 +563,11 @@ mod linux {
         }
     }
 
-    fn scan(marker: &OsStr) -> Result<Vec<MarkedProcess>, FsError> {
+    fn scan(marker: &OsStr, earliest: u64) -> Result<Vec<MarkedProcess>, FsError> {
         let expected = environment_entry(marker);
         let mut processes = Vec::new();
         for (pid, path) in process_paths()? {
-            let Some(snapshot) = read_process(pid, &path) else {
+            let Some(snapshot) = read_process(pid, &path, earliest) else {
                 continue;
             };
             if snapshot.identity.uid != getuid().as_raw() || snapshot.state == b'Z' {
@@ -588,14 +591,14 @@ mod linux {
                     )));
                 }
             };
-            let Some(current) = read_process(pid, &path) else {
+            let Some(current) = read_process(pid, &path, earliest) else {
                 continue;
             };
             if !same_live_process(snapshot.identity, current) {
                 continue;
             }
             let Ok(marker_matches) = environment_matches(&path, &expected) else {
-                let Some(current) = read_process(pid, &path) else {
+                let Some(current) = read_process(pid, &path, earliest) else {
                     continue;
                 };
                 if !same_live_process(snapshot.identity, current) {
@@ -605,7 +608,7 @@ mod linux {
                     "marked MCP descendant became opaque during cleanup",
                 ));
             };
-            let Some(current) = read_process(pid, &path) else {
+            let Some(current) = read_process(pid, &path, earliest) else {
                 continue;
             };
             if marker_matches && same_live_process(snapshot.identity, current) {
@@ -652,9 +655,12 @@ mod linux {
         })
     }
 
-    fn read_process(pid: u32, path: &Path) -> Option<ProcessSnapshot> {
-        let uid = read_uid(&path.join("status"))?;
+    fn read_process(pid: u32, path: &Path, earliest: u64) -> Option<ProcessSnapshot> {
         let (state, start_time) = read_stat(&path.join("stat"))?;
+        if start_time < earliest {
+            return None;
+        }
+        let uid = read_uid(&path.join("status"))?;
         Some(ProcessSnapshot {
             identity: ProcessIdentity {
                 pid,
@@ -683,6 +689,16 @@ mod linux {
         Some((state, std::str::from_utf8(start_time).ok()?.parse().ok()?))
     }
 
+    #[test]
+    fn candidates_include_the_start_tick_but_exclude_older_processes() {
+        let pid = std::process::id();
+        let path = Path::new("/proc/self");
+        let (_, start) = read_stat(&path.join("stat")).unwrap();
+        assert!(read_process(pid, path, 0).is_some());
+        assert!(read_process(pid, path, start).is_some());
+        assert!(read_process(pid, path, start + 1).is_none());
+    }
+
     fn same_live_process(expected: ProcessIdentity, current: ProcessSnapshot) -> bool {
         current.identity == expected && current.state != b'Z'
     }
@@ -696,7 +712,7 @@ mod linux {
 
     fn process_is_terminal(process: &MarkedProcess) -> Result<bool, FsError> {
         let path = PathBuf::from(format!("/proc/{}", process.identity.pid));
-        if read_process(process.identity.pid, &path)
+        if read_process(process.identity.pid, &path, process.identity.start_time)
             .is_some_and(|current| current.identity == process.identity && current.state == b'Z')
         {
             return Ok(true);
