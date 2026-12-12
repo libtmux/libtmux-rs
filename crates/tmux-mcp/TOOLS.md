@@ -93,7 +93,7 @@ Read a pane's contents. Reads the visible screen by default; set history to reac
 
 ## `capture_since`
 
-Read what a pane wrote since the previous call. The first call, with no cursor, starts watching and returns a cursor; later calls pass it back and receive only what is new, as the raw output stream, not the rendered screen: a line redrawn in place repeats; capture_pane shows the screen. Use this to follow a pane over several turns without re-reading the whole screen. The answer says missed=true if the cursor no longer names retained output, including when the pane outran the buffer, its live tail was evicted, or the server restarted. Starting a tail owns a retained observer until the tail is evicted or the server stops. Read pane output; accepts no client-supplied executable input. Returned content may be sensitive or untrusted.
+Follow a pane across turns on tmux 3.7 or newer. Omit the cursor to start watching and get the current screen and a cursor. Pass it back to read new text from the raw output stream, not the rendered screen. Redrawn lines repeat. When enabled, capture_pane shows the screen. The answer says missed=true if the cursor no longer names retained output, including when the pane outran the buffer, its live tail was evicted, or the server restarted. Starting a tail owns a retained observer until the tail is evicted or the server stops. Read pane output; accepts no client-supplied executable input. Returned content may be sensitive or untrusted.
 
 - Toolset: `inspect`
 - Process reach: `none`
@@ -108,7 +108,7 @@ Read what a pane wrote since the previous call. The first call, with no cursor, 
 
 ## `clear_pane_scrollback`
 
-Discard a pane's retained scrollback. The visible screen is left alone and remains in subsequent capture_pane results. Use capture_since to follow later output. Delete tmux state; accepts no command payload.
+Discard a pane's retained scrollback. The visible screen stays intact. Delete tmux state; accepts no command payload.
 
 - Toolset: `teardown`
 - Process reach: `none`
@@ -333,7 +333,7 @@ List every tmux session on the server. Inspect tmux metadata; accepts no client-
 
 ## `list_windows`
 
-List every window on the server. A window linked into several sessions appears once per link. Copy the returned link object into select_window or move_window to act on that exact generation, session and index. Inspect tmux metadata; accepts no client-supplied executable input.
+List every window on the server. A window linked into several sessions appears once per link. Keep the whole link object to identify the exact generation, session and index when selecting or moving a window. Inspect tmux metadata; accepts no client-supplied executable input.
 
 - Toolset: `inspect`
 - Process reach: `none`
@@ -363,7 +363,7 @@ Move the exact listed window link to a session and index. Copy its link object f
 
 ## `paste_text`
 
-Put text into a pane through a tmux paste buffer instead of typing it key by key. Use this for anything long or awkward: send_keys types the text, so a shell reading it can react to each character, and a bracketed-paste aware program treats a paste as one block. Optional Enter is appended to that same block. Empty text without Enter is a guarded buffer-free no-op. Paste targets only the named pane, even when synchronized input is enabled. A dead, input-disabled, mode-owned, terminal-attended, or inherited-caller target is refused before setup and again immediately before paste. The private buffer is deleted after setup, refusal, and paste outcomes; observations can still race with tmux. A submitted paste is remembered briefly so wait_for_text can discount its own echo. Send input to a pane's program; a shell that receives it runs it with your user's permissions.
+Put text into a pane through a tmux paste buffer. A program that supports bracketed paste can treat the text as one block. Optional Enter is appended to that same block. Empty text without Enter is a guarded buffer-free no-op. Paste targets only the named pane, even when synchronized input is enabled. A dead, input-disabled, mode-owned, terminal-attended, or inherited-caller target is refused before setup and again immediately before paste. The private buffer is deleted after setup, refusal, and paste outcomes; observations can still race with tmux. Text waits briefly ignore the echo of a submitted paste. Send input to a pane's program; a shell that receives it runs it with your user's permissions.
 
 - Toolset: `execute`
 - Process reach: `pane-input`
@@ -453,7 +453,7 @@ Restart a pane's configured process with no command payload. Start a pane's conf
 
 ## `run_shell_command`
 
-Run a shell command in a pane, wait for it to finish, and report its exit status with retained output. This is the tool for "run this and tell me if it worked". Output is the pane's raw output stream, not the rendered screen. Output is a bounded tail; check truncated before treating it as complete. The shell prompt is not included, and a line redrawn in place repeats; capture_pane shows the screen. The command runs in a subshell, so cd and export do not persist and invalid syntax completes with a nonzero status. Valid inherited Bash and zsh ERR and DEBUG traps remain visible to the command while parent-shell traps and options remain unchanged. It requires one configured input recipient and observes its mode, liveness, input-off state, attended-client state, cohort, inherited-caller relation, known POSIX shell, and resolved route before watcher setup and again before dispatch. A process-wide endpoint-and-pane reservation blocks other MCP pane input until the completion marker or pane closure is proved. The resolved tmux executable and socket path must contain no ASCII terminal-control bytes. The reservation serializes this MCP's input, but tmux observations can still race with dispatch. The pane shell, tmux server, and configuration must be trusted. Reaching the deadline, cancelling, or an uncertain dispatch stops this request while its watcher keeps the reservation until completion is proved. To stop the command, send_keys with keys ["C-c"] alone passes the reservation, and the command reports completion when it ends; respawn_pane with kill_first replaces a program that ignores C-c and C-\. Run a shell command in a pane with your user's permissions.
+Run a shell command in a pane on tmux 3.7 or newer and wait for its exit status. Output is the tail of the raw output stream, not the rendered screen. Check truncated before treating it as complete. Redrawn lines repeat and the shell prompt is omitted. When enabled, capture_pane shows the screen. The command runs in a subshell, so cd and export do not persist and invalid syntax completes with a nonzero status. Valid inherited Bash and zsh ERR and DEBUG traps remain visible to the command while parent-shell traps and options remain unchanged. It requires one configured input recipient and observes its mode, liveness, input-off state, attended-client state, cohort, inherited-caller relation, known POSIX shell, and resolved route before watcher setup and again before dispatch. A process-wide endpoint-and-pane reservation blocks other MCP pane input until the completion marker or pane closure is proved. The resolved tmux executable and socket path must contain no ASCII terminal-control bytes. The reservation serializes this MCP's input, but tmux observations can still race with dispatch. The pane shell, tmux server, and configuration must be trusted. Reaching the deadline, cancelling, or an uncertain dispatch stops this request while its watcher keeps the reservation until completion is proved. Check tools/list for recovery options. Sending ["C-c"] alone through send_keys can interrupt the command. Using respawn_pane with kill_first replaces a program that ignores C-c and C-\. Run a shell command in a pane with your user's permissions.
 
 - Toolset: `execute`
 - Process reach: `pane-command`
@@ -528,7 +528,7 @@ Select the exact window link returned by list_windows, making it its session's a
 
 ## `send_keys`
 
-Type text into a pane, press named keys in it, or both. `text` is sent literally, so C-c in it types those three characters. Use `keys` for anything without a character of its own -- C-c to interrupt a running command, Escape, Up, C-d -- which are tmux key names and are interpreted. Text, keys, and optional Enter keep that order in one tmux dispatch. Before input, the configured synchronized-pane cohort is observed; a dead, input-disabled, mode-owned, terminal-attended, or inherited-caller member refuses the whole call, and so does an active run_shell_command, except for keys C-c or C-\ sent alone, which interrupt it. Returned pane IDs describe configured membership, not confirmed delivery. The observation can race with tmux processing the input. A submitted line is remembered briefly so wait_for_text can discount its own echo; an unrecognized key stops that for the pane's current line rather than mask it inaccurately. Send input to a pane's program; a shell that receives it runs it with your user's permissions.
+Type text into a pane, press named keys in it, or both. `text` is sent literally, so C-c in it types those three characters. Use `keys` for anything without a character of its own -- C-c to interrupt a running command, Escape, Up, C-d -- which are tmux key names and are interpreted. Text, keys, and optional Enter keep that order in one tmux dispatch. Before input, the configured synchronized-pane cohort is observed; a dead, input-disabled, mode-owned, terminal-attended, or inherited-caller member refuses the whole call. While this server has a command running in the pane, only C-c or C-\ sent alone can pass its reservation. Returned pane IDs describe configured membership. Delivery can race with changes to the pane. Text waits briefly ignore the echo of a submitted line unless an unrecognized key made the line uncertain. Send input to a pane's program; a shell that receives it runs it with your user's permissions.
 
 - Toolset: `execute`
 - Process reach: `pane-input`
@@ -678,7 +678,7 @@ Signal a tmux wait-for channel, releasing every current waiter. With no waiter, 
 
 ## `snapshot_pane`
 
-Read pane content with cursor position, mode state, and scroll position in one reply. The state query and capture are separate, so the result is not atomic. Prefer this over capture_pane when you need to reason about where the pane is rather than only what it says -- a cursor at column zero on a fresh line is a shell waiting, and a pane in a mode may route keys to tmux instead of the workload. Read pane output; accepts no client-supplied executable input. Returned content may be sensitive or untrusted.
+Read pane content with cursor position, mode and scroll position. The pane can change between the state query and capture. A cursor at column zero alone cannot tell you whether a shell is ready. In a pane mode, tmux may receive keys intended for the program. Read pane output; accepts no client-supplied executable input. Returned content may be sensitive or untrusted.
 
 - Toolset: `inspect`
 - Process reach: `none`
@@ -738,7 +738,7 @@ Block until something signals a tmux wait-for channel. A pending signal is consu
 
 ## `wait_for_text`
 
-Wait until a pane writes matching text. On tmux 3.7 or newer it reads the pane's live output stream, so text that scrolls past between checks is still seen, and the returned text is that raw stream, not the rendered screen: a line redrawn in place repeats. Below 3.7 it polls the visible screen about every 120 ms and misses text that appears and scrolls off between two reads. capture_pane shows the screen. Prefer run_shell_command for commands you are sending yourself: it reports an exit status instead of guessing from output. Use this for output you did not author, such as a server logging that it is ready. A line this server itself types and submits -- with send_keys, paste_text, or run_shell_command's own dispatch -- is discounted from a match for a short time afterward, so waiting for text you just sent does not match its own echo; output that happens to repeat the same words still does. A submitted line that wrapped across terminal rows is discounted as one line. A pattern still on the row being typed into, not yet submitted, reports outcome pending instead of matched, and one already on a completed row before this call attached reports present_at_entry. A pane or server that ends reports pane_closed; an observer stream that drops while the pane lives reports stream_lost. On 3.7 or newer, waiting owns an observer client until the wait ends. Each list accepts at most 32 patterns, each at most 4,096 bytes, using Rust's linear-time regex engine. Read pane output; accepts no client-supplied executable input. Returned content may be sensitive or untrusted.
+Wait until a pane writes matching text. On tmux 3.7 or newer it reads the pane's live output stream, so text that scrolls past between checks is still seen, and the returned text is that raw stream, not the rendered screen: a line redrawn in place repeats. Below 3.7 it polls the visible screen about every 120 ms and misses text that appears and scrolls off between two reads. When enabled, capture_pane shows the screen. A match can tell you a server logged that it was ready. It cannot give you a command's exit status. The wait briefly ignores the echo of a line this server submitted, even if the line wrapped across rows. Output that repeats the same words still matches. A pattern still on the row being typed into, not yet submitted, reports outcome pending instead of matched, and one already on a completed row before this call attached reports present_at_entry. A pane or server that ends reports pane_closed; an observer stream that drops while the pane lives reports stream_lost. On 3.7 or newer, waiting owns an observer client until the wait ends. Each list accepts at most 32 patterns, each at most 4,096 bytes, using Rust's linear-time regex engine. Read pane output; accepts no client-supplied executable input. Returned content may be sensitive or untrusted.
 
 - Toolset: `inspect`
 - Process reach: `none`

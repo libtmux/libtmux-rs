@@ -471,9 +471,9 @@ $ LIBTMUX_TOOLSETS=inspect,execute tmux-mcp
 ### [`LIBTMUX_TOOLS`] and [`LIBTMUX_EXCLUDE_TOOLS`]: name exact tools
 
 [`LIBTMUX_TOOLS`] adds named tools after toolset expansion.
-[`LIBTMUX_EXCLUDE_TOOLS`] removes named tools last, including aggregate nested
-authority. Exclusions always win, and hidden tools are neither listed nor
-callable.
+[`LIBTMUX_EXCLUDE_TOOLS`] removes named tools last, including calls inside a
+batch. The instructions in `initialize` recommend only direct calls available
+in `tools/list`. Read `tmux://capabilities` for the full selection.
 
 ```console
 $ LIBTMUX_TOOLSETS=inspect \
@@ -485,9 +485,10 @@ $ LIBTMUX_TOOLSETS=inspect \
 An unknown tool, an unknown toolset, or an empty item in any nonempty list
 stops startup before tmux is opened, so a typo never widens the surface.
 
-Naming [`call_read_tools_batch`][call_read_tools_batch] with an empty toolset
-list offers only the batch, and an excluded operation leaves its nested
-authority:
+With an empty toolset list, naming
+[`call_read_tools_batch`][call_read_tools_batch] offers only the batch. Its
+input schema lists the reads you can request inside it. In this example,
+`show_environment` is unavailable even inside the batch.
 
 ```console
 $ LIBTMUX_TOOLSETS='' \

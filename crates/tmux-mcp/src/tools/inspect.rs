@@ -151,8 +151,8 @@ impl TmuxTools {
     /// List every window on the server, one row per session link.
     #[tool(
         description = "List every window on the server. A window linked into several sessions \
-                       appears once per link. Copy the returned link object into select_window \
-                       or move_window to act on that exact generation, session and index.",
+                       appears once per link. Keep the whole link object to identify the \
+                       exact generation, session and index when selecting or moving a window.",
         title = "List Windows",
         meta = crate::capability_meta!(Inspect, None, [Observe], [TmuxMetadata], true, true, {})
     )]
@@ -289,13 +289,10 @@ impl TmuxTools {
 
     /// Report pane state and bounded content in one answer.
     #[tool(
-        description = "Read pane content with cursor position, mode state, and scroll \
-                       position in one reply. The state query and capture are separate, \
-                       so the result is not atomic. Prefer this over capture_pane when \
-                       you need to reason about where the pane is rather than only what \
-                       it says -- a cursor at column zero on a fresh line is a shell \
-                       waiting, and a pane in a mode may route keys to tmux instead of \
-                       the workload.",
+        description = "Read pane content with cursor position, mode and scroll position. \
+                       The pane can change between the state query and capture. A cursor \
+                       at column zero alone cannot tell you whether a shell is ready. \
+                       In a pane mode, tmux may receive keys intended for the program.",
         title = "Snapshot Pane State",
         meta = crate::capability_meta!(Inspect, None, [Observe], [TmuxMetadata, TerminalContent], true, true, {
             "pane" => [TmuxLookup],
