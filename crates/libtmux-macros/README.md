@@ -134,9 +134,7 @@ related type's own field handles, so a relation is still one typed expression.
 | `#[filterable(many)]` | `Vec<T>` field | Declares a one-to-many relation |
 | `#[filterable(one)]` | `Option<T>` field | Declares a one-to-one relation |
 
-[`Filterable`][derive-docs] documents each of them. With `libtmux`'s `serde`
-feature, the expression they build lowers to the versioned wire format that
-[`libtmux::query`][query-docs] describes.
+[`Filterable`][derive-docs] documents each of them.
 
 ## Packages
 
@@ -181,7 +179,6 @@ with the same expressions.
   [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates
 
 [derive-docs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
-[query-docs]: https://docs.rs/libtmux/latest/libtmux/query/
 [query-reference]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
 [libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#filtering
 

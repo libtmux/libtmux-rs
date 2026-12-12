@@ -27,11 +27,9 @@ Drive tmux with a native blocking or Tokio client.
 
 `libtmux::Server` is the native blocking client. It creates sessions and
 windows, splits panes, sends text and named keys, waits for output and captures
-pane contents. Enable `plan` to run a plan through it. For async applications,
-enable `tokio` and use `libtmux::tokio::Server`. Both clients accept the same
-pane keys and creation receipts, and one `ServerConfig` builds either.
-Disabling default features leaves the shared domain types available on their
-own.
+pane contents. For async applications, enable `tokio` and use
+`libtmux::tokio::Server`. Use `libtmux-core` directly when recording requests
+or decoding tmux output offline.
 
 ## Inspect a running server
 
@@ -40,10 +38,6 @@ Add `libtmux` to use the default blocking client. It needs no async runtime.
 ```console
 $ cargo add libtmux
 ```
-
-To use the unified crate from a checkout, add it with
-`cargo add libtmux --path /path/to/libtmux-rs/crates/libtmux`. For the manifests
-below, replace the `libtmux` version with that `path` and keep the features.
 
 Save this as `src/main.rs` to list the sessions on an existing tmux server.
 
@@ -118,11 +112,6 @@ let operands = request.operands(NewSession::RECEIPT_FORMAT);
 assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 ```
 
-Use `libtmux-core` directly when recording requests or decoding tmux output
-offline. A blocking-only application can depend on `libtmux` with the
-defaults. A Tokio application can enable only `tokio` or combine both
-clients in one process.
-
 [Architecture decisions](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0002-one-application-crate.md) ·
 [Migration guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) ·
 [Versioned Rust guide](https://libtmux.org/en/rs/)
@@ -163,9 +152,7 @@ Terminating the process during the preview can leave the palette in place.
 ## Find a feature's tmux version
 
 Look up a release rule offline or ask either native client for the rules that
-apply to its running daemon. `Server::daemon_capabilities` returns `None` on
-an empty socket. On an ordinary handle, `Server::capabilities` reports the
-configured executable's version.
+apply to its running daemon.
 
 ```rust
 use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
@@ -185,9 +172,6 @@ links a build window into a review session, moves that link to the next
 index, then unlinks it. The reviewer stays on their original window. The
 build pane keeps running in the work session after the unlink. The example
 then cleans up both of its sessions.
-
-Session groups share a window list. When a member stays open after a move
-or unlink, its group shares the removal of the old placement.
 
 From a checkout, run it on a private socket:
 
@@ -299,10 +283,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`LIBTMUX_TEST_TMUX` selects the fixture binary. `TestServer::builder` can
-set an executable, limits and lifecycle timeout for one fixture. Explicit
-shutdown confirms child cleanup and removes the owned socket files; dropping
-the guard forces cleanup without reporting its result.
+Explicit shutdown confirms child cleanup and removes the owned socket files;
+dropping the guard forces cleanup without reporting its result.
 
 [Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md)
 

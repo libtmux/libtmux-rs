@@ -299,8 +299,7 @@ tmux-workspace = { version = "0.2.0", default-features = false }
 libtmux = { version = "0.2.0", default-features = false, features = ["tokio"] }
 ```
 
-`default-features = false` leaves the command and its dependencies out. The
-preview below needs neither a Tokio runtime nor `test-support`.
+`default-features = false` leaves the command and its dependencies out.
 
 ### [`Workspace::from_yaml`]: read a workspace
 

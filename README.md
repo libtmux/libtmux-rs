@@ -61,10 +61,6 @@ async runtime.
 $ cargo add libtmux
 ```
 
-To use the unified crate from a checkout, add it with
-`cargo add libtmux --path /path/to/libtmux-rs/crates/libtmux`. For the manifests
-below, replace the `libtmux` version with that `path` and keep the features.
-
 Save this as `src/main.rs` to list the sessions on an existing tmux server.
 
 <!-- blocking-inspect-example -->
@@ -319,9 +315,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-With the `serde` feature an expression lowers to a [versioned JSON envelope], so
-a CLI, a config file, or an MCP tool call can carry one.
-
 ## Refresh an object
 
 ### [`Window::refresh`] and [`Window::refreshed`]: read a held handle again
@@ -372,10 +365,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 `Error::ObjectGone` when the object no longer exists.
 
 ## Pick how commands reach tmux
-
-A plan contains typed operations and references to objects that earlier steps
-will create. The Tokio client submits the plan. Each acknowledged session
-returns the same receipt as an immediate call.
 
 ### [`Planner::explain`]: chain commands, and see what each step costs
 
@@ -709,8 +698,6 @@ $ claude mcp add tmux \
 - **Rust 1.85 or newer** for the libraries. `tmux-mcp` needs 1.88.
 - **tmux 3.3a or newer.** See the [supported releases][tmux-support].
   [Release candidates][tmux-rc] are not supported.
-- **A refusal on two releases.** [`run_shell`] refuses on tmux 3.3a and 3.4,
-  which drop the command's output.
 - **Linux, including WSL.** macOS is best-effort.
 - **Unix only.** Native Windows is unsupported, because tmux does not run
   there.
@@ -749,7 +736,6 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
 
 [Typed field handles]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
-[versioned JSON envelope]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
 [Three switches]: https://libtmux.org/en/rs/latest/concepts/transports/
 [Folding]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-folding/
 [`Window::refresh`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window-refresh/
@@ -764,7 +750,6 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlsender-subscribe/
 [`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-over_control_mode/
 [Control mode]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlmode/
-[`run_shell`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-run_shell/
 [`Filterable`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
 [`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-test-testserver/
 [`Filterable::filter_fields`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
