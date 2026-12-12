@@ -42,12 +42,6 @@ tmux, and agents that share a terminal.
 > The changelog marks each break. Pin an exact version to keep using the
 > release you tested.
 
-See the [migration notes](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) for the move from the retired
-`libtmux-tokio` package. The `blocking` feature adds the synchronous client,
-`libtmux::blocking`, without Tokio. [`libtmux-macros`][pkg-macros],
-[`tmux-workspace`][pkg-workspace] and [`tmux-mcp`][pkg-mcp] are also in the
-workspace, under [Packages](#packages).
-
 **Contents** — [Quick start](#quick-start) ·
 [Mixed-client checkout example](#run-the-mixed-example-on-an-isolated-socket) ·
 [Where to start](#where-to-start) ·
@@ -108,9 +102,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /tokio-example -->
 
-Run `cargo run -- /path/to/socket` with an endpoint you already use. A
-relative path is joined to the working directory. The program creates no daemon
-or session and needs no `test-support` feature.
+Run `cargo run -- /path/to/socket` with an endpoint you already use.
 
 ### Create a session
 
@@ -184,38 +176,6 @@ pane printed: ready
 program from a checkout. To use a pane key from a blocking client, follow
 [the mixed-client example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md#use-both-clients).
 
-[`Pane::send_line`] types a line and presses Enter, and [`Pane::capture`]
-reads what the pane shows. Every method that reaches tmux is `async`. Reading a
-snapshot you already hold is not, so walking it costs no round trips.
-
-Commands run without a shell. Results keep stdout and stderr as raw bytes, so
-decoding is your call.
-
-It needs Rust 1.85 or newer and tmux 3.3a or newer, on a Unix host. [Release
-candidates][tmux-rc] are not supported.
-
-Against an older daemon, an operation returns
-[`Error::UnsupportedTmuxVersion`] before it dispatches. Upgrade tmux and
-restart its server.
-
-Some operations need a newer tmux:
-
-| Operation | tmux |
-| --- | --- |
-| Named-buffer deletion or rename | 3.4 |
-| Capture flags `-T` and `-F` | 3.4 and 3.7 |
-| Captured `run-shell` output | 3.5 |
-| Control mode: attach, pane streams, subscriptions | 3.7 |
-
-[The contract][contract-narrow] lists every operation a release refuses, and
-what [a command nested in another command][contract-nested] can do to the
-server. [The version check][contract-version] covers unrecognized versions and
-failed probes.
-
-Async operations need an entered Tokio runtime. The default executable is
-`tmux`, found on the `PATH` captured when the [`Server`] is built; select
-another with [`ServerBuilder::tmux_executable`].
-
 ## Run the mixed example on an isolated socket
 
 Run `api_mixed` on a private socket. The shell records the daemon and session
@@ -246,8 +206,7 @@ IDs, checks that the program preserved them, then stops that daemon.
 )
 ```
 
-It prints `mixed runtime`. The [standalone consumer manifest](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/api/consumer.toml)
-selects only `blocking` and `tokio`; the reader needs no test fixture feature.
+It prints `mixed runtime`.
 
 ## Where to start
 
@@ -288,22 +247,6 @@ Server ──┬── Session ──── Window ──── Pane
 | [`Window`] | *linked into* sessions | `@0` | one window can be linked into several sessions at once |
 | [`Pane`] | exactly one window | `%0` | holds the process and the scrollback |
 | [`Client`] | the server | its tty | attached to one session at a time |
-
-[`Server::new`] and [`Server::builder`] choose the socket in this order:
-
-1. The one you name in code: `Server::at(path)` or the builder. A relative path
-   is joined to the working directory.
-2. `LIBTMUX_SOCKET_PATH`, as `-S`.
-3. `LIBTMUX_SOCKET`, as `-L`.
-4. None: tmux picks, which is the server `TMUX` names inside tmux, else its
-   default socket. `Server::from_env` names the `TMUX` socket as `-S` instead.
-
-A window has one identity and several *links*:
-
-- `window.link().unlink().await?` removes the placement at its observed
-  session and index. The guard checks which window still occupies that index.
-- [`Error::LinkGone`][error-linkgone] means the placement disappeared.
-  [`Error::ObjectGone`][error-objectgone] means the window itself has gone.
 
 ## Find sessions, windows, and panes
 
@@ -351,16 +294,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 The accessors in the loop are not `async`: the result is a snapshot, so
 reading names from it costs no round trips.
-
-[`Server::sessions`] returns `Result<Vec<Session>>`:
-
-- An unreachable tmux is an error. A running tmux with no sessions is an empty
-  list.
-- `sessions().await.unwrap_or_default()` suits a status line.
-- A reconciler that reads "no sessions" from an outage would delete
-  everything, so it should match on the error.
-
-[The contract][contract-errors] has more.
 
 ## Type into a pane and wait
 
@@ -466,9 +399,6 @@ deadline still returns successfully, so [`PaneWait`] is the answer.
 A tick is 120ms and costs a tmux process. The deadline above is for the
 *condition*; the server's [`default_timeout`][default-timeout] bounds each
 command.
-
-[`Pane::wait_for_quiet`] waits for a pane to stop writing. `command_prompt` and
-`display_menu` wait for a person, so the dispatch timeout is what ends them.
 
 ## Watch tmux change
 
@@ -627,9 +557,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
-
-With `serde`, an expression lowers to a [versioned JSON envelope], so a CLI, an
-MCP server, or a config file can carry one.
 
 ## Failures say what to do about them
 
@@ -894,10 +821,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-A command you needed here is worth reporting: `tmux-mcp` and `tmux-workspace`
-use this crate from outside it, and when either reaches for `cmd` that counts
-as a gap in the API.
-
 ## Text from tmux is bytes
 
 ### [`TmuxText`]: names, titles, and contents as bytes
@@ -952,14 +875,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 - `shutdown().await` closes escaped clients, waits the daemon, and reports
   cleanup failures.
 - `Drop` cleans up best-effort, even after the runtime has ended.
-
-There is no mock and no replay mode: a test here talks to tmux, because what
-tmux answers is the thing under test. CI needs tmux installed, which on a
-GitHub Actions Ubuntu runner is one step:
-
-```yaml
-- run: sudo apt-get install -y --no-install-recommends tmux
-```
 
 [`LIBTMUX_TEST_TMUX`][contract-test-guard] points the guard at a specific
 build when one release matters. [The contract][contract-test-guard] lists what
@@ -1144,9 +1059,6 @@ or [MIT license](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmu
 [design]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio-design.md
 [findings]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/findings.md
 [contracts]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md
-[contract-version]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#the-tmux-version-check
-[contract-narrow]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#operations-with-narrower-requirements
-[contract-nested]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#commands-nested-in-another-command
 [tmux-support]: https://libtmux.org/en/tmux/guides/tmux-support/
 [tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
 [contract-cancellation]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/contracts.md#deadlines-cancellation-and-shutdown
@@ -1155,11 +1067,6 @@ or [MIT license](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmu
 [example-orchestrate]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/orchestrate.rs
 [example-watch]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/watch.rs
 [example-recover]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/recover.rs
-[pkg-macros]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux-macros
-[pkg-workspace]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-workspace
-[pkg-mcp]: https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-mcp
-[error-linkgone]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-linkgone/
-[error-objectgone]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-objectgone/
 [session-windows]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-windows/
 [default-timeout]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-serverbuilder-default_timeout/
 [libtmux-api]: https://libtmux.org/en/rs/latest/reference/
@@ -1176,13 +1083,10 @@ or [MIT license](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmu
 [mcp-connect]: https://libtmux.org/en/rs/latest/mcp/guides/connect-client/
 [mcp-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/README.md
 
-[`Error::UnsupportedTmuxVersion`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-unsupportedtmuxversion/
 [`Server`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server/
-[`ServerBuilder::tmux_executable`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-serverbuilder-tmux_executable/
 [`FilterExpr<T>`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
 [`Server::cmd`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-cmd/
 [`Server::new`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-new/
-[`Server::builder`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-builder/
 [`Server::with_session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-with_session/
 [`Server::session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-session/
 [`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-sessions/
@@ -1221,7 +1125,6 @@ or [MIT license](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmu
 [Typed field handles]: https://libtmux.org/en/rs/latest/concepts/queries/
 [`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-sessiontree/
 [`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-windowtree/
-[versioned JSON envelope]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterexpr/
 [`TmuxText`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-tmuxtext/
 [`Error`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error/
 [`Error::kind`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-driver-error-kind/
