@@ -56,6 +56,7 @@ constant libtmux_core::options::names::AFTER_SHOW_ENVIRONMENT: &str
 constant libtmux_core::options::names::AFTER_SHOW_MESSAGES: &str
 constant libtmux_core::options::names::AFTER_SHOW_OPTIONS: &str
 constant libtmux_core::options::names::AFTER_SPLIT_WINDOW: &str
+constant libtmux_core::options::names::AFTER_SWAP_WINDOW: &str
 constant libtmux_core::options::names::AFTER_UNBIND_KEY: &str
 constant libtmux_core::options::names::AGGRESSIVE_RESIZE: &str
 constant libtmux_core::options::names::ALERT_ACTIVITY: &str
@@ -72,8 +73,11 @@ constant libtmux_core::options::names::BACKSPACE: &str
 constant libtmux_core::options::names::BASE_INDEX: &str
 constant libtmux_core::options::names::BELL_ACTION: &str
 constant libtmux_core::options::names::BUFFER_LIMIT: &str
+constant libtmux_core::options::names::CLEAR_ON_ATTACH: &str
 constant libtmux_core::options::names::CLIENT_ACTIVE: &str
 constant libtmux_core::options::names::CLIENT_ATTACHED: &str
+constant libtmux_core::options::names::CLIENT_CLOSED: &str
+constant libtmux_core::options::names::CLIENT_CREATED: &str
 constant libtmux_core::options::names::CLIENT_DARK_THEME: &str
 constant libtmux_core::options::names::CLIENT_DETACHED: &str
 constant libtmux_core::options::names::CLIENT_FOCUS_IN: &str
@@ -88,6 +92,7 @@ constant libtmux_core::options::names::COMMAND_ALIAS: &str
 constant libtmux_core::options::names::COMMAND_ERROR: &str
 constant libtmux_core::options::names::COPY_COMMAND: &str
 constant libtmux_core::options::names::COPY_MODE_CURRENT_LINE_NUMBER_STYLE: &str
+constant libtmux_core::options::names::COPY_MODE_CURRENT_LINE_STYLE: &str
 constant libtmux_core::options::names::COPY_MODE_CURRENT_MATCH_STYLE: &str
 constant libtmux_core::options::names::COPY_MODE_LINE_NUMBERS: &str
 constant libtmux_core::options::names::COPY_MODE_LINE_NUMBER_STYLE: &str
@@ -98,6 +103,16 @@ constant libtmux_core::options::names::COPY_MODE_POSITION_STYLE: &str
 constant libtmux_core::options::names::COPY_MODE_SELECTION_STYLE: &str
 constant libtmux_core::options::names::CURSOR_COLOUR: &str
 constant libtmux_core::options::names::CURSOR_STYLE: &str
+constant libtmux_core::options::names::DARK_THEME_BLACK: &str
+constant libtmux_core::options::names::DARK_THEME_BLUE: &str
+constant libtmux_core::options::names::DARK_THEME_CYAN: &str
+constant libtmux_core::options::names::DARK_THEME_DARK_GREY: &str
+constant libtmux_core::options::names::DARK_THEME_GREEN: &str
+constant libtmux_core::options::names::DARK_THEME_LIGHT_GREY: &str
+constant libtmux_core::options::names::DARK_THEME_MAGENTA: &str
+constant libtmux_core::options::names::DARK_THEME_RED: &str
+constant libtmux_core::options::names::DARK_THEME_WHITE: &str
+constant libtmux_core::options::names::DARK_THEME_YELLOW: &str
 constant libtmux_core::options::names::DEFAULT_CLIENT_COMMAND: &str
 constant libtmux_core::options::names::DEFAULT_COMMAND: &str
 constant libtmux_core::options::names::DEFAULT_SHELL: &str
@@ -106,7 +121,9 @@ constant libtmux_core::options::names::DEFAULT_TERMINAL: &str
 constant libtmux_core::options::names::DESTROY_UNATTACHED: &str
 constant libtmux_core::options::names::DETACH_ON_DESTROY: &str
 constant libtmux_core::options::names::DISPLAY_PANES_ACTIVE_COLOUR: &str
+constant libtmux_core::options::names::DISPLAY_PANES_BORDER_STYLE: &str
 constant libtmux_core::options::names::DISPLAY_PANES_COLOUR: &str
+constant libtmux_core::options::names::DISPLAY_PANES_FORMAT: &str
 constant libtmux_core::options::names::DISPLAY_PANES_TIME: &str
 constant libtmux_core::options::names::DISPLAY_TIME: &str
 constant libtmux_core::options::names::EDITOR: &str
@@ -124,10 +141,21 @@ constant libtmux_core::options::names::HISTORY_LIMIT: &str
 constant libtmux_core::options::names::INITIAL_REPEAT_TIME: &str
 constant libtmux_core::options::names::INPUT_BUFFER_SIZE: &str
 constant libtmux_core::options::names::KEY_TABLE: &str
+constant libtmux_core::options::names::LIGHT_THEME_BLACK: &str
+constant libtmux_core::options::names::LIGHT_THEME_BLUE: &str
+constant libtmux_core::options::names::LIGHT_THEME_CYAN: &str
+constant libtmux_core::options::names::LIGHT_THEME_DARK_GREY: &str
+constant libtmux_core::options::names::LIGHT_THEME_GREEN: &str
+constant libtmux_core::options::names::LIGHT_THEME_LIGHT_GREY: &str
+constant libtmux_core::options::names::LIGHT_THEME_MAGENTA: &str
+constant libtmux_core::options::names::LIGHT_THEME_RED: &str
+constant libtmux_core::options::names::LIGHT_THEME_WHITE: &str
+constant libtmux_core::options::names::LIGHT_THEME_YELLOW: &str
 constant libtmux_core::options::names::LOCK_AFTER_TIME: &str
 constant libtmux_core::options::names::LOCK_COMMAND: &str
 constant libtmux_core::options::names::MAIN_PANE_HEIGHT: &str
 constant libtmux_core::options::names::MAIN_PANE_WIDTH: &str
+constant libtmux_core::options::names::MARKED_PANE_CHANGED: &str
 constant libtmux_core::options::names::MENU_BORDER_LINES: &str
 constant libtmux_core::options::names::MENU_BORDER_STYLE: &str
 constant libtmux_core::options::names::MENU_SELECTED_STYLE: &str
@@ -146,22 +174,35 @@ constant libtmux_core::options::names::MOUSE: &str
 constant libtmux_core::options::names::OTHER_PANE_HEIGHT: &str
 constant libtmux_core::options::names::OTHER_PANE_WIDTH: &str
 constant libtmux_core::options::names::PANE_ACTIVE_BORDER_STYLE: &str
+constant libtmux_core::options::names::PANE_ACTIVITY: &str
 constant libtmux_core::options::names::PANE_BASE_INDEX: &str
+constant libtmux_core::options::names::PANE_BELL: &str
 constant libtmux_core::options::names::PANE_BORDER_FORMAT: &str
 constant libtmux_core::options::names::PANE_BORDER_INDICATORS: &str
 constant libtmux_core::options::names::PANE_BORDER_LINES: &str
 constant libtmux_core::options::names::PANE_BORDER_STATUS: &str
 constant libtmux_core::options::names::PANE_BORDER_STYLE: &str
 constant libtmux_core::options::names::PANE_COLOURS: &str
+constant libtmux_core::options::names::PANE_COMMAND_FINISHED: &str
+constant libtmux_core::options::names::PANE_COMMAND_STARTED: &str
+constant libtmux_core::options::names::PANE_CREATED: &str
 constant libtmux_core::options::names::PANE_DIED: &str
 constant libtmux_core::options::names::PANE_EXITED: &str
 constant libtmux_core::options::names::PANE_FOCUS_IN: &str
 constant libtmux_core::options::names::PANE_FOCUS_OUT: &str
 constant libtmux_core::options::names::PANE_MODE_CHANGED: &str
+constant libtmux_core::options::names::PANE_MODE_ENTERED: &str
+constant libtmux_core::options::names::PANE_MODE_EXITED: &str
+constant libtmux_core::options::names::PANE_MOVED: &str
+constant libtmux_core::options::names::PANE_PROMPT_CLOSED: &str
+constant libtmux_core::options::names::PANE_PROMPT_OPENED: &str
+constant libtmux_core::options::names::PANE_RESIZED: &str
 constant libtmux_core::options::names::PANE_SCROLLBARS: &str
 constant libtmux_core::options::names::PANE_SCROLLBARS_POSITION: &str
 constant libtmux_core::options::names::PANE_SCROLLBARS_STYLE: &str
+constant libtmux_core::options::names::PANE_SCROLLBARS_TIMEOUT: &str
 constant libtmux_core::options::names::PANE_SET_CLIPBOARD: &str
+constant libtmux_core::options::names::PANE_SHELL_PROMPT: &str
 constant libtmux_core::options::names::PANE_STATUS_CURRENT_STYLE: &str
 constant libtmux_core::options::names::PANE_STATUS_STYLE: &str
 constant libtmux_core::options::names::PANE_TITLE_CHANGED: &str
@@ -171,6 +212,7 @@ constant libtmux_core::options::names::POPUP_STYLE: &str
 constant libtmux_core::options::names::PREFIX2: &str
 constant libtmux_core::options::names::PREFIX: &str
 constant libtmux_core::options::names::PREFIX_TIMEOUT: &str
+constant libtmux_core::options::names::PROMPT_COMMAND_CURSOR_COLOUR: &str
 constant libtmux_core::options::names::PROMPT_COMMAND_CURSOR_STYLE: &str
 constant libtmux_core::options::names::PROMPT_CURSOR_COLOUR: &str
 constant libtmux_core::options::names::PROMPT_CURSOR_STYLE: &str
@@ -180,8 +222,10 @@ constant libtmux_core::options::names::REMAIN_ON_EXIT_FORMAT: &str
 constant libtmux_core::options::names::RENUMBER_WINDOWS: &str
 constant libtmux_core::options::names::REPEAT_TIME: &str
 constant libtmux_core::options::names::SCROLL_ON_CLEAR: &str
+constant libtmux_core::options::names::SESSION_ADDED_TO_GROUP: &str
 constant libtmux_core::options::names::SESSION_CLOSED: &str
 constant libtmux_core::options::names::SESSION_CREATED: &str
+constant libtmux_core::options::names::SESSION_REMOVED_FROM_GROUP: &str
 constant libtmux_core::options::names::SESSION_RENAMED: &str
 constant libtmux_core::options::names::SESSION_STATUS_CURRENT_STYLE: &str
 constant libtmux_core::options::names::SESSION_STATUS_STYLE: &str
@@ -205,12 +249,16 @@ constant libtmux_core::options::names::STATUS_RIGHT: &str
 constant libtmux_core::options::names::STATUS_RIGHT_LENGTH: &str
 constant libtmux_core::options::names::STATUS_RIGHT_STYLE: &str
 constant libtmux_core::options::names::STATUS_STYLE: &str
+constant libtmux_core::options::names::SWITCH_MODE_MATCH_STYLE: &str
 constant libtmux_core::options::names::SYNCHRONIZE_PANES: &str
 constant libtmux_core::options::names::TERMINAL_FEATURES: &str
 constant libtmux_core::options::names::TERMINAL_OVERRIDES: &str
+constant libtmux_core::options::names::THEME: &str
 constant libtmux_core::options::names::TILED_LAYOUT_MAX_COLUMNS: &str
+constant libtmux_core::options::names::TREE_MODE_BORDER_STYLE: &str
 constant libtmux_core::options::names::TREE_MODE_PREVIEW_FORMAT: &str
 constant libtmux_core::options::names::TREE_MODE_PREVIEW_STYLE: &str
+constant libtmux_core::options::names::TREE_MODE_SELECTION_STYLE: &str
 constant libtmux_core::options::names::UPDATE_ENVIRONMENT: &str
 constant libtmux_core::options::names::USER_KEYS: &str
 constant libtmux_core::options::names::VARIATION_SELECTOR_ALWAYS_WIDE: &str
@@ -218,9 +266,15 @@ constant libtmux_core::options::names::VISUAL_ACTIVITY: &str
 constant libtmux_core::options::names::VISUAL_BELL: &str
 constant libtmux_core::options::names::VISUAL_SILENCE: &str
 constant libtmux_core::options::names::WINDOW_ACTIVE_STYLE: &str
+constant libtmux_core::options::names::WINDOW_CLOSED: &str
+constant libtmux_core::options::names::WINDOW_CREATED: &str
+constant libtmux_core::options::names::WINDOW_LAYOUT_CHANGED: &str
 constant libtmux_core::options::names::WINDOW_LINKED: &str
+constant libtmux_core::options::names::WINDOW_PANE_CHANGED: &str
 constant libtmux_core::options::names::WINDOW_PANE_CURRENT_STATUS_FORMAT: &str
 constant libtmux_core::options::names::WINDOW_PANE_STATUS_FORMAT: &str
+constant libtmux_core::options::names::WINDOW_RENAMED: &str
+constant libtmux_core::options::names::WINDOW_RESIZED: &str
 constant libtmux_core::options::names::WINDOW_SIZE: &str
 constant libtmux_core::options::names::WINDOW_STATUS_ACTIVITY_STYLE: &str
 constant libtmux_core::options::names::WINDOW_STATUS_BELL_STYLE: &str
@@ -232,6 +286,8 @@ constant libtmux_core::options::names::WINDOW_STATUS_SEPARATOR: &str
 constant libtmux_core::options::names::WINDOW_STATUS_STYLE: &str
 constant libtmux_core::options::names::WINDOW_STYLE: &str
 constant libtmux_core::options::names::WINDOW_UNLINKED: &str
+constant libtmux_core::options::names::WINDOW_UNZOOMED: &str
+constant libtmux_core::options::names::WINDOW_ZOOMED: &str
 constant libtmux_core::options::names::WORD_SEPARATORS: &str
 constant libtmux_core::options::names::WRAP_SEARCH: &str
 constant libtmux_core::options::names::XTERM_KEYS: &str
@@ -768,12 +824,14 @@ function libtmux_core::formats::row::ParsedSlot::raw_start: const fn(&self) -> u
 function libtmux_core::options::OptionSchema::accepts: fn(&self, scope: libtmux_core::OptionScope) -> bool
 function libtmux_core::options::OptionSchema::check: fn(&self, value: &libtmux_core::options::OptionValue) -> Result<(), libtmux_core::options::OptionValueRefusal>
 function libtmux_core::options::OptionSchema::choices: const fn(&self) -> &'static [&'static str]
+function libtmux_core::options::OptionSchema::is_hook: const fn(&self) -> bool
 function libtmux_core::options::OptionSchema::kind: const fn(&self) -> libtmux_core::options::OptionKind
 function libtmux_core::options::OptionSchema::name: const fn(&self) -> &'static str
 function libtmux_core::options::OptionSchema::range: fn(&self) -> Option<RangeInclusive<i64>>
 function libtmux_core::options::OptionSchema::required_version: fn(&self, scope: libtmux_core::OptionScope) -> Option<libtmux_core::ReleaseVersion>
 function libtmux_core::options::OptionSchema::scopes: const fn(&self) -> &'static [libtmux_core::OptionScope]
 function libtmux_core::options::OptionValue::decode: fn(name: &str, value: libtmux_core::TmuxText) -> Self
+function libtmux_core::options::hook_schemas: fn() -> impl Iterator<Item = &'static libtmux_core::options::OptionSchema>
 function libtmux_core::options::option_schema: fn(name: &str) -> Option<&'static libtmux_core::options::OptionSchema>
 function libtmux_core::plan::CapturePane::escape_sequences: const fn(self) -> Self
 function libtmux_core::plan::CapturePane::new: fn(target: impl Into<libtmux_core::plan::PaneTarget>) -> Self

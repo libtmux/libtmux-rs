@@ -555,6 +555,7 @@ function libtmux::blocking::control::PaneOutput::sender: const fn(&self) -> &lib
 function libtmux::blocking::control::PaneOutput::shutdown: fn(self) -> Result<(), libtmux::Error>
 function libtmux::blocking::control::PaneOutput::snapshot: fn(&mut self, on_output: impl FnMut(&[u8])) -> Result<Vec<libtmux::TmuxText>, libtmux::Error>
 function libtmux::blocking::escape_format = libtmux_core::target::escape_format
+function libtmux::blocking::hook_schemas = libtmux_core::options::hook_schemas
 function libtmux::blocking::option_schema = libtmux_core::options::option_schema
 function libtmux::blocking::plan::PlanResult::created: fn(&self, step: usize) -> Option<&OsString>
 function libtmux::blocking::plan::PlanResult::dispatches: const fn(&self) -> usize
@@ -972,6 +973,7 @@ function libtmux::tokio::control::PaneOutput::sender: const fn(&self) -> &libtmu
 function libtmux::tokio::control::PaneOutput::shutdown: async fn(self) -> Result<(), libtmux::Error>
 function libtmux::tokio::control::PaneOutput::snapshot: async fn(&mut self, on_output: impl FnMut(&[u8])) -> Result<Vec<libtmux::TmuxText>, libtmux::Error>
 function libtmux::tokio::escape_format = libtmux_core::target::escape_format
+function libtmux::tokio::hook_schemas = libtmux_core::options::hook_schemas
 function libtmux::tokio::option_schema = libtmux_core::options::option_schema
 function libtmux::tokio::plan::PlanResult::created: fn(&self, step: usize) -> Option<&OsString>
 function libtmux::tokio::plan::PlanResult::dispatches: const fn(&self) -> usize
