@@ -22,6 +22,9 @@ which a published crate cannot link by a relative path.
 
 ### Changed
 
+- **Breaking.** `signal_channel` accepts only `channel`. Send `seconds` only
+  with `wait_for_channel`. Rust callers replace `ChannelArgs` with
+  `SignalChannelArgs` or `WaitForChannelArgs` for the respective tool. (#339)
 - **Breaking.** `TmuxTools::new` and `TmuxTools::builder` take a
   `libtmux::tokio::Server` in place of a `libtmux_tokio::Server`, and the
   package depends on `libtmux` with its `tokio` feature rather than on
