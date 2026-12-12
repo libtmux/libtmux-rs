@@ -1,5 +1,6 @@
 use std::sync::mpsc;
 use std::task::Poll;
+use std::time::{Duration, Instant};
 
 use libtmux_core::{PaneId, PaneKey, TmuxText};
 
@@ -9,7 +10,36 @@ use super::{
 };
 use crate::blocking::{ObjectError as Error, Server};
 
+/// A chunk, timeout or end of iteration from [`PaneOutput::next_chunk_timeout`].
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux::blocking::control::{PaneOutput, PaneRead};
+/// use std::time::Duration;
+/// # fn read(output: &mut PaneOutput) -> Result<(), libtmux::Error> {
+/// match output.next_chunk_timeout(Duration::from_millis(50))? {
+///     PaneRead::Chunk(bytes) => println!("{} bytes", bytes.len()),
+///     PaneRead::TimedOut => println!("Check again after the next update"),
+///     PaneRead::Finished => println!("Stream ended"),
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Eq, PartialEq)]
+pub enum PaneRead {
+    /// Bytes from the pane.
+    Chunk(Vec<u8>),
+    /// No chunk arrived in time. The same reader can resume.
+    TimedOut,
+    /// The reader already delivered the terminal error.
+    Finished,
+}
+
 /// Exact byte chunks from one pane's private, bounded control connection.
+///
+/// Iteration blocks while the pane is silent. Use [`Self::next_chunk_timeout`]
+/// to regain control between reads without closing the connection.
 ///
 /// Gaps are nonterminal. A checked pane departure or connection failure follows
 /// queued bytes as one terminal error; subsequent iteration is exhausted.
@@ -139,7 +169,7 @@ impl PaneOutput {
         Poll::Ready(Some(Err(result)))
     }
 
-    fn poll_chunk(&mut self) -> Poll<Option<Result<Vec<u8>, Error>>> {
+    fn poll_chunk(&mut self, notices: usize) -> Poll<Option<Result<Vec<u8>, Error>>> {
         if self.closed {
             return Poll::Ready(None);
         }
@@ -159,7 +189,7 @@ impl PaneOutput {
                 Err(mpsc::TryRecvError::Empty) => self.narrow = Some(receiver),
             }
         }
-        for _ in 0..64 {
+        for _ in 0..notices {
             match self.events.try_notice() {
                 Some(Ok(Some(ControlNotice::Event(
                     Event::Output { pane, bytes } | Event::ExtendedOutput { pane, bytes, .. },
@@ -213,10 +243,42 @@ impl PaneOutput {
     /// Return one byte chunk, nonterminal gap or terminal failure.
     pub fn next_chunk(&mut self) -> Option<Result<Vec<u8>, Error>> {
         loop {
-            if let Poll::Ready(result) = self.poll_chunk() {
+            if let Poll::Ready(result) = self.poll_chunk(64) {
                 return result;
             }
-            self.events.shared.wait(INTERVAL);
+            self.events.wait_for_notice(INTERVAL);
+        }
+    }
+
+    /// Wait up to `within` for one byte chunk.
+    ///
+    /// First check the notices already queued, even for [`Duration::ZERO`].
+    /// Zero never waits for new output. Later notices from other panes do
+    /// not restart the clock. After [`PaneRead::TimedOut`], resume with
+    /// this method or [`Self::next_chunk`] on the same reader.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ControlGap`] on lost output. Reading can continue
+    /// after a gap. A terminal error is delivered once, followed by
+    /// [`PaneRead::Finished`] on every subsequent read.
+    pub fn next_chunk_timeout(&mut self, within: Duration) -> Result<PaneRead, Error> {
+        let start = Instant::now();
+        // Honor buffered output even with a zero budget. Check the clock
+        // between later arrivals so other panes cannot extend the wait.
+        let mut notices = self.events.shared.lock().ready_notices();
+        loop {
+            if let Poll::Ready(result) = self.poll_chunk(notices) {
+                return result
+                    .transpose()
+                    .map(|bytes| bytes.map_or(PaneRead::Finished, PaneRead::Chunk));
+            }
+            let remaining = within.saturating_sub(start.elapsed());
+            if remaining.is_zero() {
+                return Ok(PaneRead::TimedOut);
+            }
+            self.events.wait_for_notice(remaining.min(INTERVAL));
+            notices = 1;
         }
     }
 
@@ -235,7 +297,7 @@ impl PaneOutput {
             if collected >= limits.max_event_bytes {
                 break;
             }
-            match self.poll_chunk() {
+            match self.poll_chunk(64) {
                 Poll::Ready(Some(Ok(bytes))) => {
                     collected = collected.saturating_add(bytes.len());
                     on_output(&bytes);
@@ -279,14 +341,133 @@ impl std::iter::FusedIterator for PaneOutput {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blocking::control::ControlLimits;
     use crate::blocking::control::tests::ProtocolFixture;
+
+    #[test]
+    fn poll_finds_queued_bytes_after_unrelated_events() {
+        let fixture = ProtocolFixture::new("ordinary");
+        let (sender, events) = fixture.attach(ControlLimits::default()).split();
+        events.shared.lock().tracker.discard_notices();
+        let mut output = PaneOutput::new("%3".parse().unwrap(), events, sender);
+        assert_eq!(
+            output.next_chunk_timeout(Duration::ZERO).unwrap(),
+            PaneRead::TimedOut
+        );
+        for within in [Duration::ZERO, Duration::from_nanos(1)] {
+            {
+                let mut state = output.events.shared.lock();
+                state
+                    .tracker
+                    .feed(&b"%output %4 other\n".repeat(64))
+                    .unwrap();
+                state
+                    .tracker
+                    .feed(b"%output %3 later\\200\n%pause %3\n%continue %3\n%output %3 last\n")
+                    .unwrap();
+            }
+            assert_eq!(
+                output.next_chunk_timeout(within).unwrap(),
+                PaneRead::Chunk(b"later\x80".to_vec())
+            );
+            assert!(matches!(
+                output.next_chunk_timeout(within),
+                Err(Error::ControlGap {
+                    dropped: 0,
+                    included_pause: true
+                })
+            ));
+            assert_eq!(
+                output.next_chunk_timeout(within).unwrap(),
+                PaneRead::Chunk(b"last".to_vec())
+            );
+        }
+        output.shutdown().unwrap();
+    }
+
+    #[test]
+    fn unrelated_notices_cannot_restart_a_timed_read() {
+        let fixture = ProtocolFixture::new("ordinary");
+        let (sender, events) = fixture.attach(ControlLimits::default()).split();
+        let shared = std::sync::Arc::clone(&events.shared);
+        shared.lock().tracker.discard_notices();
+        let mut output = PaneOutput::new("%3".parse().unwrap(), events, sender);
+        let stopper = output.sender().clone();
+        let reader = std::thread::spawn(move || {
+            let result = output.next_chunk_timeout(Duration::from_millis(20));
+            (result, output)
+        });
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !reader.is_finished() && Instant::now() < deadline {
+            let mut state = shared.lock();
+            if state.tracker.pending_notices() == 0 {
+                state.tracker.feed(b"%output %4 unrelated\n").unwrap();
+                shared.changed.notify_all();
+            }
+            drop(state);
+            std::thread::yield_now();
+        }
+        if !reader.is_finished() {
+            stopper.shutdown().unwrap();
+        }
+        let (result, mut output) = reader.join().unwrap();
+        assert_eq!(result.unwrap(), PaneRead::TimedOut);
+        shared.lock().tracker.feed(b"%output %3 after\n").unwrap();
+        assert_eq!(
+            output.next_chunk_timeout(Duration::ZERO).unwrap(),
+            PaneRead::Chunk(b"after".to_vec())
+        );
+        output.shutdown().unwrap();
+    }
+
+    #[test]
+    fn poll_finds_a_gap_or_terminal_error_after_a_full_queue() {
+        let fixture = ProtocolFixture::new("ordinary");
+        for (max_events, overflow) in [(64, true), (128, false), (0, true)] {
+            let limits = ControlLimits {
+                max_events,
+                ..ControlLimits::default()
+            };
+            let (sender, events) = fixture.attach(limits).split();
+            let mut output = PaneOutput::new("%3".parse().unwrap(), events, sender);
+            {
+                let mut state = output.events.shared.lock();
+                state.tracker.discard_notices();
+                state
+                    .tracker
+                    .feed(&b"%output %4 other\n".repeat(max_events))
+                    .unwrap();
+                if overflow {
+                    state.tracker.feed(b"%output %3 lost\n").unwrap();
+                }
+            }
+            output.sender().shutdown().unwrap();
+            if overflow {
+                assert!(matches!(
+                    output.next_chunk_timeout(Duration::ZERO),
+                    Err(Error::ControlGap {
+                        dropped: 1,
+                        included_pause: false
+                    })
+                ));
+            }
+            assert!(matches!(
+                output.next_chunk_timeout(Duration::ZERO),
+                Err(Error::PaneOutputEnded { .. })
+            ));
+            assert_eq!(
+                output.next_chunk_timeout(Duration::ZERO).unwrap(),
+                PaneRead::Finished
+            );
+            assert!(output.next().is_none());
+            output.shutdown().unwrap();
+        }
+    }
 
     #[test]
     fn a_membership_failure_drains_buffered_output() {
         let fixture = ProtocolFixture::new("ordinary");
-        let (sender, events) = fixture
-            .attach(crate::blocking::control::ControlLimits::default())
-            .split();
+        let (sender, events) = fixture.attach(ControlLimits::default()).split();
         {
             let mut state = events.shared.lock();
             state.tracker.discard_notices();

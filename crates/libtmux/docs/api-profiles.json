@@ -11,8 +11,8 @@
         "impl Iterator for libtmux::blocking::control::ControlEvents ::type Item = Result<libtmux::blocking::control::Event, libtmux::Error>",
         "impl Iterator for libtmux::blocking::control::PaneOutput ::type Item = Result<Vec<u8>, libtmux::Error>"
       ],
-      "records": 749,
-      "sha256": "ada494ac44e855e07309850758d7a41eca9493be9936dd20b8d51e7be500bc2c"
+      "records": 758,
+      "sha256": "ee40296b803de4727039695bceb88d5176e82297fc6c7588e69dfca37e2c75de"
     },
     "tokio": {
       "associated_types": [
@@ -41,9 +41,9 @@
           },
           "declarations": {
             "extra": [],
-            "present": "1fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-            "records": 749,
-            "sha256": "ada494ac44e855e07309850758d7a41eca9493be9936dd20b8d51e7be500bc2c"
+            "present": "3fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "records": 758,
+            "sha256": "ee40296b803de4727039695bceb88d5176e82297fc6c7588e69dfca37e2c75de"
           }
         },
         "tokio": {
@@ -90,9 +90,9 @@
           },
           "declarations": {
             "extra": [],
-            "present": "cf86781ffefbfbdffdfffffefe4e203fffff80011fec7f00fbbff883fff8000000007fffbfffffffffffdffffffffbfffffdfffff7fffffffffffffffffdffffffffffffffffffffffffffffffffffbffffffffff7f3ffffffffffff",
-            "records": 617,
-            "sha256": "0802de3208511fe6f425d1613f902b6f5f4917fcbdab428129ab193405e6e2b3"
+            "present": "1f3e4cf03ffdf7f7bffbfffffdfc9c407fffff80011ff63f807eeffe20fffe000000001ffff7fffffffffffbffffffff7fffffbffffeffffffffffffffffffbffffffffffffffffffffffffffffffffff7fffffffffefe7ffffffffffff",
+            "records": 626,
+            "sha256": "7094c7634553684cf2a6732d4adbb20c74c83a09262009b4dbb9c6fe669c0f1e"
           }
         },
         "tokio": {
@@ -130,9 +130,9 @@
           },
           "declarations": {
             "extra": [],
-            "present": "df86787ffefbfbdffdfffffefe5e203fffff80011fec7f03fbbff88ffff8000007ffffffffffffffffffdffffffffbfffffdfffff7ffffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffff7f3ffffffffffff",
-            "records": 639,
-            "sha256": "9ddf328bce5b92fca7b30b59fdcdeb6b5d20190d9ce9ab335c7b83e262c5b56f"
+            "present": "1f7e4cf0fffdf7f7bffbfffffdfcbc407fffff80011ff63f81feeffe23fffe000001fffffffffffffffffffbffffffff7fffffbffffefffffffffffffffffffffffffffffffffffffffffffffffffffff7fffffffffefe7ffffffffffff",
+            "records": 648,
+            "sha256": "f02ded2399382541eaea14ba24d64dad4c0ac47c442c68cb57cd6aa9c845fa33"
           }
         },
         "tokio": {
@@ -171,7 +171,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "efdff81007ffffffffffff3ffe6c3e3fcfe07ff81fe03f0007fff880fff80000000060000000000fffffffffffffffffffffffffffffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffffffffffffbff207ffffffffbf",
+            "present": "3bf3ff0200ffffffffffffe7ffcd87c3fcfe07ff80ff01f8001fffe203ffe00000000180000000001ffffffffffffffffffffffffffffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffffffffffffff7fe407ffffffffbf",
             "records": 569,
             "sha256": "ec8752e25a8ee9deb8a7a2d4cfb6ee225b406aec76f2b60a121193b68d15ce44"
           }
@@ -209,7 +209,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "efdff81007ffffffffffff3fff6c3e3fcfe07ff81fe03f0007fff880fff80000000060000000000fffffffffffffffffffffffffffffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffffffffffffbff207ffffffffbf",
+            "present": "3bf3ff0200ffffffffffffe7ffed87c3fcfe07ff80ff01f8001fffe203ffe00000000180000000001ffffffffffffffffffffffffffffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffffffffffffff7fe407ffffffffbf",
             "records": 570,
             "sha256": "3bd0edaf4d66d478f56012c458c177846a21f9faf1aa41f2c4aa0e4ac4c49420"
           }
@@ -249,9 +249,9 @@
           },
           "declarations": {
             "extra": [],
-            "present": "ffdff87fffffffffffffffffff7e3e3ffffffff91fec7f03fffff88ffff8000007fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff3ffffffffffff",
-            "records": 677,
-            "sha256": "2c5a7b6becda1c20be0f55e6a746a1099a8c9cb3a3469612c67d9eea072bdff5"
+            "present": "1fff7ff0fffffffffffffffffffefc7c7ffffffff91ff63f81fffffe23fffe000001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe7ffffffffffff",
+            "records": 686,
+            "sha256": "7df511dc534b32b8cbe6e51685324bc0ba8b44da7e92f9cf47f86b6e91afee57"
           }
         },
         "tokio": {
@@ -289,7 +289,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "cf86781006fbfbdffdffff3efe4c203fcfe000001fe03f0003bff880fff80000000060000000000fffffdffffffffbfffffdfffff7ffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffbfffffffffb7f207ffffffffbf",
+            "present": "33e0cf0200df7f7bffbfffe7dfc98403fcfe000000ff01f8000effe203ffe00000000180000000001fffffbffffffff7fffffbffffeffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffff7fffffffff6fe407ffffffffbf",
             "records": 532,
             "sha256": "a36842882b5d5c45a91267c47f6620224df8f05d3e9c8656b7edde8a6b96c48e"
           }
@@ -328,7 +328,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "df86787006fbfbdffdffff3efe5c203fcfe000001fe03f0303bff88cfff8000007ffe0000000000fffffdffffffffbfffffdfffff7ffff7bfffffffffffffcfffffffffffffffffffff9ffffffffffbfffffffffb7f207ffffffffbf",
+            "present": "37e0cf0e00df7f7bffbfffe7dfcb8403fcfe000000ff01f8180effe233ffe000001fff80000000001fffffbffffffff7fffffbffffeffffef7fffffffffffff9fffffffffffffffffffff3ffffffffff7fffffffff6fe407ffffffffbf",
             "records": 553,
             "sha256": "082535f380450dcbdc9143e17c48aa2936871601e494101039d96bfce9ebb543"
           }
@@ -368,7 +368,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "efdff81007ffffffffffff3ffe6c3e3fcfe07ff81fe03f0007fff880fff80000000060000000000fffffffffffffffffffffffffffffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffffffffffffbff207ffffffffbf",
+            "present": "3bf3ff0200ffffffffffffe7ffcd87c3fcfe07ff80ff01f8001fffe203ffe00000000180000000001ffffffffffffffffffffffffffffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffffffffffffff7fe407ffffffffbf",
             "records": 569,
             "sha256": "ec8752e25a8ee9deb8a7a2d4cfb6ee225b406aec76f2b60a121193b68d15ce44"
           }
@@ -408,7 +408,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "cf86781006fbfbdffdffff3efe4c203fcfe000001fe03f0003bff880fff80000000060000000000fffffdffffffffbfffffdfffff7ffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffbfffffffffb7f207ffffffffbf",
+            "present": "33e0cf0200df7f7bffbfffe7dfc98403fcfe000000ff01f8000effe203ffe00000000180000000001fffffbffffffff7fffffbffffeffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffff7fffffffff6fe407ffffffffbf",
             "records": 532,
             "sha256": "a36842882b5d5c45a91267c47f6620224df8f05d3e9c8656b7edde8a6b96c48e"
           }
@@ -448,7 +448,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "cf86781006fbfbdffdffff3efe4c203fcfe000001fe03f0003bff880fff80000000060000000000fffffdffffffffbfffffdfffff7ffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffbfffffffffb7f207ffffffffbf",
+            "present": "33e0cf0200df7f7bffbfffe7dfc98403fcfe000000ff01f8000effe203ffe00000000180000000001fffffbffffffff7fffffbffffeffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffff7fffffffff6fe407ffffffffbf",
             "records": 532,
             "sha256": "a36842882b5d5c45a91267c47f6620224df8f05d3e9c8656b7edde8a6b96c48e"
           }
@@ -488,7 +488,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "1fffcfa67f9006fbfbdffdffff3efecde1ffcfe00006fff3bffc03bffff0ffffffdff80060000000000fffffdffffffffbfffffdfffff7ffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffbfffffffffb7fe07ffffffffbf",
+            "present": "3ffe33e8cff200df7f7bffbfffe7dfd9bc3bfcfe00006eff9dffe00effffc3ffffff7fe00180000000001fffffbffffffff7fffffbffffeffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffff7fffffffff6ffc07ffffffffbf",
             "records": 603,
             "sha256": "db240178278c2f0581ba519e95d6eeca599fc6bbc46682d2ce271849adc55671"
           }
@@ -528,7 +528,7 @@
           },
           "declarations": {
             "extra": [],
-            "present": "cf86781006fbfbdffdffff3efe4c203fcfe000001fe03f0003bff880fff80000000060000000000fffffdffffffffbfffffdfffff7ffff7bfffffffffffdfcfffffffffffffffffffff9ffffffffffbfffffffffb7f207ffffffffbf",
+            "present": "33e0cf0200df7f7bffbfffe7dfc98403fcfe000000ff01f8000effe203ffe00000000180000000001fffffbffffffff7fffffbffffeffffef7fffffffffffbf9fffffffffffffffffffff3ffffffffff7fffffffff6fe407ffffffffbf",
             "records": 532,
             "sha256": "a36842882b5d5c45a91267c47f6620224df8f05d3e9c8656b7edde8a6b96c48e"
           }
@@ -568,9 +568,9 @@
           },
           "declarations": {
             "extra": [],
-            "present": "efdff81ffffffffffffffffffe6e3e3ffffffff91fec7f00fffff883fff8000000007fffbffffffffffffffffffffffffffffffffffffffffffffffffffdfffffffffffffffffffffffffffffffffffffffffffffff3ffffffffffff",
-            "records": 654,
-            "sha256": "af2445a73f8339e67f8e7f9815a9929d9c2e0b3a08b9c403cd7a6dc233af2eaf"
+            "present": "1fbf7ff03ffffffffffffffffffcdc7c7ffffffff91ff63f807ffffe20fffe000000001ffff7ffffffffffffffffffffffffffffffffffffffffffffffffffbffffffffffffffffffffffffffffffffffffffffffffffe7ffffffffffff",
+            "records": 663,
+            "sha256": "c99fa4e849ef1ba245e172ead465177ac8c685b0527316bb88a20fa1ba1296ee"
           }
         },
         "tokio": {
@@ -616,7 +616,7 @@
     "crates/libtmux-core/src/control/qualification.rs": "b2f589017e25e979cfe19641b5a43240e52cb832c3eaf6d3f640874708ba83f3",
     "crates/libtmux-core/src/control/result.rs": "029764c16feddd65e1558e325c6925f104584210e726bf966faf547be9564efd",
     "crates/libtmux-core/src/control/tests.rs": "e4677838188649d8527522f65065211e4632e201fa29bf3da2cf3a797c4fd199",
-    "crates/libtmux-core/src/control/tracker.rs": "e1c40b2b92fd6d3db2fe199e3f722b559675b3ff394015052e1255b446fd8b9e",
+    "crates/libtmux-core/src/control/tracker.rs": "cb75cd6cf4d90394752b76ba7b3430162c53b96e46af8bc60f0fa648fa916109",
     "crates/libtmux-core/src/creation_wire.rs": "cc62710b563b9c98e4de9ceeac2dd9eb93f6c5f606c5fa9cf266f7fc7c128d8f",
     "crates/libtmux-core/src/driver.rs": "bf12ff69e9e848c0d0b2fe86b2a66833e7cc1708a965738a05d4321ff39acbdf",
     "crates/libtmux-core/src/driver/capabilities.rs": "3ea8ddfbf18838ce32124aa33801152d948599eb6707e881bd56ecfe48e60c04",
@@ -691,14 +691,14 @@
     "crates/libtmux-macros/src/parse.rs": "8048b172d9e7e933cd6a65d151c5a889641f05b6d84a85fd24d5c54983278470",
     "crates/libtmux/Cargo.toml": "201091a36ae7583e00961fc5caeccc1ec822be25b842cc26900329d6ed30e5a0",
     "crates/libtmux/src/blocking/client.rs": "27133da23fd88c6c8a88487edf791dd4f8f28ac1b541b53525fff590ee5a4fa5",
-    "crates/libtmux/src/blocking/control.rs": "04b75ee0f91350090030e7a0cc8711b86a8a4637b035ab357984687f901c2d17",
+    "crates/libtmux/src/blocking/control.rs": "df8618dc65a4bd51ac519f2917a1a9faf96008d55dc9117a0617410732eb406b",
     "crates/libtmux/src/blocking/control/clients.rs": "befe8b5de4ff4662c739a63c2bd8bcf4016d06c082e568394b0653ace3464575",
     "crates/libtmux/src/blocking/control/error.rs": "3e97e670f7e2c9cdcaec13f4aadd694ae74f87f37de98ecf097f583099fed65e",
     "crates/libtmux/src/blocking/control/limit_tests.rs": "056d5421f0c3f110f161fb5e1d18fd6c78abf404cb9236449ce81478958951b1",
     "crates/libtmux/src/blocking/control/operations.rs": "fb48ab7131ed241356667d9addaa5e4cadf7ef88be837603eaba6ccf09e192e6",
-    "crates/libtmux/src/blocking/control/output.rs": "56da2098e6cf1b2a7917b6571065c8e7bfee4fd87cf7dcddd293fe962cc9e30e",
+    "crates/libtmux/src/blocking/control/output.rs": "f6f1bfbc75ab1a5dab001d712e33a1772b161311bbfca16ba3865093aa8f414a",
     "crates/libtmux/src/blocking/control/owner.rs": "b39592e63fbce6ae70ef4ac2d77d265053ade1cbfe8bae471206ee178f24ab27",
-    "crates/libtmux/src/blocking/control/parity_tests.rs": "a5c6d623f338660aa644056d2e049539fa93045ac385e063fa87e19ccc8d25b3",
+    "crates/libtmux/src/blocking/control/parity_tests.rs": "06fc18b921dae0973c7c95acef5cb33d0c6769477e5b5e8c2bdbaaaf9d490d36",
     "crates/libtmux/src/blocking/control/pin.rs": "5b4cd07e854873a4dd2220a9c52f5162f6204ef3e9e22fbe6878d310a56ecb94",
     "crates/libtmux/src/blocking/control/routing.rs": "8384e4b17f2db84cf9b6345cf4d0096eb6fb06b08070b6547c5b6289e58fc6fe",
     "crates/libtmux/src/blocking/control/tests.rs": "71ebc02ec9f23966fa0f72a3a6dd3006cdd7a629dfe28552d73d3828fe9bc041",

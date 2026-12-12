@@ -437,6 +437,7 @@
       ],
       "control::PaneOutput": [
         "next_chunk",
+        "next_chunk_timeout",
         "pane",
         "sender",
         "shutdown",
@@ -971,7 +972,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "32b543cc9b637d3b1287a3468e8b8c875b23fd2d142234bd6170dd2f1914017d"
+    "sha256": "b4b5523daf386571abcfa5e00f442b8408c6347a173d60a1935a19236e94465d"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -982,12 +983,12 @@
   "coverage": {
     "libtmux": 125,
     "libtmux-core": 3056,
-    "libtmux::blocking": 749,
+    "libtmux::blocking": 758,
     "libtmux::tokio": 678
   },
   "declared_function_counts": {
     "matching": 143,
-    "native-addition": 32,
+    "native-addition": 33,
     "runtime-async-only": 264,
     "verified-adapter": 6
   },
@@ -1222,7 +1223,7 @@
   },
   "driver_status_counts": {
     "matching": 406,
-    "native-addition": 73,
+    "native-addition": 82,
     "runtime-async-only": 264,
     "verified-adapter": 8
   },
@@ -5998,6 +5999,13 @@
           "tokio": "enum libtmux::tokio::control::PaneOutputEnd = libtmux_core::control::PaneOutputEnd"
         },
         {
+          "blocking": "enum libtmux::blocking::control::PaneRead",
+          "key": "enum control::PaneRead",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
+        },
+        {
           "blocking": "enum libtmux::blocking::control::Subscription = libtmux_core::control::Subscription",
           "key": "enum control::Subscription",
           "raw_surface_status": "matching",
@@ -6347,6 +6355,15 @@
           "tokio_output": "Option<Result<Vec<u8>, libtmux::Error>>"
         },
         {
+          "blocking": "function libtmux::blocking::control::PaneOutput::next_chunk_timeout: fn(&mut self, within: Duration) -> Result<libtmux::blocking::control::PaneRead, libtmux::Error>",
+          "blocking_output": "Result<libtmux::blocking::control::PaneRead, libtmux::Error>",
+          "key": "function control::PaneOutput::next_chunk_timeout",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null,
+          "tokio_output": null
+        },
+        {
           "blocking": "function libtmux::blocking::control::PaneOutput::pane: const fn(&self) -> &libtmux::PaneId",
           "blocking_output": "&libtmux::PaneId",
           "key": "function control::PaneOutput::pane",
@@ -6432,6 +6449,13 @@
           "tokio": "impl Debug for libtmux::tokio::control::PaneOutput"
         },
         {
+          "blocking": "impl Debug for libtmux::blocking::control::PaneRead",
+          "key": "impl Debug for driver::control::PaneRead",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
+        },
+        {
           "blocking": "impl Display for libtmux::blocking::control::ControlError",
           "key": "impl Display for driver::control::ControlError",
           "raw_surface_status": "missing-tokio",
@@ -6448,6 +6472,13 @@
         {
           "blocking": "impl Drop for libtmux::blocking::control::ControlSender",
           "key": "impl Drop for driver::control::ControlSender",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
+        },
+        {
+          "blocking": "impl Eq for libtmux::blocking::control::PaneRead",
+          "key": "impl Eq for driver::control::PaneRead",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
           "tokio": null
@@ -6523,6 +6554,13 @@
               "status": "verified-adapter"
             }
           ]
+        },
+        {
+          "blocking": "impl PartialEq for libtmux::blocking::control::PaneRead",
+          "key": "impl PartialEq for driver::control::PaneRead",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
         },
         {
           "blocking": null,
@@ -6637,6 +6675,34 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "struct libtmux::tokio::control::PaneOutput"
+        },
+        {
+          "blocking": "struct_field libtmux::blocking::control::PaneRead::Chunk::0: Vec<u8>",
+          "key": "struct_field control::PaneRead::Chunk::0",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
+        },
+        {
+          "blocking": "variant libtmux::blocking::control::PaneRead::Chunk",
+          "key": "variant control::PaneRead::Chunk",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
+        },
+        {
+          "blocking": "variant libtmux::blocking::control::PaneRead::Finished",
+          "key": "variant control::PaneRead::Finished",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
+        },
+        {
+          "blocking": "variant libtmux::blocking::control::PaneRead::TimedOut",
+          "key": "variant control::PaneRead::TimedOut",
+          "raw_surface_status": "missing-tokio",
+          "status": "native-addition",
+          "tokio": null
         }
       ],
       "facade": [
@@ -14990,8 +15056,8 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1552,
-      "sha256": "5e217be71eac920320fcecff8b3a01928b74e32c8075909f89d50908be1792d2"
+      "records": 1561,
+      "sha256": "51a1d61e691df974c6ed1646bd7672a371d6417190ac3d6b4797e4a496bfa8ed"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -15007,7 +15073,7 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 749,
+      "blocking_records": 758,
       "platform": "linux",
       "profile": "all",
       "tokio_records": 678,
@@ -15015,7 +15081,7 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 617,
+      "blocking_records": 626,
       "platform": "linux",
       "profile": "control-mode",
       "tokio_records": 546,
@@ -15023,7 +15089,7 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 639,
+      "blocking_records": 648,
       "platform": "linux",
       "profile": "control-plan",
       "tokio_records": 568,
@@ -15047,7 +15113,7 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 677,
+      "blocking_records": 686,
       "platform": "linux",
       "profile": "full",
       "tokio_records": 606,
@@ -15111,7 +15177,7 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 654,
+      "blocking_records": 663,
       "platform": "linux",
       "profile": "unstable-fuzzing",
       "tokio_records": 583,
@@ -15122,7 +15188,7 @@
     "declaration-difference": 6,
     "matching": 406,
     "missing-blocking": 2,
-    "missing-tokio": 73,
+    "missing-tokio": 82,
     "runtime-async-only": 264
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
@@ -15252,7 +15318,7 @@
   "tokio_to_native": {
     "all_features_percent": 100.0,
     "covered_records": 678,
-    "native_additions": 73,
+    "native_additions": 82,
     "source_records": 678,
     "uncovered_records": 0
   },

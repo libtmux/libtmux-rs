@@ -24,7 +24,7 @@ mod owner;
 mod pin;
 mod routing;
 
-pub use output::PaneOutput;
+pub use output::{PaneOutput, PaneRead};
 
 pub use error::ControlError;
 pub use libtmux_core::control::{
@@ -627,8 +627,18 @@ impl ControlEvents {
             if let Some(result) = self.try_notice() {
                 return result.map_err(Into::into).transpose();
             }
-            self.shared.wait(INTERVAL);
+            self.wait_for_notice(INTERVAL);
         }
+    }
+
+    fn wait_for_notice(&self, duration: Duration) {
+        let _guard = self
+            .shared
+            .changed
+            .wait_timeout_while(self.shared.lock(), duration, |state| {
+                state.ready_notices() == 0
+            })
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
     }
 
     fn try_notice(&mut self) -> Option<Result<Option<ControlNotice>, ControlError>> {
@@ -711,6 +721,12 @@ struct State {
     ready: bool,
     terminal: Option<ControlError>,
     cleanup: Option<Result<(), ControlError>>,
+}
+
+impl State {
+    fn ready_notices(&self) -> usize {
+        self.tracker.pending_notices() + usize::from(self.cleanup.is_some())
+    }
 }
 
 impl Shared {

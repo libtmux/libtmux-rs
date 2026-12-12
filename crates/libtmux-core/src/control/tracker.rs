@@ -305,6 +305,12 @@ impl Tracker {
         self.completed.pop_front()
     }
 
+    /// Number of queued events plus any gap following them.
+    #[must_use]
+    pub fn pending_notices(&self) -> usize {
+        self.notices.len() + usize::from(self.dropped != 0)
+    }
+
     /// Remove the oldest notice or the gap following previously queued events.
     pub fn next_notice(&mut self) -> Option<ControlNotice> {
         if let Some((event, bytes)) = self.notices.pop_front() {
