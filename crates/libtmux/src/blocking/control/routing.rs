@@ -28,9 +28,6 @@ impl Server {
         }
         self.require_generation(sender.generation())?;
         let mut core = self.core.bound_to(sender.generation())?;
-        core.capabilities = Arc::new(std::sync::OnceLock::from(
-            libtmux_core::EngineCapabilities::from_tmux_version(sender.version().clone()),
-        ));
         core.control_clients = Arc::default();
         core.control = None;
         core.native_source = None;

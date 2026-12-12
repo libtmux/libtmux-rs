@@ -25,7 +25,7 @@ pub(in crate::blocking) struct Core {
     pub(in crate::blocking) children: supervisor::Children,
     generation: Option<ServerGeneration>,
     ids: Arc<AtomicU64>,
-    pub(in crate::blocking) capabilities: Arc<OnceLock<EngineCapabilities>>,
+    capabilities: Arc<OnceLock<EngineCapabilities>>,
     channel_waits: Arc<ChannelWaits>,
     #[cfg(feature = "control-mode")]
     pub(in crate::blocking) control_pids: Arc<std::sync::Mutex<std::collections::HashSet<u32>>>,
@@ -224,11 +224,8 @@ impl Core {
         let options = self.request(deadline)?;
         supervisor::check_before_spawn(&options)?;
         #[cfg(feature = "control-mode")]
-        if let Some(sender) = &self.control {
+        if self.control.is_some() {
             self.children.ensure_open()?;
-            return Ok(self
-                .capabilities
-                .get_or_init(|| EngineCapabilities::from_tmux_version(sender.version().clone())));
         }
         if let Some(caps) = self.capabilities.get() {
             return Ok(caps);
