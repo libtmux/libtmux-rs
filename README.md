@@ -698,6 +698,8 @@ $ claude mcp add tmux \
 - **Rust 1.85 or newer** for the libraries. `tmux-mcp` needs 1.88.
 - **tmux 3.3a or newer.** See the [supported releases][tmux-support].
   [Release candidates][tmux-rc] are not supported.
+  For timely pane exit reports on builds linked with `libutempter`, use
+  tmux 3.6 or a build with the [exit notification fix](crates/libtmux/docs/findings.md#delayed-pane-exit-reports).
 - **Linux, including WSL.** macOS is best-effort.
 - **Unix only.** Native Windows is unsupported, because tmux does not run
   there.

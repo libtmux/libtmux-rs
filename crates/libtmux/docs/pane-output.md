@@ -4,6 +4,11 @@
 attached. It needs tmux 3.7 or newer and the `control-mode` feature. The
 blocking client returns an iterator and the Tokio client returns a stream.
 
+The end of the stream tells you that the reader has stopped. To learn
+how the process ended, set `remain-on-exit` before it finishes and call
+`Pane::wait_for_exit`. That wait reads tmux's retained status or signal
+independently of the bytes the stream delivered.
+
 Each program opens a session running `cat`, attaches a reader and sends
 `streamed`. It counts each chunk and keeps only the last seven bytes to
 recognise the eight-byte marker across chunk boundaries. If the stream ends

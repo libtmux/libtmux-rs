@@ -111,10 +111,10 @@ reply appears, then checks the greeter's exit status.
 <!-- blocking-cli-example -->
 
 ```rust,no_run
-use libtmux::{Availability, NewSession, PaneWait, Server};
+use libtmux::{NewSession, PaneExit, PaneProgram, PaneWait, Server};
 use std::error::Error;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let socket = std::env::args_os()
@@ -128,14 +128,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         .config_file("/dev/null")
         .default_timeout(timeout)
         .build()?;
-    let greeter = concat!(
-        r#"exec /bin/sh -c 'printf "Name?\n"; IFS= read -r name || exit 1; "#,
-        r#"printf "Hello, %s! Press Enter to exit.\n" "$name"; read -r done || exit 1; exit 37'"#,
-    );
-
-    let request = NewSession::new("greeting-test").command(greeter);
+    let greeter = PaneProgram::new("/bin/sh")?.args([
+        "-c",
+        r#"
+            printf 'Name?\n'
+            IFS= read -r name || exit 1
+            printf 'Hello, %s! Press Enter to exit.\n' "$name"
+            read -r done || exit 1
+            exit 37
+        "#,
+    ]);
+    let request = NewSession::new("greeting-test").program(greeter);
     let test = server.with_session(request, |session| {
-        let mut pane = session.panes()?.pop().ok_or("session has no pane")?;
+        let pane = session.panes()?.pop().ok_or("session has no pane")?;
         pane.set_option("remain-on-exit", "on")?;
         for (prompt, input) in [
             ("Name?", "Ada $HOME"),
@@ -148,21 +153,14 @@ fn main() -> Result<(), Box<dyn Error>> {
             pane.send_line(input)?;
         }
 
-        let deadline = Instant::now() + timeout;
-        loop {
-            let status = pane.refresh()?.snapshot().pane_dead_status().copied();
-            if status != Availability::Absent || Instant::now() >= deadline {
-                return Ok::<_, Box<dyn Error>>(status);
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
+        Ok::<_, Box<dyn Error>>(pane.wait_for_exit(timeout)?)
     });
 
     let status = match (test, server.shutdown()) {
         (Ok(status), Ok(())) => status,
         failures => return Err(format!("CLI test and client shutdown {failures:?}").into()),
     };
-    assert_eq!(status, Availability::Available(37));
+    assert_eq!(status, PaneExit::Exited(37));
     println!("greeting test passed");
     Ok(())
 }
@@ -197,6 +195,9 @@ Run it with a socket path in a fresh private directory.
 
 It prints `greeting test passed`. `with_session` handles session cleanup, and
 `remain-on-exit` keeps the pane until the test reads its exit status.
+`wait_for_exit` can also report a signal, a removed pane or an expired
+deadline. The wait follows the pane ID. Respawning the pane between reads
+can replace the exit report.
 
 ## Filter panes and session trees
 

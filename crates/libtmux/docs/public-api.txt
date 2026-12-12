@@ -15,6 +15,7 @@ enum libtmux::OperationError = libtmux_core::error::Error
 enum libtmux::OptionErrorKind = libtmux_core::driver::OptionErrorKind
 enum libtmux::OptionScope = libtmux_core::placement::OptionScope
 enum libtmux::PaneDirection = libtmux_core::window_values::PaneDirection
+enum libtmux::PaneExit = libtmux_core::pane_values::PaneExit
 enum libtmux::PaneProgressState = libtmux_core::snapshot::PaneProgressState
 enum libtmux::PaneSize = libtmux_core::split_pane::PaneSize
 enum libtmux::PaneTarget = libtmux_core::target::PaneTarget
@@ -54,6 +55,7 @@ enum libtmux::blocking::OptionScope = libtmux_core::placement::OptionScope
 enum libtmux::blocking::OptionValue = libtmux_core::options::OptionValue
 enum libtmux::blocking::OptionValueRefusal = libtmux_core::options::OptionValueRefusal
 enum libtmux::blocking::PaneDirection = libtmux_core::window_values::PaneDirection
+enum libtmux::blocking::PaneExit = libtmux_core::pane_values::PaneExit
 enum libtmux::blocking::PaneProgressState = libtmux_core::snapshot::PaneProgressState
 enum libtmux::blocking::PaneSize = libtmux_core::split_pane::PaneSize
 enum libtmux::blocking::PaneTarget = libtmux_core::target::PaneTarget
@@ -106,6 +108,7 @@ enum libtmux::tokio::OptionScope = libtmux_core::placement::OptionScope
 enum libtmux::tokio::OptionValue = libtmux_core::options::OptionValue
 enum libtmux::tokio::OptionValueRefusal = libtmux_core::options::OptionValueRefusal
 enum libtmux::tokio::PaneDirection = libtmux_core::window_values::PaneDirection
+enum libtmux::tokio::PaneExit = libtmux_core::pane_values::PaneExit
 enum libtmux::tokio::PaneProgressState = libtmux_core::snapshot::PaneProgressState
 enum libtmux::tokio::PaneSize = libtmux_core::split_pane::PaneSize
 enum libtmux::tokio::PaneTarget = libtmux_core::target::PaneTarget
@@ -247,6 +250,7 @@ function libtmux::blocking::Pane::tty: fn(&self) -> &libtmux::TmuxText
 function libtmux::blocking::Pane::typed_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::blocking::Pane::unset_hook: fn(&self, name: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Pane::unset_option: fn(&self, name: &str) -> Result<(), libtmux::Error>
+function libtmux::blocking::Pane::wait_for_exit: fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>
 function libtmux::blocking::Pane::wait_for_quiet: fn(&self, quiet_for: Duration, within: Duration) -> Result<libtmux::PaneWait, libtmux::Error>
 function libtmux::blocking::Pane::wait_for_text: fn(&self, needle: impl AsRef<[u8]>, within: Duration) -> Result<libtmux::PaneWait, libtmux::Error>
 function libtmux::blocking::Pane::wait_until: fn(&self, within: Duration, settled: impl FnMut(&[libtmux::TmuxText]) -> bool) -> Result<libtmux::PaneWait, libtmux::Error>
@@ -696,6 +700,7 @@ function libtmux::tokio::Pane::tty: fn(&self) -> &libtmux::TmuxText
 function libtmux::tokio::Pane::typed_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::tokio::Pane::unset_hook: async fn(&self, name: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Pane::unset_option: async fn(&self, name: &str) -> Result<(), libtmux::Error>
+function libtmux::tokio::Pane::wait_for_exit: async fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>
 function libtmux::tokio::Pane::wait_for_quiet: async fn(&self, quiet_for: Duration, within: Duration) -> Result<libtmux::PaneWait, libtmux::Error>
 function libtmux::tokio::Pane::wait_for_text: async fn(&self, needle: impl AsRef<[u8]>, within: Duration) -> Result<libtmux::PaneWait, libtmux::Error>
 function libtmux::tokio::Pane::wait_until: async fn(&self, within: Duration, settled: impl FnMut(&[libtmux::TmuxText]) -> bool) -> Result<libtmux::PaneWait, libtmux::Error>

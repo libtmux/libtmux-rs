@@ -113,6 +113,7 @@
         "typed_option",
         "unset_hook",
         "unset_option",
+        "wait_for_exit",
         "wait_for_quiet",
         "wait_for_text",
         "wait_until",
@@ -605,6 +606,7 @@
         "typed_option",
         "unset_hook",
         "unset_option",
+        "wait_for_exit",
         "wait_for_quiet",
         "wait_for_text",
         "wait_until",
@@ -972,7 +974,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "eb2215bc8eea1c9e4eb301cb803e15baf7fce689d3fe5359433dac1954eefed1"
+    "sha256": "c759078dfe8eef621ef0012098ebd3952ba88e3ecfea9d2b0ffd9c48003c02d3"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -981,15 +983,15 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 125,
-    "libtmux-core": 3120,
-    "libtmux::blocking": 759,
-    "libtmux::tokio": 679
+    "libtmux": 126,
+    "libtmux-core": 3132,
+    "libtmux::blocking": 761,
+    "libtmux::tokio": 681
   },
   "declared_function_counts": {
     "matching": 143,
     "native-addition": 33,
-    "runtime-async-only": 264,
+    "runtime-async-only": 265,
     "verified-adapter": 6
   },
   "driver_aliases": {
@@ -1044,6 +1046,7 @@
       "libtmux::blocking::OptionValueRefusal": "libtmux_core::options::OptionValueRefusal",
       "libtmux::blocking::OutputLimits": "libtmux_core::limits::OutputLimits",
       "libtmux::blocking::PaneDirection": "libtmux_core::window_values::PaneDirection",
+      "libtmux::blocking::PaneExit": "libtmux_core::pane_values::PaneExit",
       "libtmux::blocking::PaneFields": "libtmux_core::snapshot::PaneFields",
       "libtmux::blocking::PaneId": "libtmux_core::target::PaneId",
       "libtmux::blocking::PaneKey": "libtmux_core::receipt::PaneKey",
@@ -1160,6 +1163,7 @@
       "libtmux::tokio::OptionValueRefusal": "libtmux_core::options::OptionValueRefusal",
       "libtmux::tokio::OutputLimits": "libtmux_core::limits::OutputLimits",
       "libtmux::tokio::PaneDirection": "libtmux_core::window_values::PaneDirection",
+      "libtmux::tokio::PaneExit": "libtmux_core::pane_values::PaneExit",
       "libtmux::tokio::PaneFields": "libtmux_core::snapshot::PaneFields",
       "libtmux::tokio::PaneId": "libtmux_core::target::PaneId",
       "libtmux::tokio::PaneKey": "libtmux_core::receipt::PaneKey",
@@ -1224,9 +1228,9 @@
     }
   },
   "driver_status_counts": {
-    "matching": 407,
+    "matching": 408,
     "native-addition": 82,
-    "runtime-async-only": 264,
+    "runtime-async-only": 265,
     "verified-adapter": 8
   },
   "features": {
@@ -7827,6 +7831,15 @@
           "tokio_output": "Result<(), libtmux::Error>"
         },
         {
+          "blocking": "function libtmux::blocking::Pane::wait_for_exit: fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>",
+          "blocking_output": "Result<libtmux::PaneExit, libtmux::Error>",
+          "key": "function Pane::wait_for_exit",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Pane::wait_for_exit: async fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>",
+          "tokio_output": "Result<libtmux::PaneExit, libtmux::Error>"
+        },
+        {
           "blocking": "function libtmux::blocking::Pane::wait_for_quiet: fn(&self, quiet_for: Duration, within: Duration) -> Result<libtmux::PaneWait, libtmux::Error>",
           "blocking_output": "Result<libtmux::PaneWait, libtmux::Error>",
           "key": "function Pane::wait_for_quiet",
@@ -12307,6 +12320,13 @@
           "tokio": "enum libtmux::tokio::PaneDirection = libtmux_core::window_values::PaneDirection"
         },
         {
+          "blocking": "enum libtmux::blocking::PaneExit = libtmux_core::pane_values::PaneExit",
+          "key": "enum PaneExit",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "enum libtmux::tokio::PaneExit = libtmux_core::pane_values::PaneExit"
+        },
+        {
           "blocking": "enum libtmux::blocking::PaneProgressState = libtmux_core::snapshot::PaneProgressState",
           "key": "enum PaneProgressState",
           "raw_surface_status": "matching",
@@ -12967,6 +12987,7 @@
         "enum libtmux::ObjectKind = libtmux_core::driver::ObjectKind",
         "enum libtmux::OptionScope = libtmux_core::placement::OptionScope",
         "enum libtmux::PaneDirection = libtmux_core::window_values::PaneDirection",
+        "enum libtmux::PaneExit = libtmux_core::pane_values::PaneExit",
         "enum libtmux::PaneProgressState = libtmux_core::snapshot::PaneProgressState",
         "enum libtmux::PaneSize = libtmux_core::split_pane::PaneSize",
         "enum libtmux::PaneTarget = libtmux_core::target::PaneTarget",
@@ -13341,6 +13362,7 @@
         "enum libtmux_core::OperandKind",
         "enum libtmux_core::OptionScope",
         "enum libtmux_core::PaneDirection",
+        "enum libtmux_core::PaneExit",
         "enum libtmux_core::PaneProgressState",
         "enum libtmux_core::PaneSize",
         "enum libtmux_core::PaneTarget",
@@ -13596,6 +13618,7 @@
         "impl Clone for libtmux_core::OptionScope",
         "impl Clone for libtmux_core::OrdinaryPaneObservation",
         "impl Clone for libtmux_core::PaneDirection",
+        "impl Clone for libtmux_core::PaneExit",
         "impl Clone for libtmux_core::PaneId",
         "impl Clone for libtmux_core::PaneProgram",
         "impl Clone for libtmux_core::PaneProgressState",
@@ -13714,6 +13737,7 @@
         "impl Debug for libtmux_core::OrdinaryPaneProbe",
         "impl Debug for libtmux_core::OrdinaryVersionProbe",
         "impl Debug for libtmux_core::PaneDirection",
+        "impl Debug for libtmux_core::PaneExit",
         "impl Debug for libtmux_core::PaneId",
         "impl Debug for libtmux_core::PaneProgram",
         "impl Debug for libtmux_core::PaneProgressState",
@@ -13798,6 +13822,7 @@
         "impl Eq for libtmux_core::OperandKind",
         "impl Eq for libtmux_core::OptionScope",
         "impl Eq for libtmux_core::PaneDirection",
+        "impl Eq for libtmux_core::PaneExit",
         "impl Eq for libtmux_core::PaneId",
         "impl Eq for libtmux_core::PaneProgram",
         "impl Eq for libtmux_core::PaneProgressState",
@@ -13891,6 +13916,7 @@
         "impl Hash for libtmux_core::Layout",
         "impl Hash for libtmux_core::OperandKind",
         "impl Hash for libtmux_core::PaneDirection",
+        "impl Hash for libtmux_core::PaneExit",
         "impl Hash for libtmux_core::PaneId",
         "impl Hash for libtmux_core::PaneSize",
         "impl Hash for libtmux_core::PaneTarget",
@@ -13945,6 +13971,7 @@
         "impl PartialEq for libtmux_core::OperandKind",
         "impl PartialEq for libtmux_core::OptionScope",
         "impl PartialEq for libtmux_core::PaneDirection",
+        "impl PartialEq for libtmux_core::PaneExit",
         "impl PartialEq for libtmux_core::PaneId",
         "impl PartialEq for libtmux_core::PaneProgram",
         "impl PartialEq for libtmux_core::PaneProgressState",
@@ -14127,6 +14154,8 @@
         "struct_field libtmux_core::EnvironmentEntry::Set::0: libtmux_core::TmuxText",
         "struct_field libtmux_core::LayoutSpec::Named::0: libtmux_core::Layout",
         "struct_field libtmux_core::LayoutSpec::Saved::0: std::ffi::OsString",
+        "struct_field libtmux_core::PaneExit::Exited::0: u8",
+        "struct_field libtmux_core::PaneExit::Signalled::0: libtmux_core::TmuxText",
         "struct_field libtmux_core::PaneSize::Cells::0: u32",
         "struct_field libtmux_core::PaneSize::Percent::0: u32",
         "struct_field libtmux_core::PaneTarget::Id::0: libtmux_core::PaneId",
@@ -14192,6 +14221,10 @@
         "variant libtmux_core::PaneDirection::Below",
         "variant libtmux_core::PaneDirection::Left",
         "variant libtmux_core::PaneDirection::Right",
+        "variant libtmux_core::PaneExit::Exited",
+        "variant libtmux_core::PaneExit::Gone",
+        "variant libtmux_core::PaneExit::Signalled",
+        "variant libtmux_core::PaneExit::TimedOut",
         "variant libtmux_core::PaneProgressState::Hidden",
         "variant libtmux_core::PaneProgressState::Indeterminate",
         "variant libtmux_core::PaneProgressState::Normal",
@@ -15139,13 +15172,13 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1563,
-      "sha256": "98969164ab653b2f663d5689b467dd1a27f2bfadc0bdf3d4d91623c84ab33d9a"
+      "records": 1568,
+      "sha256": "05608385d8953cee61151fb2ba34daa20b52922add5217cc2efc07fc6e7aab33"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3120,
-      "sha256": "ed62e2a8fdd71e6a84fc89ef35565227888129ff365257945adb878a79c3687e"
+      "records": 3132,
+      "sha256": "36f3ef80e4a38be37f64dc9fc0dc9fc7f0f35927e9c05f15a3a57b03f6142301"
     }
   },
   "mapping_policy": {
@@ -15156,123 +15189,123 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 759,
+      "blocking_records": 761,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 679,
+      "tokio_records": 681,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 627,
+      "blocking_records": 629,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 547,
+      "tokio_records": 549,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 649,
+      "blocking_records": 651,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 569,
+      "tokio_records": 571,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 570,
+      "blocking_records": 572,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 532,
+      "tokio_records": 534,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 571,
+      "blocking_records": 573,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 533,
+      "tokio_records": 535,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 687,
+      "blocking_records": 689,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 607,
+      "tokio_records": 609,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 533,
+      "blocking_records": 535,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 495,
+      "tokio_records": 497,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 554,
+      "blocking_records": 556,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 516,
+      "tokio_records": 518,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 570,
+      "blocking_records": 572,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 532,
+      "tokio_records": 534,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 533,
+      "blocking_records": 535,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 495,
+      "tokio_records": 497,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 533,
+      "blocking_records": 535,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 495,
+      "tokio_records": 497,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 604,
+      "blocking_records": 606,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 566,
+      "tokio_records": 568,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 533,
+      "blocking_records": 535,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 495,
+      "tokio_records": 497,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 664,
+      "blocking_records": 666,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 584,
+      "tokio_records": 586,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 6,
-    "matching": 407,
+    "matching": 408,
     "missing-blocking": 2,
     "missing-tokio": 82,
-    "runtime-async-only": 264
+    "runtime-async-only": 265
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
   "schema_version": 3,
@@ -15400,9 +15433,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 679,
+    "covered_records": 681,
     "native_additions": 82,
-    "source_records": 679,
+    "source_records": 681,
     "uncovered_records": 0
   },
   "unresolved_proofs": []
