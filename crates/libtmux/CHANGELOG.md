@@ -66,6 +66,9 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- `tokio::control::ControlEvents` delivers queued events and gaps before
+  reporting a connection error or the end of the stream, even when the
+  connection closes during a read.
 - Tokio shutdown releases a cancelled parked subprocess's permit after
   reaping it and before reporting completion.
 

@@ -175,12 +175,15 @@ impl EventReceiver {
                 .waiting
                 .as_mut()
                 .map_or(Poll::Pending, |waiting| waiting.as_mut().poll(context));
+            // An empty queue means EOF only if the actor had already closed.
+            // A later close wakes this waiter for another pass.
+            let actor_closed = self.shared.closed.load(Ordering::Acquire);
             let notice = self.shared.tracker().next_notice();
             if let Some(notice) = notice {
                 self.waiting = None;
                 return Poll::Ready(Some(notice));
             }
-            if self.shared.closed.load(Ordering::Acquire) {
+            if actor_closed {
                 self.waiting = None;
                 return Poll::Ready(None);
             }

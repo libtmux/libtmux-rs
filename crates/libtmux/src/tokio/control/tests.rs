@@ -200,6 +200,65 @@ async fn cancelling_an_event_wait_keeps_the_next_notice_and_terminal_error() {
 }
 
 #[tokio::test]
+async fn a_final_notice_racing_a_poll_precedes_cleanup() {
+    // Let the reader poll while another thread queues its last output and
+    // closes. Pinning the test to one CPU makes preemption here more likely.
+    let (submit, receive) = std::sync::mpsc::channel::<super::actor::TestEvents>();
+    let actor = std::thread::spawn(move || {
+        for wire in receive {
+            std::thread::yield_now();
+            wire.feed(b"%output %3 final\n%pause %3\n%exit\n").unwrap();
+            drop(wire);
+        }
+    });
+    for iteration in 0..128 {
+        let (mut events, wire) = events(
+            ControlLimits::default().max_events(1),
+            Err(Error::control_mode_timeout()),
+        );
+        // Have the terminal error ready to expose a premature EOF immediately.
+        while !events.connection.as_ref().unwrap().is_finished() {
+            tokio::task::yield_now().await;
+        }
+        submit.send(wire).unwrap();
+        let first = tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                tokio::select! {
+                    biased;
+                    notice = events.next_notice() => break notice,
+                    () = tokio::task::yield_now() => {}
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(
+            matches!(&first, Some(Ok(ControlNotice::Event(Event::Output { bytes, .. }))) if bytes == b"final"),
+            "iteration {iteration}, first {first:?}, second {:?}",
+            events.next_notice().await
+        );
+        assert!(matches!(
+            events.next_notice().await,
+            Some(Ok(ControlNotice::Gap {
+                dropped: 2,
+                included_pause: true
+            }))
+        ));
+        assert!(matches!(
+            events.next_notice().await,
+            Some(Err(Error::ControlMode {
+                kind: crate::tokio::ControlModeErrorKind::TimedOut,
+                ..
+            }))
+        ));
+        assert!(events.next_notice().await.is_none());
+        events.shutdown().await.unwrap();
+    }
+    drop(submit);
+    actor.join().unwrap();
+}
+
+#[tokio::test]
 async fn subscriber_overflow_is_a_gap_and_preserves_pause_provenance() {
     let (mut events, wire) = events(
         ControlLimits::default().max_events(1).max_event_bytes(64),
