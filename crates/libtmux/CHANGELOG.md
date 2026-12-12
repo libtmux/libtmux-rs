@@ -68,6 +68,8 @@ which a published crate cannot link by a relative path.
 
 - Tokio shutdown releases a cancelled parked subprocess's permit after
   reaping it and before reporting completion.
+- The Tokio examples name the required Cargo features. On older daemons,
+  `watch` explains why it needs tmux 3.7 or later. (#353)
 
 ## 0.2.0 - 2026-12-06
 
