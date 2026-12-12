@@ -19,10 +19,16 @@ literal bytes retain their original spelling. Discovery lists run in order.
 Paths into the Tokio module move to the blocking module: `crate::tokio` becomes
 `crate::blocking` in code, imports, macro arguments and `pub(in ...)`
 visibility, and `crate::tokio::Error` becomes `crate::blocking::ObjectError`.
-Documentation examples and links that name `libtmux::tokio` or `crate::tokio`
-name the blocking module instead. Any other `tokio` identifier is the runtime
-crate: it needs a native adapter and stops generation, as does a `crate::tokio`
-spelling left in a string or documentation attribute.
+Rust examples and links that name `libtmux::tokio` or `crate::tokio` refer
+to the blocking module in generated docs. A remaining `tokio` identifier
+names the runtime crate and stops generation. The generator also rejects
+`crate::tokio` in a string or documentation attribute.
+
+The generator reads doc attributes and comments together. In a fenced
+Rust example it edits expressions, including the arguments of assertions
+and `matches!`. It leaves other macro inputs, strings and non-Rust fences
+alone. If an example cannot be parsed as Rust, the generator leaves it
+unchanged. Run the doctests for both clients after changing an example.
 
 The contracts remain in their canonical source. Runtime-neutral examples
 run for both adapters; async examples and unit tests stay with Tokio. Native

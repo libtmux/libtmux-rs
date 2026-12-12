@@ -1,6 +1,9 @@
 //! Structural generation of the native blocking object model.
 
-use std::fmt::Write as _;
+mod documentation;
+
+pub use documentation::native_documentation;
+
 use std::ops::Range;
 
 use proc_macro2::{Span, TokenStream, TokenTree};
@@ -340,136 +343,6 @@ impl<'syntax> Visit<'syntax> for Native {
             visit::visit_impl_item_fn(self, item);
         }
     }
-}
-
-/// Adapt API examples to calls on the blocking driver, preserving their assertions.
-#[must_use]
-pub fn native_documentation(source: &str) -> String {
-    let mut output = String::with_capacity(source.len());
-    let mut section = false;
-    let mut raw_doc = false;
-    let mut fence = Vec::new();
-    let mut in_fence = false;
-    let mut runtime_wrapper = false;
-    for line in source.lines() {
-        let stripped = line.trim_start();
-        let doc = stripped
-            .strip_prefix("///")
-            .map(|text| text.strip_prefix(' ').unwrap_or(text));
-        if stripped.starts_with("doc = r#\"") {
-            raw_doc = true;
-        } else if raw_doc && stripped.starts_with("\"#") {
-            raw_doc = false;
-        }
-        if doc.is_none() && !raw_doc {
-            section = false;
-        }
-        let content = doc.unwrap_or(line);
-        if doc.is_some() && content.starts_with("# ") && !in_fence {
-            section = content == "# Cancel safety";
-        }
-        if section {
-            continue;
-        }
-        if (doc.is_some() || raw_doc) && content.trim_start().starts_with("```") {
-            if in_fence {
-                fence.push(content.to_owned());
-                let rendered = fence.join("\n");
-                let indent = &line[..line.len() - stripped.len()];
-                if !raw_doc && rendered.contains("::test::") {
-                    let mut hashes = String::new();
-                    while rendered.contains(&format!("\"{hashes}")) {
-                        hashes.push('#');
-                    }
-                    let _ = writeln!(
-                        output,
-                        "{indent}#[cfg_attr(feature = \"test-support\", doc = r{hashes}\"\n{rendered}\n\"{hashes})]"
-                    );
-                } else {
-                    for item in &fence {
-                        if !raw_doc {
-                            output.push_str(indent);
-                            output.push_str("///");
-                            if !item.is_empty() {
-                                output.push(' ');
-                            }
-                        }
-                        output.push_str(item);
-                        output.push('\n');
-                    }
-                }
-                fence.clear();
-                runtime_wrapper = false;
-            } else {
-                fence.push(content.to_owned());
-            }
-            in_fence = !in_fence;
-            continue;
-        }
-        if in_fence {
-            match content.trim() {
-                ".await" => continue,
-                "# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;" =>
-                {
-                    runtime_wrapper = true;
-                    continue;
-                }
-                "# runtime.block_on(async {"
-                | "# Ok::<(), Box<dyn std::error::Error>>(())"
-                | "# })?;"
-                    if runtime_wrapper =>
-                {
-                    continue;
-                }
-                _ => {}
-            }
-            fence.push(
-                rename_driver(content)
-                    .replace("# async fn ", "# fn ")
-                    .replace("# pub async fn ", "# pub fn ")
-                    .replace("async |", "|")
-                    .replace(".await", ""),
-            );
-        } else if doc.is_some() {
-            let updated = rename_driver(line)
-                .replace("consults tmux is `async`", "consults tmux blocks")
-                .replace("is `async`", "blocks");
-            output.push_str(&updated);
-            output.push('\n');
-        } else {
-            output.push_str(line);
-            output.push('\n');
-        }
-    }
-    output
-}
-
-/// Name the target driver where documentation names the source driver.
-///
-/// Covers example imports (`libtmux::tokio::...`) and intra-doc links (`crate::tokio::...`).
-fn rename_driver(text: &str) -> String {
-    let mut renamed = text.to_owned();
-    for (from, to) in [
-        ("libtmux::tokio", "libtmux::blocking"),
-        ("crate::tokio", "crate::blocking"),
-    ] {
-        let mut next = String::with_capacity(renamed.len());
-        let mut rest = renamed.as_str();
-        while let Some(start) = rest.find(from) {
-            let (head, tail) = rest.split_at(start);
-            let after = &tail[from.len()..];
-            next.push_str(head);
-            let longer = after
-                .chars()
-                .next()
-                .is_some_and(|character| character.is_alphanumeric() || character == '_');
-            next.push_str(if longer { from } else { to });
-            rest = after;
-        }
-        next.push_str(rest);
-        renamed = next;
-    }
-    renamed
 }
 
 #[cfg(test)]
