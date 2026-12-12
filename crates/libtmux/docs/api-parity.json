@@ -972,7 +972,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "b4b5523daf386571abcfa5e00f442b8408c6347a173d60a1935a19236e94465d"
+    "sha256": "872601922a4408c887d5f81aee50033bbcdf2af2fce33a85b4615797f029d18f"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1488,7 +1488,7 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "if let Some(sender) = &self.control {",
+          "following": "if self.control.is_some() {",
           "source": "crates/libtmux/src/blocking/internal/core.rs"
         },
         {

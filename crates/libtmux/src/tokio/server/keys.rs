@@ -42,7 +42,7 @@ const TEMPLATE: &str =
 /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
 /// server.bind_key("prefix", "Y", "display-message hello").await?;
 ///
-/// let version = server.capabilities().await?.tmux_version().clone();
+/// let version = server.daemon_version().await?;
 /// if version.has_behavior(&libtmux::tokio::since::LIST_KEYS_FORMAT) {
 ///     let bindings = server.typed_key_bindings(Some("prefix")).await?;
 ///     let bound = bindings

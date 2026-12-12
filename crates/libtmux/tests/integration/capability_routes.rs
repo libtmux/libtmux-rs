@@ -24,12 +24,18 @@ fn blocking_reports_the_attached_daemon_until_the_connection_closes()
     std::fs::rename(socket, &moved)?;
     let ordinary = server.daemon_capabilities();
     let active = routed.daemon_capabilities();
+    let absent = server.daemon_version();
+    let version = routed.daemon_version();
     std::fs::rename(moved, socket)?;
     events.shutdown()?;
     let closed = routed.daemon_capabilities();
+    let disconnected = routed.daemon_version();
     fixture.shutdown()?;
 
     assert!(ordinary?.is_none());
+    assert_eq!(absent.unwrap_err().kind(), ErrorKind::ServerGone);
+    assert_eq!(&version?, expected.tmux_version());
+    assert_eq!(disconnected.unwrap_err().kind(), ErrorKind::Transport);
     assert_eq!(active?, Some(expected));
     assert_eq!(closed.unwrap_err().kind(), ErrorKind::Transport);
     Ok(())
@@ -59,12 +65,18 @@ async fn tokio_reports_the_attached_daemon_until_the_connection_closes()
     std::fs::rename(socket, &moved)?;
     let ordinary = server.daemon_capabilities().await;
     let active = routed.daemon_capabilities().await;
+    let absent = server.daemon_version().await;
+    let version = routed.daemon_version().await;
     std::fs::rename(moved, socket)?;
     events.shutdown().await?;
     let closed = routed.daemon_capabilities().await;
+    let disconnected = routed.daemon_version().await;
     fixture.shutdown().await?;
 
     assert!(ordinary?.is_none());
+    assert_eq!(absent.unwrap_err().kind(), ErrorKind::ServerGone);
+    assert_eq!(&version?, expected.tmux_version());
+    assert_eq!(disconnected.unwrap_err().kind(), ErrorKind::Transport);
     assert_eq!(active?, Some(expected));
     assert_eq!(closed.unwrap_err().kind(), ErrorKind::Transport);
     Ok(())

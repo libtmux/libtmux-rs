@@ -408,6 +408,12 @@ fn probe_report(version: &str) -> String {
     )
 }
 
+fn query_report(version: &str) -> String {
+    format!(
+        "for a; do case $a in libtmux-version-*) printf '%s{version}\\n' \"${{a%%#*}}\"; exit 0;; esac; done; exit 1"
+    )
+}
+
 fn wrapper(directory: &Path, body: &str) -> PathBuf {
     // Installing through the fixture helper waits out the `ETXTBSY` a process
     // forked by a parallel test can cause while the script is open for write.
@@ -710,18 +716,23 @@ async fn real_tmux_compat_pre_probe_daemon_is_refused_as_unsupported() {
     server.shutdown().await.expect("client shuts down");
 }
 
-/// `Server::daemon_version` is the checked version, asked once per handle.
+/// Discovery asks the daemon on each call. Commands share their admission check.
 #[tokio::test]
-async fn daemon_version_reports_the_checked_version_once() {
+async fn daemon_version_is_fresh_while_admission_stays_cached() {
     std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
     let log = directory.path().join("probes");
     let executable = wrapper(
         directory.path(),
         &format!(
-            "case \"$*\" in *libtmux-version-*) echo probe >> {}; {};; *) exit 0;; esac",
-            shell_quote(log.as_os_str()),
-            probe_report("3.7d")
+            r#"case "$*" in
+              *list-commands*) echo query >> {log}; {query};;
+              *libtmux-version-*) echo probe >> {log}; {probe};;
+              *) exit 0;;
+            esac"#,
+            log = shell_quote(log.as_os_str()),
+            query = query_report("3.7d"),
+            probe = probe_report("3.7d"),
         ),
     );
     let server = Server::builder()
@@ -732,9 +743,11 @@ async fn daemon_version_reports_the_checked_version_once() {
     for _ in 0..2 {
         let version = server.daemon_version().await.expect("a supported daemon");
         assert_eq!(version.raw(), "3.7d");
+        let listing = server.cmd(Command::new("list-sessions")).await.unwrap();
+        assert!(listing.success());
     }
     let probes = std::fs::read_to_string(&log).expect("probe log");
-    assert_eq!(probes.lines().count(), 1, "the second ask was cached");
+    assert_eq!(probes, "query\nprobe\nquery\n");
     server.shutdown().await.expect("client shuts down");
 }
 
@@ -745,13 +758,7 @@ async fn daemon_version_refuses_what_the_check_refuses() {
         std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
         let directory =
             tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned fixture directory");
-        let executable = wrapper(
-            directory.path(),
-            &format!(
-                "case \"$*\" in *libtmux-version-*) {};; *) exit 0;; esac",
-                probe_report(reported)
-            ),
-        );
+        let executable = wrapper(directory.path(), &query_report(reported));
         let server = Server::builder()
             .socket_path(directory.path().join("s"))
             .tmux_executable(executable)
@@ -2068,9 +2075,14 @@ async fn real_tmux_compat_capability_discovery_preserves_mutation_admission() {
         .build()
         .expect("newer client configured");
     assert_eq!(
-        client.daemon_version().await.expect("seed admission").raw(),
+        client.daemon_version().await.expect("old daemon").raw(),
         "3.3a"
     );
+    let listing = client
+        .cmd(Command::new("list-sessions"))
+        .await
+        .expect("seed admission");
+    assert!(listing.success());
     let report = client
         .daemon_capabilities()
         .await
@@ -2098,8 +2110,8 @@ async fn real_tmux_compat_capability_discovery_preserves_mutation_admission() {
         .expect("a live endpoint");
     assert_eq!(report.tmux_version(), &current_version);
     assert_eq!(
-        client.daemon_version().await.expect("old admission").raw(),
-        "3.3a"
+        client.daemon_version().await.expect("new daemon"),
+        current_version
     );
     let attempted = client.set_buffer(Some("must-not-exist"), "payload").await;
     let effect = current.server().buffer("must-not-exist").await;

@@ -1,4 +1,54 @@
-//! External callers can propagate either client's creation errors with the facade type.
+//! External callers can classify failures from either native client.
+
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+macro_rules! daemon_endpoints {
+    ($client:ident $(.$wait:ident)?) => {{
+        use std::os::unix::net::UnixListener;
+
+        use libtmux::{$client::Server, ErrorKind};
+
+        let root = "/tmp/libtmux-rs-test";
+        std::fs::create_dir_all(root)?;
+        let directory = tempfile::tempdir_in(root)?;
+        let socket = directory.path().join("s");
+        let server = Server::builder().socket_path(&socket).build()?;
+        let executable = server.capabilities()$(.$wait)??;
+        assert!(!executable.tmux_version().raw().is_empty());
+        let absent = server.daemon_version()$(.$wait)?.unwrap_err();
+        assert_eq!(absent.kind(), ErrorKind::ServerGone);
+        assert!(!socket.exists());
+
+        drop(UnixListener::bind(&socket)?);
+        let stale = server.daemon_version()$(.$wait)?.unwrap_err();
+        assert_eq!(stale.kind(), ErrorKind::ServerGone);
+        assert!(server.daemon_capabilities()$(.$wait)??.is_none());
+        server.shutdown()$(.$wait)??;
+
+        let file = directory.path().join("file");
+        std::fs::write(&file, [])?;
+        let blocked = Server::builder().socket_path(file.join("s")).build()?;
+        let error = blocked.daemon_version()$(.$wait)?.unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Transport);
+        assert!(blocked.daemon_capabilities()$(.$wait)?.is_err());
+        blocked.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(all(feature = "blocking", feature = "test-support"))]
+#[test]
+fn blocking_distinguishes_an_absent_daemon_from_a_failed_query()
+-> Result<(), Box<dyn std::error::Error>> {
+    daemon_endpoints!(blocking);
+    Ok(())
+}
+
+#[cfg(all(feature = "tokio", feature = "test-support"))]
+#[tokio::test]
+async fn tokio_distinguishes_an_absent_daemon_from_a_failed_query()
+-> Result<(), Box<dyn std::error::Error>> {
+    daemon_endpoints!(tokio.await);
+    Ok(())
+}
 
 #[cfg(all(feature = "blocking", feature = "test-support"))]
 #[test]

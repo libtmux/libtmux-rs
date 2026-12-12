@@ -743,7 +743,7 @@ impl ControlSender {
     /// #     .build()?;
     /// # let name = format!("libtmux-watched-{}", std::process::id());
     /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// # let version = server.capabilities().await?.tmux_version().clone();
+    /// # let version = server.daemon_version().await?;
     /// # let eligible = version.has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION);
     /// # if !eligible {
     /// #     return Ok(());
