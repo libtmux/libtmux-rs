@@ -165,6 +165,8 @@ def validate(
             targets.add(target)
         program = source_file(root, item["sourceFile"])
         code = program["code"]
+        if re.search(r"/tmp/libtmux-rs-(?:dev|test)\b", code):
+            raise ValueError(f"program uses a repository socket root: {item['id']}")
         main = re.search(r"\b(async\s+)?fn\s+main\s*\(\s*\)", code)
         if main is None or (main[1] is not None and "#[tokio::main" not in code):
             raise ValueError(f"program has no displayed entrypoint: {item['id']}")

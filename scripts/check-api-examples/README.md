@@ -10,10 +10,9 @@ in the `libtmux` inventory; `libtmux_core::CreatedSession::pane` is checked in
 `libtmux-core`, even when its program uses the `libtmux` facade.
 
 The check fails on a missing, duplicate or unknown native target, a program
-that hides a source helper, a truncated source file, or manifests that
-disagree with the `api_*.rs` programs on disk. The two manifests share one
-directory of programs, so the programs they name together must be exactly the
-programs shipped. The mixed program may own its runtime from a synchronous
+that hides a source helper or names a repository socket root, a truncated
+source file, or manifests that disagree with the `api_*.rs` programs on
+disk. The two manifests must cover every program in that directory. The mixed program may own its runtime from a synchronous
 `main`; an asynchronous `main` needs `#[tokio::main]`.
 
 Tokio examples keep `cargo run --quiet`. The mixed reader's external-fixture
