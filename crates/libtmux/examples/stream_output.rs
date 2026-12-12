@@ -1,8 +1,10 @@
-//! Read a pane's output as it arrives, through a blocking iterator.
+//! Wait up to five seconds for a marker in a pane's output.
 //!
-//! Needs the `control-mode` feature and tmux 3.7 or newer. Reading can block
-//! while a live pane is silent.
+//! Needs the `control-mode` feature and tmux 3.7 or newer.
 
+use std::time::{Duration, Instant};
+
+use libtmux::blocking::control::PaneRead;
 use libtmux::{Error, NewSession, Server};
 
 const MARKER: &[u8] = b"streamed";
@@ -19,19 +21,36 @@ fn has_marker(tail: &mut [u8; TAIL_LEN], chunk: &[u8]) -> bool {
     false
 }
 
+#[derive(Debug, Eq, PartialEq)]
+enum ReadOutcome {
+    Arrived(u64),
+    Ended,
+    TimedOut,
+}
+
 fn wait_for_marker(
-    chunks: impl Iterator<Item = Result<Vec<u8>, Error>>,
-) -> Result<Option<u64>, Error> {
+    within: Duration,
+    mut read: impl FnMut(Duration) -> Result<PaneRead, Error>,
+) -> Result<ReadOutcome, Error> {
+    let start = Instant::now();
     let mut received = 0;
     let mut tail = [0; TAIL_LEN];
-    for chunk in chunks {
-        let chunk = chunk?;
-        received += chunk.len() as u64;
-        if has_marker(&mut tail, &chunk) {
-            return Ok(Some(received));
+    loop {
+        let remaining = within.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Ok(ReadOutcome::TimedOut);
+        }
+        match read(remaining)? {
+            PaneRead::Chunk(bytes) => {
+                received += bytes.len() as u64;
+                if has_marker(&mut tail, &bytes) {
+                    return Ok(ReadOutcome::Arrived(received));
+                }
+            }
+            PaneRead::TimedOut => return Ok(ReadOutcome::TimedOut),
+            PaneRead::Finished => return Ok(ReadOutcome::Ended),
         }
     }
-    Ok(None)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -46,11 +65,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |session| -> Result<_, Box<dyn std::error::Error>> {
             let pane = session.panes()?.pop().ok_or("the session has no pane")?;
             let mut output = pane.stream_output()?;
-            let received = pane
-                .send_line("streamed")
-                .and_then(|()| wait_for_marker(output.by_ref()));
-            Error::after_cleanup(received, output.shutdown())?
-                .ok_or_else(|| "pane output ended before the marker arrived".into())
+            let received = pane.send_line("streamed").and_then(|()| {
+                wait_for_marker(Duration::from_secs(5), |remaining| {
+                    output.next_chunk_timeout(remaining)
+                })
+            });
+            match Error::after_cleanup(received, output.shutdown())? {
+                ReadOutcome::Arrived(bytes) => Ok(bytes),
+                ReadOutcome::Ended => Err("pane output ended before the marker arrived".into()),
+                ReadOutcome::TimedOut => Err("marker did not arrive within five seconds".into()),
+            }
         },
     )?;
 
@@ -63,23 +87,37 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 mod tests {
     use super::*;
 
+    fn read_chunks(mut chunks: impl Iterator<Item = Vec<u8>>) -> ReadOutcome {
+        wait_for_marker(Duration::MAX, |_| {
+            Ok(chunks.next().map_or(PaneRead::Finished, PaneRead::Chunk))
+        })
+        .unwrap()
+    }
+
     #[test]
     fn marker_spans_chunks() {
-        let chunks =
-            [b"before stre".as_slice(), b"a", b"med after"].map(|bytes| Ok(bytes.to_vec()));
-        assert_eq!(wait_for_marker(chunks.into_iter()).unwrap(), Some(21));
+        let chunks = [b"before stre".as_slice(), b"a", b"med after"].map(<[u8]>::to_vec);
+        assert_eq!(read_chunks(chunks.into_iter()), ReadOutcome::Arrived(21));
     }
 
     #[test]
     fn long_output_without_a_marker_ends_at_eof() {
-        let chunks = std::iter::repeat_with(|| Ok(vec![b'x'; 64 * 1024]))
+        let chunks = std::iter::repeat_with(|| vec![b'x'; 64 * 1024])
             .take(64)
-            .chain([Ok(b"streame".to_vec())]);
-        assert_eq!(wait_for_marker(chunks).unwrap(), None);
+            .chain([b"streame".to_vec()]);
+        assert_eq!(read_chunks(chunks), ReadOutcome::Ended);
     }
 
     #[test]
     fn empty_output_ends_at_eof() {
-        assert_eq!(wait_for_marker(std::iter::empty()).unwrap(), None);
+        assert_eq!(read_chunks(std::iter::empty()), ReadOutcome::Ended);
+    }
+
+    #[test]
+    fn a_silent_pane_and_an_expired_budget_both_time_out() {
+        let outcome = wait_for_marker(Duration::from_secs(5), |_| Ok(PaneRead::TimedOut));
+        assert_eq!(outcome.unwrap(), ReadOutcome::TimedOut);
+        let expired = wait_for_marker(Duration::ZERO, |_| panic!("expired budget"));
+        assert_eq!(expired.unwrap(), ReadOutcome::TimedOut);
     }
 }

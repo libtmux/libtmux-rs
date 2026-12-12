@@ -22,8 +22,13 @@ includes the whole chunk containing the marker.
 
 ## Blocking
 
-A read can block while a live pane is silent. Use the Tokio version if
-you need a deadline for that wait.
+`next_chunk_timeout` checks buffered bytes first. Pass `Duration::ZERO`
+to return without waiting for new output. A timeout leaves the stream
+open, so you can refresh a display and read again.
+
+This example gives the whole marker five seconds. Each read gets the
+time left from that budget. A pane writing unrelated text cannot restart
+the wait.
 
 <!-- stream-output-example -->
 
@@ -33,11 +38,13 @@ libtmux = { version = "=0.2.0", default-features = false, features = ["blocking"
 ```
 
 ```rust,no_run
-//! Read a pane's output as it arrives, through a blocking iterator.
+//! Wait up to five seconds for a marker in a pane's output.
 //!
-//! Needs the `control-mode` feature and tmux 3.7 or newer. Reading can block
-//! while a live pane is silent.
+//! Needs the `control-mode` feature and tmux 3.7 or newer.
 
+use std::time::{Duration, Instant};
+
+use libtmux::blocking::control::PaneRead;
 use libtmux::{Error, NewSession, Server};
 
 const MARKER: &[u8] = b"streamed";
@@ -54,19 +61,36 @@ fn has_marker(tail: &mut [u8; TAIL_LEN], chunk: &[u8]) -> bool {
     false
 }
 
+#[derive(Debug, Eq, PartialEq)]
+enum ReadOutcome {
+    Arrived(u64),
+    Ended,
+    TimedOut,
+}
+
 fn wait_for_marker(
-    chunks: impl Iterator<Item = Result<Vec<u8>, Error>>,
-) -> Result<Option<u64>, Error> {
+    within: Duration,
+    mut read: impl FnMut(Duration) -> Result<PaneRead, Error>,
+) -> Result<ReadOutcome, Error> {
+    let start = Instant::now();
     let mut received = 0;
     let mut tail = [0; TAIL_LEN];
-    for chunk in chunks {
-        let chunk = chunk?;
-        received += chunk.len() as u64;
-        if has_marker(&mut tail, &chunk) {
-            return Ok(Some(received));
+    loop {
+        let remaining = within.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Ok(ReadOutcome::TimedOut);
+        }
+        match read(remaining)? {
+            PaneRead::Chunk(bytes) => {
+                received += bytes.len() as u64;
+                if has_marker(&mut tail, &bytes) {
+                    return Ok(ReadOutcome::Arrived(received));
+                }
+            }
+            PaneRead::TimedOut => return Ok(ReadOutcome::TimedOut),
+            PaneRead::Finished => return Ok(ReadOutcome::Ended),
         }
     }
-    Ok(None)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -81,11 +105,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |session| -> Result<_, Box<dyn std::error::Error>> {
             let pane = session.panes()?.pop().ok_or("the session has no pane")?;
             let mut output = pane.stream_output()?;
-            let received = pane
-                .send_line("streamed")
-                .and_then(|()| wait_for_marker(output.by_ref()));
-            Error::after_cleanup(received, output.shutdown())?
-                .ok_or_else(|| "pane output ended before the marker arrived".into())
+            let received = pane.send_line("streamed").and_then(|()| {
+                wait_for_marker(Duration::from_secs(5), |remaining| {
+                    output.next_chunk_timeout(remaining)
+                })
+            });
+            match Error::after_cleanup(received, output.shutdown())? {
+                ReadOutcome::Arrived(bytes) => Ok(bytes),
+                ReadOutcome::Ended => Err("pane output ended before the marker arrived".into()),
+                ReadOutcome::TimedOut => Err("marker did not arrive within five seconds".into()),
+            }
         },
     )?;
 
