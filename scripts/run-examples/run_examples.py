@@ -151,6 +151,14 @@ class Row:
     def needs_word(self, word: str) -> bool:
         return word in self.needs.split()
 
+    def expected_output(self, *, control: bool) -> str | None:
+        """Skip examples that require control, but check watch's fallback."""
+        if control or not self.needs_word("control"):
+            return self.expect
+        if self.key == "libtmux|watch":
+            return "managed control acquisition needs tmux"
+        return None
+
 
 def parse_table(text: str) -> list[Row]:
     """The rows of `text`: `#` comments and blank lines dropped, fields trimmed.
@@ -641,7 +649,8 @@ def main() -> int:
 
         for row in rows:
             print(f"\n=== example {row.crate}/{row.example}")
-            if row.needs_word("control") and not qualified:
+            expected = row.expected_output(control=qualified)
+            if expected is None:
                 print("positive control example requires a daemon ranking at or above tmux 3.7")
                 continue
             out = run_dir / f"{row.crate}.{row.example}.out"
@@ -657,8 +666,8 @@ def main() -> int:
                     print(
                         "\n".join(out.read_text(errors="replace").splitlines()[:5]), file=sys.stderr
                     )
-            elif row.expect and row.expect not in out.read_text(errors="replace"):
-                print(f"did not print {row.expect}", file=sys.stderr)
+            elif expected and expected not in out.read_text(errors="replace"):
+                print(f"did not print {expected}", file=sys.stderr)
                 failures.append(row.key.replace("|", "/"))
             if row.arena_artifact and not arena_probe(row, fixture, challenge):
                 failures.append(f"{row.crate}/{row.example}/arena")

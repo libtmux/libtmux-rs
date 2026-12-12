@@ -5,8 +5,8 @@
 //! that reads it back. Run it with:
 //!
 //! ```console
-//! $ cargo run --example matrix \
-//!     --features plan,control-mode,query
+//! $ cargo run -p libtmux --example matrix \
+//!     --features tokio,plan,control-mode,query
 //! ```
 //!
 //! The `processes` column is counted, not asserted: every tmux the example

@@ -1,7 +1,7 @@
 //! Build a throwaway session, use it, and leave nothing behind.
 //!
 //! ```console
-//! $ cargo run --example scratch
+//! $ cargo run -p libtmux --example scratch --features tokio
 //! ```
 
 use std::time::Duration;

@@ -1,12 +1,16 @@
 //! Report what a tmux server is running.
 //!
 //! ```console
-//! $ cargo run --example inspect
+//! $ cargo build -p libtmux --example inspect --features tokio
 //! ```
 //!
-//! Reads the default server, or the one named by `$TMUX` when run inside a
-//! pane. Changes nothing. Run from a checkout of this repository, `cargo run`
-//! hides both behind the test sandbox; run the built binary to see a real one.
+//! This workspace runs Cargo examples in a sandbox. Run the binary directly
+//! from the workspace root to read the default server or the one named by
+//! `$TMUX` in a pane.
+//!
+//! ```console
+//! $ target/debug/examples/inspect
+//! ```
 
 use libtmux::tokio::{Error, ErrorKind, Server, TmuxText};
 
