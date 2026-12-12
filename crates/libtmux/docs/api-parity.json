@@ -972,7 +972,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "1a8cd2b2686ea9cf52a253e0164fd36a7026d795798dd9c02d346e43f1d80395"
+    "sha256": "ca6c75eab2bd81495aa3d9cced7963e2f0160c66d18550ec0d93ea9f61aa4434"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -2067,8 +2067,18 @@
           "source": "crates/libtmux/src/lib.rs"
         },
         {
+          "attribute": "#[cfg(all(test, any(feature = \"blocking\", feature = \"tokio\")))]",
+          "following": "#[path = \"../tests/support/fixture.rs\"]",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
           "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
           "following": "mod config;",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(all(feature = \"test-support\", any(feature = \"blocking\", feature = \"tokio\")))]",
+          "following": "mod fixture_file;",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
