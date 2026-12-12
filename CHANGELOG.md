@@ -50,6 +50,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Fixed
 
+- `native-api` preserves string literals when it generates blocking methods
+  and examples, including text that looks like `.await` or `///`. (#344)
 - `LIBTMUX_TEST_TMUX` selects the same tmux binary for the test server and
   commands inside its panes, even when `PATH` has another version. (#336)
 
