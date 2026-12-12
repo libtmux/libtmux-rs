@@ -711,7 +711,7 @@ impl fmt::Debug for CommandChain {
 ///
 /// A token holding a byte that is not valid UTF-8 cannot be written to a text
 /// protocol at all, so this reports that rather than corrupting it.
-fn render_control_mode_token(value: &OsStr) -> Option<String> {
+pub(crate) fn render_control_mode_token(value: &OsStr) -> Option<String> {
     let text = value.to_str()?;
     if text.bytes().any(|byte| matches!(byte, 0 | b'\r' | b'\n')) {
         return None;

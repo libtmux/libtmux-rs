@@ -2,8 +2,8 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use crate::{
-    Error, NewSession, PaneId, ServerGeneration, ServerIdentity, SessionId, TmuxVersion, WindowId,
-    framed, parse_number,
+    CaptureOptions, Error, NewSession, OrdinaryGenerationProbe, PaneId, ServerGeneration,
+    ServerIdentity, SessionId, TmuxVersion, WindowId, framed, parse_number,
 };
 
 const KEY_FORMAT: &str = "#{pid} #{start_time} #{pane_id}";
@@ -581,7 +581,7 @@ impl Capture {
     /// Returns [`Error::WrongEndpoint`] before dispatch when the key belongs to
     /// another captured socket path.
     pub fn arguments(socket: &Path, key: &PaneKey) -> Result<Vec<OsString>, Error> {
-        Self::encode(socket, key, false, None)
+        Self::encode(socket, key, false)
     }
 
     /// Encode a generation guard, dead-state observation and pane capture.
@@ -612,69 +612,81 @@ impl Capture {
     /// ```
     #[doc(hidden)]
     pub fn arguments_with_dead(socket: &Path, key: &PaneKey) -> Result<Vec<OsString>, Error> {
-        Self::encode(socket, key, true, None)
+        Self::encode(socket, key, true)
     }
 
-    /// Fold an admitted version into the existing generation guard without another frame.
+    /// Check the daemon before tmux resolves the target. On the original
+    /// daemon, check the pane and version before reading its screen.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a different endpoint, unsupported version or unavailable options.
     #[doc(hidden)]
-    pub fn arguments_with_dead_at_version(
+    pub fn joined_arguments(
         socket: &Path,
         key: &PaneKey,
         version: &TmuxVersion,
-    ) -> Result<Vec<OsString>, Error> {
+        options: CaptureOptions,
+        probe: &OrdinaryGenerationProbe,
+    ) -> Result<Vec<OsString>, crate::driver::Error> {
         version.ensure_supported()?;
-        Self::encode(socket, key, true, Some(version))
+        let version_test = format!("#{{==:#{{version}},{}}}", version.raw());
+        let condition = Self::pane_condition(socket, key, &version_test)?;
+        let read = crate::CommandChain::new(Self::dead_condition(key))
+            .then(options.lower(key.id.as_ref(), version)?)
+            .control_mode_line()
+            .ok_or(Error::FramedRead)?;
+        let refusal = probe.capture_refusal();
+        let guarded = condition
+            .arg(read)
+            .sensitive_arg(&refusal)
+            .control_mode_line()
+            .ok_or(Error::FramedRead)?;
+        let mut arguments = vec!["-N".into(), "-C".into()];
+        key.generation
+            .queue_condition()
+            .sensitive_arg(guarded)
+            .sensitive_arg(refusal)
+            .extend_argv(&mut arguments);
+        Ok(arguments)
     }
 
-    fn encode(
-        socket: &Path,
-        key: &PaneKey,
-        with_dead: bool,
-        version: Option<&TmuxVersion>,
-    ) -> Result<Vec<OsString>, Error> {
+    fn encode(socket: &Path, key: &PaneKey, with_dead: bool) -> Result<Vec<OsString>, Error> {
+        let mut arguments = vec!["-N".into(), "-C".into()];
+        Self::pane_condition(socket, key, &key.generation.queue_predicate())?
+            .arg("")
+            .arg(Self::STALE_BRANCH)
+            .extend_argv(&mut arguments);
+        arguments.push(";".into());
+        if with_dead {
+            Self::dead_condition(key).extend_argv(&mut arguments);
+            arguments.push(";".into());
+        }
+        arguments.extend(["capture-pane", "-p", "-t", key.id.as_ref()].map(OsString::from));
+        Ok(arguments)
+    }
+
+    fn dead_condition(key: &PaneKey) -> crate::Command {
+        crate::Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(key.id.as_ref())
+            .arg("#{pane_dead}")
+            .arg("if-shell -F 1 '' ''")
+            .arg("")
+    }
+
+    fn pane_condition(socket: &Path, key: &PaneKey, check: &str) -> Result<crate::Command, Error> {
         if socket.as_os_str() != key.server.socket_path().as_os_str() {
             return Err(Error::WrongEndpoint);
         }
         let pane = key.id.to_string();
-        let pid = key.generation.pid();
-        let started = key.generation.unix_start_time();
-        let mut predicate = format!(
-            "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{==:#{{start_time}},{started}}}}}}}"
-        );
-        if let Some(version) = version {
-            predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", version.raw());
-        }
-        let mut arguments: Vec<_> = [
-            "-N",
-            "-C",
-            "if-shell",
-            "-F",
-            "-t",
-            &pane,
-            &predicate,
-            "",
-            Self::STALE_BRANCH,
-            ";",
-        ]
-        .map(OsString::from)
-        .into();
-        if with_dead {
-            arguments.extend(
-                [
-                    "if-shell",
-                    "-F",
-                    "-t",
-                    &pane,
-                    "#{pane_dead}",
-                    "if-shell -F 1 '' ''",
-                    "",
-                    ";",
-                ]
-                .map(OsString::from),
-            );
-        }
-        arguments.extend(["capture-pane", "-p", "-t", &pane].map(OsString::from));
-        Ok(arguments)
+        let predicate = format!("#{{&&:#{{==:#{{pane_id}},{pane}}},{check}}}");
+        Ok(crate::Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(pane)
+            .arg(predicate))
     }
 
     fn after_guard(status: Option<i32>, stdout: &[u8]) -> Result<(u64, framed::Frames<'_>), Error> {
@@ -706,12 +718,26 @@ impl Capture {
         status: Option<i32>,
         stdout: &[u8],
     ) -> Result<(bool, Vec<u8>), Error> {
-        let (previous, frames) = Self::after_guard(status, stdout)?;
-        let (condition, frames) = frames.take(Some(previous))?;
+        let (condition, frames) = Self::condition_frame(status, stdout)?;
         if !condition.success_bytes()?.is_empty() {
             return Err(Error::FramedRead);
         }
-        let (candidate, frames) = frames.take(Some(condition.number))?;
+        Self::after_condition(condition.number, frames)
+    }
+
+    pub(crate) fn condition_frame(
+        status: Option<i32>,
+        stdout: &[u8],
+    ) -> Result<(framed::Block<'_>, framed::Frames<'_>), Error> {
+        let (previous, frames) = Self::after_guard(status, stdout)?;
+        frames.take(Some(previous))
+    }
+
+    pub(crate) fn after_condition(
+        previous: u64,
+        frames: framed::Frames<'_>,
+    ) -> Result<(bool, Vec<u8>), Error> {
+        let (candidate, frames) = frames.take(Some(previous))?;
         let (dead, capture, rest) = if candidate.success_bytes()?.is_empty() {
             let (capture, rest) = frames.take(Some(candidate.number))?;
             (true, capture, rest)
@@ -879,27 +905,136 @@ mod tests {
             .map(OsString::from),
         );
         let version = TmuxVersion::parse_output(b"tmux 3.3a\n").unwrap();
-        let guarded =
-            Capture::arguments_with_dead_at_version(socket, receipt.pane(), &version).unwrap();
-        assert_eq!(guarded.len(), arguments.len());
-        assert_eq!(guarded[..6], arguments[..6]);
-        assert_eq!(guarded[7..], arguments[7..]);
+        let probe = OrdinaryGenerationProbe::new(crate::CreationNonce::from_bytes([0x42; 16]));
+        let joined = |version| {
+            Capture::joined_arguments(
+                socket,
+                receipt.pane(),
+                version,
+                CaptureOptions::history().join_wrapped(),
+                &probe,
+            )
+        };
+        let guarded = joined(&version).unwrap();
+        assert_eq!(guarded[..4], ["-N", "-C", "if-shell", "-F"]);
         assert_eq!(
-            guarded[6],
-            OsString::from(format!(
-                "#{{&&:{},#{{==:#{{version}},3.3a}}}}",
-                arguments[6].to_str().unwrap()
-            )),
+            guarded[4],
+            OsString::from(receipt.generation().queue_predicate())
         );
+        let branch = guarded[5].to_str().unwrap();
+        assert!(branch.contains("#{==:#{version},3.3a}"));
+        assert!(branch.contains("capture-pane -p -t %7"));
+        assert!(branch.contains("-J"));
+        assert_eq!(guarded[6], OsString::from(probe.capture_refusal()));
         let unsupported = TmuxVersion::parse_output(b"tmux 3.2a\n").unwrap();
-        let error = Capture::arguments_with_dead_at_version(socket, receipt.pane(), &unsupported)
-            .unwrap_err();
-        assert_eq!(error.effect(), crate::Effect::NotSubmitted);
-        assert!(matches!(error, Error::Version(_)));
+        assert!(joined(&unsupported).is_err());
         assert!(matches!(
             Capture::arguments_with_dead(Path::new("/another/socket"), receipt.pane()),
             Err(Error::WrongEndpoint),
         ));
+    }
+
+    #[test]
+    fn joined_capture_requires_a_complete_refusal_in_the_right_frame() {
+        use crate::driver::Error as DriverError;
+        use crate::{CreationNonce, Reply};
+
+        let expected = ServerGeneration::from_raw(123, 456);
+        let probe = OrdinaryGenerationProbe::new(CreationNonce::from_bytes([0x42; 16]));
+        let decode = |bytes, status, diagnostic_len, late| {
+            Reply::new(status, bytes, diagnostic_len, late).joined_capture(expected, &probe)
+        };
+        let report = b"libtmux-generation:42424242424242424242424242424242:123,789\n";
+        let refusal = |body: &[u8], success, tail: &[u8]| {
+            [frame(2, b"", true), frame(3, body, success), tail.to_vec()].concat()
+        };
+        let clean = refusal(report, true, b"%exit\n");
+        let same = b"libtmux-generation:42424242424242424242424242424242:123,456\n";
+        let after_pane = |body| [frame(1, b"", true), refusal(body, true, b"%exit\n")].concat();
+        assert!(
+            decode(after_pane(same), Some(0), 0, false)
+                .unwrap_err()
+                .is_object_gone()
+        );
+        assert!(matches!(
+            decode(clean.clone(), Some(0), 0, false),
+            Err(DriverError::ServerGenerationChanged { expected: old, found })
+                if old == expected && found == ServerGeneration::from_raw(123, 789)
+        ));
+        for dead in [false, true] {
+            let bytes = [frame(1, b"", true), dead_capture(dead, report, b"")].concat();
+            assert!(decode(bytes.clone(), Some(0), 0, true).is_err());
+            assert_eq!(
+                decode(bytes, Some(0), 0, false).unwrap(),
+                (dead, report.to_vec())
+            );
+        }
+        for (bytes, status, diagnostic_len, late) in [
+            (clean.clone(), Some(0), 0, true),
+            (clean.clone(), Some(0), 1, false),
+            (clean.clone(), None, 0, false),
+            (clean, Some(1), 0, false),
+            (refusal(same, true, b"%exit\n"), Some(0), 0, false),
+            (after_pane(report), Some(0), 0, false),
+            (after_pane(same), Some(0), 1, false),
+            (after_pane(same), Some(0), 0, true),
+            (
+                refusal(
+                    b"libtmux-generation:42424242424242424242424242424242:0,789\n",
+                    true,
+                    b"%exit\n",
+                ),
+                Some(0),
+                0,
+                false,
+            ),
+            (
+                [
+                    frame(2, b"", false),
+                    frame(3, report, true),
+                    b"%exit\n".to_vec(),
+                ]
+                .concat(),
+                Some(0),
+                0,
+                false,
+            ),
+            (
+                [
+                    frame(2, b"", true),
+                    frame(2, report, true),
+                    b"%exit\n".to_vec(),
+                ]
+                .concat(),
+                Some(0),
+                0,
+                false,
+            ),
+            (refusal(report, false, b"%exit\n"), Some(0), 0, false),
+            (refusal(report, true, b""), Some(0), 0, false),
+            (
+                refusal(report, true, b"%begin 1 4 0\n%end 1 4 0\n%exit\n"),
+                Some(0),
+                0,
+                false,
+            ),
+            (
+                refusal(b"libtmux-generation:other:123,789\n", true, b"%exit\n"),
+                Some(0),
+                0,
+                false,
+            ),
+            (
+                refusal(&[report.as_slice(), report].concat(), true, b"%exit\n"),
+                Some(0),
+                0,
+                false,
+            ),
+        ] {
+            let error = decode(bytes, status, diagnostic_len, late).unwrap_err();
+            assert!(!error.is_object_gone(), "{error:?}");
+            assert!(!format!("{error} {error:?}").contains("libtmux-generation"));
+        }
     }
 
     #[test]
