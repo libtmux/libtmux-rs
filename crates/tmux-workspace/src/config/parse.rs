@@ -175,9 +175,7 @@ impl Workspace {
             ));
         }
 
-        // tmuxp refuses a document missing `windows`; a null one would crash
-        // its builder the same way, so both are refused here too. An empty
-        // list is a list, so it keeps the window tmux made, as tmuxp does.
+        // An explicit empty list keeps the window tmux creates with the session.
         let windows = match &document["windows"] {
             Yaml::Array(entries) => entries
                 .iter()

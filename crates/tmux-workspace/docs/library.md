@@ -134,9 +134,16 @@ windows:
 
 ## Reading a tmuxp file
 
-A file written for tmuxp builds the session tmuxp would build, including
-where tmuxp's behaviour is surprising:
+`Workspace::from_yaml` requires a `windows` list. Each entry must be a
+mapping. Use `windows: []` to keep the initial window that tmux creates,
+or `windows: [{}]` to configure one window with the workspace defaults.
 
+- Omit `panes`, set it to `null` or use `panes: []` for one blank pane.
+  The pane inherits the workspace and window `shell_command_before`.
+- Both `shell_command` and `shell_command_before` accept a string, a mapping
+  such as `{cmd: make, enter: false}`, or a list of either. Put the mapping
+  under the command key. A bare `cmd` on a pane is ignored by
+  [`Workspace::from_yaml`] and rejected by [`Workspace::from_yaml_strict`].
 - A lone `pane`, `blank` or empty `-` is a pane with no command. Among other
   commands the word is typed.
 - Commands are typed after a space, which keeps them out of history in a
@@ -199,9 +206,8 @@ any other unrecognized key instead, unless it starts with `x-`, which is the
 `tmux-workspace` command's own policy. `cargo run --example strict` reads one
 document both ways.
 
-The `tmux-workspace` command has its own parser and builder but reads a
-document the same way, tmuxp's; the last section of
-[its reference](crate::command) lists where it differs.
+The [`tmux-workspace` command](crate::command) requires at least one
+window. Use `windows: [{}]` for a file that works in both entry points.
 
 ## Install
 
