@@ -6,9 +6,10 @@ use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{tool, tool_router};
 
 use crate::{
-    ChannelArgs, ChannelSignal, CreateSessionArgs, Killed, Layout, PaneArgs, PaneChanged, PaneView,
+    ChannelSignal, CreateSessionArgs, Killed, Layout, PaneArgs, PaneChanged, PaneView,
     PasteTextArgs, Pasted, ResizePaneArgs, SelectLayoutArgs, SelectPaneArgs, SelectWindowArgs,
-    SendKeysArgs, Sent, SessionArgs, SessionView, Size, TmuxTools, WindowArgs, Windows,
+    SendKeysArgs, Sent, SessionArgs, SessionView, SignalChannelArgs, Size, TmuxTools, WindowArgs,
+    Windows,
 };
 
 use super::error::{EffectBoundary, ToolError, bad_input, tmux_error, vanished};
@@ -760,13 +761,12 @@ impl TmuxTools {
                        clears that latch.",
         title = "Signal Channel",
         meta = crate::capability_meta!(Manage, None, [Change], [TmuxMetadata], true, true, {
-            "channel" => [TmuxState],
-            "seconds" => [None]
+            "channel" => [TmuxState]
         })
     )]
     pub async fn signal_channel(
         &self,
-        Parameters(ChannelArgs { channel, .. }): Parameters<ChannelArgs>,
+        Parameters(SignalChannelArgs { channel }): Parameters<SignalChannelArgs>,
     ) -> Result<Json<ChannelSignal>, ToolError> {
         self.server
             .signal_channel(&channel)
