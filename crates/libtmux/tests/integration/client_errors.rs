@@ -42,12 +42,39 @@ fn blocking_distinguishes_an_absent_daemon_from_a_failed_query()
     Ok(())
 }
 
+#[cfg(all(feature = "blocking", feature = "test-support"))]
+#[test]
+fn blocking_buffer_distinguishes_an_absent_daemon_from_an_unknown_name() {
+    let guard = libtmux::blocking::test::TestServer::new().unwrap();
+    let other =
+        libtmux::blocking::Server::at(guard.socket_path().with_file_name("absent")).unwrap();
+    let name = b"absent\n\xff";
+    assert_eq!(guard.server().buffer(name).unwrap(), None);
+    let error = other.buffer(name).unwrap_err();
+    assert_eq!(error.kind(), libtmux::ErrorKind::ServerGone);
+    other.shutdown().unwrap();
+    guard.shutdown().unwrap();
+}
+
 #[cfg(all(feature = "tokio", feature = "test-support"))]
 #[tokio::test]
 async fn tokio_distinguishes_an_absent_daemon_from_a_failed_query()
 -> Result<(), Box<dyn std::error::Error>> {
     daemon_endpoints!(tokio.await);
     Ok(())
+}
+
+#[cfg(all(feature = "tokio", feature = "test-support"))]
+#[tokio::test]
+async fn tokio_buffer_distinguishes_an_absent_daemon_from_an_unknown_name() {
+    let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
+    let other = libtmux::tokio::Server::at(guard.socket_path().with_file_name("absent")).unwrap();
+    let name = b"absent\n\xff";
+    assert_eq!(guard.server().buffer(name).await.unwrap(), None);
+    let error = other.buffer(name).await.unwrap_err();
+    assert_eq!(error.kind(), libtmux::ErrorKind::ServerGone);
+    other.shutdown().await.unwrap();
+    guard.shutdown().await.unwrap();
 }
 
 #[cfg(all(feature = "blocking", feature = "test-support"))]
