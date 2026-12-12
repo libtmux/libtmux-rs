@@ -13,8 +13,7 @@ struct Listing {
 
 impl Listing {
     fn new() -> Self {
-        std::fs::create_dir_all("/tmp/libtmux-rs-test").unwrap();
-        let namespace = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let namespace = crate::fixture::directory().unwrap();
         let physical = namespace.path().join("physical");
         std::fs::create_dir(&physical).unwrap();
         #[cfg(unix)]

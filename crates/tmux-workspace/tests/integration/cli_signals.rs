@@ -32,7 +32,7 @@ async fn interrupted_mutation_reports_unknown_unacknowledged_effects() {
         let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
         let keeper = guard.session("mutation-keeper").await.unwrap();
         let initial = topology(&keeper).await;
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = crate::fixture::directory().unwrap();
         for name in ["first", "second"] {
             std::fs::write(
                 directory.path().join(format!("{name}.json")),
@@ -256,7 +256,7 @@ async fn check_signal(signal: Signal, append: bool, mode: &str) {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("signal-keeper").await.unwrap();
     let initial = topology(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = crate::fixture::directory().unwrap();
     let tmux_path = support::tmux_path(directory.path(), guard.server().tmux_executable());
     std::fs::write(directory.path().join("ready.sh"),
         "printf '%s\\n' \"$$\" > parent.pid\nsleep 30 &\nprintf '%s %s\\n' \"$$\" \"$!\" > ready.tmp\nmv ready.tmp ready.pid\nwait\n").unwrap();

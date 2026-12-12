@@ -13,9 +13,7 @@ use support::{args, bare_tools, json, prompt_ready};
 
 #[tokio::test]
 async fn pre_cancelled_capability_discovery_reports_cancellation_before_native_work() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory =
-        tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("an owned fixture directory");
+    let directory = crate::fixture::directory().expect("an owned fixture directory");
     let server = libtmux::tokio::Server::builder()
         .socket_path(directory.path().join("s"))
         .tmux_executable(directory.path().join("absent-tmux"))

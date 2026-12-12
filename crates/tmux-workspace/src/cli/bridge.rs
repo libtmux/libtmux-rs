@@ -36,6 +36,10 @@ pub(super) async fn build(
 }
 
 #[cfg(test)]
+#[path = "../../tests/support/fixture.rs"]
+mod fixture;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
@@ -140,7 +144,7 @@ mod tests {
             .stdout_lossy()
             .trim()
             .to_owned();
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = fixture::directory().unwrap();
         let alias = directory.path().join("socket,alias");
         let config = directory.path().join("workspace.json");
         let imported = directory.path().join("imported");

@@ -2,6 +2,9 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::collections::BTreeSet;
 
 use libtmux::tokio::test::TestServer;
@@ -797,9 +800,7 @@ fn the_instructions_match_their_reviewed_snapshot() {
 
 #[tokio::test]
 async fn daemon_capability_tool_reports_a_cold_endpoint_without_starting_a_daemon() {
-    std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory =
-        tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("an owned fixture directory");
+    let directory = fixture::directory().expect("an owned fixture directory");
     let socket = directory.path().join("s");
     let cold = libtmux::tokio::Server::builder()
         .socket_path(&socket)

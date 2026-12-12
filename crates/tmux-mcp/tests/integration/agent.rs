@@ -36,7 +36,7 @@ struct RawServerFiles {
 }
 
 struct LoggedTmux {
-    directory: PathBuf,
+    directory: tempfile::TempDir,
     executable: PathBuf,
     log: PathBuf,
 }
@@ -117,15 +117,9 @@ impl LoggedTmux {
             .expect("default server config")
             .resolved_tmux_executable()
             .expect("configured tmux resolves");
-        let mut nonce = [0_u8; 8];
-        getrandom::fill(&mut nonce).expect("fixture nonce");
-        let directory = PathBuf::from("/tmp/libtmux-rs-test")
-            .join(format!("logged-{}", u64::from_ne_bytes(nonce)));
-        std::fs::create_dir(&directory).expect("private fixture directory");
-        std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
-            .expect("private fixture permissions");
-        let executable = directory.join("tmux");
-        let log = directory.join("argv.log");
+        let directory = crate::fixture::directory().expect("private logging directory");
+        let executable = directory.path().join("tmux");
+        let log = directory.path().join("argv.log");
         let script = format!(
             "#!/bin/sh\n\
              barrier_root={}\n\
@@ -143,7 +137,7 @@ impl LoggedTmux {
              done\n\
              printf '%s\\n' \"$*\" >> {}\n\
              exec {} \"$@\"\n",
-            shell_quote(directory.as_os_str()),
+            shell_quote(directory.path().as_os_str()),
             shell_quote(log.as_os_str()),
             shell_quote(actual.as_os_str()),
         );
@@ -161,9 +155,9 @@ impl LoggedTmux {
     }
 
     fn hold_next(&self, command: &str) -> DispatchBarrier {
-        let armed = self.directory.join(format!("hold-{command}"));
-        let held = self.directory.join(format!("held-{command}"));
-        let release = self.directory.join(format!("release-{command}"));
+        let armed = self.directory.path().join(format!("hold-{command}"));
+        let held = self.directory.path().join(format!("held-{command}"));
+        let release = self.directory.path().join(format!("release-{command}"));
         std::fs::write(armed, []).expect("the next selected dispatch is held");
         DispatchBarrier {
             held,
@@ -185,14 +179,6 @@ impl LoggedTmux {
                     .any(|argument| argument == command)
             })
             .count()
-    }
-}
-
-impl Drop for LoggedTmux {
-    fn drop(&mut self) {
-        drop(std::fs::remove_file(&self.log));
-        drop(std::fs::remove_file(&self.executable));
-        drop(std::fs::remove_dir(&self.directory));
     }
 }
 

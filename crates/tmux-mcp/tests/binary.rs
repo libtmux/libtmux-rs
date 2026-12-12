@@ -2,8 +2,11 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::io::{BufRead as _, BufReader, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Output, Stdio};
 
@@ -14,49 +17,25 @@ const BIN: &str = env!("CARGO_BIN_EXE_tmux-mcp");
 
 /// A directory of the process's own for `TMUX_TMPDIR`, so a start that names
 /// no socket reaches a private default socket and never the tester's.
-struct PrivateRoot(PathBuf);
-
-impl PrivateRoot {
-    fn new() -> Self {
-        let mut nonce = [0; 16];
-        getrandom::fill(&mut nonce).expect("fixture entropy");
-        let root = PathBuf::from("/tmp/libtmux-rs-test").join(format!(
-            "mcp-private-{}-{:032x}",
-            std::process::id(),
-            u128::from_ne_bytes(nonce)
-        ));
-        std::fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture parent");
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&root)
-            .expect("fresh private root");
-        std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700))
-            .expect("private root permissions");
-        Self(root)
-    }
-}
-
-impl Drop for PrivateRoot {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+fn private_root() -> tempfile::TempDir {
+    fixture::directory().expect("fresh private root")
 }
 
 #[test]
 fn cli_sandbox_roots_are_fresh_and_owner_only() {
-    let first = PrivateRoot::new();
-    let second = PrivateRoot::new();
-    assert_ne!(first.0, second.0);
+    let first = private_root();
+    let second = private_root();
+    assert_ne!(first.path(), second.path());
     for root in [&first, &second] {
         assert_eq!(
-            std::fs::metadata(&root.0).unwrap().permissions().mode() & 0o7777,
+            std::fs::metadata(root.path()).unwrap().permissions().mode() & 0o7777,
             0o700
         );
     }
 }
 
 struct Process {
-    _root: PrivateRoot,
+    _root: tempfile::TempDir,
     child: Child,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
@@ -66,7 +45,7 @@ struct Process {
 
 impl Process {
     fn start(args: &[&str], environment: &[(&str, &str)]) -> Self {
-        let root = PrivateRoot::new();
+        let root = private_root();
         let mut command = base_command(&root);
         command.args(args);
         for (name, value) in environment {
@@ -293,40 +272,20 @@ fn a_pane_environment_is_refused_and_no_value_is_printed() {
 
 #[test]
 fn cli_sandbox_rejects_missing_mismatched_and_nonprivate_markers() {
-    let private = PrivateRoot::new();
-    let other = PrivateRoot::new();
-    let public = PrivateRoot::new();
+    let private = private_root();
+    let other = private_root();
+    let public = private_root();
     for root in [&private, &other] {
-        std::fs::set_permissions(&root.0, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     }
-    std::fs::set_permissions(&public.0, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::set_permissions(public.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
     for (marker, directory, legacy, valid) in [
-        (
-            Some(private.0.as_path()),
-            Some(private.0.as_path()),
-            false,
-            true,
-        ),
-        (None, Some(private.0.as_path()), false, false),
-        (Some(private.0.as_path()), None, false, false),
-        (
-            Some(private.0.as_path()),
-            Some(other.0.as_path()),
-            false,
-            false,
-        ),
-        (
-            Some(public.0.as_path()),
-            Some(public.0.as_path()),
-            false,
-            false,
-        ),
-        (
-            Some(private.0.as_path()),
-            Some(private.0.as_path()),
-            true,
-            false,
-        ),
+        (Some(private.path()), Some(private.path()), false, true),
+        (None, Some(private.path()), false, false),
+        (Some(private.path()), None, false, false),
+        (Some(private.path()), Some(other.path()), false, false),
+        (Some(public.path()), Some(public.path()), false, false),
+        (Some(private.path()), Some(private.path()), true, false),
     ] {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command
@@ -359,9 +318,9 @@ fn cli_sandbox_rejects_missing_mismatched_and_nonprivate_markers() {
 
 #[test]
 fn cli_sandbox_rejects_a_child_directory_override_without_its_marker() {
-    let root = PrivateRoot::new();
+    let root = private_root();
     let result = std::panic::catch_unwind(|| {
-        Process::start(&[], &[("TMUX_TMPDIR", root.0.to_str().unwrap())])
+        Process::start(&[], &[("TMUX_TMPDIR", root.path().to_str().unwrap())])
     });
     if let Ok(process) = result {
         process.finish();
@@ -369,19 +328,22 @@ fn cli_sandbox_rejects_a_child_directory_override_without_its_marker() {
     }
 }
 
-fn executable_path(root: &PrivateRoot, executable: &Path) -> std::ffi::OsString {
-    std::os::unix::fs::symlink(executable, root.0.join("tmux")).expect("fixture executable alias");
-    std::env::join_paths(std::iter::once(root.0.clone()).chain(std::env::split_paths(
-        &std::env::var_os("PATH").unwrap_or_default(),
-    )))
+fn executable_path(root: &tempfile::TempDir, executable: &Path) -> std::ffi::OsString {
+    std::os::unix::fs::symlink(executable, root.path().join("tmux"))
+        .expect("fixture executable alias");
+    std::env::join_paths(
+        std::iter::once(root.path().to_path_buf()).chain(std::env::split_paths(
+            &std::env::var_os("PATH").unwrap_or_default(),
+        )),
+    )
     .expect("fixture executable search path")
 }
 
 #[test]
 fn cli_sandbox_pins_a_custom_executable_for_the_program_and_children() {
-    let root = PrivateRoot::new();
-    let wrapper = root.0.join("custom-tmux");
-    let trace = root.0.join("calls");
+    let root = private_root();
+    let wrapper = root.path().join("custom-tmux");
+    let trace = root.path().join("calls");
     libtmux::tokio::test::install_executable(
         &wrapper,
         "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MCP_TMUX_TRACE\"\nexec \"$MCP_REAL_TMUX\" \"$@\"\n",
@@ -409,7 +371,7 @@ fn cli_sandbox_pins_a_custom_executable_for_the_program_and_children() {
 
 #[test]
 fn cli_sandbox_treats_blank_test_executables_as_unset() {
-    let root = PrivateRoot::new();
+    let root = private_root();
     let path = executable_path(&root, &test_tmux());
     for value in ["", " \t\n"] {
         let output = Command::new(std::env::current_exe().unwrap())
@@ -425,7 +387,7 @@ fn cli_sandbox_treats_blank_test_executables_as_unset() {
     }
 }
 
-fn base_command(root: &PrivateRoot) -> Command {
+fn base_command(root: &tempfile::TempDir) -> Command {
     require_sandbox();
     let path = executable_path(root, &test_tmux());
     let mut command = Command::new(BIN);
@@ -438,8 +400,8 @@ fn base_command(root: &PrivateRoot) -> Command {
         .env_remove("LIBTMUX_EXCLUDE_TOOLS")
         .env_remove("LIBTMUX_TMUX_CONFIG")
         .env_remove("LIBTMUX_ENVIRONMENT_VALUES")
-        .env("TMUX_TMPDIR", &root.0)
-        .env("LIBTMUX_TEST_SANDBOX", &root.0)
+        .env("TMUX_TMPDIR", root.path())
+        .env("LIBTMUX_TEST_SANDBOX", root.path())
         .env("PATH", path)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -448,7 +410,7 @@ fn base_command(root: &PrivateRoot) -> Command {
 }
 
 fn failed_start(environment: &[(&str, &str)]) -> Output {
-    let root = PrivateRoot::new();
+    let root = private_root();
     let mut command = base_command(&root);
     for (name, value) in environment {
         command.env(name, value);
@@ -791,16 +753,21 @@ fn capability_report(process: &mut Process) -> Value {
 
 #[test]
 fn default_startup_passes_tmux_no_socket_and_starts_no_daemon() {
-    let root = PrivateRoot::new();
-    let canonical = root.0.canonicalize().expect("fixture root resolves");
-    let uid = std::fs::metadata(&root.0).expect("fixture metadata").uid();
+    let root = private_root();
+    let canonical = root.path().canonicalize().expect("fixture root resolves");
+    let uid = std::fs::metadata(root.path())
+        .expect("fixture metadata")
+        .uid();
     let mut process = Process::start(
         &[],
         &[
-            ("TMUX_TMPDIR", root.0.to_str().expect("UTF-8 fixture path")),
+            (
+                "TMUX_TMPDIR",
+                root.path().to_str().expect("UTF-8 fixture path"),
+            ),
             (
                 "LIBTMUX_TEST_SANDBOX",
-                root.0.to_str().expect("UTF-8 fixture path"),
+                root.path().to_str().expect("UTF-8 fixture path"),
             ),
         ],
     );
@@ -829,7 +796,7 @@ fn default_startup_passes_tmux_no_socket_and_starts_no_daemon() {
     process.finish();
     // tmux makes the socket directory for any client, so only a socket in it
     // shows a daemon.
-    let started = std::fs::read_dir(root.0.join(format!("tmux-{uid}")))
+    let started = std::fs::read_dir(root.path().join(format!("tmux-{uid}")))
         .is_ok_and(|mut entries| entries.next().is_some());
     assert!(!started, "the process started a daemon of its own");
 }
@@ -837,7 +804,7 @@ fn default_startup_passes_tmux_no_socket_and_starts_no_daemon() {
 /// Start a daemon on a socket name in a private root, the way a user's own
 /// would be, and keep it findable by a bare `tmux -L`.
 struct NamedDaemon {
-    root: PrivateRoot,
+    root: tempfile::TempDir,
     executable: PathBuf,
     name: &'static str,
 }
@@ -846,7 +813,7 @@ impl NamedDaemon {
     fn start(name: &'static str, session: &str) -> Self {
         require_sandbox();
         let daemon = Self {
-            root: PrivateRoot::new(),
+            root: private_root(),
             executable: test_tmux(),
             name,
         };
@@ -862,8 +829,8 @@ impl NamedDaemon {
         let mut command = Command::new(&self.executable);
         clear_server_variables(&mut command);
         command
-            .env("TMUX_TMPDIR", &self.root.0)
-            .env("LIBTMUX_TEST_SANDBOX", &self.root.0)
+            .env("TMUX_TMPDIR", self.root.path())
+            .env("LIBTMUX_TEST_SANDBOX", self.root.path())
             .args(["-f", "/dev/null", "-L", self.name])
             .args(arguments)
             .stdin(Stdio::null())
@@ -874,7 +841,7 @@ impl NamedDaemon {
     }
 
     fn root(&self) -> &str {
-        self.root.0.to_str().expect("UTF-8 fixture path")
+        self.root.path().to_str().expect("UTF-8 fixture path")
     }
 }
 
@@ -893,7 +860,7 @@ impl Drop for NamedDaemon {
 #[test]
 fn cli_sandbox_named_stop_refuses_a_changed_directory_mode() {
     let daemon = NamedDaemon::start("guarded-stop", "keeper");
-    let root = daemon.root.0.clone();
+    let root = daemon.root.path().to_path_buf();
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
     let refused = std::panic::catch_unwind(|| daemon.tmux(&["kill-server"]).status());
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();

@@ -3,6 +3,10 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 #[cfg(feature = "cli")]
+#[path = "../support/fixture.rs"]
+mod fixture;
+
+#[cfg(feature = "cli")]
 #[path = "../support/mod.rs"]
 mod support;
 
