@@ -6,6 +6,7 @@ import os
 import signal
 import socket
 import stat
+import subprocess
 import sys
 from pathlib import Path
 
@@ -78,6 +79,18 @@ def test_plain_and_fixture_clients_use_the_selected_executable(tmp_path: Path) -
         "assert [subprocess.check_output([cmd, '-V']) for cmd in commands] == [b'pinned PATH version\\n'] * 2"
     )
     assert run(tmp_path, code, PATH=str(tmp_path), LIBTMUX_TEST_TMUX=str(pin)) == 0
+
+
+def test_selected_binary_passes_its_path_to_pane_commands(tmp_path: Path) -> None:
+    """Stand in for the server with Python and look up tmux as a pane would."""
+    (tmp_path / "tmux").symlink_to("/bin/sh")
+    pin = tmp_path / "chosen tmux"
+    pin.symlink_to(PYTHON)
+    environ = {"PATH": str(tmp_path), "LIBTMUX_TEST_TMUX": str(pin)}
+    sandbox_runner.use_selected_tmux(environ, tmp_path)
+    command = [environ["LIBTMUX_TEST_TMUX"], "-c", "import shutil; print(shutil.which('tmux'))"]
+    found = subprocess.check_output(command, env=environ, text=True).strip()
+    assert pin.samefile(found)
 
 
 def test_an_unavailable_pin_does_not_select_tmux_from_path(tmp_path: Path) -> None:
