@@ -39,6 +39,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   and `libtmux_tokio::X` with `libtmux::tokio::X`. The
   [migration guide](crates/libtmux/docs/migration.md#move-from-020-to-one-application-crate)
   lists each dependency, import and signature change with its code.
+- The MCP wait tests now check live output only after tmux has captured
+  the initial screen. A slow reader could make these tests fail. (#341)
 - The release order is `libtmux-macros`, `libtmux-core`, `libtmux`,
   `tmux-workspace`, then `tmux-mcp`. It has two fewer steps than before.
 - The repository README and the `libtmux` README show one install,
