@@ -576,9 +576,18 @@ system decided when to stop, by killing the process. `OutputLimits` bounds the
 read where the allocation happens, by taking `limit + 1` bytes and failing if
 the extra one arrives.
 
-A read over the limit fails instead of truncating. A truncated tmux listing
-decodes cleanly and reports fewer panes than exist, and nothing downstream can
-tell. A caller who wants less asks tmux for less.
+A read over the limit fails. Cutting a listing between complete rows would
+silently omit panes. Cutting it inside a field leaves an incomplete row,
+which the decoder rejects.
+
+tmux can also stop writing a row on its own. In tmux 3.8, format expansion
+has a [100 ms limit][format-limit]. Delaying `pane_current_command` by
+130 ms in a local build made `list-panes` exit successfully with a partial
+row. `Window::panes` returned `Error::DecodeListing` at `pane_current_path`,
+the next field. The reported field tells you where decoding stopped. A
+slow lookup can be earlier in the row.
+
+[format-limit]: https://github.com/tmux/tmux/blob/7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53/format.c#L4750-L4767
 
 The default is 32 MiB of stdout and 1 MiB of stderr, high enough that only
 runaway output reaches it, and the error names the limit when it does. A budget
