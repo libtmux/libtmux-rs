@@ -52,22 +52,6 @@
 //! # }
 //! ```
 //!
-//! Local matching is synchronous, ordered, and never performs tmux I/O or
-//! native pushdown. Text predicates require strict candidate UTF-8, so every
-//! text predicate returns false for invalid bytes, including `not_in([])`;
-//! an outer [`FilterExpr::not`] may invert that result. Relations inspect only
-//! already-hydrated candidate data: empty to-many data makes `any` false and
-//! `all` and `none` true, while absent to-one data makes `is` false.
-//!
-//! The optional `derive` and `serde` features are independent. Serde uses the
-//! closed version 1 grammar, whose membership values are arrays even though
-//! Rust authoring accepts any `IntoIterator`. Decoding accepts at most 64
-//! expression levels, 4,096 expression nodes, and 4,096 membership values.
-//! Regex operators use Rust syntax and reject Python-only look-around and
-//! backreferences with source-less, value-free errors. Dynamic
-//! `field__operator` parsing and remote pushdown belong to later ingress and
-//! execution layers.
-//!
 //! Scalar field handles expose only operators valid for their field type. A
 //! boolean field rejects string equality and membership:
 //!
@@ -1075,6 +1059,9 @@ pub trait Filterable: Sized {
 /// Expressions have ordered structural equality after adjacent `and` and
 /// `or` nodes are flattened. Their debug representation includes structure
 /// and stable schema names, but never literal values or lengths.
+///
+/// With `serde`, decoding accepts at most 64 expression levels, 4,096
+/// expression nodes, and 4,096 membership values.
 ///
 /// # Examples
 ///
