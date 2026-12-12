@@ -8,6 +8,45 @@ use libtmux_core::options::{
 use libtmux_core::{OptionScope as PlacementScope, TmuxText, since};
 
 #[test]
+fn window_hooks_resolve_at_window_scope() {
+    use libtmux_core::options::names;
+
+    for name in [
+        names::WINDOW_LAYOUT_CHANGED,
+        names::WINDOW_PANE_CHANGED,
+        names::WINDOW_RENAMED,
+        names::WINDOW_RESIZED,
+    ] {
+        let schema = option_schema(name).unwrap();
+        assert!(schema.is_hook());
+        assert_eq!(schema.scopes(), &[OptionScope::Window], "{name}");
+    }
+}
+
+#[test]
+fn hook_catalogue_lists_the_3_8a_declarations_in_order() {
+    use libtmux_core::options::{OptionSchema, hook_schemas};
+
+    let names: Vec<_> = hook_schemas().map(OptionSchema::name).collect();
+    assert_eq!(names.len(), 89);
+    assert!(names.windows(2).all(|pair| pair[0] < pair[1]));
+    for name in [
+        "window-renamed",
+        "after-swap-window",
+        "pane-command-finished",
+    ] {
+        assert!(names.contains(&name), "{name}");
+    }
+    assert!(!names.contains(&"after-"));
+    assert!(!names.contains(&"after-queue"));
+    assert!(option_schema("after-queue").unwrap().is_hook());
+    assert!(option_schema("after-new-window[2]").unwrap().is_hook());
+    let command = option_schema("default-client-command").unwrap();
+    assert_eq!(command.kind(), OptionKind::Command);
+    assert!(!command.is_hook());
+}
+
+#[test]
 fn catalog_resolves_aliases_indices_and_unambiguous_prefixes() {
     assert_eq!(option_schema("mous"), option_schema("mouse"));
     assert_eq!(

@@ -500,8 +500,8 @@ package:
 
 # Regenerate the tmux option schema from tmux's own source
 [group: 'release']
-option-schema path:
-    uv run scripts/generate-option-schema.py {{ path }}
+option-schema path previous="":
+    uv run scripts/generate-option-schema.py {{ quote(path) }} {{ if previous == "" { "" } else { quote(previous) } }}
 
 # Run every gate CI runs
 [group: 'check']
