@@ -45,6 +45,12 @@ and a lost acknowledgement have different replay consequences. Read the
 receipt and effect classification before deciding whether to issue another
 mutation. [Failure and control contracts](adr/0001-native-blocking-and-tokio.md)
 
+`find_or_create_session` asks tmux to choose between an exact name lookup
+and a detached creation in one command queue. Only `SessionOutcome::Created`
+carries a cleanup receipt. Both outcomes supply a key for `session_by_key`.
+If the session disappears, that key no longer resolves, even when someone
+else creates a new session with the same name.
+
 ## Verification
 
 CI checks the normal dependency graph of external programs, runs private

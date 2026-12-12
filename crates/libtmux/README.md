@@ -112,6 +112,12 @@ let operands = request.operands(NewSession::RECEIPT_FORMAT);
 assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 ```
 
+When two callers may start the same named session, use
+`Server::find_or_create_session`. It checks the exact name and creates the
+session only if absent. `SessionOutcome::Created` carries the cleanup
+receipt. `SessionOutcome::Reused` carries the existing session's key.
+Both clients accept either result's `session_key()` in `Server::session_by_key`.
+
 [Architecture decisions](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0002-one-application-crate.md) ·
 [Migration guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) ·
 [Versioned Rust guide](https://libtmux.org/en/rs/)
