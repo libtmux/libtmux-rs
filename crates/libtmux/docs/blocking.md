@@ -321,8 +321,11 @@ terminal error followed by exhaustion. `control::PaneOutput::snapshot`
 passes buffered chunks to a callback before an independent capture; the grid
 can overlap those chunks and does not establish output continuity.
 
-The [pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md#blocking) shows how to wait for a
-marker with bounded memory. A silent live pane can block the iterator.
+Iteration waits while the pane is silent. Use `next_chunk_timeout` when a
+CLI needs to return to its event loop. `PaneRead::TimedOut` leaves the
+reader open. Pass `Duration::ZERO` to check buffered output without waiting.
+The [pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md#blocking)
+shows how to apply one deadline across several reads.
 
 ## Read pane bytes or share its key
 

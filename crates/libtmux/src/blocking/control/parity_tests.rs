@@ -2,7 +2,9 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use super::tests::{ProtocolFixture, managed};
-use super::{ControlError, ControlFault, ControlLimits, ControlMode, PaneOutput, Subscription};
+use super::{
+    ControlError, ControlFault, ControlLimits, ControlMode, PaneOutput, PaneRead, Subscription,
+};
 use crate::blocking::{Command, ObjectError, Server};
 
 #[test]
@@ -161,7 +163,7 @@ fn native_control_vocabulary_streams_and_captures_exact_pane_output() {
         .unwrap()
         .join("stream-release");
     let script = format!(
-        "while [ ! -f '{}' ]; do sleep 0.01; done; printf 'native-stream-marker\\n'; exec sleep 30",
+        "while [ ! -f '{}' ]; do sleep 0.01; done; printf 'native-stream-marker'; exec sleep 30",
         gate.display()
     );
     let receipt = fixture
@@ -184,37 +186,37 @@ fn native_control_vocabulary_streams_and_captures_exact_pane_output() {
         .unwrap();
     output.sender().unsubscribe("pane-name").unwrap();
     output.sender().pause_after(Duration::from_secs(1)).unwrap();
+    let within = Duration::from_millis(20);
     let stopper = output.sender().clone();
+    let (idle, waiting) = mpsc::sync_channel(1);
     let (tx, rx) = mpsc::sync_channel(1);
     let worker = std::thread::spawn(move || {
+        let start = Instant::now();
+        idle.send((output.next_chunk_timeout(within), start.elapsed()))
+            .unwrap();
         let mut bytes = Vec::new();
-        while !bytes
-            .windows(b"native-stream-marker".len())
-            .any(|window| window == b"native-stream-marker")
-        {
-            bytes.extend(
-                output
-                    .next()
-                    .expect("stream remains open")
-                    .expect("stream chunk"),
-            );
+        while bytes.len() < b"native-stream-marker".len() {
+            let PaneRead::Chunk(chunk) = output.next_chunk_timeout(Duration::MAX).unwrap() else {
+                panic!("the same stream resumes after a timeout");
+            };
+            bytes.extend(chunk);
         }
         let snapshot = output.snapshot(|chunk| bytes.extend_from_slice(chunk));
         let result = output.shutdown();
         tx.send((bytes, snapshot, result)).unwrap();
     });
+    let quiet = waiting.recv_timeout(Duration::from_secs(3));
     std::fs::write(gate, b"go").unwrap();
     let observed = rx.recv_timeout(Duration::from_secs(4));
     if observed.is_err() {
         let _ = stopper.shutdown();
     }
     worker.join().unwrap();
+    let (idle, elapsed) = quiet.expect("an idle read returns without help from the writer");
+    assert_eq!(idle.unwrap(), PaneRead::TimedOut);
+    assert!(elapsed >= within);
     let (bytes, snapshot, shutdown) = observed.expect("bounded output and capture");
-    assert!(
-        bytes
-            .windows(b"native-stream-marker".len())
-            .any(|window| window == b"native-stream-marker")
-    );
+    assert_eq!(bytes, b"native-stream-marker");
     assert!(snapshot.unwrap().iter().any(|line| {
         line.as_bytes()
             .windows(b"native-stream-marker".len())

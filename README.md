@@ -114,6 +114,7 @@ asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
 | --- | --- |
 | Drive tmux from synchronous Rust | [`libtmux`](crates/libtmux) with its default features |
 | Await operations or consume an asynchronous output stream | [`libtmux`](crates/libtmux) with the `tokio` feature |
+| [Read pane output with a deadline](crates/libtmux/docs/pane-output.md) | Enable `control-mode` on tmux 3.7 or newer. Use `next_chunk_timeout` with the blocking client or `tokio::time::timeout` with Tokio |
 | Use both in one program | `libtmux` with both features, and `ServerConfig` to build each client |
 | Filter sessions, windows or panes by their observed fields | Enable `query` for either client |
 | Let an AI agent read and drive tmux | [`tmux-mcp`](crates/tmux-mcp) |
