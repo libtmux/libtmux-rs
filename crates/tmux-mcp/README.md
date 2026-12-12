@@ -20,14 +20,9 @@ A [Model Context Protocol](https://modelcontextprotocol.io) server for
 
 </div>
 
-Give an agent typed operations inside the terminal: [inspect][toolset-inspect]
-tmux, [arrange][toolset-manage] its objects, [drive][toolset-execute] pane
-programs, and [wait][wait_for_text] for observable outcomes.
-
-[Run a command][run_shell_command] and read its exit status, [wait][wait_for_text]
-for output you did not start, [follow][capture_since] a pane across turns, and
-[find][search_panes] the pane that printed something. For a single
-`tmux send-keys`, shelling out is shorter.
+An agent can [find a pane][search_panes], [run a command][run_shell_command]
+and read its exit status, or [wait for text][wait_for_text] from a running
+program. For a single `tmux send-keys`, shelling out is shorter.
 
 > Before `1.0.0`, any release may change or remove exported identifiers.
 > The changelog marks each break. Pin an exact version to keep using the
@@ -47,6 +42,13 @@ for output you did not start, [follow][capture_since] a pane across turns, and
 [Documentation](#documentation)
 
 ## Quick start
+
+The default is `LIBTMUX_TOOLSETS=inspect,manage,execute`. An agent can
+[read panes][toolset-inspect], [change windows][toolset-manage] and
+[send input and run commands][toolset-execute]. Choose a socket it may control.
+
+For inspection tools alone, [set `LIBTMUX_TOOLSETS=inspect`](#passing-options-a-socket-or-a-toolset).
+[tmux hooks and aliases](#what-it-can-reach) can still run commands.
 
 You need tmux 3.3a or newer on `PATH`, and Rust 1.88 to build.
 
@@ -75,8 +77,8 @@ $ tmux-mcp --version
 $ claude mcp add tmux -- tmux-mcp
 ```
 
-Then ask the client for something only tmux can do, such as "create a tmux
-session called demo and tell me what panes it has".
+Ask the client to read `tmux://capabilities` and report the socket and
+enabled tools. Then ask which sessions are running.
 
 ## Connect another client
 
@@ -323,8 +325,9 @@ The agent waited for the command, read its real exit status, and got its
 retained output without the prompt or command echo. Output is a bounded tail;
 check `truncated` before treating it as complete.
 
-[`examples/run_and_wait`][example-run-and-wait] makes the same call through
-the tool a client calls, on a tmux of its own under `/tmp/libtmux-rs-test/`:
+[`examples/run_and_wait`][example-run-and-wait] needs tmux 3.7 or newer.
+It creates a session on the [selected server](#choose-which-tmux-it-drives)
+and removes that session when it finishes.
 
 ```console
 $ cargo run --example run_and_wait
@@ -625,6 +628,8 @@ One process is bound to one tmux socket, and no tool takes a socket argument.
 That limits which tmux objects the tools can name; it does not confine
 filesystem, network, credential or process access.
 
+- **Check the server configuration.** A command alias can replace a tmux
+  command. Hooks can run other commands even when a tool only reads state.
 - **Input runs with your authority.** Execute tools type into panes, and the
   pane program runs what arrives.
 - **Environment values stay home.** [`show_environment`][show_environment]
