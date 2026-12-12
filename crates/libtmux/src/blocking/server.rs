@@ -174,13 +174,21 @@ impl Server {
         self.core.config.colors()
     }
 
-    /// Read the version used by the daemon at this endpoint.
+    /// Query the running daemon's version without starting one.
+    ///
+    /// Each call uses the same `list-commands` query as [`Self::daemon_capabilities`].
+    /// A routed handle queries its attached daemon. Use [`Self::capabilities`]
+    /// to inspect the configured executable before starting a server.
     ///
     /// # Errors
     ///
-    /// Returns a classified observation error when the daemon cannot be reached.
+    /// Returns [`crate::ErrorKind::ServerGone`] for an absent daemon. Other
+    /// errors include a failed query, a closed connection or an unsupported
+    /// version.
     pub fn daemon_version(&self) -> Result<TmuxVersion, ObjectError> {
-        self.core.format_version()
+        self.core
+            .discover_daemon_version()?
+            .ok_or_else(|| libtmux_core::Error::ServerGone.into())
     }
 
     /// Discover feature decisions for the existing daemon without starting one.

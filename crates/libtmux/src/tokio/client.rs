@@ -312,7 +312,7 @@ impl Client {
     /// // A control-mode connection is a client, so the server has one to find.
     /// # #[cfg(feature = "control-mode")]
     /// # {
-    /// # let version = server.capabilities().await?.tmux_version().clone();
+    /// # let version = server.daemon_version().await?;
     /// # let eligible = version.has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION);
     /// # if eligible {
     /// let control = libtmux::tokio::control::ControlMode::attach(server, session.id()).await?;

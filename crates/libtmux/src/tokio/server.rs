@@ -534,20 +534,24 @@ impl Server {
         self.core.capabilities().await
     }
 
-    /// Return the version of the daemon this handle reaches.
+    /// Query the running daemon's version without starting one.
     ///
-    /// The version has passed the supported-minimum check. A cold endpoint
-    /// reports the executable that would start the daemon. The answer is
-    /// cached with the handle's other version checks, so asking costs one
-    /// probe at most, and no user hook runs.
+    /// Each call uses the same `list-commands` query as [`Self::daemon_capabilities`].
+    /// A routed handle queries its attached daemon. Use [`Self::capabilities`]
+    /// to inspect the configured executable before starting a server.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::UnsupportedTmuxVersion`] or
+    /// Returns [`crate::ErrorKind::ServerGone`] for an absent daemon,
+    /// [`Error::UnsupportedTmuxVersion`] or
     /// [`Error::UnrecognizedTmuxVersion`] for a daemon libtmux refuses,
     /// [`Error::InvalidVersionOutput`] or [`Error::VersionProbeFailed`] when
     /// no version can be read, and a transport error when tmux cannot be run.
-    /// A version probe may already have reached the daemon before an error.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for the reply. The executor reaps
+    /// the native client. The query leaves command admission unchanged.
     ///
     /// # Examples
     ///
@@ -569,7 +573,10 @@ impl Server {
     /// # }
     /// ```
     pub async fn daemon_version(&self) -> Result<TmuxVersion, Error> {
-        self.core.format_version().await
+        self.core
+            .discover_daemon_version()
+            .await?
+            .ok_or_else(|| libtmux_core::Error::ServerGone.into())
     }
 
     /// Discover feature decisions for the existing daemon without starting one.
@@ -844,12 +851,12 @@ impl Server {
     pub async fn snapshots<S: libtmux_core::Snapshot>(&self) -> Result<Vec<S>, Error> {
         let deadline = self.core.operation_deadline();
         let version = match deadline {
-            Some(end) => tokio::time::timeout_at(end, self.daemon_version())
+            Some(end) => tokio::time::timeout_at(end, self.core.format_version())
                 .await
                 .map_err(|_| libtmux_core::Error::LateObservation {
                     operation: S::COMMAND,
                 })??,
-            None => self.daemon_version().await?,
+            None => self.core.format_version().await?,
         };
         let request = libtmux_core::SnapshotList::<S>::new(
             &version,
@@ -1146,7 +1153,7 @@ impl Server {
     /// # let name = format!("doc-server-over-control-mode-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
     /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
-    /// # let version = server.capabilities().await?.tmux_version().clone();
+    /// # let version = server.daemon_version().await?;
     /// # let eligible = version.has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION);
     /// # if !eligible {
     /// #     return Ok(());

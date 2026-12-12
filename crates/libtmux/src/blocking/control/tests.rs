@@ -513,6 +513,9 @@ fn managed_control_accepts_a_compatible_client_older_than_the_daemon_floor() {
     );
     let transport = fixture.server.clone().with_executable(client);
     let mode = ControlMode::attach_raw(&transport, &"$0".parse().unwrap()).unwrap();
+    let routed = transport.over_control_mode(&mode.sender).unwrap();
+    assert_eq!(routed.capabilities().unwrap().tmux_version(), &version);
+    assert_eq!(&routed.daemon_version().unwrap(), mode.sender.version());
     let reply = mode
         .send_raw(
             Command::new("display-message")

@@ -291,7 +291,7 @@ impl Pane {
     /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let pane = session.panes()?.remove(0);
     ///
-    /// if server.capabilities()?.tmux_version().has_behavior(&libtmux::blocking::since::CAPTURE_LINE_FLAGS) {
+    /// if server.daemon_version()?.has_behavior(&libtmux::blocking::since::CAPTURE_LINE_FLAGS) {
     ///     let lines = pane.capture_lines(CaptureOptions::history())?;
     ///     // Without shell integration nothing is marked, which is an answer.
     ///     let prompts = lines.iter().filter(|line| line.starts_prompt).count();
