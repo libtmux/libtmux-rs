@@ -1,16 +1,20 @@
 //! Inspect sample deadline and capped-search replies without contacting tmux.
 
 use serde_json::{from_value, json, to_value};
-use tmux_mcp::{ChannelArgs, ChannelSignal, ChannelWait, MatchView, Matches, SearchPanesArgs};
+use tmux_mcp::{
+    ChannelSignal, ChannelWait, MatchView, Matches, SearchPanesArgs, SignalChannelArgs,
+    WaitForChannelArgs,
+};
 
 fn main() -> serde_json::Result<()> {
-    let request: ChannelArgs = from_value(json!({"channel": "build-done", "seconds": 5}))?;
+    let request: WaitForChannelArgs = from_value(json!({"channel": "build-done", "seconds": 5}))?;
     assert_eq!(request.seconds, Some(5));
     let waited = ChannelWait {
-        channel: request.channel.clone(),
+        channel: request.channel,
         outcome: "deadline".to_owned(),
     };
     assert_eq!(to_value(waited)?["outcome"], "deadline");
+    let request: SignalChannelArgs = from_value(json!({"channel": "build-done"}))?;
     let signalled = ChannelSignal {
         channel: request.channel,
     };
