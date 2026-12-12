@@ -1,12 +1,15 @@
 //! Find panes running a given command, without listing everything by hand.
 //!
 //! ```console
-//! $ cargo run --example find -- nvim
+//! $ cargo build -p libtmux --example find --features tokio,query
 //! ```
 //!
-//! Reads the same server as `inspect`. Run from a checkout of this repository,
-//! `cargo run` hides it behind the test sandbox; run the built binary to
-//! search a real one.
+//! This workspace runs Cargo examples in a sandbox. To search the same
+//! server as `inspect`, run the binary directly from the workspace root.
+//!
+//! ```console
+//! $ target/debug/examples/find nvim
+//! ```
 
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{Error, Pane, Server};
@@ -60,8 +63,8 @@ async fn find(server: &Server) -> Result<(), Error> {
         for command in &commands {
             println!("  {command}");
         }
-        if let Some(command) = commands.first() {
-            println!("\n  cargo run --example find --features query -- {command}");
+        if !commands.is_empty() {
+            println!("\nRun find again with one of these command names.");
         }
     }
 

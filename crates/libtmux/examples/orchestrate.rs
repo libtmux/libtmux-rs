@@ -1,7 +1,7 @@
 //! Run several jobs in panes and wait for all of them, without polling.
 //!
 //! ```console
-//! $ cargo run --example orchestrate
+//! $ cargo run -p libtmux --example orchestrate --features tokio
 //! ```
 //!
 //! The shape most orchestration wants: start work in more than one pane, find

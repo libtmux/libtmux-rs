@@ -1,7 +1,7 @@
 //! React to what a tmux server does, as it does it.
 //!
 //! ```console
-//! $ cargo run --example watch --features control-mode
+//! $ cargo run -p libtmux --example watch --features tokio,control-mode
 //! ```
 //!
 //! A control connection carries both commands and notifications from tmux.

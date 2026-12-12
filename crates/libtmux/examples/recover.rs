@@ -1,7 +1,7 @@
 //! Tell the failures apart when something disappears under you.
 //!
 //! ```console
-//! $ cargo run --example recover
+//! $ cargo run -p libtmux --example recover --features tokio
 //! ```
 //!
 //! Panes and windows go away while a program is holding them: somebody types
