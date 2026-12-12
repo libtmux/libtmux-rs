@@ -1402,9 +1402,32 @@ async fn a_wait_attached_before_the_send_matches_output_not_its_submitted_echo()
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
 
+fn stalled_listing_client(directory: &Path, tmux: &Path) -> std::path::PathBuf {
+    use libtmux::tokio::test::install_executable_bytes;
+
+    let executable = directory.join("tmux-wait");
+    let mut script = OsString::from("#!/bin/sh\ncd ");
+    script.push(quote_shell_word(directory.as_os_str()));
+    script.push(
+        r#" || exit 1
+for arg do
+  case "$arg" in list-panes|*' ; list-panes '*) ;; *) continue ;; esac
+  if [ -f detaching ]; then
+    echo $$ > listing-started
+    exec sleep 60
+  fi
+done
+exec "#,
+    );
+    script.push(quote_shell_word(tmux.as_os_str()));
+    script.push(" \"$@\"\n");
+    install_executable_bytes(&executable, script.as_bytes()).expect("install test client");
+    executable
+}
+
 #[tokio::test]
 async fn a_stalled_pane_lookup_after_detach_obeys_the_wait_budget() {
-    use libtmux::tokio::test::{TestServer, install_executable_bytes, retry_until};
+    use libtmux::tokio::test::{TestServer, retry_until};
 
     let guard = TestServer::new().await.expect("tmux starts");
     let Some(guard) = crate::test_support::control_fixture(guard).await else {
@@ -1420,20 +1443,10 @@ async fn a_stalled_pane_lookup_after_detach_obeys_the_wait_budget() {
         .id()
         .clone();
     let directory = guard.socket_path().parent().expect("socket directory");
-    let executable = directory.join("tmux-wait");
+    let tmux = native.resolved_tmux_executable().expect("tmux executable");
+    let executable = stalled_listing_client(directory, &tmux);
     let stalled = directory.join("listing-started");
     let armed = directory.join("detaching");
-    let mut script = OsString::from("#!/bin/sh\ncd ");
-    script.push(quote_shell_word(directory.as_os_str()));
-    script.push(" || exit 1\nfor arg do\n  if [ \"$arg\" = list-panes ] && [ -f detaching ]; then\n    echo $$ > listing-started\n    exec sleep 60\n  fi\ndone\nexec ");
-    script.push(quote_shell_word(
-        native
-            .resolved_tmux_executable()
-            .expect("tmux executable")
-            .as_os_str(),
-    ));
-    script.push(" \"$@\"\n");
-    install_executable_bytes(&executable, script.as_bytes()).expect("install test client");
     let server = libtmux::tokio::Server::builder()
         .socket_path(guard.socket_path())
         .tmux_executable(&executable)
