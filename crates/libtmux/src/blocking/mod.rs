@@ -1,8 +1,4 @@
 //! Native blocking tmux requests and subprocess supervision.
-//!
-//! Requests share the validated operations, object IDs and reply decoders in
-//! `libtmux-core`. Ordinary subprocess requests preserve the tmux 3.3a floor
-//! without acquiring a control client or attaching to a session.
 
 #![doc = include_str!("../../docs/blocking.md")]
 
