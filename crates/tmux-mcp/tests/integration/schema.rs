@@ -72,6 +72,26 @@ fn tools(toolsets: &str) -> Result<TmuxTools, Box<dyn Error>> {
 }
 
 #[test]
+fn only_waiting_on_a_channel_accepts_seconds() -> TestResult {
+    let offered = tools("manage")?.offered();
+    for (name, accepts_seconds) in [("wait_for_channel", true), ("signal_channel", false)] {
+        let tool = offered
+            .iter()
+            .find(|tool| tool.name == name)
+            .expect("channel tool");
+        let schema = serde_json::Value::Object((*tool.input_schema).clone());
+        let validator = jsonschema::draft202012::new(&schema)?;
+        assert!(validator.is_valid(&json!({"channel": "build"})), "{name}");
+        assert_eq!(
+            validator.is_valid(&json!({"channel": "build", "seconds": 5})),
+            accepts_seconds,
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn placement_tools_require_the_complete_listed_link() -> TestResult {
     let offered = tools("manage")?.offered();
     let link = json!({

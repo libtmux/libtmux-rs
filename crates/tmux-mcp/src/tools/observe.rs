@@ -9,8 +9,8 @@ use crate::policy::reporting;
 use crate::run_request;
 use crate::tail::TailError;
 use crate::{
-    CaptureSinceArgs, ChannelArgs, ChannelWait, Cursor, Reporter, RunCommandArgs, RunView, Since,
-    TmuxTools, WaitForTextArgs, WaitView,
+    CaptureSinceArgs, ChannelWait, Cursor, Reporter, RunCommandArgs, RunView, Since, TmuxTools,
+    WaitForChannelArgs, WaitForTextArgs, WaitView,
 };
 
 use super::error::{EffectBoundary, ToolError, bad_input, tmux_error};
@@ -513,7 +513,7 @@ impl TmuxTools {
     )]
     pub async fn wait_for_channel(
         &self,
-        Parameters(ChannelArgs { channel, seconds }): Parameters<ChannelArgs>,
+        Parameters(WaitForChannelArgs { channel, seconds }): Parameters<WaitForChannelArgs>,
     ) -> Result<Json<ChannelWait>, ToolError> {
         // libtmux caps this at its own command timeout and reports running
         // out of time as an outcome rather than an error, which is the shape
