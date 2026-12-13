@@ -78,7 +78,8 @@ impl Error {
         }
     }
 
-    /// A wait can report a timeout only when no cleanup failure accompanies it.
+    /// Identify a timeout with no accompanying cleanup failure.
+    ///
     /// The caller checks which deadline expired.
     #[doc(hidden)]
     #[must_use]
