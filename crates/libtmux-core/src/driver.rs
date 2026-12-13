@@ -981,6 +981,19 @@ pub enum Error {
         source: Option<io::Error>,
     },
 
+    /// A pinned script failed before the control connection opened.
+    #[non_exhaustive]
+    #[error(
+        "pinned tmux wrapper {executable:?} failed control qualification. Use an absolute helper path if the wrapper locates its helper beside the script. {source}"
+    )]
+    ControlWrapperFailed {
+        /// The path used to open the original wrapper.
+        executable: std::path::PathBuf,
+        /// The original launch, qualification or cleanup failure.
+        #[source]
+        source: Box<Error>,
+    },
+
     /// The command reported an absent or lost tmux server.
     ///
     /// tmux exits 1 for this and for a command it refused, and separates them
@@ -1163,6 +1176,19 @@ impl fmt::Display for ListingDecodeError {
 impl std::error::Error for ListingDecodeError {}
 
 impl Error {
+    /// Add the original pathname of a staged wrapper to an opening failure.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_control_wrapper(self, executable: Option<&std::path::Path>) -> Self {
+        match executable {
+            Some(path) => Self::ControlWrapperFailed {
+                executable: path.to_owned(),
+                source: Box::new(self),
+            },
+            None => self,
+        }
+    }
+
     #[doc(hidden)]
     #[must_use]
     pub const fn control_mode(source: io::Error) -> Self {
@@ -1573,6 +1599,11 @@ impl fmt::Debug for Error {
                 .debug_struct("OperationFailure")
                 .field("effect", effect)
                 .field("receipt", receipt)
+                .field("source", source)
+                .finish(),
+            Self::ControlWrapperFailed { executable, source } => formatter
+                .debug_struct("ControlWrapperFailed")
+                .field("executable", executable)
                 .field("source", source)
                 .finish(),
             Self::OperationAndCleanup { primary, cleanup } => formatter

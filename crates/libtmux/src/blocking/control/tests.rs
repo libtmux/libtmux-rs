@@ -177,7 +177,7 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
             RequestOptions::default().timeout(RequestTimeout::After(Duration::from_millis(30))),
         )
         .unwrap();
-    let error = qualify_client(&pinned, &options).unwrap_err();
+    let error = qualify_client(&pinned, &options, endpoint.wrapper()).unwrap_err();
     assert_eq!(error.effect(), Effect::NotSubmitted);
     assert!(
         matches!(
@@ -191,6 +191,7 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
     qualify_client(
         &pinned,
         &pinned.request_options(RequestOptions::default()).unwrap(),
+        endpoint.wrapper(),
     )
     .unwrap();
 }
@@ -571,6 +572,7 @@ fn bounded_notices_preserve_private_qualification_and_pause_gaps() {
             .server
             .request_options(RequestOptions::default())
             .unwrap(),
+        None,
     );
     if identity.is_err() {
         return;

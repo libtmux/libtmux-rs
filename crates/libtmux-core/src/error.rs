@@ -376,6 +376,20 @@ pub(crate) fn observation_socket_failure(
 }
 
 impl Error {
+    /// Did a probe process exit unsuccessfully before its deadline?
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn is_probe_exit(&self) -> bool {
+        matches!(
+            self,
+            Self::VersionProbeFailed {
+                status: Some(_),
+                late: false,
+                ..
+            }
+        )
+    }
+
     /// Classify a timely observation's exact no-server diagnostic.
     ///
     /// The complete diagnostic must name the selected endpoint. This

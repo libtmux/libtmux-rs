@@ -5,9 +5,12 @@ use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _}
 use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
+use crate::control_executable::Executable;
+
 pub(super) struct PinnedEndpoint {
     directory: tempfile::TempDir,
     executable: PathBuf,
+    wrapper: Option<PathBuf>,
 }
 
 impl PinnedEndpoint {
@@ -46,7 +49,9 @@ impl PinnedEndpoint {
             {
                 return Err(io::Error::other("control socket changed while pinning"));
             }
-            let mut original = open_executable(executable)?;
+            let (mut original, source_path) = open_executable(executable)?;
+            let wrapper =
+                (Executable::inspect(&original)? == Executable::Script).then_some(source_path);
             let executable = directory.path().join("client");
             let mut copy = File::options()
                 .write(true)
@@ -58,6 +63,7 @@ impl PinnedEndpoint {
             return Ok(Self {
                 directory,
                 executable,
+                wrapper,
             });
         }
         Err(failure.unwrap_or_else(|| io::Error::other("no usable private control socket path")))
@@ -69,17 +75,22 @@ impl PinnedEndpoint {
     pub(super) fn executable(&self) -> &Path {
         &self.executable
     }
+
+    pub(super) fn wrapper(&self) -> Option<&Path> {
+        self.wrapper.as_deref()
+    }
 }
 
-fn open_executable(executable: &OsStr) -> io::Result<File> {
+fn open_executable(executable: &OsStr) -> io::Result<(File, PathBuf)> {
     let path = Path::new(executable);
     if path.components().count() > 1 || path.is_absolute() {
-        return checked_file(path);
+        return checked_file(path).map(|file| (file, path.to_owned()));
     }
     let mut failure = None;
     for directory in std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()) {
-        match checked_file(&directory.join(path)) {
-            Ok(file) => return Ok(file),
+        let candidate = directory.join(path);
+        match checked_file(&candidate) {
+            Ok(file) => return Ok((file, candidate)),
             Err(error) => failure = Some(error),
         }
     }

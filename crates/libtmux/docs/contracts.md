@@ -76,6 +76,12 @@ including `3.8` and `next-3.8`; `next-3.7` and 3.7 release candidates rank
 below it and refuse. Eligibility comes from the checked daemon and assumes a
 natively compatible client/daemon pair.
 
+If your tmux executable is a wrapper script, give its helper an absolute
+path. Both clients copy the script into a private directory before opening
+a control connection. A helper found relative to `$0` can work for ordinary
+commands and disappear from view in that copy. `Error::ControlWrapperFailed`
+names the original script and retains the underlying error.
+
 Direct literal argv commands and flat batches are checked before dispatch.
 `Command::requires_tmux` carries a managed staging requirement across the whole
 chain. Alias bodies are not read, and shell programs keep native semantics.

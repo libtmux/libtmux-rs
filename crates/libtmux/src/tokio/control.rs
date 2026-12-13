@@ -106,7 +106,8 @@ impl ControlMode {
     /// Refuses a daemon ranking below 3.7 final (`next-3.7`, 3.7 release candidates).
     /// Capacity, metadata, socket pinning and the opening handshake share one
     /// deadline from attach entry. Process, pipe and framing failures also
-    /// refuse the attachment.
+    /// refuse the attachment. Control mode starts a pinned copy of a script.
+    /// A wrapper that uses a sibling helper needs its absolute path.
     ///
     /// # Cancel safety
     ///

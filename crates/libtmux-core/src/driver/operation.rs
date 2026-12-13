@@ -87,6 +87,7 @@ impl Error {
         match self {
             Self::CoreOperation { source } => Some(source),
             Self::OperationFailure { source, .. }
+            | Self::ControlWrapperFailed { source, .. }
             | Self::OperationCleanupPending { source }
             | Self::AfterEffect { source, .. } => source.operation_error(),
             Self::OperationAndCleanup { primary, .. } => primary.operation_error(),
@@ -145,6 +146,9 @@ impl Error {
             Self::CaptureRangeChanged => Some(Effect::Observation),
             Self::CoreOperation { source } => Some(source.effect()),
             Self::OperationFailure { effect, .. } => Some(*effect),
+            Self::ControlWrapperFailed { source, .. } => {
+                source.operation_effect().or(Some(Effect::NotSubmitted))
+            }
             #[cfg(feature = "plan")]
             Self::PlanInterrupted { source, .. } => source.operation_effect(),
             Self::OperationAndCleanup { primary, .. } => primary.operation_effect(),
