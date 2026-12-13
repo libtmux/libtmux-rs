@@ -94,8 +94,8 @@ It prints one session name per line and leaves the daemon and sessions running.
 
 ### Choose a client
 
-- [Blocking guide](crates/libtmux/docs/blocking.md) for scoped sessions and
-  interactive CLI tests.
+- [Blocking guide](crates/libtmux/docs/blocking.md) to start a private server, scope
+  a session or test an interactive CLI.
 - [Tokio guide](crates/libtmux/docs/tokio.md#quick-start) for an async project
   and a scoped service.
 - [Use both clients](#use-both-clients) to pass a pane key between them.

@@ -72,8 +72,8 @@ It prints one session name per line and leaves the daemon and sessions running.
 
 ## Choose a client
 
-- [Blocking guide][blocking-guide] for scoped sessions and interactive CLI
-  tests.
+- [Blocking guide][blocking-guide] to start a private server, scope
+  a session or test an interactive CLI.
 - [Tokio guide][tokio-guide] for an async project and a scoped service.
 - [Use both clients](#use-both-clients) to pass a pane key between them.
 - [Pane output guide][pane-output-guide] for reading output as either client

@@ -43,9 +43,42 @@ typed fields.
 $ cargo add libtmux
 ```
 
-Save this as `src/main.rs`. [`Server::at`] selects the endpoint;
-[`Server::with_session`] creates the session, runs the body and kills only
-that session. Its error retains both an operation failure and a cleanup
+### Start a private server
+
+Pass an existing directory you own to `Server::temporary_in`. The guard
+starts a daemon without sessions, gives it a private socket and keeps it
+running when the last session ends. The server skips your tmux configuration.
+Its panes inherit your environment.
+
+Save this as `src/main.rs`.
+
+```rust,no_run
+use libtmux::Server;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::env::args_os().nth(1).ok_or("pass a directory")?;
+    let guard = Server::temporary_in(root)?;
+    let created = guard.server().new_session("build")?;
+    println!("created session {}", created.session());
+    guard.shutdown()?;
+    Ok(())
+}
+```
+
+```console
+$ mkdir -p /tmp/libtmux-rs-dev
+$ cargo run -- /tmp/libtmux-rs-dev
+```
+
+`guard.shutdown()` stops the daemon and all its sessions, removes the socket
+and reports any cleanup failure. Dropping the guard attempts the same cleanup
+without reporting errors. Keep the root path short so the socket name fits.
+
+### Choose a socket path
+
+Use [`Server::at`] to manage a session on a server that can outlive your
+program. [`Server::with_session`] creates a session, runs your code and kills
+only that session. Its error retains both an operation failure and a cleanup
 failure when both occur.
 
 <!-- blocking-example -->
