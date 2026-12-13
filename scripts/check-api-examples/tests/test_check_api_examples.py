@@ -178,6 +178,14 @@ def test_rejects_hidden_helper(root, tokio_manifest):
         CHECK.validate(root, tokio_manifest, directory=CHECK.TOKIO)
 
 
+@pytest.mark.parametrize("root_name", ["libtmux-rs-dev", "libtmux-rs-test"])
+def test_rejects_a_repository_socket_root(root, tokio_manifest, root_name):
+    file = root / tokio_manifest["examples"][0]["sourceFile"]
+    file.write_text(file.read_text() + f'const ROOT: &str = "/tmp/{root_name}/";\n')
+    with pytest.raises(ValueError, match="repository socket root"):
+        CHECK.validate(root, tokio_manifest, directory=CHECK.TOKIO)
+
+
 def test_rejects_missing_entrypoint(root, tokio_manifest):
     file = root / tokio_manifest["examples"][0]["sourceFile"]
     file.write_text(file.read_text().replace("async fn main()", "async fn helper()"))

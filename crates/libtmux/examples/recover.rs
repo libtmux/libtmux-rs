@@ -4,36 +4,54 @@
 //! $ cargo run -p libtmux --example recover --features tokio
 //! ```
 //!
-//! Panes and windows go away while a program is holding them: somebody types
-//! `exit`, a build script kills a pane, a session is torn down. The question a
-//! caller has to answer is not "did this fail" but "is this worth trying
-//! again", and the answers look alike until you ask.
-//!
-//! This makes each failure happen rather than describing it, because the arms
-//! that matter are the ones a healthy server never reaches.
+//! Close a window, refresh its handle and inspect the error. Then unlink
+//! a shared window to see when the window itself still exists.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::time::Duration;
 
 use libtmux::tokio::{NewWindowOptions, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let pid = std::process::id();
+    // Use a private socket so this program leaves your tmux sessions alone.
+    let root = std::env::var_os("TMUX_TMPDIR")
+        .filter(|path| !path.is_empty())
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
+    let directory = tempfile::Builder::new()
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in(root)?;
     let server = Server::builder()
-        .socket_name(format!("libtmux-recover-{pid}"))
+        .socket_path(directory.path().join("tmux.sock"))
         .config_file("/dev/null")
+        .default_timeout(Duration::from_secs(5))
         .build()?;
     println!("server on {}", server.socket_path().display());
 
-    server
-        .with_session(format!("libtmux-home-{pid}"), async |home| {
+    let result = server
+        .with_session("home", async |home| {
             server
-                .with_session(format!("libtmux-elsewhere-{pid}"), async |elsewhere| {
+                .with_session("elsewhere", async |elsewhere| {
                     recover(&server, home, elsewhere).await
                 })
                 .await?;
             Ok::<_, Box<dyn std::error::Error>>(())
         })
-        .await?;
-    server.shutdown().await?;
+        .await;
+
+    // Close the client even if the session or its cleanup failed.
+    let closed = server.shutdown().await;
+    if result.is_err() || closed.is_err() {
+        let path = directory.keep();
+        eprintln!("left the temporary directory at {}", path.display());
+    } else {
+        directory.close()?;
+    }
+    if let (Err(operation), Err(close)) = (&result, &closed) {
+        return Err(format!("{operation}. Could not close the client: {close}").into());
+    }
+    closed?;
+    result?;
     Ok(())
 }
 
