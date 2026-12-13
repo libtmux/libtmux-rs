@@ -801,6 +801,35 @@ fn exact_physical_completion_lines_report_status() {
 
     assert_eq!(view.exit_status, Some(42));
     assert_eq!(view.output, "hi\n");
+    assert_eq!(view.bytes, b"hi\r\n".len());
+    assert!(!view.truncated);
+}
+
+#[test]
+fn command_output_counts_ignore_echo_markers_and_prompt() {
+    let mut scanner = Scanner::new(b"open".to_vec(), b"close".to_vec());
+    assert!(scanner.push(&vec![b'x'; OUTPUT_LIMIT + 1]).is_none());
+    let body = b"\x1b[31mred\x1b[0m";
+    assert!(scanner.push(b"\r\nopen\r\n").is_none());
+    assert!(scanner.push(body).is_none());
+    let progress = scanner.progress();
+    let waiting = progress.output.view(
+        scanner.retained(),
+        "%0".to_owned(),
+        RunOutcome::Deadline,
+        None,
+    );
+    assert_eq!(waiting.bytes, body.len());
+    assert!(!waiting.truncated);
+    let closed = scanner.unfinished(RunOutcome::PaneClosed, "%0".to_owned());
+    assert_eq!(closed.bytes, body.len());
+    assert!(!closed.truncated);
+    let view = scanner
+        .push(b"\r\nclose0\r\nprompt $ ")
+        .unwrap_or_else(|| unreachable!("the status record completes the run"));
+    assert_eq!(view.output, "red");
+    assert_eq!(view.bytes, body.len());
+    assert!(!view.truncated);
 }
 
 #[test]
@@ -814,19 +843,22 @@ fn scanner_publishes_state_at_a_trimmed_body_start() {
 
     assert!(scanner.push(&stream).is_none());
     let progress = scanner.progress();
-    assert_eq!(progress.body_dropped, 4);
-    let retained = progress
-        .body
-        .and_then(|range| scanner.retained().get(range))
-        .unwrap_or_default();
-
-    let text = readable_from(progress.body_checkpoint, retained, 0);
-
+    let view = progress.output.view(
+        scanner.retained(),
+        "%0".to_owned(),
+        RunOutcome::Cancelled,
+        None,
+    );
+    assert_eq!(view.bytes - scanner.retained().len(), 4);
+    assert!(view.truncated);
+    let text = view.output;
     assert!(text.starts_with("red"));
     assert_eq!(text.len(), OUTPUT_LIMIT - 1);
 
     let closed = scanner.unfinished(RunOutcome::PaneClosed, "%0".to_owned());
     assert!(closed.output.starts_with("red"));
+    assert_eq!(closed.bytes, body.len());
+    assert!(closed.truncated);
 }
 
 #[test]
@@ -888,6 +920,19 @@ fn scanner_releases_an_oversized_chunk_allocation() {
 }
 
 #[test]
+fn dropping_the_command_echo_does_not_truncate_a_silent_result() {
+    let mut scanner = Scanner::new(b"open".to_vec(), b"close".to_vec());
+    let mut echo = vec![b'x'; OUTPUT_LIMIT + 1];
+    echo.extend_from_slice(b"\nopen\n\nclose0\n$ ");
+    let silent = scanner
+        .push(&echo)
+        .unwrap_or_else(|| unreachable!("the shell reported status zero"));
+    assert!(silent.output.is_empty());
+    assert!(!silent.truncated);
+    assert_eq!(silent.bytes, 0);
+}
+
+#[test]
 fn an_incomplete_closing_line_does_not_suspend_trimming() {
     let mut scanner = scanner();
     let mut chunk = MARKER.to_vec();
@@ -916,6 +961,8 @@ fn completed_output_resumes_at_the_trim_checkpoint() {
         .push(&stream)
         .unwrap_or_else(|| unreachable!("the completed run is whole"));
 
+    assert_eq!(view.bytes, body.len());
+    assert!(view.truncated);
     assert!(
         view.output.starts_with("red"),
         "output prefix was {:?}",

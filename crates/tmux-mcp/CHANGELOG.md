@@ -36,6 +36,8 @@ which a published crate cannot link by a relative path.
 
 - `initialize` recommends only tools the client can call. For a batch-only
   client it points to the batch schema for the available reads. (#338)
+- `run_shell_command` counts output bytes between the command markers.
+  A long command echo no longer marks empty output as truncated. (#370)
 
 ## 0.2.0 - 2026-12-06
 

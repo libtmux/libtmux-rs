@@ -1591,6 +1591,8 @@ async fn real_tmux_compat_run_shell_command_reports_output_status_and_cancellati
     );
     assert_eq!(finished["outcome"], "completed");
     assert_eq!(finished["exit_status"], 3);
+    assert_eq!(finished["bytes"], b"retained-output".len());
+    assert_eq!(finished["truncated"], false);
     assert!(
         finished["output"]
             .as_str()
@@ -1634,7 +1636,10 @@ async fn real_tmux_compat_run_shell_command_reports_output_status_and_cancellati
         );
         prompt_ready(guard.server(), &pane).await;
     }
-    assert_eq!(run_view(&tools, &pane, "true").await["exit_status"], 0);
+    let silent = run_view(&tools, &pane, "true").await;
+    assert_eq!(silent["exit_status"], 0);
+    assert_eq!(silent["bytes"], 0);
+    assert_eq!(silent["truncated"], false);
     assert!(
         !json(tools.list_panes().await.expect("server still answers"))["panes"]
             .as_array()
