@@ -76,11 +76,17 @@ def test_a_changelog_without_an_unreleased_section_is_flagged(root: pathlib.Path
     assert problems(root) == ['crates/libtmux/CHANGELOG.md has no "## Unreleased" section']
 
 
-def test_an_unreleased_heading_in_a_fence_does_not_count(root: pathlib.Path) -> None:
+@pytest.mark.parametrize(
+    "example",
+    [
+        "```markdown\n## Unreleased\n```",
+        "~~~~md\n~~~\n## Unreleased\n~~~~",
+        "```md\n~~~\n## Unreleased\n```",
+    ],
+)
+def test_an_unreleased_heading_in_a_fence_does_not_count(root: pathlib.Path, example: str) -> None:
     """Only a heading outside a code block is a section."""
-    edit(
-        root, "libtmux", "CHANGELOG.md", "\n## Unreleased\n", "\n```markdown\n## Unreleased\n```\n"
-    )
+    edit(root, "libtmux", "CHANGELOG.md", "\n## Unreleased\n", f"\n{example}\n")
     assert problems(root) == ['crates/libtmux/CHANGELOG.md has no "## Unreleased" section']
 
 

@@ -29,19 +29,45 @@ import sys
 import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-FENCE = re.compile(r"^ {0,3}(```|~~~)")
+FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 
 
 def outside_fences(text: str) -> list[str]:
     """Return the lines of `text` that are not inside a fenced code block."""
     kept = []
-    fenced = False
+    opening = ""
     for line in text.splitlines():
-        if FENCE.match(line):
-            fenced = not fenced
-        elif not fenced:
+        match = FENCE.match(line)
+        if match:
+            marker, rest = match.groups()
+            if not opening:
+                opening = marker
+            elif marker.startswith(opening) and not rest.strip():
+                opening = ""
+        elif not opening:
             kept.append(line)
     return kept
+
+
+def release_summary(text: str, *headings: str) -> str:
+    """Read the opening prose of the first requested release that has a heading."""
+    sections: dict[str, list[str]] = {}
+    current: list[str] | None = None
+    for line in outside_fences(text):
+        if line.startswith("## "):
+            name = line[3:].partition(" - ")[0]
+            current = None
+            if name in headings:
+                current = []
+                sections[name] = current
+        elif line.startswith("### "):
+            current = None
+        elif current is not None:
+            current.append(line)
+    for name in headings:
+        if name in sections:
+            return "\n".join(sections[name]).strip()
+    return ""
 
 
 def published_crates(root: pathlib.Path) -> dict[str, pathlib.Path]:
