@@ -101,3 +101,59 @@ fn round_trip(plan: &FormatPlan, values: &[u8], escaped: &[u8]) {
         .collect();
     assert_eq!(decoded, expected, "{wire:?} (vis: {dialect})");
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+    use crate::formats::FormatCodecError;
+
+    fn hydrate_seed(data: &[u8]) -> Result<usize, FormatCodecError> {
+        let (&selector, stdout) = data.split_first().expect("a seed has a selector");
+        let version = TmuxVersion::parse_output(RELEASES[usize::from(selector & 0b11)].0)
+            .expect("the fixed seed release is valid");
+        let identity = ServerIdentity::from_socket_path("/fuzz".into());
+        match (selector >> 2) & 0b11 {
+            0 => {
+                let plan = FormatPlan::for_profile(ListProfile::Sessions, &version);
+                hydrate_session_infos_from_stdout(&plan, stdout).map(|rows| rows.len())
+            }
+            1 => {
+                let plan = FormatPlan::for_profile(ListProfile::Clients, &version);
+                hydrate_client_infos_from_stdout(&plan, stdout).map(|rows| rows.len())
+            }
+            2 => {
+                let plan = window_projection_plan(&version)?;
+                hydrate_window_projections_from_stdout(&identity, &plan, stdout)
+                    .map(|rows| rows.len())
+            }
+            _ => {
+                let plan = pane_projection_plan(&version)?;
+                hydrate_pane_projections_from_stdout(&identity, &plan, stdout)
+                    .map(|rows| rows.len())
+            }
+        }
+    }
+
+    #[test]
+    fn every_checked_in_format_row_seed_hydrates() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds/format_rows");
+        if !directory.is_dir() {
+            // The published crate excludes the repository's fuzz corpus.
+            return;
+        }
+        let mut seeds: Vec<PathBuf> = std::fs::read_dir(&directory)
+            .expect("the format-row seed directory is readable")
+            .map(|entry| entry.expect("a seed directory entry is readable").path())
+            .collect();
+        seeds.sort();
+        assert!(!seeds.is_empty(), "the format-row target has seeds");
+        for path in seeds {
+            let data = std::fs::read(&path).expect("the format-row seed is readable");
+            let rows =
+                hydrate_seed(&data).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            assert!(rows > 0, "{} hydrates at least one row", path.display());
+        }
+    }
+}
