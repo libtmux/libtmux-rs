@@ -62,6 +62,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Fixed
 
+- Release planning rejects stale exact requirements for crates in the
+  same release and for target-specific dependencies. (#412)
 - `just examples` bounds each command at two minutes, closes stdout even
   when a detached writer outlives the process group, and fails if the
   sandbox check exits nonzero or the MCP server fails to initialize. (#389)

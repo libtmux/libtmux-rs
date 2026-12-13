@@ -215,7 +215,7 @@ def check_external_dependencies(
     metadata: Mapping[str, Any],
     lookup: Callable[[Target], str | None] | None = None,
 ) -> None:
-    """Fail fast if any planned crate depends on an unpublished workspace member."""
+    """Check each workspace pin and look up dependencies outside this release."""
     check_registry = registry_checksum if lookup is None else lookup
     by_name = {str(pkg["name"]): pkg for pkg in metadata["packages"]}
     covered: set[str] = set()
@@ -227,9 +227,6 @@ def check_external_dependencies(
             if not dep.get("path") or dep.get("kind") not in (None, "build"):
                 continue
             dep_name = str(dep["name"])
-            if dep_name in covered or dep_name in checked_deps:
-                continue
-            checked_deps.add(dep_name)
             dep_pkg = by_name.get(dep_name)
             if dep_pkg is None or not is_publishable(dep_pkg):
                 raise ReleaseError(
@@ -241,6 +238,9 @@ def check_external_dependencies(
                 raise ReleaseError(
                     f"{target.package} {target.version} requires {dep_name} {req}, but manifest is {dep_version}"
                 )
+            if dep_name in covered or dep_name in checked_deps:
+                continue
+            checked_deps.add(dep_name)
             if check_registry(Target(dep_name, dep_version)) is None:
                 raise ReleaseError(
                     f"{target.package} {target.version} requires workspace dependency "

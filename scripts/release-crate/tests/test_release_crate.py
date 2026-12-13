@@ -489,6 +489,32 @@ def test_plan_fails_fast_when_external_workspace_dependency_is_missing(
     assert not output.exists()
 
 
+@pytest.mark.parametrize("package", ["workspace", "libtmux"])
+@pytest.mark.parametrize("second_requirement", [False, True])
+def test_plan_checks_every_exact_pin_before_skipping_a_registry_lookup(
+    package: str,
+    second_requirement: bool,
+    tmp_path: pathlib.Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    metadata = json.loads(workspace_metadata_json())
+    client = next(pkg for pkg in metadata["packages"] if pkg["name"] == "libtmux")
+    dependencies = client["dependencies"]
+    if second_requirement:
+        dependencies.append({**dependencies[0], "target": "cfg(unix)"})
+    dependencies[-1]["req"] = "=0.2.0"
+    runner = WorkspaceRunner(json.dumps(metadata))
+    monkeypatch.setattr(release_crate, "registry_checksum", lambda _target: CHECKSUM)
+    output = tmp_path / "output"
+    status = release_crate.main(
+        ["plan", f"{package}@v0.2.0-alpha.3"], {"GITHUB_OUTPUT": str(output)}, runner
+    )
+    assert status == 1
+    assert "requires libtmux-core =0.2.0, but manifest is 0.2.0-alpha.3" in capsys.readouterr().err
+    assert not output.exists()
+
+
 def test_plan_succeeds_for_workspace_and_single_crate_with_present_dep(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
