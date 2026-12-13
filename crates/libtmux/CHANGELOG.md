@@ -77,6 +77,8 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- On Linux, test servers skip processes older than the test binary
+  during cleanup. This reduces shutdown time on busy hosts. (#415)
 - `TestServer` removes its directory when the last pane stream releases
   its socket link, even if the Tokio runtime has already stopped. (#414)
 - `Server::load_buffer` and `Server::save_buffer` preserve repeated hash
