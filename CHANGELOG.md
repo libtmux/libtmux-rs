@@ -32,6 +32,10 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Changed
 
+- **Breaking.** Both clients accept buffer names as bytes in `set_buffer`,
+  `load_buffer`, `save_buffer` and `paste_buffer`. Use `Some(b"notes")`
+  for a literal or `Some(name.as_bytes())` for a name from `buffer_names`.
+  This preserves names that contain invalid UTF-8. (#384)
 - The README’s split-pane example prints `42` on its own line even when
   the first command reaches the shell before its prompt appears. (#340)
 - **Breaking.** `libtmux-blocking` and `libtmux-tokio` are retired, and 0.2.0
