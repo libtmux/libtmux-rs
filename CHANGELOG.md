@@ -37,6 +37,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
   return, panic or cancellation. `ScopeError` now carries a lifecycle error
   type and `TemporaryServerError::retained_directory` exposes leftover paths
   to callers while omitting them from error logs. (#417)
+- `Server::find_or_create_session` finds an exact session name or creates
+  a detached session. Only the creator receives a cleanup receipt. Both
+  clients can use `Server::session_by_key` to look up either result. (#419)
 
 ### Changed
 
