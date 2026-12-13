@@ -18,7 +18,6 @@
 //! $ cargo test
 //! ```
 
-mod containment;
 mod lifecycle;
 
 use std::ffi::{OsStr, OsString};
@@ -42,6 +41,7 @@ use self::lifecycle::{
 use crate::blocking::ControlClientLimits;
 use crate::blocking::Server;
 use crate::blocking::{DispatchLimits, OutputLimits};
+use crate::fixture_cleanup::CLEANUP_POLL_INTERVAL;
 
 use crate::fixture_file::{CONFIG_NAME, OWNER_NAME, SOCKET_NAME};
 
@@ -144,12 +144,6 @@ pub fn scaled(base: Duration) -> Duration {
 fn platform_fallback_grace_ceiling() -> Option<Duration> {
     PLATFORM_FALLBACK_GRACE_CEILING.map(scaled)
 }
-/// How long a blocking wait sleeps before looking again.
-///
-/// Sleeping leaves the daemon a core on which to handle its shutdown signal.
-/// A busy poll can otherwise consume the grace period on a loaded machine.
-///
-pub(in crate::blocking) const CLEANUP_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
 #[cfg(any(
     target_os = "cygwin",

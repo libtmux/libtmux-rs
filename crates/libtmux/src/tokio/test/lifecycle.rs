@@ -9,12 +9,12 @@ use crate::fixture_file::{Directory, same_metadata_identity};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 
-use super::containment::OwnerContainment;
 use super::{
     CLEANUP_POLL_INTERVAL, CONFIG_NAME, CONTAINMENT_TIMEOUT, DaemonState, FIXTURE_CONFIG,
     FIXTURE_ROOT, LeaderObservation, LeaderObserver, SOCKET_NAME, TestServer, TestServerError,
     TestServerErrorKind, scaled,
 };
+use crate::fixture_cleanup::{OwnerContainment, leader_grace};
 use crate::tokio::Server;
 
 pub(super) struct OwnedFiles {
@@ -275,9 +275,7 @@ impl Lifecycle {
             }
         }
         let started = Instant::now();
-        let graceful_timeout = self
-            .fallback_grace_ceiling
-            .map_or(timeout, |ceiling| timeout.min(ceiling));
+        let graceful_timeout = leader_grace(timeout, self.fallback_grace_ceiling);
         while matches!(self.leader_state, LeaderState::Waitable)
             && remaining_timeout(started, graceful_timeout).is_some()
         {
