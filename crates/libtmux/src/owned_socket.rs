@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Write as _};
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 #[cfg(feature = "control-mode")]
@@ -18,19 +18,30 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
+use crate::{TemporaryServerError, TemporaryServerErrorKind};
+
+#[cfg(feature = "control-mode")]
+mod control;
+#[cfg(feature = "control-mode")]
+pub(crate) use control::ControlLink;
+
 pub(crate) const SOCKET_NAME: &str = "s";
 pub(crate) const CONFIG_NAME: &str = "c";
 const LOCK_NAME: &str = "s.lock";
 /// The sweep checks this PID before reporting an abandoned fixture.
 pub(crate) const OWNER_NAME: &str = "owner";
 
-pub(crate) struct Directory {
+struct PrivateDirectory {
     parent: OwnedFd,
     fd: OwnedFd,
     name: OsString,
-    has_config: bool,
     #[cfg(feature = "control-mode")]
     identity: (u64, u64),
+}
+
+struct Directory {
+    entries: PrivateDirectory,
+    has_config: bool,
     #[cfg(feature = "control-mode")]
     remove_on_drop: AtomicBool,
 }
@@ -47,7 +58,7 @@ fn directories() -> MutexGuard<'static, Directories> {
 #[cfg(feature = "control-mode")]
 impl Directory {
     // A separate Server can reach this fixture through another socket path.
-    pub(crate) fn for_carrier(parent: &Path) -> Option<Arc<Self>> {
+    fn for_carrier(parent: &Path) -> Option<Arc<Self>> {
         let metadata = fs::metadata(parent).ok()?;
         directories()
             .get(&(metadata.dev(), metadata.ino()))?
@@ -58,7 +69,7 @@ impl Directory {
 #[cfg(feature = "control-mode")]
 impl Drop for Directory {
     fn drop(&mut self) {
-        directories().remove(&self.identity);
+        directories().remove(&self.entries.identity);
         if *self.remove_on_drop.get_mut() {
             self.remove_directory();
         }
@@ -68,12 +79,13 @@ impl Drop for Directory {
 pub(crate) struct SocketFiles {
     directory: Arc<Directory>,
     socket: Socket,
+    lock: Option<fs::File>,
 }
 
 enum Socket {
     Fixture,
     Unclaimed,
-    Starting(fs::File),
+    Starting,
     Listening(rustix::fs::Stat),
 }
 
@@ -82,50 +94,49 @@ impl SocketFiles {
         root: &Path,
         has_config: bool,
         hook: impl FnOnce(&Path),
-    ) -> io::Result<(PathBuf, Self)> {
-        let root = root.canonicalize()?;
-        let random = getrandom::u64().map_err(|_| io::Error::other("no random directory name"))?;
+    ) -> Result<(PathBuf, Self), TemporaryServerError> {
+        let failed = || TemporaryServerError::new(TemporaryServerErrorKind::FilesystemSetupFailed);
+        let root = root.canonicalize().map_err(|_| failed())?;
+        let random = getrandom::u64().map_err(|_| failed())?;
         let name = OsString::from(format!("s-{random:016x}"));
         let path = root.join(&name);
-        let parent = open_directory(&root)?;
-        mkdirat(&parent, &name, Mode::from_raw_mode(0o700))?;
-        let initial = fs::symlink_metadata(&path)?;
-        if !initial.is_dir() {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
-        let fd = match open_verified(&parent, &name, &path, &initial, hook) {
-            Ok(fd) => fd,
-            Err(error) => {
-                // Opening the new directory can exhaust the descriptor table.
-                // A metadata check and rmdir need no further descriptor.
-                if fs::symlink_metadata(&path).is_ok_and(|entry| same_file(&initial, &entry)) {
-                    unlinkat(&parent, &name, AtFlags::REMOVEDIR)?;
-                }
-                return Err(error);
-            }
-        };
+        crate::config::check_socket_path(&path.join(SOCKET_NAME))
+            .map_err(|_| TemporaryServerError::new(TemporaryServerErrorKind::SocketPathTooLong))?;
+        let parent = open_directory(&root).map_err(|_| failed())?;
+        let files = Self::create(parent, name, &path, has_config, hook).map_err(|_| failed())?;
+        Ok((path, files))
+    }
+
+    fn create(
+        parent: OwnedFd,
+        name: OsString,
+        path: &Path,
+        has_config: bool,
+        hook: impl FnOnce(&Path),
+    ) -> io::Result<Self> {
+        let entries = PrivateDirectory::create(parent, name, path, hook)?;
         let directory = Arc::new(Directory {
-            parent,
-            fd,
-            name,
+            entries,
             has_config,
-            #[cfg(feature = "control-mode")]
-            identity: (initial.dev(), initial.ino()),
             #[cfg(feature = "control-mode")]
             remove_on_drop: AtomicBool::new(false),
         });
         #[cfg(feature = "control-mode")]
-        directories().insert(directory.identity, Arc::downgrade(&directory));
+        directories().insert(directory.entries.identity, Arc::downgrade(&directory));
         let socket = if has_config {
             Socket::Fixture
         } else {
             Socket::Unclaimed
         };
-        Ok((path, Self { directory, socket }))
+        Ok(Self {
+            directory,
+            socket,
+            lock: None,
+        })
     }
 
     pub(crate) fn prepare(&mut self, config: Option<&[u8]>) -> io::Result<()> {
-        let fd = &self.directory.fd;
+        let fd = &self.directory.entries.fd;
         fchmod(fd, Mode::from_raw_mode(0o700))?;
         if fstat(fd)?.st_mode & 0o777 != 0o700 {
             return Err(io::ErrorKind::PermissionDenied.into());
@@ -140,23 +151,35 @@ impl SocketFiles {
         } else {
             // tmux opens this file before startup and unlinks it after binding.
             // Keep its identity until readiness so cancellation can remove it.
-            self.socket = Socket::Starting(create(fd, OsStr::new(LOCK_NAME), &[])?);
+            self.lock = Some(create(fd, OsStr::new(LOCK_NAME), &[])?);
+            self.socket = Socket::Starting;
         }
         Ok(())
     }
 
-    pub(crate) fn remember_socket(&mut self) -> bool {
-        if matches!(self.socket, Socket::Fixture) {
-            // A fixture wrapper can use a plain file as a socket stand-in.
-            return true;
-        }
-        let Ok(stat) = statat(&self.directory.fd, SOCKET_NAME, AtFlags::SYMLINK_NOFOLLOW) else {
+    pub(crate) fn is_fixture(&self) -> bool {
+        matches!(self.socket, Socket::Fixture)
+    }
+
+    pub(crate) fn socket_entry(&self) -> Option<rustix::fs::Stat> {
+        let stat = statat(
+            &self.directory.entries.fd,
+            SOCKET_NAME,
+            AtFlags::SYMLINK_NOFOLLOW,
+        )
+        .ok()?;
+        (FileType::from_raw_mode(stat.st_mode) == FileType::Socket).then_some(stat)
+    }
+
+    pub(crate) fn remember_socket(&mut self, owned: rustix::fs::Stat) -> bool {
+        if !self
+            .socket_entry()
+            .is_some_and(|stat| same_stat(&stat, &owned))
+        {
+            self.disown_socket();
             return false;
-        };
-        if FileType::from_raw_mode(stat.st_mode) != FileType::Socket {
-            return false;
         }
-        self.socket = Socket::Listening(stat);
+        self.socket = Socket::Listening(owned);
         true
     }
 
@@ -166,8 +189,8 @@ impl SocketFiles {
         }
     }
 
-    pub(crate) fn cleanup(&self) -> bool {
-        let directory = &self.directory;
+    pub(crate) fn cleanup(&self, path: &Path) -> bool {
+        let directory = &self.directory.entries;
         let cleaned = match &self.socket {
             Socket::Fixture => {
                 let socket = directory.unlink(SOCKET_NAME);
@@ -176,20 +199,27 @@ impl SocketFiles {
                 socket && config && lock
             }
             Socket::Unclaimed => true,
-            Socket::Starting(lock) => {
-                let socket = directory.unlink_if(SOCKET_NAME, |stat| {
+            Socket::Starting => {
+                // Cancellation can precede the PID reply. After reaping the
+                // child, a listening socket can only belong to someone else.
+                directory.unlink_if(SOCKET_NAME, |stat| {
                     FileType::from_raw_mode(stat.st_mode) == FileType::Socket
-                });
-                let lock = directory.unlink_if(LOCK_NAME, |stat| {
-                    fstat(lock).is_ok_and(|held| same_stat(&held, stat))
-                });
-                socket && lock
+                        && statat(rustix::fs::CWD, path, AtFlags::SYMLINK_NOFOLLOW)
+                            .is_ok_and(|entry| same_stat(stat, &entry))
+                        && socket_closed(path)
+                        && self.socket_entry().is_some_and(|now| same_stat(stat, &now))
+                })
             }
             Socket::Listening(owned) => {
                 directory.unlink_if(SOCKET_NAME, |stat| same_stat(owned, stat))
             }
         };
-        cleaned && directory.retire()
+        let lock = self.lock.as_ref().is_none_or(|lock| {
+            directory.unlink_if(LOCK_NAME, |stat| {
+                fstat(lock).is_ok_and(|held| same_stat(&held, stat))
+            })
+        });
+        cleaned && lock && self.directory.retire()
     }
 }
 
@@ -197,7 +227,7 @@ impl Directory {
     fn retire(self: &Arc<Self>) -> bool {
         #[cfg(feature = "control-mode")]
         {
-            directories().remove(&self.identity);
+            directories().remove(&self.entries.identity);
             if Arc::strong_count(self) > 1 {
                 // Keep the owner marker until all nested control sockets are gone.
                 self.remove_on_drop.store(true, Ordering::Relaxed);
@@ -205,6 +235,43 @@ impl Directory {
             }
         }
         self.remove_directory()
+    }
+
+    fn remove_directory(&self) -> bool {
+        (!self.has_config || self.entries.unlink(OWNER_NAME)) && self.entries.remove()
+    }
+}
+
+impl PrivateDirectory {
+    fn create(
+        parent: OwnedFd,
+        name: OsString,
+        path: &Path,
+        hook: impl FnOnce(&Path),
+    ) -> io::Result<Self> {
+        mkdirat(&parent, &name, Mode::from_raw_mode(0o700))?;
+        let initial = fs::symlink_metadata(path)?;
+        if !initial.is_dir() {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let fd = match open_verified(&parent, &name, path, &initial, hook) {
+            Ok(fd) => fd,
+            Err(error) => {
+                // Opening the new directory can exhaust the descriptor table.
+                // A metadata check and rmdir need no further descriptor.
+                if fs::symlink_metadata(path).is_ok_and(|entry| same_file(&initial, &entry)) {
+                    unlinkat(&parent, &name, AtFlags::REMOVEDIR)?;
+                }
+                return Err(error);
+            }
+        };
+        Ok(Self {
+            parent,
+            fd,
+            name,
+            #[cfg(feature = "control-mode")]
+            identity: (initial.dev(), initial.ino()),
+        })
     }
 
     fn unlink_if(&self, name: &str, owned: impl FnOnce(&rustix::fs::Stat) -> bool) -> bool {
@@ -222,10 +289,7 @@ impl Directory {
         )
     }
 
-    fn remove_directory(&self) -> bool {
-        if self.has_config && !self.unlink(OWNER_NAME) {
-            return false;
-        }
+    fn remove(&self) -> bool {
         let Ok(held) = fstat(&self.fd) else {
             return false;
         };
@@ -233,6 +297,34 @@ impl Directory {
             .is_ok_and(|entry| same_stat(&held, &entry))
             && unlinkat(&self.parent, &self.name, AtFlags::REMOVEDIR).is_ok()
     }
+}
+
+pub(crate) fn socket_closed(path: &Path) -> bool {
+    use rustix::net::{
+        AddressFamily, SocketAddrUnix, SocketFlags, SocketType, connect, socket_with,
+    };
+
+    match fs::metadata(path) {
+        Ok(metadata) if !metadata.file_type().is_socket() => return true,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return true,
+        Err(_) => return false,
+        Ok(_) => {}
+    }
+    let Ok(client) = socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
+        None,
+    ) else {
+        return false;
+    };
+    let Ok(address) = SocketAddrUnix::new(path) else {
+        return false;
+    };
+    matches!(
+        connect(&client, &address),
+        Err(Errno::NOENT | Errno::CONNREFUSED)
+    )
 }
 
 fn open_directory(path: &Path) -> rustix::io::Result<OwnedFd> {

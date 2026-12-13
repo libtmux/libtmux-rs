@@ -10,6 +10,18 @@ impl Drop for super::TemporaryServer {
     }
 }
 
+pub(super) fn generation(
+    server: &Server,
+    timeout: Duration,
+) -> Result<crate::ServerGeneration, crate::TemporaryServerErrorKind> {
+    server
+        .generation_with(
+            crate::blocking::RequestOptions::default()
+                .timeout(crate::blocking::RequestTimeout::After(timeout)),
+        )
+        .map_err(|_| crate::TemporaryServerErrorKind::ReadinessProbeFailed)
+}
+
 pub(super) fn finish(lifecycle: Lifecycle, timeout: Duration) -> Result<(), TemporaryServerError> {
     lifecycle.finish(timeout)
 }

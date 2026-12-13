@@ -64,6 +64,7 @@ pub(super) enum LeaderObservation {
 /// An explicit [`shutdown`](Self::shutdown) reports cleanup failures. Dropping
 /// the guard synchronously stops the daemon and removes its files on a
 /// best-effort basis. A live control client can delay directory removal.
+/// Exiting the process without running destructors skips this cleanup.
 ///
 /// # Examples
 ///
@@ -133,7 +134,7 @@ impl Server {
 }
 
 impl TemporaryServer {
-    /// Borrow the client. Clones cannot start a replacement daemon.
+    /// Borrow the client. Clones stay bound to the same daemon.
     #[must_use]
     pub const fn server(&self) -> &Server {
         &self.server
@@ -187,7 +188,7 @@ impl TemporaryServer {
             fallback_grace_ceiling,
         );
         match lifecycle.ready(&server, lifecycle_timeout) {
-            Ok(daemon_pid) => Ok(Self {
+            Ok((daemon_pid, server)) => Ok(Self {
                 server,
                 daemon_pid,
                 lifecycle_timeout,
@@ -205,8 +206,9 @@ impl TemporaryServer {
     /// # Errors
     ///
     /// Returns [`TemporaryServerErrorKind::ShutdownFailed`] for an executor
-    /// or daemon failure and [`TemporaryServerErrorKind::CleanupFailed`] if
-    /// files remain. Unrelated files in the private directory are preserved.
+    /// failure or if the daemon could not be stopped and reaped. It may have
+    /// already exited with any status. [`TemporaryServerErrorKind::CleanupFailed`]
+    /// means files remain. Unrelated files in the private directory are preserved.
     ///
     pub fn shutdown(mut self) -> Result<(), TemporaryServerError> {
         let executor = close_executor(&self.server);
@@ -250,10 +252,7 @@ impl OwnedFiles {
         config: Option<&[u8]>,
         hook: impl FnOnce(&Path),
     ) -> Result<Self, TemporaryServerError> {
-        let setup_failed =
-            |_| TemporaryServerError::new(TemporaryServerErrorKind::FilesystemSetupFailed);
-        let (path, directory) =
-            SocketFiles::create_in(root, config.is_some(), hook).map_err(setup_failed)?;
+        let (path, directory) = SocketFiles::create_in(root, config.is_some(), hook)?;
         let mut files = Self {
             socket_path: path.join(SOCKET_NAME),
             config_path: if config.is_some() {
@@ -265,8 +264,10 @@ impl OwnedFiles {
             containment: None,
             cleanup_armed: true,
         };
-        if let Err(error) = files.directory.prepare(config) {
-            return Err(files.rollback(setup_failed(error)));
+        if files.directory.prepare(config).is_err() {
+            return Err(files.rollback(TemporaryServerError::new(
+                TemporaryServerErrorKind::FilesystemSetupFailed,
+            )));
         }
         Ok(files)
     }
@@ -292,7 +293,7 @@ impl OwnedFiles {
     }
 
     fn cleanup(&mut self) -> bool {
-        let cleaned = self.directory.cleanup();
+        let cleaned = self.directory.cleanup(&self.socket_path);
         if cleaned {
             self.cleanup_armed = false;
         }
@@ -365,7 +366,7 @@ impl Lifecycle {
         &mut self,
         server: &Server,
         timeout: Duration,
-    ) -> Result<u32, TemporaryServerErrorKind> {
+    ) -> Result<(u32, Server), TemporaryServerErrorKind> {
         if getpgid(Some(self.pid)).ok() != Some(self.pid) {
             return Err(TemporaryServerErrorKind::DaemonSpawnFailed);
         }
@@ -387,12 +388,27 @@ impl Lifecycle {
             match runtime::readiness_with_timeout(server, remaining) {
                 Err(()) => return Err(TemporaryServerErrorKind::StartupTimedOut),
                 Ok(Ok(Some(found))) if found == daemon_pid => {
-                    return self
-                        .files
-                        .directory
-                        .remember_socket()
-                        .then_some(daemon_pid)
-                        .ok_or(TemporaryServerErrorKind::ReadinessProbeFailed);
+                    let files = &mut self.files.directory;
+                    if files.is_fixture() {
+                        return Ok((daemon_pid, server.clone()));
+                    }
+                    let entry = files
+                        .socket_entry()
+                        .ok_or(TemporaryServerErrorKind::ReadinessProbeFailed)?;
+                    let remaining = remaining_timeout(started, timeout)
+                        .ok_or(TemporaryServerErrorKind::StartupTimedOut)?;
+                    let generation = runtime::generation(server, remaining)?;
+                    if generation.pid() != daemon_pid {
+                        files.disown_socket();
+                        return Err(TemporaryServerErrorKind::DaemonPidMismatch);
+                    }
+                    if !files.remember_socket(entry) {
+                        return Err(TemporaryServerErrorKind::ReadinessProbeFailed);
+                    }
+                    let bound = server
+                        .bound_to(generation)
+                        .map_err(|_| TemporaryServerErrorKind::ReadinessProbeFailed)?;
+                    return Ok((daemon_pid, bound));
                 }
                 Ok(Ok(Some(_))) => {
                     self.files.directory.disown_socket();

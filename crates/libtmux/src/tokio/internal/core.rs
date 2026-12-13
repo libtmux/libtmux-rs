@@ -662,7 +662,7 @@ impl Core {
             let launch = self.driver.configuration.launch.clone();
             let socket = self.driver.configuration.identity.socket_path().to_owned();
             let reservation = tokio::task::spawn_blocking(move || {
-                let carrier = super::control_socket::PinnedSocket::new(&socket)?;
+                let mut carrier = super::control_socket::PinnedSocket::new(&socket)?;
                 let executable = carrier.pin_executable(&launch)?;
                 Ok::<_, Error>(reservation.with_pins(carrier, executable))
             })

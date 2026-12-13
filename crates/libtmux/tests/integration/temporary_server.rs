@@ -112,6 +112,17 @@ macro_rules! caller_files {
             TemporaryServerErrorKind::SocketPathTooLong
         );
         assert_eq!(fs::read_dir(&long)?.count(), 0);
+        #[cfg(target_os = "linux")]
+        {
+            let mut deep = parent.path().canonicalize()?;
+            while deep.as_os_str().len() < 4080 {
+                deep.push("x".repeat((4079 - deep.as_os_str().len()).min(200)));
+                fs::create_dir(&deep)?;
+            }
+            let result = Server::temporary_in(&deep)$(.$wait)?;
+            assert!(fs::read_dir(&deep)?.next().is_none(), "leaked a private directory");
+            assert_eq!(result.unwrap_err().kind(), TemporaryServerErrorKind::SocketPathTooLong);
+        }
         let guard = Server::temporary_in(parent.path())$(.$wait)??;
         let socket = guard.server().socket_path().to_owned();
         let directory = socket.parent().ok_or("missing socket parent")?;
@@ -135,6 +146,44 @@ macro_rules! caller_files {
         assert!(socket.exists());
         drop(replacement);
     }};
+}
+
+macro_rules! replacement {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::Server;
+        let parent = crate::fixture::directory()?;
+        let first = Server::temporary_in(parent.path())$(.$wait)??;
+        let second = Server::temporary_in(parent.path())$(.$wait)??;
+        let client = first.server().clone();
+        let path = client.socket_path().to_owned();
+        fs::remove_file(&path)?;
+        fs::hard_link(second.server().socket_path(), &path)?;
+        let attempt = client.new_session("first")$(.$wait)?;
+        let listed = client.sessions()$(.$wait)?;
+        let raw = client.cmd(pid_command())$(.$wait)?;
+        let count = second.server().sessions()$(.$wait)??.len();
+        fs::remove_file(&path)?;
+        first.shutdown()$(.$wait)??;
+        second.shutdown()$(.$wait)??;
+        assert_eq!(count, 0, "a clone created a session on the replacement");
+        assert!(listed.is_err(), "listed sessions on the replacement");
+        assert!(!raw.is_ok_and(|reply| reply.success()), "read the replacement PID");
+        assert!(attempt.is_err(), "a private client followed the socket path");
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_client_stays_with_its_private_daemon() -> Result<(), Box<dyn std::error::Error>> {
+    replacement!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_client_stays_with_its_private_daemon() -> Result<(), Box<dyn std::error::Error>> {
+    replacement!(tokio.await);
+    Ok(())
 }
 
 #[cfg(feature = "blocking")]
@@ -225,5 +274,91 @@ async fn cancelling_startup_removes_the_directory() -> Result<(), Box<dyn std::e
         () = std::future::ready(()) => {}
     }
     assert!(fs::read_dir(root)?.next().is_none());
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn cancelling_startup_preserves_a_new_listener() -> Result<(), Box<dyn std::error::Error>> {
+    for moved in [false, true] {
+        use std::os::unix::net::{UnixListener, UnixStream};
+        let parent = crate::fixture::directory()?;
+        let root = parent.path().join("root");
+        fs::create_dir(&root)?;
+        let mut start = Box::pin(libtmux::tokio::Server::temporary_in(&root));
+        tokio::select! {
+            biased;
+            result = &mut start => panic!("startup finished on first poll: {result:?}"),
+            () = std::future::ready(()) => {}
+        }
+        let socket = fs::read_dir(&root)?
+            .next()
+            .ok_or("no daemon directory")??
+            .path()
+            .join("s");
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !socket.try_exists()? {
+            assert!(std::time::Instant::now() < limit, "daemon did not bind");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        fs::remove_file(&socket)?;
+        let _replacement = UnixListener::bind(&socket)?;
+        let socket = if moved {
+            let new_root = parent.path().join("moved");
+            fs::rename(&root, &new_root)?;
+            new_root.join(socket.strip_prefix(&root)?)
+        } else {
+            socket
+        };
+        drop(start);
+        assert!(
+            UnixStream::connect(&socket).is_ok(),
+            "rollback removed the new listener (moved={moved})"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "control-mode")]
+macro_rules! control_files {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::{Server, control::ControlMode};
+        let parent = crate::fixture::directory()?;
+        let guard = Server::temporary_in(parent.path())$(.$wait)??;
+        let server = guard.server();
+        if server.daemon_version()$(.$wait)??.managed_control_eligible(true) {
+            let session = server.new_session("work")$(.$wait)??;
+            let control = ControlMode::attach(server, &session.session())$(.$wait)??;
+            let root = server.socket_path().parent().ok_or("missing parent")?;
+            let carrier = fs::read_dir(root)?
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .find(|entry| entry.is_dir())
+                .ok_or("no control link")?;
+            let note = carrier.join("note");
+            fs::write(&note, "caller")?;
+            control.shutdown()$(.$wait)??;
+            let cleanup = guard.shutdown()$(.$wait)?;
+            assert_eq!(fs::read(&note)?, b"caller");
+            assert_eq!(cleanup.unwrap_err().kind(), TemporaryServerErrorKind::CleanupFailed);
+            assert!(!carrier.join("s").exists());
+            assert!(!carrier.join("client").exists());
+        } else {
+            guard.shutdown()$(.$wait)??;
+        }
+    }};
+}
+
+#[cfg(all(feature = "control-mode", feature = "blocking"))]
+#[test]
+fn blocking_control_preserves_caller_files() -> Result<(), Box<dyn std::error::Error>> {
+    control_files!(blocking);
+    Ok(())
+}
+
+#[cfg(all(feature = "control-mode", feature = "tokio"))]
+#[tokio::test]
+async fn tokio_control_preserves_caller_files() -> Result<(), Box<dyn std::error::Error>> {
+    control_files!(tokio.await);
     Ok(())
 }

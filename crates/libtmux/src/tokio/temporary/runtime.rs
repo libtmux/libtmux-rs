@@ -11,6 +11,16 @@ impl Drop for super::TemporaryServer {
     }
 }
 
+pub(super) async fn generation(
+    server: &Server,
+    timeout: Duration,
+) -> Result<crate::ServerGeneration, TemporaryServerErrorKind> {
+    tokio::time::timeout(timeout, server.generation())
+        .await
+        .map_err(|_| TemporaryServerErrorKind::StartupTimedOut)?
+        .map_err(|_| TemporaryServerErrorKind::ReadinessProbeFailed)
+}
+
 pub(super) async fn finish(
     lifecycle: Lifecycle,
     timeout: Duration,

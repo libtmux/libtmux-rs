@@ -21,7 +21,7 @@
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
-use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Stdio};
@@ -195,7 +195,9 @@ impl Lifecycle {
     }
 }
 
-/// A source-less, redacted failure from [`TestServer`].
+/// A redacted failure from [`TestServer`].
+///
+/// If rollback also fails, [`std::error::Error::source`] retains the startup error.
 ///
 /// # Examples
 ///
@@ -380,7 +382,7 @@ impl TestServerBuilder {
     ///
     /// # Errors
     ///
-    /// Returns a source-less test-support error when setup, startup, readiness,
+    /// Returns a test-support error when setup, startup, readiness,
     /// or rollback cleanup cannot be completed safely.
     ///
     /// Startup creates a private socket and a config that sets the pane shell
@@ -564,7 +566,7 @@ impl TestServer {
     ///
     /// # Errors
     ///
-    /// Returns a source-less test-support error when setup or startup fails.
+    /// Returns a test-support error when setup or startup fails.
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1042,38 +1044,10 @@ pub fn reap_abandoned_servers(older_than: Duration) -> Result<Vec<PathBuf>, Test
     Ok(reaped)
 }
 
-fn abandoned_socket_closed(path: &Path) -> bool {
-    use rustix::net::{
-        AddressFamily, SocketAddrUnix, SocketFlags, SocketType, connect, socket_with,
-    };
-
-    match fs::metadata(path) {
-        Ok(metadata) if !metadata.file_type().is_socket() => return true,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
-        Err(_) => return false,
-        Ok(_) => {}
-    }
-    let Ok(client) = socket_with(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
-        None,
-    ) else {
-        return false;
-    };
-    let Ok(address) = SocketAddrUnix::new(path) else {
-        return false;
-    };
-    matches!(
-        connect(&client, &address),
-        Err(Errno::NOENT | Errno::CONNREFUSED)
-    )
-}
-
 fn stop_abandoned_server(socket: &Path, executable: &OsStr, within: Duration) -> bool {
     use rustix::process::{Signal, kill_process_group};
 
-    if abandoned_socket_closed(socket) {
+    if crate::owned_socket::socket_closed(socket) {
         return true;
     }
     let started = Instant::now();
@@ -1116,7 +1090,7 @@ fn stop_abandoned_server(socket: &Path, executable: &OsStr, within: Duration) ->
         }
         std::thread::sleep(CLEANUP_POLL_INTERVAL);
     }
-    while !abandoned_socket_closed(socket) {
+    while !crate::owned_socket::socket_closed(socket) {
         if started.elapsed() >= within {
             return false;
         }
