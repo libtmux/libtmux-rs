@@ -439,8 +439,9 @@ def run_example(
 ) -> int | None:
     """Bound both the reply and process exit, even when a child inherits stdout."""
     deadline = time.monotonic() + EXAMPLE_SECONDS
-    with out.open("wb") as log:
-        child = subprocess.Popen(
+    with (
+        out.open("wb") as log,
+        subprocess.Popen(
             command,
             cwd=ROOT,
             env=environ,
@@ -449,7 +450,8 @@ def run_example(
             stderr=subprocess.STDOUT if probe else None,
             bufsize=0,
             process_group=0,
-        )
+        ) as child,
+    ):
         try:
             initialized = relay_output(child, log, echo=not (handshake or probe), deadline=deadline)
             status = child.wait(timeout=max(0, deadline - time.monotonic()))
@@ -468,15 +470,13 @@ def run_example(
                     os.killpg(child.pid, signal.SIGTERM)
                     time.sleep(STOP_GRACE)
                     os.killpg(child.pid, signal.SIGKILL)
-                # A process that inherited stdout can still be exiting after
-                # the leader has stopped. Wait for EOF as well as the leader.
+                # Give the group time to close its pipes. A descendant in
+                # another group may keep writing. Popen's context manager
+                # still closes our pipes and reaps the direct child.
                 if child.stdin is not None and child.stdin.closed:
                     child.stdin = None
-                child.communicate(timeout=5)
-            if child.stdout is not None:
-                child.stdout.close()
-            if child.stdin is not None:
-                child.stdin.close()
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    child.communicate(timeout=STOP_GRACE)
 
 
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:

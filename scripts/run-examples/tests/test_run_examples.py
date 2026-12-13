@@ -59,6 +59,39 @@ assert not sys.stdin.read()
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
+def test_a_pipe_outside_the_process_group_does_not_stop_the_suite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    row = next(
+        row
+        for row in run_examples.parse_table(run_examples.TABLE)
+        if not row.driver and not row.needs and not row.arena_artifact
+    )
+    # The writer leaves the group. It exits when the runner closes the read end.
+    holder = """
+import select
+watch = select.poll()
+watch.register(1, select.POLLERR)
+print("holding stdout", flush=True)
+watch.poll(12000)
+"""
+    program = (
+        "import subprocess, sys; "
+        f"subprocess.Popen([sys.executable, '-c', {holder!r}], start_new_session=True)"
+    )
+    monkeypatch.setattr(run_examples, "EXAMPLE_SECONDS", 1.5)
+    monkeypatch.setattr(run_examples, "STOP_GRACE", 0.1)
+    monkeypatch.setattr(run_examples, "cargo_run", lambda *_: [sys.executable, "-c", program])
+    fixture = run_examples.Fixture(tmp_path)
+    out = tmp_path / "out"
+    assert not run_examples.run_plain(row, fixture, out)
+    assert "holding stdout" in out.read_text()
+    assert "timed out" in capsys.readouterr().err
+    program = "print('next example')"
+    assert run_examples.run_plain(row, fixture, out)
+    assert out.read_text() == "next example\n"
+
+
 def test_driven_server_receives_eof_after_a_split_reply(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
