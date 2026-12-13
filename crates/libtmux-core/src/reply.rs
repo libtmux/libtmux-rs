@@ -329,6 +329,48 @@ impl Reply {
         self.observation(CommandKind::CapturePane, result)
     }
 
+    /// Decode the daemon and pane checks before the dead check and capture.
+    ///
+    /// # Errors
+    ///
+    /// Reports a replacement only from a timely, complete, nonce-bound refusal.
+    /// A refusal on the same generation means the pane or version check failed.
+    #[doc(hidden)]
+    pub fn joined_capture(
+        self,
+        expected: crate::ServerGeneration,
+        probe: &crate::OrdinaryGenerationProbe,
+    ) -> Result<(bool, Vec<u8>), crate::driver::Error> {
+        let operation = CommandKind::CapturePane;
+        if self.status != Some(0) {
+            return Err(self.command_error(operation).into());
+        }
+        // The first frame acknowledges the target-free generation test. Its
+        // branch either reports a replacement or tests the pane and version.
+        let (pane, frames) = Capture::condition_frame(self.status, &self.stdout)?;
+        let refusal = |bytes| self.observation(operation, probe.decode_capture_refusal(bytes));
+        let report = pane.success_bytes()?;
+        if !report.is_empty() {
+            if !frames.is_empty() || self.diagnostic_len != 0 {
+                return Err(Error::FramedRead.into());
+            }
+            return Err(crate::OrdinaryGenerationProbe::changed(
+                expected,
+                refusal(report)?,
+            ));
+        }
+        let (dead, frames) = frames.take(Some(pane.number))?;
+        let report = dead.success_bytes()?;
+        if !report.is_empty() {
+            if !frames.is_empty() || self.diagnostic_len != 0 || refusal(report)? != expected {
+                return Err(Error::FramedRead.into());
+            }
+            return Err(Error::StalePane.into());
+        }
+        self.observation(operation, Capture::after_condition(dead.number, frames))
+            .map_err(Into::into)
+    }
+
     fn observation<T>(
         &self,
         operation: CommandKind,

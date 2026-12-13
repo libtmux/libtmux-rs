@@ -94,6 +94,14 @@ pushdown_via_display!(
     u32,
 );
 
+pub(super) struct Listing(Command);
+
+impl Listing {
+    pub(super) fn into_command(self) -> Command {
+        self.0
+    }
+}
+
 /// Run one list command and return its raw stdout.
 async fn list(
     core: &Core,
@@ -109,7 +117,7 @@ async fn list(
         command = command.arg("-f").arg(OsString::from(filter));
     }
     let result = core
-        .execute(command.arg("-F").arg(OsString::from(template)))
+        .execute_listing(Listing(command.arg("-F").arg(OsString::from(template))))
         .await?;
     if !result.success() {
         let stderr = result.stderr_lossy().into_owned();

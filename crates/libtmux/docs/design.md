@@ -31,6 +31,13 @@ A dependent command checks its expected generation in the tmux queue before
 using an ID. A window can occupy several session indexes. Operations that
 remove a link also need its observed session and index.
 
+When an ordinary client refreshes a session, window or pane, tmux checks the
+generation before running the listing. Pane metadata and capture each check
+it again in their own command queue. A reply that identifies a different
+daemon yields `Error::ServerGenerationChanged`. Use `Error::is_object_gone`
+to decide when to discard the handle and look up the object again. A syntax
+error from a raw command does not identify a replacement.
+
 `NewSession` defines the command, literal and format operands, and receipt
 decoder for both drivers. An ordinary subprocess must preserve the receipt
 even if a later hook fails. Failure before submission, acknowledged creation

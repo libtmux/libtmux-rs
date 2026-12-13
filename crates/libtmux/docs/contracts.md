@@ -104,6 +104,12 @@ queue. A configured capture hook yields `Error::JoinedCaptureHook` from
 `libtmux-core`. Using a matching tmux executable allows joined capture with
 that hook. A failed observation returns no pane bytes.
 
+The daemon can restart between choosing a client and starting the capture.
+If the replacement answers the generation check, the old handle reports
+`Error::ServerGenerationChanged`. A 3.8 client already committed to one-shot
+control mode can receive no reply from a 3.3a or 3.4 replacement. The request
+then times out. A timeout alone cannot establish which daemon answered.
+
 ## Pane stream coverage
 
 `Pane::stream_output` checks membership in its private control connection's

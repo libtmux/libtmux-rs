@@ -53,6 +53,81 @@ impl OrdinaryGenerationProbe {
         .into()
     }
 
+    /// Run a native read only on the daemon that supplied the handle.
+    ///
+    /// Only drivers preparing a typed read may use this. The match branch
+    /// holds the entire read because a `run-shell -C` diagnostic does not
+    /// stop later commands. Unlike invalid syntax, it fires no error hook.
+    ///
+    /// # Errors
+    ///
+    /// Rejects arguments outside the text grammar of the generated reads.
+    #[doc(hidden)]
+    pub fn guard_read(
+        &self,
+        expected: crate::ServerGeneration,
+        arguments: &[OsString],
+    ) -> Result<Vec<OsString>, Error> {
+        // Tokio carries -N in the request prefix when lowering a listing.
+        let (flags, words) = arguments.split_at(usize::from(
+            arguments.first().is_some_and(|word| word == "-N"),
+        ));
+        let mut line = String::new();
+        for word in words {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            if word == ";" {
+                line.push(';');
+            } else {
+                line.push_str(
+                    &crate::command::render_control_mode_token(word).ok_or(Error::FramedRead)?,
+                );
+            }
+        }
+        let mut argv = flags.to_vec();
+        expected
+            .queue_condition()
+            .arg(line)
+            .sensitive_arg(format!(
+                "run-shell -C '{}#{{pid}},#{{start_time}}'",
+                self.marker
+            ))
+            .extend_argv(&mut argv);
+        Ok(argv)
+    }
+
+    /// Classify only the exact diagnostic from this queue's refusal branch.
+    ///
+    /// # Errors
+    ///
+    /// Returns the mismatched generation or a decode error for a malformed report.
+    #[doc(hidden)]
+    pub fn check_read(
+        &self,
+        expected: crate::ServerGeneration,
+        result: &crate::driver::CommandResult,
+        late: bool,
+    ) -> Result<(), crate::driver::Error> {
+        if !probe_message(result.stderr())
+            .is_some_and(|bytes| bytes.starts_with(self.marker.as_bytes()))
+        {
+            return Ok(());
+        }
+        let found = self.decode(result.exit_code(), result.stdout(), result.stderr(), late)?;
+        Err(Self::changed(expected, found))
+    }
+
+    pub(crate) fn changed(
+        expected: crate::ServerGeneration,
+        found: crate::ServerGeneration,
+    ) -> crate::driver::Error {
+        if found == expected {
+            return Error::InvalidKey.into();
+        }
+        crate::driver::Error::ServerGenerationChanged { expected, found }
+    }
+
     /// Read exactly one matching diagnostic with two decimal fields.
     ///
     /// # Errors
@@ -73,9 +148,27 @@ impl OrdinaryGenerationProbe {
         if status != Some(1) || !stdout.is_empty() {
             return Err(Error::FramedRead);
         }
-        let (pid, started) = probe_report(stderr, &self.marker)
-            .and_then(|report| report.split_once(','))
-            .ok_or(Error::InvalidKey)?;
+        Self::parse_generation(probe_report(stderr, &self.marker).ok_or(Error::InvalidKey)?)
+    }
+
+    pub(crate) fn capture_refusal(&self) -> String {
+        // list-commands formats one row without running display-message or its hook.
+        format!(
+            "list-commands -F '{}#{{pid}},#{{start_time}}' display-message",
+            self.marker
+        )
+    }
+
+    pub(crate) fn decode_capture_refusal(
+        &self,
+        bytes: &[u8],
+    ) -> Result<crate::ServerGeneration, Error> {
+        let row = marked_report(bytes, &self.marker).ok_or(Error::FramedRead)?;
+        Self::parse_generation(row)
+    }
+
+    fn parse_generation(report: &str) -> Result<crate::ServerGeneration, Error> {
+        let (pid, started) = report.split_once(',').ok_or(Error::InvalidKey)?;
         let pid = parse_number::<u32>(pid)
             .filter(|pid| *pid > 0)
             .ok_or(Error::InvalidKey)?;
@@ -87,11 +180,18 @@ impl OrdinaryGenerationProbe {
 }
 
 fn probe_report<'a>(stderr: &'a [u8], marker: &str) -> Option<&'a str> {
-    let bytes = stderr
-        .strip_suffix(b"\n")?
-        .strip_prefix(b"unknown command: ")?
-        .strip_prefix(marker.as_bytes())?;
+    marked_report(probe_message(stderr)?, marker)
+}
+
+fn marked_report<'a>(message: &'a [u8], marker: &str) -> Option<&'a str> {
+    let bytes = message
+        .strip_prefix(marker.as_bytes())?
+        .strip_suffix(b"\n")?;
     std::str::from_utf8(bytes).ok()
+}
+
+fn probe_message(stderr: &[u8]) -> Option<&[u8]> {
+    stderr.strip_prefix(b"unknown command: ")
 }
 
 /// A hook-free metadata request bound to a nonce chosen by the native driver.
@@ -640,6 +740,47 @@ mod tests {
             (Some(1), &b""[..], clean.as_bytes(), true),
         ] {
             assert!(probe.decode(status, output, diagnostic, late).is_err());
+        }
+    }
+
+    #[test]
+    fn only_a_complete_refusal_can_identify_the_replacement() {
+        use crate::driver::{CommandResult, Error as DriverError, ProcessStatus, RequestId};
+        use crate::{Command, ServerGeneration};
+
+        let probe = OrdinaryGenerationProbe::new(CreationNonce::from_bytes([0x42; 16]));
+        let expected = ServerGeneration::from_raw(123, 456);
+        let read = |stderr: &str, stdout: &[u8], late| {
+            let result = CommandResult::new(
+                RequestId::new(1),
+                Command::new("list-panes").summary(),
+                ProcessStatus::from_block_outcome(false),
+                stdout.to_vec(),
+                stderr.as_bytes().to_vec(),
+            );
+            probe.check_read(expected, &result, late)
+        };
+        let refusal = format!("unknown command: {}789,456\n", probe.marker);
+        assert!(matches!(
+            read(&refusal, b"", false),
+            Err(DriverError::ServerGenerationChanged { expected: old, found })
+                if old == expected && found == ServerGeneration::from_raw(789, 456)
+        ));
+        for unrelated in [
+            "syntax error\n",
+            "unknown command: libtmux-generation:other:789,456\n",
+            &format!("hook: {refusal}"),
+        ] {
+            read(unrelated, b"", false).unwrap();
+        }
+        for (stderr, stdout, late) in [
+            (refusal.replace("789", "123"), b"".as_slice(), false),
+            (refusal.replace("789", "bad"), b"", false),
+            (refusal.clone(), b"hook", false),
+            (refusal, b"", true),
+        ] {
+            let error = read(&stderr, stdout, late).unwrap_err();
+            assert!(!error.is_object_gone(), "{error:?}");
         }
     }
 

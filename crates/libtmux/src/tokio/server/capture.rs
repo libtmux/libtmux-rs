@@ -53,12 +53,7 @@ impl Server {
             arguments.push(OsString::from("-C"));
         }
         let (result, late) = self
-            .core
-            .execute_guarded_observation(
-                arguments,
-                Command::new("capture-pane").summary(),
-                crate::tokio::internal::operation::OperationContext::observation(deadline),
-            )
+            .execute_pane_read(arguments, "capture-pane", Some(key.generation()), deadline)
             .await?;
         if let Some(error) = libtmux_core::Error::absent_socket(
             self.socket_path(),
@@ -100,21 +95,12 @@ impl Server {
             pane.clone(),
             crate::tokio::internal::operation::nonce()?,
         );
-        // The metadata reply carries the daemon version. Bound handles check their
-        // generation in the same command queue as that read.
-        let mut arguments = probe.arguments();
-        if let Some(generation) = self.core.expected_generation() {
-            let mut guard = Vec::new();
-            generation.queue_guard().extend_argv(&mut guard);
-            guard.push(OsString::from(";"));
-            arguments.splice(1..1, guard);
-        }
         let (result, late) = self
-            .core
-            .execute_guarded_observation(
-                arguments,
-                Command::new("run-shell").summary(),
-                crate::tokio::internal::operation::OperationContext::observation(deadline),
+            .execute_pane_read(
+                probe.arguments(),
+                "run-shell",
+                self.core.expected_generation(),
+                deadline,
             )
             .await?;
         if !late {
@@ -133,5 +119,40 @@ impl Server {
                 late,
             )
             .map_err(Into::into)
+    }
+
+    pub(in crate::tokio) async fn execute_pane_read(
+        &self,
+        arguments: Vec<OsString>,
+        command: &'static str,
+        expected: Option<crate::tokio::ServerGeneration>,
+        deadline: Option<crate::tokio::internal::time::Instant>,
+    ) -> Result<(crate::tokio::CommandResult, bool), Error> {
+        let guard = expected
+            .map(|generation| {
+                crate::tokio::internal::operation::nonce().map(|nonce| {
+                    (
+                        generation,
+                        libtmux_core::OrdinaryGenerationProbe::new(nonce),
+                    )
+                })
+            })
+            .transpose()?;
+        let arguments = match &guard {
+            Some((generation, probe)) => probe.guard_read(*generation, &arguments)?,
+            None => arguments,
+        };
+        let (result, late) = self
+            .core
+            .execute_guarded_observation(
+                arguments,
+                Command::new(command).summary(),
+                crate::tokio::internal::operation::OperationContext::observation(deadline),
+            )
+            .await?;
+        if let Some((expected, probe)) = guard {
+            probe.check_read(expected, &result, late)?;
+        }
+        Ok((result, late))
     }
 }

@@ -214,6 +214,17 @@ impl CaptureOptions {
     /// newer tmux than `version`.
     #[doc(hidden)]
     pub fn lower(self, pane: &str, version: &TmuxVersion) -> Result<Command, Error> {
+        self.require_supported(version)?;
+        Ok(self.into_command(pane))
+    }
+
+    /// Check the daemon flags before probing the native capture client.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::UnsupportedCapability`] for a flag the daemon lacks.
+    #[doc(hidden)]
+    pub fn require_supported(self, version: &TmuxVersion) -> Result<(), Error> {
         if self.line_flags {
             version.require("capture-pane -F", crate::version::since::CAPTURE_LINE_FLAGS)?;
         }
@@ -224,7 +235,7 @@ impl CaptureOptions {
             )?;
         }
 
-        Ok(self.into_command(pane))
+        Ok(())
     }
 
     /// Lower these options into a `capture-pane` command for one pane.
