@@ -239,6 +239,31 @@ impl fmt::Debug for CommandResult {
 }
 
 impl CommandResult {
+    /// Decode a named `show-buffer` reply without converting the name to UTF-8.
+    ///
+    /// # Errors
+    ///
+    /// A failed command means absence only when tmux reports this exact name.
+    /// Return every other failure to the caller.
+    #[doc(hidden)]
+    pub fn into_named_buffer(self, name: &[u8]) -> Result<Option<Vec<u8>>, super::Error> {
+        if self.success() {
+            return Ok(Some(self.stdout));
+        }
+        let missing = self
+            .stderr
+            .strip_prefix(b"no buffer ")
+            .and_then(|message| message.strip_suffix(b"\n"));
+        if self.exit_code() == Some(1) && self.stdout.is_empty() && missing == Some(name) {
+            return Ok(None);
+        }
+        Err(super::Error::from_refused_result(
+            "show-buffer",
+            &self,
+            None,
+        ))
+    }
+
     /// Classify a timely missing-socket diagnostic from a native observation.
     #[doc(hidden)]
     #[must_use]
@@ -294,4 +319,31 @@ pub fn validate_argv<'a>(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_incomplete_or_unrelated_refusal_cannot_prove_buffer_absence() {
+        let failure = ProcessStatus::from_block_outcome(false);
+        let killed = ProcessStatus::from_exit_status(ExitStatus::from_raw(9));
+        for (status, output, diagnostic) in [
+            (failure, &b""[..], &b"no buffer other\n"[..]),
+            (failure, b"", b"no buffer x"),
+            (failure, b"", b"no buffer x\nhook\n"),
+            (failure, b"partial", b"no buffer x\n"),
+            (killed, b"", b"no buffer x\n"),
+        ] {
+            let reply = CommandResult::new(
+                RequestId::new(1),
+                crate::Command::new("show-buffer").summary(),
+                status,
+                output.to_vec(),
+                diagnostic.to_vec(),
+            );
+            assert!(reply.into_named_buffer(b"x").is_err());
+        }
+    }
 }

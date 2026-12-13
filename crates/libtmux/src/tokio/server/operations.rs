@@ -191,32 +191,24 @@ impl Server {
 
     /// Read a paste buffer's exact bytes.
     ///
-    /// Returns `None` when no buffer has that name. Buffer contents are
-    /// arbitrary bytes, so this is not a string. The name is bytes too, so
-    /// one [`Self::buffer_names`] lists passes back as it is.
+    /// Returns `None` when tmux reports that the named buffer is absent.
+    /// Pass a name from [`Self::buffer_names`] directly. Neither the name
+    /// nor the returned bytes need to be valid UTF-8.
     ///
     /// # Errors
     ///
-    /// Returns an error when tmux cannot be reached.
+    /// Returns an error when tmux cannot be reached or the read fails.
     pub async fn buffer(&self, name: impl AsRef<[u8]>) -> Result<Option<Vec<u8>>, Error> {
-        let result = self
-            .cmd(Command::buffer("show-buffer", Some(name.as_ref())))
-            .await?;
-
-        // tmux exits nonzero for a name it does not have, which is absence
-        // rather than failure.
-        if result.success() {
-            Ok(Some(result.stdout().to_vec()))
-        } else {
-            Ok(None)
-        }
+        let name = name.as_ref();
+        self.cmd(Command::buffer("show-buffer", Some(name)))
+            .await?
+            .into_named_buffer(name)
     }
 
     /// List the paste buffer names.
     ///
-    /// A name is [`TmuxText`] because whoever made the buffer chose it: tmux
-    /// before 3.7 stores any bytes, a newline included. Each name is read
-    /// framed, so one holding a newline or `=` is one name. Pass `&name` to
+    /// Each [`TmuxText`] preserves one name, including any `=` or newline.
+    /// tmux before 3.7 can also store names outside UTF-8. Pass `&name` to
     /// [`Self::buffer`] or [`Self::delete_buffer`] and `Some(name.as_bytes())`
     /// to methods that take an optional name.
     /// A configured `after-list-buffers` hook shares the listing's stdout.
