@@ -62,6 +62,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Fixed
 
+- `just examples` bounds each command at two minutes, closes stdout even
+  when a detached writer outlives the process group, and fails if the
+  sandbox check exits nonzero or the MCP server fails to initialize. (#389)
 - The format-row fuzzer can exercise pane listings again. Its sample
   rows now include `scroll_position`, and tests decode every sample
   with the same field order as the fuzzer. (#408)

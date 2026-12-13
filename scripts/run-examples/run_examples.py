@@ -27,7 +27,9 @@ import json
 import os
 import re
 import secrets
+import selectors
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -36,6 +38,7 @@ import time
 from collections.abc import Generator, Iterable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import BinaryIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fixture-root"))
 from fixture_root import abandoned
@@ -99,7 +102,7 @@ libtmux | scoped_control | blocking,control-mode | | | read the build session ov
 libtmux | shared_window | blocking | | | build pane survived the review link | socket copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
-tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
+tmux-mcp | readonly |                                               |    | mcp_handshake
 tmux-mcp | run_and_wait |                                           |    |               | waited: Matched | control
 tmux-mcp | follow   |                                               |    |               | saw 200 of 200 lines, missed: false | control
 tmux-mcp | refused  |                                               |    |               | send_keys refused: Mcp error: -32602: tool send_keys is not offered
@@ -112,22 +115,25 @@ tmux-workspace | build |                                              |    |    
 tmux-workspace | strict |                                             |    |               | strict: refused: workspace configuration is invalid at line 8
 """
 
-# `readonly` is a server: it runs until its client hangs up, and hanging up
-# before it has initialised is the one case it reports as an error, because a
-# client that never spoke never started. So the gate has to be that client.
-# Waiting for the reply rather than sleeping a fixed span keeps this from
-# asserting how fast the machine is; the cap only stops a wedge from hanging
-# the gate. The request is written before the polling starts, and that ordering
-# is what makes the cap safe rather than merely generous: the line is already
-# in the pipe, so a poll that gives up still leaves a server that reads it,
-# answers, sees EOF and exits clean.
+# The readonly server requires an initialize request before EOF.
+INITIALIZE_ID = 1
 HANDSHAKE = (
-    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":'
-    '{"protocolVersion":"2024-11-05","capabilities":{},'
-    '"clientInfo":{"name":"run-examples","version":"0"}}}\n'
+    json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": INITIALIZE_ID,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "run-examples", "version": "0"},
+            },
+        }
+    ).encode()
+    + b"\n"
 )
-HANDSHAKE_POLLS = 600
-HANDSHAKE_PAUSE = 0.05
+EXAMPLE_SECONDS = 120
+STOP_GRACE = 1
 DRIVERS = ("mcp_handshake",)
 
 SANDBOX_FIXTURE_PROBE = "examples (2 windows"
@@ -361,63 +367,139 @@ def clear_arena(environ: dict[str, str]) -> None:
         environ.pop(name, None)
 
 
+def initialize_reply(line: bytes) -> bool | None:
+    """Return None for notifications and replies to other requests."""
+    try:
+        message = json.loads(line)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(message, dict) or "method" in message:
+        return None
+    request_id = message.get("id")
+    if type(request_id) is not int or request_id != INITIALIZE_ID:
+        return None
+    result = message.get("result")
+    return (
+        message.get("jsonrpc") == "2.0"
+        and "error" not in message
+        and isinstance(result, dict)
+        and isinstance(result.get("serverInfo"), dict)
+    )
+
+
+def relay_output(
+    child: subprocess.Popen[bytes], log: BinaryIO, *, echo: bool, deadline: float
+) -> bool:
+    """Drain stdout and report whether a requested MCP initialisation succeeded."""
+    assert child.stdout is not None
+    pending = child.stdin
+    initialized = pending is None
+    partial = bytearray()
+    if pending is not None:
+        with contextlib.suppress(BrokenPipeError):
+            pending.write(HANDSHAKE)
+    with selectors.DefaultSelector() as ready:
+        ready.register(child.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not ready.select(remaining):
+                raise subprocess.TimeoutExpired(child.args, EXAMPLE_SECONDS)
+            chunk = child.stdout.read(65536)
+            if not chunk:
+                return initialized
+            if echo:
+                sys.stdout.flush()
+                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.flush()
+            log.write(chunk)
+            if pending is not None:
+                partial.extend(chunk)
+                if b"\n" not in chunk:
+                    continue
+                lines = partial.split(b"\n")
+                partial = lines.pop()
+                for line in lines:
+                    reply = initialize_reply(bytes(line))
+                    if reply is None:
+                        continue
+                    initialized = reply
+                    pending.close()
+                    pending = None
+                    break
+
+
+def run_example(
+    name: str,
+    command: list[str],
+    environ: dict[str, str],
+    out: Path,
+    *,
+    handshake: bool = False,
+    probe: bool = False,
+) -> int | None:
+    """Bound both the reply and process exit, even when a child inherits stdout."""
+    deadline = time.monotonic() + EXAMPLE_SECONDS
+    with (
+        out.open("wb") as log,
+        subprocess.Popen(
+            command,
+            cwd=ROOT,
+            env=environ,
+            stdin=subprocess.PIPE if handshake else subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if probe else None,
+            bufsize=0,
+            process_group=0,
+        ) as child,
+    ):
+        try:
+            initialized = relay_output(child, log, echo=not (handshake or probe), deadline=deadline)
+            status = child.wait(timeout=max(0, deadline - time.monotonic()))
+            if not initialized:
+                print(f"{name} did not return serverInfo for initialize", file=sys.stderr)
+                return status or 1
+            return status
+        except subprocess.TimeoutExpired:
+            print(f"{name} timed out after {EXAMPLE_SECONDS:g}s", file=sys.stderr)
+            return None
+        finally:
+            if child.returncode is None:
+                # Keep the leader unreaped until the final signal. This reserves
+                # its group ID while the sandbox has a chance to sweep its socket.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(child.pid, signal.SIGTERM)
+                    time.sleep(STOP_GRACE)
+                    os.killpg(child.pid, signal.SIGKILL)
+                # Give the group time to close its pipes. A descendant in
+                # another group may keep writing. Popen's context manager
+                # still closes our pipes and reaps the direct child.
+                if child.stdin is not None and child.stdin.closed:
+                    child.stdin = None
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    child.communicate(timeout=STOP_GRACE)
+
+
 def run_plain(row: Row, fixture: Fixture, out: Path) -> bool:
     listing = ("list-sessions", "-F", "#{pid} #{start_time} #{session_id}")
     borrowed = row.needs_word("copied") or row.arena_artifact
     original = fixture.tmux(*listing) if borrowed else None
-    with (
-        out.open("wb") as log,
-        subprocess.Popen(
-            cargo_run(row, fixture),
-            cwd=ROOT,
-            env=run_environment(row, fixture),
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            bufsize=0,
-        ) as child,
-    ):
-        assert child.stdout is not None
-        # Standard output is what the example must print; standard error goes
-        # straight to the terminal.
-        while chunk := child.stdout.read(65536):
-            # Text this script printed earlier comes out before the example's.
-            sys.stdout.flush()
-            sys.stdout.buffer.write(chunk)
-            sys.stdout.buffer.flush()
-            log.write(chunk)
+    code = run_example(row.key, cargo_run(row, fixture), run_environment(row, fixture), out)
     if original is not None and fixture.tmux(*listing) != original:
         print(f"{row.key} changed the existing sessions or daemon", file=sys.stderr)
         return False
-    return child.returncode == 0
+    return code == 0
 
 
 def run_driven(row: Row, fixture: Fixture, out: Path) -> bool:
-    """Run an example whose stdin is written by a driver, and only stdout is kept."""
+    """Read a reply from the MCP example before closing its input."""
     if row.driver not in DRIVERS:
         raise SystemExit(f"unknown driver for {row.key}: {row.driver}")
-    out.write_bytes(b"")
-    with (
-        out.open("wb") as log,
-        subprocess.Popen(
-            cargo_run(row, fixture),
-            cwd=ROOT,
-            env=run_environment(row, fixture),
-            stdin=subprocess.PIPE,
-            stdout=log,
-        ) as child,
-    ):
-        assert child.stdin is not None
-        # The request is in the pipe before the polling starts.
-        with contextlib.suppress(BrokenPipeError):
-            child.stdin.write(HANDSHAKE.encode())
-            child.stdin.flush()
-        for _ in range(HANDSHAKE_POLLS):
-            if b'"result"' in out.read_bytes():
-                break
-            time.sleep(HANDSHAKE_PAUSE)
-        with contextlib.suppress(BrokenPipeError):
-            child.stdin.close()
-    return child.returncode == 0
+    return (
+        run_example(
+            row.key, cargo_run(row, fixture), run_environment(row, fixture), out, handshake=True
+        )
+        == 0
+    )
 
 
 def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
@@ -437,30 +519,32 @@ def sandbox_probe(fixture: Fixture, probe: Path) -> str | None:
         LIBTMUX_SOCKET_NAME="not-the-default",
     )
     environ.pop("LIBTMUX_SANDBOX_TMUX", None)
-    with probe.open("wb") as log:
-        subprocess.run(
-            [
-                "cargo",
-                "run",
-                "--quiet",
-                "--manifest-path",
-                "crates/libtmux/Cargo.toml",
-                "--example",
-                "inspect",
-                "--features",
-                "tokio",
-            ],
-            cwd=ROOT,
-            env=environ,
-            stdin=subprocess.DEVNULL,
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            check=False,
-        )
+    result = run_example(
+        "sandbox/inspect",
+        [
+            "cargo",
+            "run",
+            "--quiet",
+            "--manifest-path",
+            "crates/libtmux/Cargo.toml",
+            "--example",
+            "inspect",
+            "--features",
+            "tokio",
+        ],
+        environ,
+        probe,
+        probe=True,
+    )
+    if result is None:
+        return "sandbox/timeout"
     text = probe.read_text(errors="replace")
     if SANDBOX_FIXTURE_PROBE in text:
         print("a variable led an example to the fixture server", file=sys.stderr)
         return "sandbox/server"
+    if result != 0:
+        print(f"sandbox/inspect exited with status {result}", file=sys.stderr)
+        return "sandbox/exit"
     if not re.search(r"^no tmux server at .*/default$", text, re.MULTILINE):
         print("the example did not look on the sandbox default socket", file=sys.stderr)
         return "sandbox/default"
@@ -678,7 +762,7 @@ def main() -> int:
     leaked = [str(entry) for entry in abandoned(DEV_ROOT)]
     status = 0
     if failures:
-        print(f"\nexamples exited nonzero: {' '.join(failures)}", file=sys.stderr)
+        print(f"\nexamples failed: {' '.join(failures)}", file=sys.stderr)
         status = 1
     if leaked:
         print(f"\n{DEV_ROOT} holds what nobody is using:\n" + "\n".join(leaked), file=sys.stderr)
