@@ -1,8 +1,8 @@
 use super::row::{FIELD_SEPARATOR, FormatCodecError, FormatCodecErrorKind};
 use super::{
-    CLIENT_INFO_SUPPLEMENTS, CLIENT_NAME, FormatDescriptor, InfoPlacement, ListProfile, PANE_ID,
-    PANE_INFO_SUPPLEMENTS, SESSION_ID, SESSION_INFO_SUPPLEMENTS, WINDOW_ID,
-    WINDOW_INFO_SUPPLEMENTS,
+    CLIENT_INFO_SUPPLEMENTS, CLIENT_NAME, FormatDescriptor, InfoPlacement, ListProfile,
+    PANE_CURRENT_COMMAND, PANE_ID, PANE_INFO_SUPPLEMENTS, SESSION_ID, SESSION_INFO_SUPPLEMENTS,
+    WINDOW_ID, WINDOW_INFO_SUPPLEMENTS,
 };
 use crate::version::{ReleaseSuffix, ReleaseVersion, TmuxVersion};
 
@@ -25,6 +25,12 @@ impl ListProfile {
             Self::Panes => PANE_INFO_SUPPLEMENTS,
             Self::Clients => CLIENT_INFO_SUPPLEMENTS,
         }
+    }
+
+    // tmux 3.7+ can omit later fields if the OS lookup for the current
+    // command exhausts the 100 ms format budget.
+    fn last_field(self) -> Option<&'static FormatDescriptor> {
+        (self == Self::Panes).then_some(&PANE_CURRENT_COMMAND)
     }
 }
 
@@ -166,12 +172,25 @@ impl FormatPlan {
         version: &TmuxVersion,
         requested: &[&'static FormatDescriptor],
     ) -> Result<Self, FormatCodecError> {
+        Self::projection(profile, version, requested, None)
+    }
+
+    pub(crate) fn for_profile_projection(
+        profile: ListProfile,
+        version: &TmuxVersion,
+        suffix: &[&'static FormatDescriptor],
+    ) -> Result<Self, FormatCodecError> {
+        let requested = [profile.supplements(), suffix].concat();
+        Self::projection(profile, version, &requested, profile.last_field())
+    }
+
+    fn projection(
+        profile: ListProfile,
+        version: &TmuxVersion,
+        requested: &[&'static FormatDescriptor],
+        last: Option<&'static FormatDescriptor>,
+    ) -> Result<Self, FormatCodecError> {
         let baseline = profile.baseline();
-        let mut descriptors = vec![baseline];
-        let mut planned = vec![PlannedField {
-            descriptor: baseline,
-            state: PlanFieldState::Selected { slot: 0 },
-        }];
         let mut seen = std::collections::HashSet::with_capacity(requested.len());
 
         for descriptor in requested.iter().copied() {
@@ -192,21 +211,14 @@ impl FormatPlan {
                     profile,
                 ));
             }
-
-            let state = classify_field(version, descriptor, descriptors.len());
-            if matches!(state, PlanFieldState::Selected { .. }) {
-                descriptors.push(descriptor);
-            }
-            planned.push(PlannedField { descriptor, state });
         }
 
-        Ok(Self::build(
+        Ok(select_fields(
             profile,
-            PlanVersion::Detected(version.clone()),
-            baseline,
+            version,
+            requested,
             PlanPurpose::Projection,
-            planned,
-            descriptors,
+            last,
         ))
     }
 
@@ -323,6 +335,22 @@ fn select_for_profile(
     version: &TmuxVersion,
     supplements: &'static [&'static FormatDescriptor],
 ) -> FormatPlan {
+    select_fields(
+        profile,
+        version,
+        supplements,
+        PlanPurpose::Intrinsic(profile.baseline().placement()),
+        profile.last_field(),
+    )
+}
+
+fn select_fields(
+    profile: ListProfile,
+    version: &TmuxVersion,
+    supplements: &[&'static FormatDescriptor],
+    purpose: PlanPurpose,
+    last: Option<&'static FormatDescriptor>,
+) -> FormatPlan {
     let baseline = profile.baseline();
     let mut descriptors = Vec::with_capacity(supplements.len() + 1);
     descriptors.push(baseline);
@@ -332,6 +360,7 @@ fn select_for_profile(
         state: PlanFieldState::Selected { slot: 0 },
     });
 
+    let mut deferred = None;
     for descriptor in supplements.iter().copied() {
         if std::ptr::eq(descriptor, baseline) {
             continue;
@@ -339,16 +368,27 @@ fn select_for_profile(
 
         let state = classify_field(version, descriptor, descriptors.len());
         if matches!(state, PlanFieldState::Selected { .. }) {
-            descriptors.push(descriptor);
+            if last.is_some_and(|tail| std::ptr::eq(descriptor, tail)) {
+                deferred = Some(planned.len());
+            } else {
+                descriptors.push(descriptor);
+            }
         }
         planned.push(PlannedField { descriptor, state });
+    }
+    if let Some(index) = deferred {
+        let field = &mut planned[index];
+        field.state = PlanFieldState::Selected {
+            slot: descriptors.len(),
+        };
+        descriptors.push(field.descriptor);
     }
 
     FormatPlan::build(
         profile,
         PlanVersion::Detected(version.clone()),
         baseline,
-        PlanPurpose::Intrinsic(baseline.placement()),
+        purpose,
         planned,
         descriptors,
     )

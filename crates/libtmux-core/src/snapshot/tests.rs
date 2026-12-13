@@ -1765,15 +1765,13 @@ fn snapshot_catalog_intrinsic_hydration_stops_first_and_reaches_last() {
     assert_invalid_value(&error, &plan, &offsets, "cursor_flag", DecoderKind::Bool);
 
     assert_eq!(
-        plan.descriptors_for_test()
-            .last()
-            .map(|descriptor| descriptor.name()),
+        plan.planned().last().map(|field| field.descriptor.name()),
         Some("wrap_flag")
     );
     let (row, _) = parsed_row(&plan, &[("wrap_flag", b"1")]);
     let pane = hydrate_pane_info(&plan, &row)
         .ok()
-        .expect("the final selected slot is hydrated");
+        .expect("the final declared field is hydrated");
     assert_stored(&pane.wrap_flag, &true);
 }
 
@@ -2503,6 +2501,51 @@ fn snapshot_projection_value_shapes_accessors_and_traits_are_exact() {
 }
 
 #[test]
+fn only_built_in_pane_formats_defer_the_current_command() {
+    let detected = version(b"tmux 3.8\n");
+    let intrinsic = FormatPlan::for_profile(ListProfile::Panes, &detected);
+    let listing = pane_projection_plan(&detected).expect("valid pane listing");
+    let requested = pane_projection_requested();
+    let explicit = FormatPlan::for_descriptors(ListProfile::Panes, &detected, &requested)
+        .expect("the same fields form a valid explicit projection");
+    let declared = [PANE_INFO_DESCRIPTORS, &pane_projection_suffix()].concat();
+    assert_eq!(explicit.template(), descriptor_template(&declared));
+    for plan in [&intrinsic, &listing] {
+        assert!(plan.template().ends_with("#{q:pane_current_command}="));
+        let (mut stdout, offsets) = framed_row(plan, &[]);
+        stdout.truncate(offsets["pane_current_command"]);
+        stdout.push(b'\n');
+        let short = error(plan.parse_rows(&stdout));
+        assert_eq!(short.kind(), FormatCodecErrorKind::MissingFieldTerminator);
+        assert_eq!(short.field_name(), Some("pane_current_command"));
+        assert_eq!(short.field(), Some(plan.descriptors_for_test().len() - 1));
+        assert_eq!(short.offset(), Some(stdout.len()));
+    }
+
+    let command = b"cmd=\\\xff";
+    let fields: &[(&str, &[u8])] = &[
+        ("pane_current_command", command),
+        ("pane_current_path", b"/tmp/path"),
+        ("window_index", b"-4"),
+    ];
+    let (row, _) = parsed_row(&intrinsic, fields);
+    let pane = hydrate_pane_info(&intrinsic, &row).expect("valid intrinsic pane");
+    assert_eq!(
+        pane.pane_current_command,
+        Availability::Available(TmuxText::from_bytes(command))
+    );
+    assert_eq!(
+        pane.pane_current_path,
+        Availability::Available(TmuxText::from_bytes(b"/tmp/path"))
+    );
+    let (row, _) = parsed_row(&listing, fields);
+    let server = projection_server_identity("/private/pane-command-endpoint");
+    let projected = hydrate_pane_projection(&server, &listing, &row).expect("valid pane link");
+    assert_eq!(projected.pane(), &pane);
+    assert_eq!(projected.link_identity().window_index(), -4);
+}
+
+#[test]
 fn snapshot_projection_plans_have_exact_order_state_and_templates() {
     let cases = [
         (b"tmux 3.2a\n".as_slice(), 58, 15, 0),
@@ -2546,12 +2589,12 @@ fn snapshot_projection_plans_have_exact_order_state_and_templates() {
             .ok()
             .expect("Pane projection plan is valid");
         let intrinsic = FormatPlan::for_profile(ListProfile::Panes, &version);
-        let expected_selected: Vec<_> = intrinsic
-            .descriptors_for_test()
-            .iter()
-            .copied()
-            .chain(pane_projection_suffix())
-            .collect();
+        let mut expected_selected = intrinsic.descriptors_for_test().to_vec();
+        let command = expected_selected.pop().expect("pane command is selected");
+        assert_eq!(command.name(), "pane_current_command");
+        let first_link = expected_selected.len();
+        expected_selected.extend(pane_projection_suffix());
+        expected_selected.push(command);
         assert_eq!(pane_plan.profile(), ListProfile::Panes);
         assert_eq!(pane_plan.purpose(), PlanPurpose::Projection);
         assert_eq!(pane_plan.planned().len(), 73);
@@ -2561,10 +2604,18 @@ fn snapshot_projection_plans_have_exact_order_state_and_templates() {
             pane_plan.template(),
             descriptor_template(&expected_selected)
         );
-        assert_eq!(
-            &pane_plan.planned()[..PANE_INFO_DESCRIPTORS.len()],
-            intrinsic.planned(),
-        );
+        for (projected, field) in pane_plan.planned().iter().zip(intrinsic.planned()) {
+            if std::ptr::eq(field.descriptor, command) {
+                assert_eq!(
+                    projected.state,
+                    PlanFieldState::Selected {
+                        slot: pane_selected - 1
+                    }
+                );
+            } else {
+                assert_eq!(projected, field);
+            }
+        }
         assert_descriptor_sequence(
             &pane_plan
                 .planned()
@@ -2589,8 +2640,10 @@ fn snapshot_projection_plans_have_exact_order_state_and_templates() {
                 .count(),
             unproven,
         );
-        for planned in &pane_plan.planned()[PANE_INFO_DESCRIPTORS.len()..] {
-            assert!(matches!(planned.state, PlanFieldState::Selected { .. }));
+        for (slot, planned) in
+            (first_link..).zip(&pane_plan.planned()[PANE_INFO_DESCRIPTORS.len()..])
+        {
+            assert_eq!(planned.state, PlanFieldState::Selected { slot });
         }
     }
 }

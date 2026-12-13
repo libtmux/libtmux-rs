@@ -13,8 +13,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::formats::{DecoderKind, decode_ascii};
 use crate::formats::{
     EmptyPolicy, FormatCodecError, FormatCodecErrorKind, FormatDescriptor, FormatPlan,
-    InfoPlacement, ListProfile, PANE_INFO_SUPPLEMENTS, ParsedRow, ParsedSlot, PlanFieldState,
-    PlanPurpose, TmuxText, WINDOW_INFO_SUPPLEMENTS, decode_text, format_catalog,
+    InfoPlacement, ListProfile, ParsedRow, ParsedSlot, PlanFieldState, PlanPurpose, TmuxText,
+    decode_text, format_catalog,
 };
 #[cfg(feature = "query")]
 use crate::query::{
@@ -369,7 +369,7 @@ struct RowHydrator<'plan, 'row> {
     plan: &'plan FormatPlan,
     row: &'row ParsedRow,
     planned_index: usize,
-    slot_index: usize,
+    selected_count: usize,
 }
 
 impl<'plan, 'row> RowHydrator<'plan, 'row> {
@@ -378,7 +378,14 @@ impl<'plan, 'row> RowHydrator<'plan, 'row> {
             plan,
             row,
             planned_index: 0,
-            slot_index: 0,
+            selected_count: 0,
+        }
+    }
+
+    fn field_index(&self, state: PlanFieldState) -> usize {
+        match state {
+            PlanFieldState::Selected { slot } => slot,
+            PlanFieldState::Unsupported | PlanFieldState::Unproven => self.selected_count,
         }
     }
 
@@ -389,7 +396,7 @@ impl<'plan, 'row> RowHydrator<'plan, 'row> {
         let Some(planned) = self.plan.planned().get(self.planned_index) else {
             return Err(FormatCodecError::row_mismatch(
                 self.row.row(),
-                Some(self.slot_index),
+                Some(self.selected_count),
                 Some(expected_descriptor.name()),
                 None,
             ));
@@ -397,10 +404,11 @@ impl<'plan, 'row> RowHydrator<'plan, 'row> {
         self.planned_index += 1;
 
         if !std::ptr::eq(planned.descriptor, expected_descriptor) {
-            let offset = self.row.slot(self.slot_index).map(|slot| slot.raw_start());
+            let field = self.field_index(planned.state);
+            let offset = self.row.slot(field).map(|slot| slot.raw_start());
             return Err(FormatCodecError::row_mismatch(
                 self.row.row(),
-                Some(self.slot_index),
+                Some(field),
                 Some(expected_descriptor.name()),
                 offset,
             ));
@@ -410,16 +418,15 @@ impl<'plan, 'row> RowHydrator<'plan, 'row> {
             PlanFieldState::Unsupported => Ok(PlannedSlot::Unsupported),
             PlanFieldState::Unproven => Ok(PlannedSlot::Unproven),
             PlanFieldState::Selected { slot } => {
-                let Some(actual) = self.row.slot(self.slot_index) else {
+                let Some(actual) = self.row.slot(slot) else {
                     return Err(FormatCodecError::row_mismatch(
                         self.row.row(),
-                        Some(self.slot_index),
+                        Some(slot),
                         Some(planned.descriptor.name()),
                         None,
                     ));
                 };
-                if slot != self.slot_index || !std::ptr::eq(actual.descriptor(), planned.descriptor)
-                {
+                if !std::ptr::eq(actual.descriptor(), planned.descriptor) {
                     return Err(FormatCodecError::row_mismatch(
                         self.row.row(),
                         Some(actual.field()),
@@ -427,7 +434,7 @@ impl<'plan, 'row> RowHydrator<'plan, 'row> {
                         Some(actual.raw_start()),
                     ));
                 }
-                self.slot_index += 1;
+                self.selected_count += 1;
                 Ok(PlannedSlot::Selected(actual))
             }
         }
@@ -437,12 +444,12 @@ impl<'plan, 'row> RowHydrator<'plan, 'row> {
         if let Some(planned) = self.plan.planned().get(self.planned_index) {
             return Err(FormatCodecError::row_mismatch(
                 self.row.row(),
-                Some(self.slot_index),
+                Some(self.field_index(planned.state)),
                 Some(planned.descriptor.name()),
                 None,
             ));
         }
-        if let Some(actual) = self.row.slot(self.slot_index) {
+        if let Some(actual) = self.row.slot(self.selected_count) {
             return Err(FormatCodecError::row_mismatch(
                 self.row.row(),
                 Some(actual.field()),
@@ -1632,21 +1639,11 @@ impl PaneProjection {
 }
 
 pub fn window_projection_plan(version: &TmuxVersion) -> Result<FormatPlan, FormatCodecError> {
-    let requested: Vec<_> = WINDOW_INFO_SUPPLEMENTS
-        .iter()
-        .copied()
-        .chain(WINDOW_PROJECTION_SUFFIX.iter().copied())
-        .collect();
-    FormatPlan::for_descriptors(ListProfile::Windows, version, &requested)
+    FormatPlan::for_profile_projection(ListProfile::Windows, version, WINDOW_PROJECTION_SUFFIX)
 }
 
 pub fn pane_projection_plan(version: &TmuxVersion) -> Result<FormatPlan, FormatCodecError> {
-    let requested: Vec<_> = PANE_INFO_SUPPLEMENTS
-        .iter()
-        .copied()
-        .chain(PANE_PROJECTION_SUFFIX.iter().copied())
-        .collect();
-    FormatPlan::for_descriptors(ListProfile::Panes, version, &requested)
+    FormatPlan::for_profile_projection(ListProfile::Panes, version, PANE_PROJECTION_SUFFIX)
 }
 
 fn required_projection_value<T>(
@@ -1659,7 +1656,7 @@ fn required_projection_value<T>(
         Availability::Unsupported | Availability::Unproven | Availability::Absent => {
             Err(FormatCodecError::row_mismatch(
                 hydrator.row.row(),
-                Some(hydrator.slot_index),
+                Some(hydrator.selected_count),
                 Some(descriptor.name()),
                 None,
             ))

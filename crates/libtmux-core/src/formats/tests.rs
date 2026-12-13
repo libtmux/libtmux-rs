@@ -1499,16 +1499,20 @@ fn format_catalog_profile_plans_are_baseline_first_and_exact_once() {
                 PlanPurpose::Intrinsic(complete[0].placement())
             );
 
-            let mut next_slot = 0;
+            let mut slots = 0..selected_count;
             for (planned, expected) in plan.planned.iter().zip(complete) {
                 assert!(std::ptr::eq(planned.descriptor, *expected));
                 if let PlanFieldState::Selected { slot } = planned.state {
-                    assert_eq!(slot, next_slot);
+                    let expected_slot = if expected.name() == "pane_current_command" {
+                        slots.next_back()
+                    } else {
+                        slots.next()
+                    };
+                    assert_eq!(Some(slot), expected_slot);
                     assert!(std::ptr::eq(plan.descriptors[slot], planned.descriptor));
-                    next_slot += 1;
                 }
             }
-            assert_eq!(next_slot, selected_count);
+            assert!(slots.is_empty());
         }
     }
 }
