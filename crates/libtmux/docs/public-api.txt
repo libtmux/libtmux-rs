@@ -30,6 +30,7 @@ enum libtmux::ServerGoneKind = libtmux_core::driver::ServerGoneKind
 enum libtmux::SessionNameError = libtmux_core::target::SessionNameError
 enum libtmux::SessionTarget = libtmux_core::target::SessionTarget
 enum libtmux::SplitDirection = libtmux_core::placement::SplitDirection
+enum libtmux::TemporaryServerErrorKind
 enum libtmux::VersionError = libtmux_core::version::VersionError
 enum libtmux::WindowPlacement = libtmux_core::new_window::WindowPlacement
 enum libtmux::WindowTarget = libtmux_core::target::WindowTarget
@@ -86,7 +87,6 @@ enum libtmux::blocking::control::PaneRead
 enum libtmux::blocking::control::Subscription = libtmux_core::control::Subscription
 enum libtmux::blocking::hooks::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux::blocking::test::DaemonState
-enum libtmux::blocking::test::TestServerErrorKind
 enum libtmux::protocol::OperandKind = libtmux_core::operand::OperandKind
 enum libtmux::tokio::AccessMode = libtmux_core::server_types::AccessMode
 enum libtmux::tokio::Availability = libtmux_core::snapshot::Availability
@@ -135,7 +135,6 @@ enum libtmux::tokio::control::PaneOutputEnd = libtmux_core::control::PaneOutputE
 enum libtmux::tokio::control::Subscription = libtmux_core::control::Subscription
 enum libtmux::tokio::hooks::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux::tokio::test::DaemonState
-enum libtmux::tokio::test::TestServerErrorKind
 function libtmux::ServerConfig::at: fn(socket: impl Into<PathBuf>) -> Self
 function libtmux::ServerConfig::blocking: fn(&self) -> Result<libtmux::blocking::Server, libtmux::Error>
 function libtmux::ServerConfig::colors: const fn(self, colors: u16) -> Self
@@ -147,6 +146,8 @@ function libtmux::ServerConfig::named: fn(name: impl Into<OsString>) -> Self
 function libtmux::ServerConfig::output_limits: const fn(self, limits: libtmux::OutputLimits) -> Self
 function libtmux::ServerConfig::tmux_executable: fn(self, executable: impl Into<OsString>) -> Self
 function libtmux::ServerConfig::tokio: fn(&self) -> Result<libtmux::tokio::Server, libtmux::Error>
+function libtmux::TemporaryServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind
+function libtmux::TemporaryServerError::stage: fn(&self) -> Option<&str>
 function libtmux::blocking::CancellationToken::cancel: fn(&self)
 function libtmux::blocking::CancellationToken::is_cancelled: fn(&self) -> bool
 function libtmux::blocking::Client::attached_pane: fn(&self) -> Result<Option<libtmux::blocking::Pane>, libtmux::Error>
@@ -367,6 +368,7 @@ function libtmux::blocking::Server::split_pane_with: fn(&self, pane: &libtmux::P
 function libtmux::blocking::Server::split_window: fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>) -> Result<libtmux::CreatedPane, libtmux::Error>
 function libtmux::blocking::Server::split_window_with: fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedPane, libtmux::OperationError>
 function libtmux::blocking::Server::start: fn(&self) -> Result<(), libtmux::Error>
+function libtmux::blocking::Server::temporary_in: fn(root: impl AsRef<Path>) -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::blocking::Server::tmux_executable: fn(&self) -> &OsStr
 function libtmux::blocking::Server::typed_global_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::blocking::Server::typed_global_window_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
@@ -449,6 +451,8 @@ function libtmux::blocking::Session::window_at: fn(&self, index: i32) -> Result<
 function libtmux::blocking::Session::window_count: fn(&self) -> u32
 function libtmux::blocking::Session::windows: fn(&self) -> Result<Vec<libtmux::blocking::Window>, libtmux::Error>
 function libtmux::blocking::Session::with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
+function libtmux::blocking::TemporaryServer::server: const fn(&self) -> &libtmux::blocking::Server
+function libtmux::blocking::TemporaryServer::shutdown: fn(self) -> Result<(), libtmux::TemporaryServerError>
 function libtmux::blocking::Window::active_pane: fn(&self) -> Result<Option<libtmux::blocking::Pane>, libtmux::Error>
 function libtmux::blocking::Window::append_option: fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Window::cmd: fn(&self, command: libtmux::Command) -> Result<libtmux::CommandResult, libtmux::Error>
@@ -589,7 +593,7 @@ function libtmux::blocking::test::TestServerBuilder::lifecycle_timeout: fn(self,
 function libtmux::blocking::test::TestServerBuilder::output_limits: const fn(self, limits: libtmux::OutputLimits) -> Self
 function libtmux::blocking::test::TestServerBuilder::start: fn(self) -> Result<libtmux::blocking::test::TestServer, libtmux::blocking::test::TestServerError>
 function libtmux::blocking::test::TestServerBuilder::tmux_executable: fn(self, executable: impl Into<OsString>) -> Self
-function libtmux::blocking::test::TestServerError::kind: const fn(&self) -> libtmux::blocking::test::TestServerErrorKind
+function libtmux::blocking::test::TestServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind
 function libtmux::blocking::test::TestServerError::stage: fn(&self) -> Option<&str>
 function libtmux::blocking::test::install_executable: fn(path: &std::path::Path, script: &str) -> std::io::Result<()>
 function libtmux::blocking::test::install_executable_bytes: fn(path: &std::path::Path, script: &[u8]) -> std::io::Result<()>
@@ -804,6 +808,7 @@ function libtmux::tokio::Server::spawn_shell: async fn(&self, command: impl Into
 function libtmux::tokio::Server::split_pane: async fn(&self, pane: &libtmux::PaneKey, request: impl Into<libtmux::SplitPane>) -> Result<libtmux::CreatedPane, libtmux::Error>
 function libtmux::tokio::Server::split_window: async fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>) -> Result<libtmux::CreatedPane, libtmux::Error>
 function libtmux::tokio::Server::start: async fn(&self) -> Result<(), libtmux::Error>
+function libtmux::tokio::Server::temporary_in: async fn(root: impl AsRef<Path>) -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::tokio::Server::tmux_executable: fn(&self) -> &OsStr
 function libtmux::tokio::Server::typed_global_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::tokio::Server::typed_global_window_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
@@ -884,6 +889,8 @@ function libtmux::tokio::Session::window_at: async fn(&self, index: i32) -> Resu
 function libtmux::tokio::Session::window_count: fn(&self) -> u32
 function libtmux::tokio::Session::windows: async fn(&self) -> Result<Vec<libtmux::tokio::Window>, libtmux::Error>
 function libtmux::tokio::Session::with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
+function libtmux::tokio::TemporaryServer::server: const fn(&self) -> &libtmux::tokio::Server
+function libtmux::tokio::TemporaryServer::shutdown: async fn(self) -> Result<(), libtmux::TemporaryServerError>
 function libtmux::tokio::Window::active_pane: async fn(&self) -> Result<Option<libtmux::tokio::Pane>, libtmux::Error>
 function libtmux::tokio::Window::append_option: async fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Window::cmd: async fn(&self, command: libtmux::Command) -> Result<libtmux::CommandResult, libtmux::Error>
@@ -1008,7 +1015,7 @@ function libtmux::tokio::test::TestServerBuilder::lifecycle_timeout: fn(self, ti
 function libtmux::tokio::test::TestServerBuilder::output_limits: const fn(self, limits: libtmux::OutputLimits) -> Self
 function libtmux::tokio::test::TestServerBuilder::start: async fn(self) -> Result<libtmux::tokio::test::TestServer, libtmux::tokio::test::TestServerError>
 function libtmux::tokio::test::TestServerBuilder::tmux_executable: fn(self, executable: impl Into<OsString>) -> Self
-function libtmux::tokio::test::TestServerError::kind: const fn(&self) -> libtmux::tokio::test::TestServerErrorKind
+function libtmux::tokio::test::TestServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind
 function libtmux::tokio::test::TestServerError::stage: fn(&self) -> Option<&str>
 function libtmux::tokio::test::install_executable: fn(path: &std::path::Path, script: &str) -> std::io::Result<()>
 function libtmux::tokio::test::install_executable_bytes: fn(path: &std::path::Path, script: &[u8]) -> std::io::Result<()>
@@ -1017,6 +1024,7 @@ function libtmux::tokio::test::retry_until: async fn(within: std::time::Duration
 function libtmux::tokio::test::scaled: fn(base: std::time::Duration) -> std::time::Duration
 function libtmux::tokio::test::unique_name: fn(prefix: &str) -> String
 impl Clone for libtmux::ServerConfig
+impl Clone for libtmux::TemporaryServerErrorKind
 impl Clone for libtmux::blocking::CancellationToken
 impl Clone for libtmux::blocking::Client
 impl Clone for libtmux::blocking::KeyBinding
@@ -1036,7 +1044,6 @@ impl Clone for libtmux::blocking::plan::PlanResult
 impl Clone for libtmux::blocking::plan::StepOutcome
 impl Clone for libtmux::blocking::test::DaemonState
 impl Clone for libtmux::blocking::test::RetryTimeout
-impl Clone for libtmux::blocking::test::TestServerErrorKind
 impl Clone for libtmux::tokio::Client
 impl Clone for libtmux::tokio::KeyBinding
 impl Clone for libtmux::tokio::MenuItem
@@ -1052,15 +1059,15 @@ impl Clone for libtmux::tokio::plan::PlanResult
 impl Clone for libtmux::tokio::plan::StepOutcome
 impl Clone for libtmux::tokio::test::DaemonState
 impl Clone for libtmux::tokio::test::RetryTimeout
-impl Clone for libtmux::tokio::test::TestServerErrorKind
+impl Copy for libtmux::TemporaryServerErrorKind
 impl Copy for libtmux::blocking::RequestTimeout
 impl Copy for libtmux::blocking::test::DaemonState
 impl Copy for libtmux::blocking::test::RetryTimeout
-impl Copy for libtmux::blocking::test::TestServerErrorKind
 impl Copy for libtmux::tokio::test::DaemonState
 impl Copy for libtmux::tokio::test::RetryTimeout
-impl Copy for libtmux::tokio::test::TestServerErrorKind
 impl Debug for libtmux::ServerConfig
+impl Debug for libtmux::TemporaryServerError
+impl Debug for libtmux::TemporaryServerErrorKind
 impl Debug for libtmux::blocking::CancellationToken
 impl Debug for libtmux::blocking::Client
 impl Debug for libtmux::blocking::KeyBinding
@@ -1073,6 +1080,7 @@ impl Debug for libtmux::blocking::ServerBuilder
 impl Debug for libtmux::blocking::Session
 impl Debug for libtmux::blocking::SessionTree
 impl Debug for libtmux::blocking::SessionTreeFields
+impl Debug for libtmux::blocking::TemporaryServer
 impl Debug for libtmux::blocking::Window
 impl Debug for libtmux::blocking::WindowLink
 impl Debug for libtmux::blocking::WindowTree
@@ -1090,7 +1098,6 @@ impl Debug for libtmux::blocking::test::RetryTimeout
 impl Debug for libtmux::blocking::test::TestServer
 impl Debug for libtmux::blocking::test::TestServerBuilder
 impl Debug for libtmux::blocking::test::TestServerError
-impl Debug for libtmux::blocking::test::TestServerErrorKind
 impl Debug for libtmux::tokio::Client
 impl Debug for libtmux::tokio::KeyBinding
 impl Debug for libtmux::tokio::MenuItem
@@ -1100,6 +1107,7 @@ impl Debug for libtmux::tokio::ServerBuilder
 impl Debug for libtmux::tokio::Session
 impl Debug for libtmux::tokio::SessionTree
 impl Debug for libtmux::tokio::SessionTreeFields
+impl Debug for libtmux::tokio::TemporaryServer
 impl Debug for libtmux::tokio::Window
 impl Debug for libtmux::tokio::WindowLink
 impl Debug for libtmux::tokio::WindowTree
@@ -1115,9 +1123,9 @@ impl Debug for libtmux::tokio::test::RetryTimeout
 impl Debug for libtmux::tokio::test::TestServer
 impl Debug for libtmux::tokio::test::TestServerBuilder
 impl Debug for libtmux::tokio::test::TestServerError
-impl Debug for libtmux::tokio::test::TestServerErrorKind
 impl Default for libtmux::blocking::CancellationToken
 impl Default for libtmux::blocking::RequestOptions
+impl Display for libtmux::TemporaryServerError
 impl Display for libtmux::blocking::Client
 impl Display for libtmux::blocking::Pane
 impl Display for libtmux::blocking::Session
@@ -1133,10 +1141,11 @@ impl Display for libtmux::tokio::Window
 impl Display for libtmux::tokio::test::DaemonState
 impl Display for libtmux::tokio::test::RetryTimeout
 impl Display for libtmux::tokio::test::TestServerError
+impl Drop for libtmux::blocking::TemporaryServer
 impl Drop for libtmux::blocking::control::ControlEvents
 impl Drop for libtmux::blocking::control::ControlSender
-impl Drop for libtmux::blocking::test::TestServer
-impl Drop for libtmux::tokio::test::TestServer
+impl Drop for libtmux::tokio::TemporaryServer
+impl Eq for libtmux::TemporaryServerErrorKind
 impl Eq for libtmux::blocking::Client
 impl Eq for libtmux::blocking::KeyBinding
 impl Eq for libtmux::blocking::MenuItem
@@ -1148,7 +1157,6 @@ impl Eq for libtmux::blocking::Window
 impl Eq for libtmux::blocking::control::PaneRead
 impl Eq for libtmux::blocking::test::DaemonState
 impl Eq for libtmux::blocking::test::RetryTimeout
-impl Eq for libtmux::blocking::test::TestServerErrorKind
 impl Eq for libtmux::tokio::Client
 impl Eq for libtmux::tokio::KeyBinding
 impl Eq for libtmux::tokio::MenuItem
@@ -1158,7 +1166,7 @@ impl Eq for libtmux::tokio::Session
 impl Eq for libtmux::tokio::Window
 impl Eq for libtmux::tokio::test::DaemonState
 impl Eq for libtmux::tokio::test::RetryTimeout
-impl Eq for libtmux::tokio::test::TestServerErrorKind
+impl Error for libtmux::TemporaryServerError
 impl Error for libtmux::blocking::control::ControlError
 impl Error for libtmux::blocking::test::RetryTimeout
 impl Error for libtmux::blocking::test::TestServerError
@@ -1210,6 +1218,7 @@ impl Hash for libtmux::tokio::Session
 impl Hash for libtmux::tokio::Window
 impl Iterator for libtmux::blocking::control::ControlEvents
 impl Iterator for libtmux::blocking::control::PaneOutput
+impl PartialEq for libtmux::TemporaryServerErrorKind
 impl PartialEq for libtmux::blocking::Client
 impl PartialEq for libtmux::blocking::KeyBinding
 impl PartialEq for libtmux::blocking::MenuItem
@@ -1221,7 +1230,6 @@ impl PartialEq for libtmux::blocking::Window
 impl PartialEq for libtmux::blocking::control::PaneRead
 impl PartialEq for libtmux::blocking::test::DaemonState
 impl PartialEq for libtmux::blocking::test::RetryTimeout
-impl PartialEq for libtmux::blocking::test::TestServerErrorKind
 impl PartialEq for libtmux::tokio::Client
 impl PartialEq for libtmux::tokio::KeyBinding
 impl PartialEq for libtmux::tokio::MenuItem
@@ -1231,7 +1239,6 @@ impl PartialEq for libtmux::tokio::Session
 impl PartialEq for libtmux::tokio::Window
 impl PartialEq for libtmux::tokio::test::DaemonState
 impl PartialEq for libtmux::tokio::test::RetryTimeout
-impl PartialEq for libtmux::tokio::test::TestServerErrorKind
 impl SnapshotFields for libtmux::blocking::Client
 impl SnapshotFields for libtmux::blocking::Pane
 impl SnapshotFields for libtmux::blocking::Session
@@ -1242,13 +1249,12 @@ impl SnapshotFields for libtmux::tokio::Session
 impl SnapshotFields for libtmux::tokio::Window
 impl Stream for libtmux::tokio::control::ControlEvents
 impl Stream for libtmux::tokio::control::PaneOutput
+impl TrivialClone for libtmux::TemporaryServerErrorKind
 impl TrivialClone for libtmux::blocking::RequestTimeout
 impl TrivialClone for libtmux::blocking::test::DaemonState
 impl TrivialClone for libtmux::blocking::test::RetryTimeout
-impl TrivialClone for libtmux::blocking::test::TestServerErrorKind
 impl TrivialClone for libtmux::tokio::test::DaemonState
 impl TrivialClone for libtmux::tokio::test::RetryTimeout
-impl TrivialClone for libtmux::tokio::test::TestServerErrorKind
 module libtmux::blocking
 module libtmux::blocking::control
 module libtmux::blocking::hooks
@@ -1317,6 +1323,7 @@ struct libtmux::SessionSnapshot = libtmux_core::snapshot::SessionSnapshot
 struct libtmux::SnapshotList = libtmux_core::snapshot::list::SnapshotList
 struct libtmux::SparseValues = libtmux_core::hooks::SparseValues
 struct libtmux::SplitPane = libtmux_core::split_pane::SplitPane
+struct libtmux::TemporaryServerError
 struct libtmux::TmuxArg = libtmux_core::target::TmuxArg
 struct libtmux::TmuxText = libtmux_core::text::TmuxText
 struct libtmux::TmuxVersion = libtmux_core::version::TmuxVersion
@@ -1379,6 +1386,7 @@ struct libtmux::blocking::SessionTreeFields
 struct libtmux::blocking::SparseValues = libtmux_core::hooks::SparseValues
 struct libtmux::blocking::SplitOptions = libtmux_core::split_pane::SplitPane
 struct libtmux::blocking::SplitPane = libtmux_core::split_pane::SplitPane
+struct libtmux::blocking::TemporaryServer
 struct libtmux::blocking::TmuxArg = libtmux_core::target::TmuxArg
 struct libtmux::blocking::TmuxText = libtmux_core::text::TmuxText
 struct libtmux::blocking::TmuxVersion = libtmux_core::version::TmuxVersion
@@ -1468,6 +1476,7 @@ struct libtmux::tokio::SessionTreeFields
 struct libtmux::tokio::SparseValues = libtmux_core::hooks::SparseValues
 struct libtmux::tokio::SplitOptions = libtmux_core::split_pane::SplitPane
 struct libtmux::tokio::SplitPane = libtmux_core::split_pane::SplitPane
+struct libtmux::tokio::TemporaryServer
 struct libtmux::tokio::TmuxArg = libtmux_core::target::TmuxArg
 struct libtmux::tokio::TmuxText = libtmux_core::text::TmuxText
 struct libtmux::tokio::TmuxVersion = libtmux_core::version::TmuxVersion
@@ -1535,6 +1544,16 @@ use libtmux::blocking::plan::* = libtmux_core::plan::*
 use libtmux::blocking::query::* = libtmux_core::query::*
 use libtmux::tokio::plan::* = libtmux_core::plan::*
 use libtmux::tokio::query::* = libtmux_core::query::*
+variant libtmux::TemporaryServerErrorKind::CleanupFailed
+variant libtmux::TemporaryServerErrorKind::DaemonExited
+variant libtmux::TemporaryServerErrorKind::DaemonPidMismatch
+variant libtmux::TemporaryServerErrorKind::DaemonSpawnFailed
+variant libtmux::TemporaryServerErrorKind::ExecutableNotFound
+variant libtmux::TemporaryServerErrorKind::FilesystemSetupFailed
+variant libtmux::TemporaryServerErrorKind::ReadinessProbeFailed
+variant libtmux::TemporaryServerErrorKind::ShutdownFailed
+variant libtmux::TemporaryServerErrorKind::SocketPathTooLong
+variant libtmux::TemporaryServerErrorKind::StartupTimedOut
 variant libtmux::blocking::RequestTimeout::After
 variant libtmux::blocking::RequestTimeout::At
 variant libtmux::blocking::control::PaneRead::Chunk
@@ -1543,26 +1562,6 @@ variant libtmux::blocking::control::PaneRead::TimedOut
 variant libtmux::blocking::test::DaemonState::Gone
 variant libtmux::blocking::test::DaemonState::Running
 variant libtmux::blocking::test::DaemonState::Unreadable
-variant libtmux::blocking::test::TestServerErrorKind::CleanupFailed
-variant libtmux::blocking::test::TestServerErrorKind::DaemonExited
-variant libtmux::blocking::test::TestServerErrorKind::DaemonPidMismatch
-variant libtmux::blocking::test::TestServerErrorKind::DaemonSpawnFailed
-variant libtmux::blocking::test::TestServerErrorKind::ExecutableNotFound
-variant libtmux::blocking::test::TestServerErrorKind::FilesystemSetupFailed
-variant libtmux::blocking::test::TestServerErrorKind::ReadinessProbeFailed
-variant libtmux::blocking::test::TestServerErrorKind::ShutdownFailed
-variant libtmux::blocking::test::TestServerErrorKind::SocketPathTooLong
-variant libtmux::blocking::test::TestServerErrorKind::StartupTimedOut
 variant libtmux::tokio::test::DaemonState::Gone
 variant libtmux::tokio::test::DaemonState::Running
 variant libtmux::tokio::test::DaemonState::Unreadable
-variant libtmux::tokio::test::TestServerErrorKind::CleanupFailed
-variant libtmux::tokio::test::TestServerErrorKind::DaemonExited
-variant libtmux::tokio::test::TestServerErrorKind::DaemonPidMismatch
-variant libtmux::tokio::test::TestServerErrorKind::DaemonSpawnFailed
-variant libtmux::tokio::test::TestServerErrorKind::ExecutableNotFound
-variant libtmux::tokio::test::TestServerErrorKind::FilesystemSetupFailed
-variant libtmux::tokio::test::TestServerErrorKind::ReadinessProbeFailed
-variant libtmux::tokio::test::TestServerErrorKind::ShutdownFailed
-variant libtmux::tokio::test::TestServerErrorKind::SocketPathTooLong
-variant libtmux::tokio::test::TestServerErrorKind::StartupTimedOut

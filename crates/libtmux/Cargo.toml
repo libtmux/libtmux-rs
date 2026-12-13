@@ -56,7 +56,7 @@ include = [
 default = ["blocking", "query"]
 # The native blocking client: `libtmux::Server` and `libtmux::blocking`. Its
 # normal dependency graph holds no Tokio.
-blocking = ["dep:getrandom", "dep:rustix", "dep:thiserror", "rustix/event", "rustix/fs"]
+blocking = ["dep:getrandom", "dep:rustix", "dep:thiserror", "rustix/event"]
 # The native Tokio client, `libtmux::tokio`. Additive: the root `Server` keeps
 # its blocking meaning, and is absent when `blocking` is off.
 tokio = ["dep:futures-core", "dep:getrandom", "dep:rustix", "dep:thiserror", "dep:tokio"]
@@ -71,7 +71,7 @@ query = ["libtmux-core/query"]
 # generation part of the ordinary serialization feature.
 schema = ["dep:schemars", "dep:serde_json", "libtmux-core/schema", "serde"]
 serde = ["dep:serde", "libtmux-core/serde"]
-test-support = ["dep:tempfile", "rustix?/fs", "rustix?/net"]
+test-support = ["dep:tempfile"]
 tracing = ["dep:tracing"]
 # Exposes internal parsers to a fuzzer. Not a supported API, not in
 # `full`, and nothing but `fuzz/` turns it on.
@@ -85,7 +85,7 @@ full = ["blocking", "tokio", "control-mode", "derive", "plan", "query", "schema"
 futures-core = { version = "0.3", optional = true }
 getrandom = { version = "0.3", optional = true }
 libtmux-core.workspace = true
-rustix = { version = "1.1.4", optional = true, features = ["process"] }
+rustix = { version = "1.1.4", optional = true, features = ["fs", "net", "process"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
