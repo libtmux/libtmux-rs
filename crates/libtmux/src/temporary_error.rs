@@ -1,4 +1,5 @@
 use std::fmt;
+use std::path::{Path, PathBuf};
 
 /// The stage at which a private tmux server failed.
 ///
@@ -36,7 +37,10 @@ pub enum TemporaryServerErrorKind {
     CleanupFailed,
 }
 
-/// A path-free error from starting or stopping a private tmux server.
+/// An error from starting or stopping a private tmux server.
+///
+/// Formatting omits paths. Use [`Self::retained_directory`] to inspect
+/// the original location when cleanup could not remove it.
 ///
 /// If rollback also fails, [`kind`](Self::kind) describes the last failure.
 /// [`std::error::Error::source`] retains the earlier error.
@@ -50,11 +54,11 @@ pub enum TemporaryServerErrorKind {
 ///     error.kind() == TemporaryServerErrorKind::SocketPathTooLong
 /// }
 /// ```
-#[derive(Debug)]
 pub struct TemporaryServerError {
     kind: TemporaryServerErrorKind,
     stage: Option<String>,
     source: Option<Box<Self>>,
+    retained: Option<PathBuf>,
 }
 
 impl TemporaryServerError {
@@ -73,6 +77,7 @@ impl TemporaryServerError {
             kind,
             stage: None,
             source: None,
+            retained: None,
         }
     }
 
@@ -82,7 +87,22 @@ impl TemporaryServerError {
             kind,
             stage: Some(stage.into()),
             source: None,
+            retained: None,
         }
+    }
+
+    pub(crate) fn retained_at(mut self, socket: &Path) -> Self {
+        self.retained = socket.parent().map(Path::to_owned);
+        self
+    }
+
+    /// Original private directory if cleanup could not confirm its removal.
+    ///
+    /// Another process may have moved or replaced the directory or socket.
+    /// Check its contents before removing anything.
+    #[must_use]
+    pub fn retained_directory(&self) -> Option<&Path> {
+        self.retained.as_deref()
     }
 
     pub(crate) fn after_cleanup(self, cleanup: Result<(), Self>) -> Self {
@@ -105,6 +125,17 @@ impl TemporaryServerError {
     #[must_use]
     pub const fn kind(&self) -> TemporaryServerErrorKind {
         self.kind
+    }
+}
+
+impl fmt::Debug for TemporaryServerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TemporaryServerError")
+            .field("kind", &self.kind)
+            .field("stage", &self.stage)
+            .field("source", &self.source)
+            .finish_non_exhaustive()
     }
 }
 

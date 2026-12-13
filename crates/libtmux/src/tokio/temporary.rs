@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::owned_socket::{CONFIG_NAME, SOCKET_NAME, SocketFiles};
 use crate::tokio::{Server, ServerBuilder};
-use crate::{TemporaryServerError, TemporaryServerErrorKind};
+use crate::{ScopeError, TemporaryServerError, TemporaryServerErrorKind};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, getpgid, kill_process, kill_process_group};
 
@@ -95,6 +95,76 @@ impl fmt::Debug for TemporaryServer {
 }
 
 impl Server {
+    /// Start a private tmux server under `TMUX_TMPDIR`, or the system temporary
+    /// directory when the variable is unset or empty.
+    ///
+    /// The daemon starts empty and ignores the user's tmux configuration.
+    /// Use [`Self::temporary_in`] to choose a shorter root.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::tokio::Server;
+    ///
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// let guard = Server::temporary().await?;
+    /// let session = guard.server().new_session("work").await?;
+    /// println!("{}", session.session());
+    /// guard.shutdown().await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TemporaryServerError`] if setup, startup or readiness fails.
+    pub async fn temporary() -> Result<TemporaryServer, TemporaryServerError> {
+        let root = std::env::var_os("TMUX_TMPDIR")
+            .filter(|value| !value.is_empty())
+            .map_or_else(std::env::temp_dir, PathBuf::from);
+        Self::temporary_in(root).await
+    }
+
+    /// Run an operation on a private server and wait for it to shut down.
+    ///
+    /// The server starts empty. The operation may use any number of sessions.
+    /// If the operation panics, the guard attempts cleanup during unwinding.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::tokio::Server;
+    ///
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// let receipt = Server::with_temporary(async |server| {
+    ///     server.new_session("work").await
+    /// }).await?;
+    /// println!("Closed session {}", receipt.session());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ScopeError`] preserves the operation result if cleanup fails. Use
+    /// [`TemporaryServerError::retained_directory`] to locate leftover files.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future triggers the guard's fallback cleanup. Shutdown
+    /// errors are available only when the operation runs to completion.
+    pub async fn with_temporary<T, E>(
+        operation: impl AsyncFnOnce(&Server) -> Result<T, E>,
+    ) -> Result<T, ScopeError<T, E, TemporaryServerError>> {
+        let guard = Self::temporary().await.map_err(ScopeError::Creation)?;
+        let result = operation(guard.server()).await;
+        ScopeError::after_cleanup(result, guard.shutdown().await)
+    }
+
     /// Start a private tmux daemon in a new directory under an existing `root`.
     ///
     /// The daemon uses `tmux` from `PATH` and skips the user's tmux configuration.
@@ -295,7 +365,8 @@ impl OwnedFiles {
             error.after_cleanup(Err(TemporaryServerError::at(
                 TemporaryServerErrorKind::CleanupFailed,
                 "files remain",
-            )))
+            )
+            .retained_at(&self.socket_path)))
         }
     }
 
@@ -369,12 +440,14 @@ impl Lifecycle {
                     TemporaryServerErrorKind::ShutdownFailed,
                     self.failure()
                         .unwrap_or_else(|| "daemon did not exit".to_owned()),
-                ))
+                )
+                .retained_at(&self.files.socket_path))
             }
             CleanupOutcome::FilesystemFailed => Err(TemporaryServerError::at(
                 TemporaryServerErrorKind::CleanupFailed,
                 "files remain",
-            )),
+            )
+            .retained_at(&self.files.socket_path)),
         }
     }
 
