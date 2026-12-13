@@ -1,7 +1,6 @@
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::os::fd::OwnedFd;
-use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Child;
@@ -733,14 +732,4 @@ pub(super) fn leader_exited_unreaped(pid: Pid) -> LeaderObservation {
 ))]
 pub(super) fn leader_exited_unreaped(_pid: Pid) -> LeaderObservation {
     LeaderObservation::Unavailable
-}
-
-pub(super) fn socket_path_fits_tmux(path: &Path) -> bool {
-    let bytes = path.as_os_str().as_bytes();
-    if bytes.contains(&0) {
-        return false;
-    }
-    let mut sentinel = bytes.to_vec();
-    sentinel.push(b'x');
-    rustix::net::SocketAddrUnix::new(PathBuf::from(OsString::from_vec(sentinel))).is_ok()
 }

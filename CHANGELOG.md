@@ -67,6 +67,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   and examples, including text that looks like `.await` or `///`. (#344)
 - `LIBTMUX_TEST_TMUX` selects the same tmux binary for the test server and
   commands inside its panes, even when `PATH` has another version. (#336)
+- Both clients reject overlong socket paths when building a server.
+  `SocketPathTooLong` reports the resolved path length in bytes. (#390)
 - If control mode fails to start through a copied tmux wrapper, the
   error identifies the script and explains how to find a helper beside
   it. (#388)

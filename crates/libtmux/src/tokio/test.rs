@@ -35,8 +35,8 @@ use rustix::process::{Pid, getpgid, test_kill_process};
 
 use self::lifecycle::{
     CleanupOutcome, Lifecycle, OwnedFiles, StartupGuard, leader_exited_unreaped,
-    readiness_with_timeout, remaining_timeout, server_startup_failure, socket_path_fits_tmux,
-    startup_failure, startup_timeout,
+    readiness_with_timeout, remaining_timeout, server_startup_failure, startup_failure,
+    startup_timeout,
 };
 #[cfg(feature = "control-mode")]
 use crate::tokio::ControlClientLimits;
@@ -280,6 +280,16 @@ impl fmt::Debug for TestServerError {
 }
 
 impl TestServerError {
+    fn configuration(error: &crate::Error) -> Self {
+        match error {
+            crate::Error::InvalidServerConfiguration {
+                kind: crate::ServerConfigurationErrorKind::SocketPathTooLong { .. },
+                ..
+            } => Self::new(TestServerErrorKind::SocketPathTooLong),
+            _ => Self::new(TestServerErrorKind::FilesystemSetupFailed),
+        }
+    }
+
     const fn new(kind: TestServerErrorKind) -> Self {
         Self { kind, stage: None }
     }
@@ -509,9 +519,6 @@ impl TestServerBuilder {
         fallback_grace_ceiling: Option<Duration>,
     ) -> Result<TestServer, TestServerError> {
         let files = OwnedFiles::create()?;
-        if !socket_path_fits_tmux(&files.socket_path) {
-            return Err(TestServerError::new(TestServerErrorKind::SocketPathTooLong));
-        }
 
         let builder = Server::builder()
             .socket_path(&files.socket_path)
@@ -524,7 +531,7 @@ impl TestServerBuilder {
         let server = builder
             .prevent_server_start()
             .build()
-            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
+            .map_err(|error| TestServerError::configuration(&error))?;
 
         let mut command = ProcessCommand::new(&self.executable);
         command

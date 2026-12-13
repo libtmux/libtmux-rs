@@ -46,6 +46,11 @@ pub enum ServerConfigurationErrorKind {
     InvalidSocketName,
     /// An explicit socket path was empty or contained a NUL byte.
     InvalidSocketPath,
+    /// The resolved path cannot fit in a Unix socket address.
+    SocketPathTooLong {
+        /// Native pathname length in bytes, excluding the NUL terminator.
+        bytes: usize,
+    },
     /// A config path was empty or contained a NUL byte.
     InvalidConfigPath,
     /// The requested color override was not 256 colors.
@@ -67,6 +72,28 @@ pub enum ServerConfigurationErrorKind {
     /// tmux writes `socket,pid,session`. An empty value, or one with no
     /// socket before the first comma, means something rewrote it.
     MalformedTmuxVariable,
+}
+
+impl fmt::Display for ServerConfigurationErrorKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::ConflictingSocketSelectors => "choose either a socket name or a socket path",
+            Self::InvalidSocketName => "the socket name must be one nonempty path component",
+            Self::InvalidSocketPath => "the socket path is empty or contains a NUL byte",
+            Self::SocketPathTooLong { bytes } => {
+                return write!(
+                    formatter,
+                    "the tmux socket path is too long ({bytes} bytes)"
+                );
+            }
+            Self::InvalidConfigPath => "the config path is empty or contains a NUL byte",
+            Self::InvalidColorMode => "the only supported color override is 256",
+            Self::WorkingDirectoryUnavailable => "cannot resolve the working directory",
+            Self::SocketRootUnavailable => "cannot resolve the tmux socket directory",
+            Self::NotInsideTmux => "TMUX is unset",
+            Self::MalformedTmuxVariable => "TMUX does not identify a socket",
+        })
+    }
 }
 
 /// Why a control-mode connection failed.
@@ -429,7 +456,7 @@ pub enum Error {
 
     /// A server builder value was invalid.
     #[non_exhaustive]
-    #[error("invalid server configuration ({kind:?})")]
+    #[error("invalid server configuration: {kind}")]
     InvalidServerConfiguration {
         /// The path-free failure category.
         kind: ServerConfigurationErrorKind,

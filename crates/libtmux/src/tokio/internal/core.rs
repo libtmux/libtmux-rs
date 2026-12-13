@@ -1391,6 +1391,28 @@ mod tests {
     }
 
     #[test]
+    fn an_overlong_inherited_socket_is_never_replaced_by_the_default() {
+        let path = format!("/tmp/libtmux-rs-test/{}", "x".repeat(256));
+        let tmux = format!("{path},1000,0");
+        for inherited in [true, false] {
+            let inputs = context(
+                Some(Path::new("/captured/work")),
+                None,
+                inherited.then_some(OsStr::new(&tmux)),
+                None,
+                None,
+                Some(Path::new("/private/root")),
+            )
+            .with_socket_environment((!inherited).then(|| OsString::from(&path)), None);
+            assert!(matches!(
+                resolve(&SocketSelection::Automatic, None, None, inputs),
+                Err(ServerConfigurationErrorKind::SocketPathTooLong { bytes })
+                    if bytes == path.len()
+            ));
+        }
+    }
+
+    #[test]
     fn captured_context_failures_map_to_exact_configuration_kinds() {
         let missing_cwd = resolve(
             &SocketSelection::Path(PathBuf::from("relative")),

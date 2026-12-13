@@ -297,7 +297,9 @@ impl ServerBuilder {
     ///
     /// Returns [`Error::InvalidServerConfiguration`] for invalid selector,
     /// path, color, working-directory, or socket-root inputs, including a
-    /// value read from either variable.
+    /// value read from either variable. If the resolved socket path is too
+    /// long, `ServerConfigurationErrorKind::SocketPathTooLong` gives its
+    /// length in bytes. Shorten the name or choose a shorter directory.
     ///
     /// # Examples
     ///

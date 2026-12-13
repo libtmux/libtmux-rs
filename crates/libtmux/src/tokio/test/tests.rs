@@ -66,7 +66,7 @@ use rustix::process::{Signal, WaitOptions, getpgid, kill_process, waitpid};
 
 use super::{
     CleanupOutcome, LeaderObservation, Lifecycle, OwnedFiles, TestServerBuilder,
-    TestServerErrorKind, scaled, socket_path_fits_tmux,
+    TestServerErrorKind, scaled,
 };
 
 #[cfg(target_os = "linux")]
@@ -298,7 +298,7 @@ fn unproved_lifecycle_containment_retains_owned_files_on_drop() {
 
 #[test]
 fn socket_limit_reserves_tmux_c_string_terminator() {
-    let mut accepted = vec![b'a'; 1];
+    let mut accepted = b"/tmp/libtmux-rs-test/".to_vec();
     while rustix::net::SocketAddrUnix::new(PathBuf::from(OsString::from_vec(accepted.clone())))
         .is_ok()
     {
@@ -313,11 +313,21 @@ fn socket_limit_reserves_tmux_c_string_terminator() {
             .to_vec(),
     ));
 
-    assert!(!socket_path_fits_tmux(&full_sun_path));
-    assert!(socket_path_fits_tmux(&tmux_max));
+    let error = super::Server::at(full_sun_path).expect_err("no room for NUL");
+    assert_eq!(
+        super::TestServerError::configuration(&error).kind(),
+        TestServerErrorKind::SocketPathTooLong
+    );
+    assert!(super::Server::at(tmux_max).is_ok());
 
     let with_nul = PathBuf::from(OsString::from_vec(b"socket\0tail".to_vec()));
-    assert!(!socket_path_fits_tmux(&with_nul));
+    assert!(matches!(
+        super::Server::at(with_nul),
+        Err(crate::Error::InvalidServerConfiguration {
+            kind: crate::ServerConfigurationErrorKind::InvalidSocketPath,
+            ..
+        })
+    ));
 }
 
 #[test]
