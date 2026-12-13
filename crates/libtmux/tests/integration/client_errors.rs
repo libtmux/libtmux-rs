@@ -169,3 +169,62 @@ async fn both_clients_evaluate_the_daemon_they_observe() -> Result<(), Box<dyn s
     fixture.shutdown().await?;
     Ok(())
 }
+
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+macro_rules! delayed_channel_probe {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::{
+            ChannelWait, Server,
+            test::{TestServer, install_executable, scaled},
+        };
+        use std::time::Duration;
+
+        let fixture = TestServer::new()$(.$wait)??;
+        fixture.session("keeper")$(.$wait)??;
+        let root = fixture.socket_path().parent().ok_or("missing fixture root")?;
+        let dir = tempfile::tempdir_in(root)?;
+        let client = dir.path().join("client");
+        install_executable(&client, r#"#!/bin/sh
+set -eu
+case "$*" in
+    *libtmux-generation:*)
+        if ! test -f "$0.probed"; then
+            : > "$0.probed"
+            exec /bin/sleep 60
+        fi ;;
+esac
+exec "${LIBTMUX_TEST_TMUX:-tmux}" "$@"
+"#)?;
+        let server = Server::builder()
+            .socket_path(fixture.socket_path())
+            .tmux_executable(&client)
+            .build()?;
+        let within = scaled(Duration::from_millis(300));
+        let outcome = server.wait_for_channel("ready", within)$(.$wait)?;
+        assert!(client.with_extension("probed").is_file());
+        assert_eq!(outcome?, ChannelWait::TimedOut);
+        fixture.server().signal_channel("ready")$(.$wait)??;
+        assert_eq!(
+            server.wait_for_channel("ready", Duration::from_secs(5))$(.$wait)??,
+            ChannelWait::Signalled,
+        );
+        server.shutdown()$(.$wait)??;
+        dir.close()?;
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(all(feature = "blocking", feature = "test-support"))]
+#[test]
+fn blocking_channel_wait_includes_daemon_observation() -> Result<(), Box<dyn std::error::Error>> {
+    delayed_channel_probe!(blocking);
+    Ok(())
+}
+
+#[cfg(all(feature = "tokio", feature = "test-support"))]
+#[tokio::test]
+async fn tokio_channel_wait_includes_daemon_observation() -> Result<(), Box<dyn std::error::Error>>
+{
+    delayed_channel_probe!(tokio.await);
+    Ok(())
+}

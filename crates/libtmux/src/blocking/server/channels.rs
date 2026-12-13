@@ -120,8 +120,10 @@ impl Server {
         )
     }
 
-    /// Wait for a signal. A timed-out native client stays parked so later callers
-    /// on this handle can receive a signal that arrives between calls.
+    /// Wait for a signal. The timeout includes identifying the daemon.
+    ///
+    /// If a client has already parked when the wait times out, it keeps a
+    /// later signal for the next wait on this handle or a clone.
     ///
     /// # Errors
     ///
@@ -135,8 +137,7 @@ impl Server {
         let deadline = start.checked_add(within.min(self.default_timeout()));
         let (owner, generation, version) = match self.channel_endpoint(deadline) {
             Err(error)
-                if deadline.is_some_and(|end| Instant::now() >= end)
-                    && matches!(&error, ObjectError::CoreOperation { source } if matches!(**source, OperationError::BeforeSpawn | OperationError::Deadline)) =>
+                if deadline.is_some_and(|end| Instant::now() >= end) && error.is_wait_timeout() =>
             {
                 return Ok(ChannelWait::TimedOut);
             }
