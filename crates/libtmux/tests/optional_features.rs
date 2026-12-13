@@ -383,10 +383,7 @@ async fn real_tmux_compat_clipboard_query_follows_the_lane_release() {
             "refused below 3.6a: {result:?}"
         );
     } else {
-        assert!(
-            !matches!(result, Err(Error::UnsupportedCapability { .. })),
-            "sent from 3.6a: {result:?}"
-        );
+        assert!(result.is_ok(), "sent from 3.6a: {result:?}");
     }
     assert!(live.is_ok(), "the daemon stayed up: {live:?}");
 }
