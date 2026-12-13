@@ -27,6 +27,8 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- Workspace read and parse errors name the input file, including when
+  `load` reads several workspaces. (#425)
 - `tmux-workspace search` checks each command in a pane list or mapping.
   `pane:^make$` matches a `make` command and skips directory names and
   mapping keys. The guide covers both CLI and library syntax. (#372)
