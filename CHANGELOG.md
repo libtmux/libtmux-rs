@@ -67,6 +67,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
   and examples, including text that looks like `.await` or `///`. (#344)
 - `LIBTMUX_TEST_TMUX` selects the same tmux binary for the test server and
   commands inside its panes, even when `PATH` has another version. (#336)
+- `Server::buffer` returns `Ok(None)` for a missing buffer. A failed read
+  returns an error, including `ErrorKind::ServerGone` when the server
+  is unavailable. (#385)
 - The `mcp-swap` startup test accepts a valid response that takes more
   than a second and checks that cleanup stopped the child. (#363)
 - On Linux, `mcp-swap` skips older processes when cleaning up after
