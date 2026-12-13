@@ -102,7 +102,7 @@ libtmux | scoped_control | blocking,control-mode | | | read the build session ov
 libtmux | shared_window | blocking | | | build pane survived the review link | socket copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
-tmux-mcp | readonly |                                               |    | mcp_handshake | serverInfo
+tmux-mcp | readonly |                                               |    | mcp_handshake
 tmux-mcp | run_and_wait |                                           |    |               | waited: Matched | control
 tmux-mcp | follow   |                                               |    |               | saw 200 of 200 lines, missed: false | control
 tmux-mcp | refused  |                                               |    |               | send_keys refused: Mcp error: -32602: tool send_keys is not offered
@@ -116,10 +116,21 @@ tmux-workspace | strict |                                             |    |    
 """
 
 # The readonly server requires an initialize request before EOF.
+INITIALIZE_ID = 1
 HANDSHAKE = (
-    '{"jsonrpc":"2.0","id":1,"method":"initialize","params":'
-    '{"protocolVersion":"2024-11-05","capabilities":{},'
-    '"clientInfo":{"name":"run-examples","version":"0"}}}\n'
+    json.dumps(
+        {
+            "jsonrpc": "2.0",
+            "id": INITIALIZE_ID,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": {},
+                "clientInfo": {"name": "run-examples", "version": "0"},
+            },
+        }
+    ).encode()
+    + b"\n"
 )
 EXAMPLE_SECONDS = 120
 STOP_GRACE = 1
@@ -356,17 +367,37 @@ def clear_arena(environ: dict[str, str]) -> None:
         environ.pop(name, None)
 
 
+def initialize_reply(line: bytes) -> bool | None:
+    """Return None for notifications and replies to other requests."""
+    try:
+        message = json.loads(line)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return False
+    if not isinstance(message, dict) or "method" in message:
+        return None
+    request_id = message.get("id")
+    if type(request_id) is not int or request_id != INITIALIZE_ID:
+        return None
+    result = message.get("result")
+    return (
+        message.get("jsonrpc") == "2.0"
+        and "error" not in message
+        and isinstance(result, dict)
+        and isinstance(result.get("serverInfo"), dict)
+    )
+
+
 def relay_output(
     child: subprocess.Popen[bytes], log: BinaryIO, *, echo: bool, deadline: float
-) -> None:
-    """Drain each ready chunk and close the MCP client's input after its first reply."""
+) -> bool:
+    """Drain stdout and report whether a requested MCP initialisation succeeded."""
     assert child.stdout is not None
     pending = child.stdin
-    marker = b'"result"'
-    tail = b""
+    initialized = pending is None
+    partial = bytearray()
     if pending is not None:
         with contextlib.suppress(BrokenPipeError):
-            pending.write(HANDSHAKE.encode())
+            pending.write(HANDSHAKE)
     with selectors.DefaultSelector() as ready:
         ready.register(child.stdout, selectors.EVENT_READ)
         while True:
@@ -375,18 +406,26 @@ def relay_output(
                 raise subprocess.TimeoutExpired(child.args, EXAMPLE_SECONDS)
             chunk = child.stdout.read(65536)
             if not chunk:
-                return
+                return initialized
             if echo:
                 sys.stdout.flush()
                 sys.stdout.buffer.write(chunk)
                 sys.stdout.buffer.flush()
             log.write(chunk)
             if pending is not None:
-                if marker in tail + chunk:
+                partial.extend(chunk)
+                if b"\n" not in chunk:
+                    continue
+                lines = partial.split(b"\n")
+                partial = lines.pop()
+                for line in lines:
+                    reply = initialize_reply(bytes(line))
+                    if reply is None:
+                        continue
+                    initialized = reply
                     pending.close()
                     pending = None
-                else:
-                    tail = (tail + chunk)[1 - len(marker) :]
+                    break
 
 
 def run_example(
@@ -412,8 +451,12 @@ def run_example(
             process_group=0,
         )
         try:
-            relay_output(child, log, echo=not (handshake or probe), deadline=deadline)
-            return child.wait(timeout=max(0, deadline - time.monotonic()))
+            initialized = relay_output(child, log, echo=not (handshake or probe), deadline=deadline)
+            status = child.wait(timeout=max(0, deadline - time.monotonic()))
+            if not initialized:
+                print(f"{name} did not return serverInfo for initialize", file=sys.stderr)
+                return status or 1
+            return status
         except subprocess.TimeoutExpired:
             print(f"{name} timed out after {EXAMPLE_SECONDS:g}s", file=sys.stderr)
             return None

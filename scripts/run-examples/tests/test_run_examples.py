@@ -40,7 +40,7 @@ time.sleep(4)
             """
 import sys
 assert 'initialize' in sys.stdin.readline()
-print('{"result":{}}', flush=True)
+print('{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{}}}', flush=True)
 assert not sys.stdin.read()
 """
             + slow
@@ -64,18 +64,71 @@ def test_driven_server_receives_eof_after_a_split_reply(
 ) -> None:
     row = next(row for row in run_examples.parse_table(run_examples.TABLE) if row.driver)
     program = """
-import sys, time
+import select, sys, time
 assert 'initialize' in sys.stdin.readline()
-print('{"res', end="", flush=True)
+print('{"jsonrpc":"2.0","method":"notice","params":{"result":"serverInfo"}}', flush=True)
+print('{"jsonrpc":"2.0","id":2,"result":{"serverInfo":{}}}', flush=True)
+assert not select.select([sys.stdin], [], [], 0.1)[0]
+print('{"jsonrpc":"2.0","id":1,"res', end="", flush=True)
 time.sleep(0.05)
-print('ult":{}}', flush=True)
+print('ult":{"serverInfo":{}}}', flush=True)
 assert not sys.stdin.read()
 """
     monkeypatch.setattr(run_examples, "EXAMPLE_SECONDS", 4)
     monkeypatch.setattr(run_examples, "cargo_run", lambda *_: [sys.executable, "-c", program])
     out = tmp_path / "out"
     assert run_examples.run_driven(row, run_examples.Fixture(tmp_path), out)
-    assert out.read_bytes() == b'{"result":{}}\n'
+    assert out.read_bytes().endswith(b'{"jsonrpc":"2.0","id":1,"result":{"serverInfo":{}}}\n')
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"id": 1, "error": {"code": -32602, "message": "bad request"}},
+        {"id": 2, "result": {"serverInfo": {}}},
+        {"id": 1, "result": {}},
+        {"id": True, "result": {"serverInfo": {}}},
+        {"id": 1, "error": {}, "result": {"serverInfo": {}}},
+    ],
+)
+def test_driven_server_requires_the_initialize_result(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    reply: dict[str, object],
+) -> None:
+    row = next(row for row in run_examples.parse_table(run_examples.TABLE) if row.driver)
+    message = json.dumps({"jsonrpc": "2.0", **reply})
+    program = f"""
+import json, sys
+assert json.loads(sys.stdin.readline())["method"] == "initialize"
+print(json.dumps({{"jsonrpc": "2.0", "method": "notice", "params": {{"result": "serverInfo"}}}}))
+print({message!r}, flush=True)
+"""
+    monkeypatch.setattr(run_examples, "cargo_run", lambda *_: [sys.executable, "-c", program])
+    out = tmp_path / "out"
+    assert not run_examples.run_driven(row, run_examples.Fixture(tmp_path), out)
+    assert "serverInfo" in out.read_text()
+    assert "initialize" in capsys.readouterr().err
+
+
+def test_driven_server_receives_eof_after_an_initialize_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    row = next(row for row in run_examples.parse_table(run_examples.TABLE) if row.driver)
+    program = """
+import sys
+assert 'initialize' in sys.stdin.readline()
+print('{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"bad request"}}', flush=True)
+assert not sys.stdin.read()
+print("closed")
+"""
+    monkeypatch.setattr(run_examples, "EXAMPLE_SECONDS", 2)
+    monkeypatch.setattr(run_examples, "cargo_run", lambda *_: [sys.executable, "-c", program])
+    out = tmp_path / "out"
+    assert not run_examples.run_driven(row, run_examples.Fixture(tmp_path), out)
+    assert out.read_text().endswith("closed\n")
+    assert "initialize" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

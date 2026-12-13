@@ -11,6 +11,10 @@ The deadline covers the MCP handshake, the last byte of output and process exit.
 If a command times out, the runner names it, stops its process group and marks
 the run as failed. The shared fixture stays up for the remaining examples.
 
+The `readonly` example must return `serverInfo` in the result of the
+`initialize` request. Notifications and replies to other requests leave
+stdin open. An error reply closes stdin and fails the example.
+
 `TABLE` in the script has one row for each example: its crate, features,
 arguments, a driver for its standard input, the line it must print, what
 it needs, and its arena artifact ID. The script checks the table against
