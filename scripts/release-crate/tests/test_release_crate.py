@@ -199,7 +199,22 @@ def test_an_existing_release_gets_the_crate_uploaded() -> None:
     ]
 
 
-def test_a_missing_release_is_created_with_the_crate() -> None:
+def test_a_missing_release_is_created_with_the_crate(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    crate = pathlib.Path("crates/libtmux")
+    crate.mkdir(parents=True)
+    (crate / "CHANGELOG.md").touch()
+    pathlib.Path("CHANGELOG.md").write_text(
+        "## Unreleased\n\nA future release.\n\n"
+        "~~~md\n## 0.1.0 - 2025-04-01\nAn example.\n~~~\n"
+        "## 0.1.0-alpha.1 - 2025-03-01\nOlder preview.\n"
+        "## 0.1.0 - 2025-04-01\n\nUse the blocking client.\n\n"
+        "[Guide][migration] and [docs](https://libtmux.org/).\n\n"
+        "[migration]: crates/libtmux/docs/migration.md\n\n"
+        "### Added\n\n- The full inventory.\n"
+    )
     recorder = Recorder(view_status=1)
     args = ["attach", "libtmux@v0.1.0", "libtmux", "0.1.0", "target/package/libtmux-0.1.0.crate"]
     assert release_crate.main(args, {"GITHUB_REPOSITORY": "o/r"}, recorder) == 0
@@ -208,18 +223,61 @@ def test_a_missing_release_is_created_with_the_crate() -> None:
     assert "--prerelease" not in command
     assert command[command.index("--title") + 1] == "libtmux 0.1.0"
     assert command[command.index("--notes") + 1] == (
-        "`libtmux` 0.1.0. See crates/libtmux/CHANGELOG.md for what changed."
+        "Use the blocking client.\n\n"
+        "[Guide][migration] and [docs](https://libtmux.org/).\n\n"
+        "[migration]: https://github.com/o/r/blob/libtmux@v0.1.0/crates/libtmux/docs/migration.md\n\n"
+        "[libtmux changelog](https://github.com/o/r/blob/libtmux@v0.1.0/crates/libtmux/CHANGELOG.md)"
     )
     assert command[-2:] == ["--verify-tag", "target/package/libtmux-0.1.0.crate"]
 
 
-def test_a_prerelease_version_makes_a_prerelease() -> None:
-    target = release_crate.Target("tmux-mcp", "0.2.0-alpha.1")
-    command = release_crate.release_commands(
-        "tmux-mcp@v0.2.0-alpha.1", target, "c.crate", "o/r", exists=False
+def test_a_prerelease_version_makes_a_prerelease(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    pathlib.Path("CHANGELOG.md").write_text(
+        "## 0.2.0-alpha.1 - 2026-01-02\nShared summary.\n"
+        "## tmux-mcp 0.2.0-alpha.1 - 2026-01-01\nMCP tool selection.\n"
+        "## 0.1.0 - 2025-03-01\nOlder release.\n"
     )
+    target = release_crate.Target("tmux-mcp", "0.2.0-alpha.1")
+    recorder = Recorder(view_status=1)
+    args = ["attach", target.tag, target.package, target.version, "c.crate"]
+    assert release_crate.main(args, {"GITHUB_REPOSITORY": "o/r"}, recorder) == 0
+    command = recorder.commands[-1]
+    notes = command[command.index("--notes") + 1]
+    assert notes.startswith("MCP tool selection.\n\n")
+    assert "Shared summary" not in notes and "Older release" not in notes
     assert "--prerelease" in command
     assert command[command.index("--notes") + 1].endswith(" This is a prerelease.")
+
+
+def test_a_missing_heading_does_not_borrow_other_changes(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    pathlib.Path("CHANGELOG.md").write_text(
+        "## Unreleased\nNew.\n## 0.2.0 - 2026-01-02\nOther changes.\n"
+    )
+    recorder = Recorder(view_status=1)
+    args = ["attach", "libtmux@v0.1.0", "libtmux", "0.1.0", "c.crate"]
+    assert release_crate.main(args, {"GITHUB_REPOSITORY": "o/r"}, recorder) == 0
+    command = recorder.commands[-1]
+    assert (
+        command[command.index("--notes") + 1]
+        == "[Workspace changelog](https://github.com/o/r/blob/libtmux@v0.1.0/CHANGELOG.md)"
+    )
+
+
+def test_attach_without_a_changelog_does_not_link_to_a_missing_file(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    recorder = Recorder(view_status=1)
+    args = ["attach", "libtmux@v0.1.0", "libtmux", "0.1.0", "c.crate"]
+    assert release_crate.main(args, {"GITHUB_REPOSITORY": "o/r"}, recorder) == 0
+    command = recorder.commands[-1]
+    assert command[command.index("--notes") + 1] == "`libtmux` 0.1.0."
 
 
 def test_the_upload_status_is_the_commands() -> None:
@@ -354,6 +412,35 @@ class WorkspaceRunner:
                 command, 0 if tag in self.existing_releases else 1, "", ""
             )
         return subprocess.CompletedProcess(command, 0, "", "")
+
+
+def test_workspace_notes_use_the_plan_version_for_an_independent_crate(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    crate = pathlib.Path("crates/tmux-mcp")
+    crate.mkdir(parents=True)
+    (crate / "CHANGELOG.md").touch()
+    pathlib.Path("CHANGELOG.md").write_text(
+        "## 0.3.0 - 2026-02-02\nAnother release.\n"
+        "## 0.2.0 - 2026-01-01\n\nThe clients share one API.\n"
+    )
+    entry = {
+        "tag": "tmux-mcp@v0.3.0",
+        "package": "tmux-mcp",
+        "version": "0.3.0",
+        "crate_file": "mcp.crate",
+    }
+    plan = {"tag": "workspace@v0.2.0", "crates": [entry]}
+    pathlib.Path("plan.json").write_text(json.dumps(plan))
+    runner = WorkspaceRunner()
+    assert release_crate.main(["release", "."], {"GITHUB_REPOSITORY": "o/r"}, runner) == 0
+    command = runner.commands[-1]
+    notes = command[command.index("--notes") + 1]
+    assert notes == (
+        "The clients share one API.\n\n"
+        "[tmux-mcp changelog](https://github.com/o/r/blob/tmux-mcp@v0.3.0/crates/tmux-mcp/CHANGELOG.md)"
+    )
 
 
 def test_workspace_plan_orders_publishable_crates_and_skips_private() -> None:

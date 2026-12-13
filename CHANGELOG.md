@@ -49,6 +49,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   the initial screen. A slow reader could make these tests fail. (#341)
 - The release order is `libtmux-macros`, `libtmux-core`, `libtmux`,
   `tmux-workspace`, then `tmux-mcp`. It has two fewer steps than before.
+- New GitHub releases include the upgrade summary and a link to the
+  changelog at that tag. Uploading the archive again keeps the notes. (#401)
 - The repository README and the `libtmux` README show one install,
   `cargo add libtmux`, with a first script, a Tokio service and a mixed
   application that builds both clients from one `ServerConfig`. The two driver

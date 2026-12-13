@@ -41,7 +41,10 @@ from http.client import HTTPException
 from typing import Any
 from urllib import request
 from urllib.error import HTTPError
-from urllib.parse import quote
+from urllib.parse import quote, urljoin
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "check-changelogs"))
+from check_changelogs import release_summary
 
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -246,16 +249,39 @@ def check_external_dependencies(
         covered.add(target.package)
 
 
+def release_notes(target: Target, repository: str, workspace_version: str | None) -> str:
+    """Brief upgraders on the release and link to the changelog at the tag."""
+    base = f"https://github.com/{repository}/blob/{quote(target.tag, safe='@')}"
+    root = pathlib.Path("CHANGELOG.md")
+    crate = pathlib.Path("crates") / target.package / root
+    if crate.is_file():
+        link = f"[{target.package} changelog]({base}/{crate.as_posix()})"
+    elif root.is_file():
+        link = f"[Workspace changelog]({base}/{root})"
+    else:
+        return f"`{target.package}` {target.version}."
+    if not root.is_file():
+        return link
+    text = root.read_text(encoding="utf-8")
+    if workspace_version is not None:
+        summary = release_summary(text, workspace_version)
+    else:
+        summary = release_summary(text, f"{target.package} {target.version}", target.version)
+    # GitHub resolves relative links from the release page, outside the tagged tree.
+    summary = re.sub(
+        r"(?m)(\]\(|^\[[^\]\n]+\]:[ \t]+)([^\s)]+)",
+        lambda match: match[1] + urljoin(f"{base}/{root}", match[2]),
+        summary,
+    )
+    return f"{summary}\n\n{link}" if summary else link
+
+
 def release_commands(
-    tag: str, target: Target, crate_file: str, repository: str, exists: bool
+    tag: str, target: Target, crate_file: str, repository: str, notes: str | None
 ) -> list[str]:
     """The `gh release` command that attaches the crate, as an argument list."""
-    if exists:
+    if notes is None:
         return ["gh", "release", "upload", tag, crate_file, "--repo", repository, "--clobber"]
-    notes = (
-        f"`{target.package}` {target.version}. "
-        f"See crates/{target.package}/CHANGELOG.md for what changed."
-    )
     flags: list[str] = []
     if "-" in target.version:
         notes += " This is a prerelease."
@@ -648,6 +674,7 @@ def release_command(stage_dir_arg: str, environ: Mapping[str, str], run: Run) ->
     if head.returncode != 0 or not head.stdout.strip():
         raise ReleaseError(f"git rev-parse HEAD failed: {head.stderr.strip()}")
     head_sha = head.stdout.strip()
+    plan = parse_tag(str(data.get("tag", "")))
 
     for entry in data["crates"]:
         tag = str(entry["tag"])
@@ -656,13 +683,20 @@ def release_command(stage_dir_arg: str, environ: Mapping[str, str], run: Run) ->
             [tag, str(entry["package"]), str(entry["version"]), str(entry["crate_file"])],
             environ,
             run,
+            workspace_version=plan.version if plan.package == "workspace" else None,
         )
         if status != 0:
             return status
     return 0
 
 
-def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
+def attach(
+    args: Sequence[str],
+    environ: Mapping[str, str],
+    run: Run,
+    *,
+    workspace_version: str | None = None,
+) -> int:
     tag, package, version, crate_file = args
     repository = environ.get("GITHUB_REPOSITORY", "")
     if not repository:
@@ -676,7 +710,9 @@ def attach(args: Sequence[str], environ: Mapping[str, str], run: Run) -> int:
         ).returncode
         == 0
     )
-    command = release_commands(tag, Target(package, version), crate_file, repository, exists)
+    target = Target(package, version)
+    notes = None if exists else release_notes(target, repository, workspace_version)
+    command = release_commands(tag, target, crate_file, repository, notes)
     return run(command, check=False).returncode
 
 

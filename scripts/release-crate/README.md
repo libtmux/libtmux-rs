@@ -1,10 +1,21 @@
 # release-crate
 
-Resolves a release tag, checks the registry, and attaches the packaged crate
-to the GitHub release. The `publish` job runs these steps around `cargo package`
-and `cargo publish`. [`Release` workflow](../../.github/workflows/release.yml)
+The [Release workflow](../../.github/workflows/release.yml) accepts
+`<crate>@v<version>` for one crate or `workspace@v<version>` for the whole
+workspace. Run these commands from the tagged checkout.
 
-A release tag names one crate, `<crate>@v<version>`.
+`plan` verifies the requested versions and dependency order. After verification,
+the workflow runs `stage` to package the crates, `publish` to upload any missing
+versions, and `release` to ensure each crate has a tag and a GitHub release.
+
+A new release opens with the introduction from the matching section of
+[CHANGELOG.md](../../CHANGELOG.md), up to the first subsection. A workspace
+release uses the workspace version to find that introduction, even when
+`tmux-mcp` has its own version. A single-crate release prefers the heading
+that names the crate. If the introduction is missing, the notes still link
+to the changelog at the crate tag. Retrying only replaces the archive.
+
+## Single-crate commands
 
 `target` splits the tag at its last `@v` and exits 1 unless the workspace has a
 member of that name at that version, so a tag naming a version the manifest
@@ -22,11 +33,9 @@ After a first upload with an API token, wait for the version to appear on
 crates.io and in its index, then push the tag for the same release commit. A
 workflow dispatch on the tag also retries attachment after successful upload.
 
-`attach` uploads the crate to the release of the tag and creates the release
-first when it does not exist, so a retry after a partial publish finds the
-release the first attempt made. A version with a `-` suffix is a semver
-prerelease and gets a prerelease. It needs `gh`, `GH_TOKEN` and
-`GITHUB_REPOSITORY`.
+`attach` uploads the archive to the release, creating the release if
+needed. A version with a `-` suffix gets the prerelease flag. The command
+requires `gh`, `GH_TOKEN` and `GITHUB_REPOSITORY`.
 
 ```console
 $ uv run scripts/release-crate/release_crate.py \
@@ -34,7 +43,7 @@ $ uv run scripts/release-crate/release_crate.py \
     libtmux@v0.1.0
 ```
 
-Attach a packaged crate to the release of its tag:
+To attach a packaged crate, pass its tag, name, version and archive path.
 
 ```console
 $ uv run scripts/release-crate/release_crate.py \
@@ -45,7 +54,7 @@ $ uv run scripts/release-crate/release_crate.py \
     target/package/libtmux-0.1.0.crate
 ```
 
-Run its tests:
+## Tests
 
 ```console
 $ uv run --project scripts pytest scripts/release-crate
