@@ -884,6 +884,12 @@ async fn startup_rollback_reports_descriptor_cleanup_failure() {
     fs::remove_file(unknown).expect("test removes the unknown entry");
     fs::remove_dir(directory).expect("test removes the retained directory");
     assert_eq!(error_kind, TestServerErrorKind::CleanupFailed);
+    let cause = StdError::source(&error)
+        .and_then(|cause| cause.downcast_ref::<libtmux::TemporaryServerError>());
+    assert_eq!(
+        cause.map(libtmux::TemporaryServerError::kind),
+        Some(TestServerErrorKind::DaemonPidMismatch)
+    );
 }
 
 #[tokio::test]

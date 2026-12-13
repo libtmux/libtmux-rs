@@ -17,6 +17,9 @@ mod control_clients;
 mod control_wrappers;
 #[cfg(all(feature = "blocking", feature = "tokio", feature = "test-support"))]
 mod first_pane;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+#[path = "../support/fixture.rs"]
+mod fixture;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod generation;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
@@ -35,3 +38,5 @@ mod plan_mark;
 mod ranged_capture;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod session_options;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+mod temporary_server;
