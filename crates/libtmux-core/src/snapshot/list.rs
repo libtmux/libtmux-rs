@@ -158,7 +158,7 @@ impl<S: Snapshot> SnapshotList<S> {
         }
         let rows = self
             .plan
-            .parse_marked_rows(stdout, self.marker.as_bytes())?;
+            .parse_marked_rows(stdout, self.marker.as_bytes(), None)?;
         Ok(S::decode_rows(&self.plan, &rows)?)
     }
 }

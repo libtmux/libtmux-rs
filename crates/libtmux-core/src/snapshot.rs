@@ -1642,6 +1642,40 @@ pub fn window_projection_plan(version: &TmuxVersion) -> Result<FormatPlan, Forma
     FormatPlan::for_profile_projection(ListProfile::Windows, version, WINDOW_PROJECTION_SUFFIX)
 }
 
+/// A pane can move. Ask for its ID and its current window in one row.
+#[derive(Debug)]
+pub struct PaneWindowPlan<'a> {
+    pane: &'a PaneId,
+    window: FormatPlan,
+}
+
+impl<'a> PaneWindowPlan<'a> {
+    pub fn new(version: &TmuxVersion, pane: &'a PaneId) -> Result<Self, FormatCodecError> {
+        Ok(Self {
+            pane,
+            window: window_projection_plan(version)?,
+        })
+    }
+
+    #[must_use]
+    pub fn template(&self) -> String {
+        format!("#{{pane_id}}:{}", self.window.template())
+    }
+
+    pub fn decode(
+        &self,
+        identity: &ServerIdentity,
+        stdout: &[u8],
+    ) -> Result<Option<WindowProjection>, FormatCodecError> {
+        let marker = format!("{}:", self.pane);
+        let rows = self
+            .window
+            .parse_marked_rows(stdout, marker.as_bytes(), Some("pane_id"))?;
+        hydrate_window_projections(identity, &self.window, &rows)
+            .map(|rows| rows.into_iter().next())
+    }
+}
+
 pub fn pane_projection_plan(version: &TmuxVersion) -> Result<FormatPlan, FormatCodecError> {
     FormatPlan::for_profile_projection(ListProfile::Panes, version, PANE_PROJECTION_SUFFIX)
 }
