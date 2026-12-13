@@ -170,13 +170,13 @@ show whether a feature gates the same declarations in each client.
 | `default` | `blocking`, `query` |
 | `blocking` | `dep:getrandom`, `dep:rustix`, `dep:thiserror`, `rustix/event` |
 | `tokio` | `dep:futures-core`, `dep:getrandom`, `dep:rustix`, `dep:thiserror`, `dep:tokio` |
-| `control-mode` | `dep:tempfile` |
+| `control-mode` | nothing |
 | `derive` | `libtmux-core/derive`, `query` |
 | `plan` | `libtmux-core/plan` |
 | `query` | `libtmux-core/query` |
 | `schema` | `dep:schemars`, `dep:serde_json`, `libtmux-core/schema`, `serde` |
 | `serde` | `dep:serde`, `libtmux-core/serde` |
-| `test-support` | `dep:tempfile` |
+| `test-support` | nothing |
 | `tracing` | `dep:tracing` |
 | `unstable-fuzzing` | `libtmux-core/unstable-fuzzing`, `control-mode`, `query`, `serde` |
 | `full` | `blocking`, `tokio`, `control-mode`, `derive`, `plan`, `query`, `schema`, `serde`, `tracing` |
