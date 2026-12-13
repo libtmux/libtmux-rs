@@ -3805,6 +3805,49 @@ async fn append_leaves_the_client_on_its_window_unless_one_appended_window_focus
 }
 
 #[test]
+fn workspace_errors_identify_the_input_that_failed() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    std::fs::write(
+        root.join("ok.yaml"),
+        "session_name: one\nwindows:\n  - panes: [pwd]\n",
+    )
+    .unwrap();
+    std::fs::write(root.join("broken.yaml"), "windows: [\n").unwrap();
+    std::fs::write(
+        root.join("other.yaml"),
+        "session_name: two\nunknown_field: bad\nwindows:\n  - panes: [pwd]\n",
+    )
+    .unwrap();
+
+    let human = at(&["load", "-d", "./ok.yaml", "./broken.yaml"], root);
+    assert_eq!(human.status.code(), Some(1));
+    let message = String::from_utf8(human.stderr).unwrap();
+    assert!(message.contains("~/broken.yaml"), "{message}");
+    assert!(message.contains("line 2 column 1"), "{message}");
+    assert!(!message.contains("ok.yaml"));
+    assert!(!message.contains(root.to_str().unwrap()));
+
+    for (file, code) in [
+        ("broken.yaml", "invalid_workspace"),
+        ("other.yaml", "unsupported_key"),
+    ] {
+        for mode in ["--json", "--ndjson"] {
+            let output = at(
+                &["load", "-d", mode, "./ok.yaml", &format!("./{file}")],
+                root,
+            );
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            let error: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(error["code"], code, "{error}");
+            let message = error["message"].as_str().unwrap();
+            assert!(message.contains(&format!("~/{file}")), "{error}");
+            assert!(!message.contains(root.to_str().unwrap()));
+        }
+    }
+}
+
+#[test]
 fn invalid_execution_models_are_rejected_before_creating_a_server() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("bad.yaml"), "session_name: bad\nwindows:\n  - panes:\n      - shell_command: [{cmd: hello, sleep_before: -1}]\n").unwrap();
