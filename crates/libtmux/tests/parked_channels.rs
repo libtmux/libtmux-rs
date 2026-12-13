@@ -436,18 +436,16 @@ async fn fresh_discovery_retires_a_kept_signal_from_the_replaced_daemon() {
         Duration::from_secs(3),
     );
     let original = server.generation().await.expect("original generation");
-    assert_eq!(
-        server
-            .wait_for_channel("parked-old", Duration::from_millis(50))
-            .await
-            .expect("original wait"),
-        ChannelWait::TimedOut
-    );
+    let witness = directory.path().join("pids");
+    let child = drop_after_admission(
+        server.wait_for_channel("parked-old", server.default_timeout()),
+        &witness,
+    )
+    .await;
     server
         .signal_channel("parked-old")
         .await
         .expect("late signal");
-    let child = pids(&directory.path().join("pids"))[0];
     retry_until(Duration::from_secs(2), async || !live(child))
         .await
         .expect("signal retained after reaping");
@@ -479,9 +477,12 @@ async fn fresh_discovery_retires_a_kept_signal_from_the_replaced_daemon() {
         .expect("fresh discovery of replacement");
     assert_eq!(fresh.len(), 1);
     assert_ne!(fresh[0].key().generation(), original);
-    let outcome = server
-        .wait_for_channel("parked-old", Duration::from_millis(50))
-        .await;
+    // A stale signal would answer immediately without starting another client.
+    drop_after_admission(
+        server.wait_for_channel("parked-old", server.default_timeout()),
+        &witness,
+    )
+    .await;
     server.shutdown().await.expect("client cleanup");
     guard
         .server()
@@ -489,9 +490,4 @@ async fn fresh_discovery_retires_a_kept_signal_from_the_replaced_daemon() {
         .await
         .expect("replacement daemon stops");
     guard.shutdown().await.expect("fixture closes");
-    assert_eq!(
-        outcome.expect("old kept signal must release its retired slot"),
-        ChannelWait::TimedOut,
-        "an old signal cannot be delivered to the replacement"
-    );
 }
