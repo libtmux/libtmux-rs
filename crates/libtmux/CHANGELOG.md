@@ -76,6 +76,9 @@ which a published crate cannot link by a relative path.
   reaping it and before reporting completion.
 - The Tokio examples name the required Cargo features. On older daemons,
   `watch` explains why it needs tmux 3.7 or later. (#353)
+- Copied Tokio examples run with the guide’s single-thread runtime and
+  create private sockets under `TMUX_TMPDIR` or the system temporary
+  directory. (#371)
 
 ## 0.2.0 - 2026-12-06
 
