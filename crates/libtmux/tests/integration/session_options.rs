@@ -97,6 +97,27 @@ macro_rules! empty_overrides {
     }}
 }
 
+macro_rules! copy_pane_choice {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::{ReleaseSuffix, ReleaseVersion};
+
+        let server = libtmux::$client::test::TestServer::new()$(.$wait)?.unwrap();
+        let version = server.server().daemon_version()$(.$wait)?.unwrap();
+        if version.has_behavior(&ReleaseVersion::new(3, 8, ReleaseSuffix::FINAL)) {
+            let session = server.session("choices")$(.$wait)?.unwrap();
+            let pane = session.panes()$(.$wait)?.unwrap().remove(0);
+            let key = "remain-on-exit";
+            pane.set_option(key, "failed-key")$(.$wait)?.unwrap();
+            let choice = pane.typed_option(key)$(.$wait)?.unwrap().unwrap();
+            assert_eq!(choice, OptionValue::from("failed-key"));
+            pane.set_option(key, "off")$(.$wait)?.unwrap();
+            pane.set_typed_option(key, choice.clone())$(.$wait)?.unwrap();
+            assert_eq!(pane.typed_option(key)$(.$wait)?.unwrap(), Some(choice));
+        }
+        server.shutdown()$(.$wait)?.unwrap();
+    }}
+}
+
 macro_rules! option_bytes {
     ($client:ident $(.$wait:ident)?) => {{
         let fixture = libtmux::$client::test::TestServer::new()$(.$wait)?.unwrap();
@@ -273,6 +294,18 @@ fn blocking_preserves_empty_overrides() {
 #[tokio::test]
 async fn tokio_preserves_empty_overrides() {
     empty_overrides!(tokio.await);
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_copies_a_pane_choice() {
+    copy_pane_choice!(blocking);
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_copies_a_pane_choice() {
+    copy_pane_choice!(tokio.await);
 }
 
 #[cfg(feature = "blocking")]
