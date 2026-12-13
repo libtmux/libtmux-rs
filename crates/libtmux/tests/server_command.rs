@@ -1673,8 +1673,9 @@ async fn a_buffer_larger_than_an_argument_round_trips_through_files() {
         .expect("tmux starts");
     let server = guard.server();
     let scratch = tempfile::tempdir().expect("a scratch directory");
-    let source = scratch.path().join("in");
-    let written = scratch.path().join("out");
+    // A path is literal even where tmux accepts a format.
+    let source = scratch.path().join("draft##2.txt");
+    let written = scratch.path().join("copy##2.txt");
 
     // Past `MAX_ARG_STRLEN`, so `set_buffer` cannot carry it: the kernel
     // refuses the argument before tmux sees it.
@@ -1765,7 +1766,7 @@ async fn save_buffer_creates_its_file_owner_only_under_the_usual_umask() {
         .expect("tmux starts");
     let server = guard.server();
     let scratch = tempfile::tempdir().expect("a scratch directory");
-    let path = scratch.path().join("out");
+    let path = scratch.path().join("report##2.txt");
 
     server
         .set_buffer(Some("secret"), "made-up-text")

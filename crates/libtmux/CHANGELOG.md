@@ -75,6 +75,8 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- `Server::load_buffer` and `Server::save_buffer` preserve repeated hash
+  signs in file names such as `draft##2.txt`. (#360)
 - Tokio control clients now deliver the last queued notification before
   reporting the end of the stream, even when the connection closes as
   the reader polls it. (#342)
