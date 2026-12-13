@@ -43,12 +43,8 @@ use crate::blocking::ControlClientLimits;
 use crate::blocking::Server;
 use crate::blocking::{DispatchLimits, OutputLimits};
 
-const SOCKET_NAME: &str = "s";
-const CONFIG_NAME: &str = "c";
-const LOCK_NAME: &str = "s.lock";
-/// Names the process that owns a fixture, so a sweep can tell an abandoned
-/// one from a running one without guessing from timestamps.
-const OWNER_NAME: &str = "owner";
+use crate::fixture_file::{CONFIG_NAME, OWNER_NAME, SOCKET_NAME};
+
 /// Where this crate's fixtures live, and nothing else does.
 ///
 /// Under a directory of its own rather than loose in the temporary root,
@@ -215,7 +211,7 @@ enum LeaderObservation {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum TestServerErrorKind {
-    /// The owned directory or empty configuration file could not be prepared.
+    /// The fixture directory or configuration file could not be prepared.
     FilesystemSetupFailed,
     /// The generated Unix socket path cannot carry tmux's C-string terminator.
     SocketPathTooLong,
@@ -474,8 +470,8 @@ impl TestServerBuilder {
     /// Returns a source-less test-support error when setup, startup, readiness,
     /// or rollback cleanup cannot be completed safely.
     ///
-    /// Startup creates a private explicit socket and owned empty config without
-    /// creating an initial session.
+    /// Startup creates a private socket and a config that sets the pane shell
+    /// and default command to `/bin/sh`. It creates no initial session.
     ///
     /// ```
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -622,13 +618,14 @@ impl TestServerBuilder {
 
 /// One isolated tmux daemon and its descriptor-relative cleanup guard.
 ///
-/// This value owns its foreground daemon and socket-directory lifecycle and
-/// holds a no-start [`Server`] handle. The daemon uses a private explicit
-/// socket and an owned empty config, creating no initial session. Escaped
-/// [`Server`] clones share that handle's executor. [`TestServer::shutdown`]
-/// closes the shared executor and reports graceful lifecycle and cleanup
-/// failures; [`Drop`] performs synchronous forced best-effort daemon and file
-/// cleanup whose failures cannot be observed.
+/// This guard owns the foreground daemon and a [`Server`] handle that cannot
+/// start a replacement. The daemon starts with no sessions on a private
+/// socket. Its config sets `default-shell` and `default-command` to `/bin/sh`.
+///
+/// [`TestServer::shutdown`] closes the executor shared by all clones of that
+/// handle and reports cleanup failures. [`Drop`] stops the daemon and
+/// unlinks its socket synchronously on a best-effort basis. A control
+/// client in this process can keep the directory until it releases its link.
 ///
 /// # Examples
 ///

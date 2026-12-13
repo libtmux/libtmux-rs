@@ -1,33 +1,26 @@
-use std::ffi::{OsStr, OsString};
 use std::fs;
-use std::os::fd::OwnedFd;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Child;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use rustix::fs::{AtFlags, Mode, OFlags, fchmod, fstat, openat, unlinkat};
+use crate::fixture_file::{Directory, same_metadata_identity};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process, kill_process_group};
 
 use super::containment::OwnerContainment;
 use super::{
     CLEANUP_POLL_INTERVAL, CONFIG_NAME, CONTAINMENT_TIMEOUT, DaemonState, FIXTURE_CONFIG,
-    FIXTURE_ROOT, LOCK_NAME, LeaderObservation, LeaderObserver, OWNER_NAME, SOCKET_NAME,
-    TestServer, TestServerError, TestServerErrorKind, scaled,
+    FIXTURE_ROOT, LeaderObservation, LeaderObserver, SOCKET_NAME, TestServer, TestServerError,
+    TestServerErrorKind, scaled,
 };
 use crate::blocking::Server;
 
 pub(super) struct OwnedFiles {
     pub(super) socket_path: PathBuf,
     pub(super) config_path: PathBuf,
-    directory_name: OsString,
-    socket_name: OsString,
-    config_name: OsString,
-    lock_name: OsString,
-    owner_name: OsString,
-    parent: OwnedFd,
-    directory: OwnedFd,
+    directory: Arc<Directory>,
     pub(super) containment: OwnerContainment,
     cleanup_armed: bool,
 }
@@ -71,65 +64,22 @@ impl OwnedFiles {
             .ok_or_else(|| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?
             .to_os_string();
         hook(&directory_path);
-        let Ok(parent) = open_directory(parent_path) else {
-            return Err(retain_setup_failure(temporary));
-        };
-        let Ok(directory) = open_owned_directory(&parent, &directory_name) else {
-            return Err(retain_setup_failure(temporary));
-        };
-        if !metadata_matches_fd(&repaired, &directory) {
-            return Err(retain_setup_failure(temporary));
-        }
-        let Ok(verified) = open_owned_directory(&parent, &directory_name) else {
-            return Err(retain_setup_failure(temporary));
-        };
-        if !same_fd_identity(&directory, &verified) {
-            return Err(retain_setup_failure(temporary));
-        }
-        let socket_name = OsString::from(SOCKET_NAME);
-        let config_name = OsString::from(CONFIG_NAME);
-        let lock_name = OsString::from(LOCK_NAME);
-        let owner_name = OsString::from(OWNER_NAME);
         let containment = OwnerContainment::new(&directory_name);
+        let Some(directory) = Directory::open(parent_path, directory_name, &repaired) else {
+            return Err(retain_setup_failure(temporary));
+        };
         let directory_path = temporary.keep();
         let files = Self {
-            socket_path: directory_path.join(&socket_name),
-            config_path: directory_path.join(&config_name),
-            directory_name,
-            socket_name,
-            config_name,
-            lock_name,
-            owner_name,
-            parent,
+            socket_path: directory_path.join(SOCKET_NAME),
+            config_path: directory_path.join(CONFIG_NAME),
             directory,
             containment,
             cleanup_armed: true,
         };
-        fchmod(&files.directory, Mode::from_raw_mode(0o700))
+        files
+            .directory
+            .prepare(FIXTURE_CONFIG.as_bytes())
             .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
-        if fstat(&files.directory)
-            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?
-            .st_mode
-            & 0o777
-            != 0o700
-        {
-            return Err(TestServerError::new(
-                TestServerErrorKind::FilesystemSetupFailed,
-            ));
-        }
-        crate::fixture_file::create(
-            &files.directory,
-            &files.owner_name,
-            std::process::id().to_string().as_bytes(),
-        )
-        .and_then(|()| {
-            crate::fixture_file::create(
-                &files.directory,
-                &files.config_name,
-                FIXTURE_CONFIG.as_bytes(),
-            )
-        })
-        .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
         Ok(files)
     }
 
@@ -143,37 +93,11 @@ impl OwnedFiles {
     }
 
     fn cleanup(&mut self) -> bool {
-        let socket = unlink_fixed(&self.directory, &self.socket_name);
-        let config = unlink_fixed(&self.directory, &self.config_name);
-        let lock = unlink_fixed(&self.directory, &self.lock_name);
-        let _ = unlink_fixed(&self.directory, &self.owner_name);
-        let cleaned = socket && config && lock && self.remove_directory();
+        let cleaned = self.directory.cleanup();
         if cleaned {
             self.cleanup_armed = false;
         }
         cleaned
-    }
-
-    fn remove_directory(&self) -> bool {
-        let opened = openat(
-            &self.parent,
-            &self.directory_name,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-            Mode::empty(),
-        );
-        let Ok(opened) = opened else {
-            return false;
-        };
-        let Ok(expected) = fstat(&self.directory) else {
-            return false;
-        };
-        let Ok(found) = fstat(&opened) else {
-            return false;
-        };
-        if expected.st_dev != found.st_dev || expected.st_ino != found.st_ino {
-            return false;
-        }
-        unlinkat(&self.parent, &self.directory_name, AtFlags::REMOVEDIR).is_ok()
     }
 }
 
@@ -583,58 +507,9 @@ fn cleanup_startup(
     Err(TestServerError::new(kind))
 }
 
-fn open_directory(path: &Path) -> rustix::io::Result<OwnedFd> {
-    openat(
-        rustix::fs::CWD,
-        path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-}
-
-fn open_owned_directory(parent: &OwnedFd, name: &OsStr) -> rustix::io::Result<OwnedFd> {
-    openat(
-        parent,
-        name,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-}
-
-fn metadata_matches_fd(metadata: &fs::Metadata, fd: &OwnedFd) -> bool {
-    let Ok(cloned) = fd.try_clone() else {
-        return false;
-    };
-    let Ok(found) = fs::File::from(cloned).metadata() else {
-        return false;
-    };
-    metadata.dev() == found.dev() && metadata.ino() == found.ino()
-}
-
-fn same_metadata_identity(left: &fs::Metadata, right: &fs::Metadata) -> bool {
-    left.dev() == right.dev() && left.ino() == right.ino()
-}
-
-fn same_fd_identity(left: &OwnedFd, right: &OwnedFd) -> bool {
-    let Ok(left) = fstat(left) else {
-        return false;
-    };
-    let Ok(right) = fstat(right) else {
-        return false;
-    };
-    left.st_dev == right.st_dev && left.st_ino == right.st_ino
-}
-
 fn retain_setup_failure(temporary: tempfile::TempDir) -> TestServerError {
     let _ = temporary.keep();
     TestServerError::new(TestServerErrorKind::FilesystemSetupFailed)
-}
-
-fn unlink_fixed(directory: &OwnedFd, name: &OsStr) -> bool {
-    match unlinkat(directory, name, AtFlags::empty()) {
-        Ok(()) | Err(Errno::NOENT) => true,
-        Err(_) => false,
-    }
 }
 
 pub(super) fn remaining_timeout(started: Instant, timeout: Duration) -> Option<Duration> {

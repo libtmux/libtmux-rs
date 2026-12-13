@@ -9,6 +9,9 @@ use crate::control_executable::Executable;
 
 pub(super) struct PinnedEndpoint {
     directory: tempfile::TempDir,
+    // Release the socket link before the fixture can remove its parent.
+    #[cfg(feature = "test-support")]
+    _fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,
     executable: PathBuf,
     wrapper: Option<PathBuf>,
 }
@@ -16,13 +19,15 @@ pub(super) struct PinnedEndpoint {
 impl PinnedEndpoint {
     pub(super) fn new(socket: &Path, executable: &OsStr) -> io::Result<Self> {
         let socket = socket.canonicalize()?;
+        let parent = socket
+            .parent()
+            .ok_or_else(|| io::Error::other("socket has no parent"))?;
+        #[cfg(feature = "test-support")]
+        let fixture = crate::fixture_file::Directory::for_carrier(parent);
         let metadata = std::fs::symlink_metadata(&socket)?;
         if !metadata.file_type().is_socket() {
             return Err(io::Error::other("control endpoint is not a Unix socket"));
         }
-        let parent = socket
-            .parent()
-            .ok_or_else(|| io::Error::other("socket has no parent"))?;
         let mut failure = None;
         for parent in parent.ancestors() {
             let directory = match tempfile::Builder::new()
@@ -62,6 +67,8 @@ impl PinnedEndpoint {
             std::fs::set_permissions(&executable, Permissions::from_mode(0o500))?;
             return Ok(Self {
                 directory,
+                #[cfg(feature = "test-support")]
+                _fixture: fixture,
                 executable,
                 wrapper,
             });

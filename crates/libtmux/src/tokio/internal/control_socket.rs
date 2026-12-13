@@ -12,6 +12,9 @@ use crate::tokio::Error;
 
 pub(in crate::tokio) struct PinnedSocket {
     directory: tempfile::TempDir,
+    // Drop the carrier before the fixture can remove its parent.
+    #[cfg(feature = "test-support")]
+    _fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,
 }
 
 pub(in crate::tokio) struct PinnedExecutable {
@@ -73,15 +76,17 @@ impl PinnedSocket {
     }
     pub(in crate::tokio) fn new(socket: &Path) -> Result<Self, Error> {
         let socket = socket.canonicalize().map_err(Error::control_mode)?;
+        let parent = socket
+            .parent()
+            .ok_or_else(|| Error::control_mode(io::Error::other("control socket has no parent")))?;
+        #[cfg(feature = "test-support")]
+        let fixture = crate::fixture_file::Directory::for_carrier(parent);
         let metadata = std::fs::symlink_metadata(&socket).map_err(Error::control_mode)?;
         if !metadata.file_type().is_socket() {
             return Err(Error::control_mode(io::Error::other(
                 "control endpoint is not a Unix socket",
             )));
         }
-        let parent = socket
-            .parent()
-            .ok_or_else(|| Error::control_mode(io::Error::other("control socket has no parent")))?;
         // A valid original path may leave no room for a peer carrier. Try
         // shorter ancestors, requiring a usable address and the same inode.
         let mut failure = None;
@@ -112,7 +117,11 @@ impl PinnedSocket {
                     "control socket changed while pinning",
                 )));
             }
-            return Ok(Self { directory });
+            return Ok(Self {
+                directory,
+                #[cfg(feature = "test-support")]
+                _fixture: fixture,
+            });
         }
         Err(Error::control_mode(failure.unwrap_or_else(|| {
             io::Error::other("no usable private control socket path")
@@ -151,6 +160,33 @@ mod tests {
 
     use super::PinnedSocket;
 
+    #[cfg(feature = "test-support")]
+    #[tokio::test]
+    async fn a_live_link_defers_removal_but_cannot_hide_a_cleanup_failure() {
+        use crate::tokio::test::{TestServer, TestServerErrorKind};
+
+        for keep_file in [false, true] {
+            let guard = TestServer::new().await.unwrap();
+            let directory = guard.socket_path().parent().unwrap().to_path_buf();
+            let socket = PinnedSocket::new(guard.socket_path()).unwrap();
+            let error = guard.shutdown().await.unwrap_err();
+            assert_eq!(error.kind(), TestServerErrorKind::CleanupFailed);
+            let owner = std::fs::read_to_string(directory.join("owner"));
+            let note = directory.join("note");
+            if keep_file {
+                std::fs::write(&note, b"keep").unwrap();
+            }
+            drop(socket);
+            if keep_file {
+                assert_eq!(std::fs::read(&note).unwrap(), b"keep");
+                std::fs::remove_file(note).unwrap();
+                std::fs::remove_dir(&directory).unwrap();
+            }
+            assert!(!directory.try_exists().unwrap());
+            assert_eq!(owner.unwrap(), std::process::id().to_string());
+        }
+    }
+
     #[tokio::test]
     async fn an_expired_control_attach_cannot_start_its_executable() {
         use std::sync::{Arc, Mutex};
@@ -163,6 +199,8 @@ mod tests {
 
         let carrier = PinnedSocket {
             directory: tempfile::tempdir().unwrap(),
+            #[cfg(feature = "test-support")]
+            _fixture: None,
         };
         let launch = LaunchContext::new("/bin/true").with_current_dir(carrier.directory.path());
         let executable = carrier.pin_executable(&launch).unwrap();
