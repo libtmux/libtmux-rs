@@ -234,6 +234,7 @@
         "split_window",
         "split_window_with",
         "start",
+        "temporary_in",
         "tmux_executable",
         "typed_global_option",
         "typed_global_window_option",
@@ -320,6 +321,10 @@
         "window_count",
         "windows",
         "with_window"
+      ],
+      "TemporaryServer": [
+        "server",
+        "shutdown"
       ],
       "Window": [
         "active_pane",
@@ -712,6 +717,7 @@
         "split_pane",
         "split_window",
         "start",
+        "temporary_in",
         "tmux_executable",
         "typed_global_option",
         "typed_global_window_option",
@@ -796,6 +802,10 @@
         "window_count",
         "windows",
         "with_window"
+      ],
+      "TemporaryServer": [
+        "server",
+        "shutdown"
       ],
       "Window": [
         "active_pane",
@@ -974,7 +984,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "df7724e3356a1628db2ff7c37e03a020946a1473d881901af8757188b4eaeac5"
+    "sha256": "af58117c7dd1f31959564b5176bb0351dd7254017bc3edb10a8bcae0aa9c99e9"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -983,15 +993,15 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 126,
+    "libtmux": 149,
     "libtmux-core": 3132,
-    "libtmux::blocking": 761,
-    "libtmux::tokio": 681
+    "libtmux::blocking": 749,
+    "libtmux::tokio": 669
   },
   "declared_function_counts": {
-    "matching": 143,
+    "matching": 144,
     "native-addition": 33,
-    "runtime-async-only": 265,
+    "runtime-async-only": 267,
     "verified-adapter": 6
   },
   "driver_aliases": {
@@ -1228,9 +1238,9 @@
     }
   },
   "driver_status_counts": {
-    "matching": 408,
+    "matching": 394,
     "native-addition": 82,
-    "runtime-async-only": 265,
+    "runtime-async-only": 267,
     "verified-adapter": 8
   },
   "features": {
@@ -1240,12 +1250,9 @@
           "dep:getrandom",
           "dep:rustix",
           "dep:thiserror",
-          "rustix/event",
-          "rustix/fs"
+          "rustix/event"
         ],
-        "control-mode": [
-          "dep:tempfile"
-        ],
+        "control-mode": [],
         "default": [
           "blocking",
           "query"
@@ -1281,11 +1288,7 @@
           "dep:serde",
           "libtmux-core/serde"
         ],
-        "test-support": [
-          "dep:tempfile",
-          "rustix?/fs",
-          "rustix?/net"
-        ],
+        "test-support": [],
         "tokio": [
           "dep:futures-core",
           "dep:getrandom",
@@ -1304,7 +1307,7 @@
         ]
       },
       "manifest": "crates/libtmux/Cargo.toml",
-      "manifest_sha256": "201091a36ae7583e00961fc5caeccc1ec822be25b842cc26900329d6ed30e5a0",
+      "manifest_sha256": "b533f5d630680ee8298934c447c6fa1e71556962d9e05ac83604c308f12585bc",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -1348,21 +1351,6 @@
           "source": "crates/libtmux/src/blocking/control/operations.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "_fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,",
-          "source": "crates/libtmux/src/blocking/control/pin.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "let fixture = crate::fixture_file::Directory::for_carrier(parent);",
-          "source": "crates/libtmux/src/blocking/control/pin.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "_fixture: fixture,",
-          "source": "crates/libtmux/src/blocking/control/pin.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"plan\")]",
           "following": "pub(in crate::blocking) fn collect_creation(",
           "source": "crates/libtmux/src/blocking/creation.rs"
@@ -1404,7 +1392,7 @@
         },
         {
           "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "pub(in crate::blocking) fn prevent_server_start(mut self) -> Self {",
+          "following": "{",
           "source": "crates/libtmux/src/blocking/internal/configuration.rs"
         },
         {
@@ -1688,11 +1676,6 @@
           "source": "crates/libtmux/src/blocking/server/builder.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "prevent_server_start: bool,",
-          "source": "crates/libtmux/src/blocking/server/builder.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "debug.field(\"control_client_limits\", &self.control_client_limits);",
           "source": "crates/libtmux/src/blocking/server/builder.rs"
@@ -1703,28 +1686,13 @@
           "source": "crates/libtmux/src/blocking/server/builder.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "prevent_server_start: false,",
-          "source": "crates/libtmux/src/blocking/server/builder.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "#[must_use = \"use the returned builder to retain the limits\"]",
           "source": "crates/libtmux/src/blocking/server/builder.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "pub(in crate::blocking) const fn prevent_server_start(mut self) -> Self {",
-          "source": "crates/libtmux/src/blocking/server/builder.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "let configuration = configuration.with_control_client_limits(self.control_client_limits);",
-          "source": "crates/libtmux/src/blocking/server/builder.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "let configuration = if self.prevent_server_start {",
           "source": "crates/libtmux/src/blocking/server/builder.rs"
         },
         {
@@ -1938,6 +1906,16 @@
           "source": "crates/libtmux/src/blocking/supervisor.rs"
         },
         {
+          "attribute": "#[cfg(all(feature = \"test-support\", test))]",
+          "following": "pub(super) fn numeric_signaling_retired(&self) -> bool {",
+          "source": "crates/libtmux/src/blocking/temporary.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "pub(super) fn daemon_status(&mut self) -> Result<Option<std::process::ExitStatus>, ()> {",
+          "source": "crates/libtmux/src/blocking/temporary.rs"
+        },
+        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "use crate::blocking::ControlClientLimits;",
           "source": "crates/libtmux/src/blocking/test.rs"
@@ -2068,61 +2046,6 @@
           "source": "crates/libtmux/src/config.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "use std::sync::{",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "identity: (u64, u64),",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "remove_on_drop: AtomicBool,",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "type Directories = std::collections::BTreeMap<(u64, u64), Weak<Directory>>;",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "fn directories() -> MutexGuard<'static, Directories> {",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "impl Directory {",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "impl Drop for Directory {",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "identity: (expected.dev(), expected.ino()),",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "remove_on_drop: AtomicBool::new(false),",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "directories().insert(root.identity, Arc::downgrade(&root));",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "{",
-          "source": "crates/libtmux/src/fixture_file.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"derive\")]",
           "following": "extern crate self as libtmux;",
           "source": "crates/libtmux/src/lib.rs"
@@ -2153,13 +2076,23 @@
           "source": "crates/libtmux/src/lib.rs"
         },
         {
-          "attribute": "#[cfg(all(feature = \"test-support\", any(feature = \"blocking\", feature = \"tokio\")))]",
-          "following": "mod fixture_file;",
+          "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
+          "following": "mod owned_socket;",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
+          "following": "mod temporary_error;",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
           "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
           "following": "pub use config::ServerConfig;",
+          "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
+          "following": "pub use temporary_error::{TemporaryServerError, TemporaryServerErrorKind};",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
@@ -2201,6 +2134,71 @@
           "attribute": "#[cfg(all(doctest, feature = \"derive\"))]",
           "following": "#[doc = include_str!(\"../libtmux-macros-README.md\")]",
           "source": "crates/libtmux/src/lib.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "use std::sync::{",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "mod control;",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub(crate) use control::ControlLink;",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "identity: (u64, u64),",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "remove_on_drop: AtomicBool,",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "type Directories = std::collections::BTreeMap<(u64, u64), Weak<Directory>>;",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "fn directories() -> MutexGuard<'static, Directories> {",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "impl Directory {",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "impl Drop for Directory {",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "remove_on_drop: AtomicBool::new(false),",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "directories().insert(directory.entries.identity, Arc::downgrade(&directory));",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "{",
+          "source": "crates/libtmux/src/owned_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "identity: (initial.dev(), initial.ino()),",
+          "source": "crates/libtmux/src/owned_socket.rs"
         },
         {
           "attribute": "#[cfg(feature = \"query\")]",
@@ -2544,32 +2542,12 @@
         },
         {
           "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "pub(in crate::tokio) fn prevent_server_start(mut self) -> Self {",
+          "following": "{",
           "source": "crates/libtmux/src/tokio/internal/configuration.rs"
         },
         {
           "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "_fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,",
-          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "let fixture = crate::fixture_file::Directory::for_carrier(parent);",
-          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "_fixture: fixture,",
-          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
           "following": "#[tokio::test]",
-          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "_fixture: None,",
           "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
         },
         {
@@ -2703,11 +2681,6 @@
           "source": "crates/libtmux/src/tokio/internal/core.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "pub(in crate::tokio) async fn fixture_pid(&self) -> Result<CommandResult, Error> {",
-          "source": "crates/libtmux/src/tokio/internal/core.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "#[allow(",
           "source": "crates/libtmux/src/tokio/internal/core.rs"
@@ -2720,6 +2693,11 @@
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "pub(in crate::tokio) fn owns_control_client(&self, pid: u32) -> bool {",
+          "source": "crates/libtmux/src/tokio/internal/core.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "self.driver.persistent_clients.close_admission();",
           "source": "crates/libtmux/src/tokio/internal/core.rs"
         },
         {
@@ -3438,11 +3416,6 @@
           "source": "crates/libtmux/src/tokio/server/builder.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "prevent_server_start: bool,",
-          "source": "crates/libtmux/src/tokio/server/builder.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "debug.field(\"control_client_limits\", &self.control_client_limits);",
           "source": "crates/libtmux/src/tokio/server/builder.rs"
@@ -3453,28 +3426,13 @@
           "source": "crates/libtmux/src/tokio/server/builder.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "prevent_server_start: false,",
-          "source": "crates/libtmux/src/tokio/server/builder.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "#[must_use = \"use the returned builder to retain the limits\"]",
           "source": "crates/libtmux/src/tokio/server/builder.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "pub(in crate::tokio) const fn prevent_server_start(mut self) -> Self {",
-          "source": "crates/libtmux/src/tokio/server/builder.rs"
-        },
-        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "let configuration = configuration.with_control_client_limits(self.control_client_limits);",
-          "source": "crates/libtmux/src/tokio/server/builder.rs"
-        },
-        {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "let configuration = if self.prevent_server_start {",
           "source": "crates/libtmux/src/tokio/server/builder.rs"
         },
         {
@@ -3593,11 +3551,6 @@
           "source": "crates/libtmux/src/tokio/server.rs"
         },
         {
-          "attribute": "#[cfg(feature = \"test-support\")]",
-          "following": "pub(in crate::tokio) async fn fixture_pid(&self) -> Result<CommandResult, Error> {",
-          "source": "crates/libtmux/src/tokio/server.rs"
-        },
-        {
           "attribute": "#[cfg(all(feature = \"control-mode\", feature = \"plan\"))]",
           "following": "pub(in crate::tokio) fn native_source(&self) -> &Self {",
           "source": "crates/libtmux/src/tokio/server.rs"
@@ -3711,6 +3664,16 @@
           "attribute": "#[cfg(all(test, feature = \"test-support\"))]",
           "following": "mod tests;",
           "source": "crates/libtmux/src/tokio/snapshot.rs"
+        },
+        {
+          "attribute": "#[cfg(all(feature = \"test-support\", test))]",
+          "following": "pub(super) fn numeric_signaling_retired(&self) -> bool {",
+          "source": "crates/libtmux/src/tokio/temporary.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "pub(super) fn daemon_status(&mut self) -> Result<Option<std::process::ExitStatus>, ()> {",
+          "source": "crates/libtmux/src/tokio/temporary.rs"
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
@@ -9529,12 +9492,35 @@
         "enum libtmux::ScopeError = libtmux_core::driver::scoped::ScopeError",
         "enum libtmux::ServerConfigurationErrorKind = libtmux_core::driver::ServerConfigurationErrorKind",
         "enum libtmux::SessionNameError = libtmux_core::target::SessionNameError",
+        "enum libtmux::TemporaryServerErrorKind",
         "enum libtmux::VersionError = libtmux_core::version::VersionError",
+        "function libtmux::TemporaryServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind",
+        "function libtmux::TemporaryServerError::stage: fn(&self) -> Option<&str>",
+        "impl Clone for libtmux::TemporaryServerErrorKind",
+        "impl Copy for libtmux::TemporaryServerErrorKind",
+        "impl Debug for libtmux::TemporaryServerError",
+        "impl Debug for libtmux::TemporaryServerErrorKind",
+        "impl Display for libtmux::TemporaryServerError",
+        "impl Eq for libtmux::TemporaryServerErrorKind",
+        "impl Error for libtmux::TemporaryServerError",
+        "impl PartialEq for libtmux::TemporaryServerErrorKind",
+        "impl TrivialClone for libtmux::TemporaryServerErrorKind",
         "struct libtmux::CommandResult = libtmux_core::driver::result::CommandResult",
         "struct libtmux::CreatedSession = libtmux_core::receipt::CreatedSession",
         "struct libtmux::FormatCodecError = libtmux_core::formats::row::FormatCodecError",
         "struct libtmux::IdParseError = libtmux_core::target::IdParseError",
-        "struct libtmux::ListingDecodeError = libtmux_core::driver::ListingDecodeError"
+        "struct libtmux::ListingDecodeError = libtmux_core::driver::ListingDecodeError",
+        "struct libtmux::TemporaryServerError",
+        "variant libtmux::TemporaryServerErrorKind::CleanupFailed",
+        "variant libtmux::TemporaryServerErrorKind::DaemonExited",
+        "variant libtmux::TemporaryServerErrorKind::DaemonPidMismatch",
+        "variant libtmux::TemporaryServerErrorKind::DaemonSpawnFailed",
+        "variant libtmux::TemporaryServerErrorKind::ExecutableNotFound",
+        "variant libtmux::TemporaryServerErrorKind::FilesystemSetupFailed",
+        "variant libtmux::TemporaryServerErrorKind::ReadinessProbeFailed",
+        "variant libtmux::TemporaryServerErrorKind::ShutdownFailed",
+        "variant libtmux::TemporaryServerErrorKind::SocketPathTooLong",
+        "variant libtmux::TemporaryServerErrorKind::StartupTimedOut"
       ],
       "shared_core": [
         "enum libtmux_core::Effect",
@@ -12046,6 +12032,15 @@
           "tokio_output": "Result<(), libtmux::Error>"
         },
         {
+          "blocking": "function libtmux::blocking::Server::temporary_in: fn(root: impl AsRef<Path>) -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>",
+          "blocking_output": "Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>",
+          "key": "function Server::temporary_in",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Server::temporary_in: async fn(root: impl AsRef<Path>) -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>",
+          "tokio_output": "Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>"
+        },
+        {
           "blocking": "function libtmux::blocking::Server::tmux_executable: fn(&self) -> &OsStr",
           "blocking_output": "&OsStr",
           "key": "function Server::tmux_executable",
@@ -12630,6 +12625,24 @@
           "tokio_output": "Self"
         },
         {
+          "blocking": "function libtmux::blocking::TemporaryServer::server: const fn(&self) -> &libtmux::blocking::Server",
+          "blocking_output": "&libtmux::blocking::Server",
+          "key": "function TemporaryServer::server",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "function libtmux::tokio::TemporaryServer::server: const fn(&self) -> &libtmux::tokio::Server",
+          "tokio_output": "&libtmux::tokio::Server"
+        },
+        {
+          "blocking": "function libtmux::blocking::TemporaryServer::shutdown: fn(self) -> Result<(), libtmux::TemporaryServerError>",
+          "blocking_output": "Result<(), libtmux::TemporaryServerError>",
+          "key": "function TemporaryServer::shutdown",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::TemporaryServer::shutdown: async fn(self) -> Result<(), libtmux::TemporaryServerError>",
+          "tokio_output": "Result<(), libtmux::TemporaryServerError>"
+        },
+        {
           "blocking": "function libtmux::blocking::escape_format = libtmux_core::target::escape_format",
           "key": "function escape_format",
           "raw_surface_status": "matching",
@@ -12700,11 +12713,25 @@
           "tokio": "impl Debug for libtmux::tokio::SessionTree"
         },
         {
+          "blocking": "impl Debug for libtmux::blocking::TemporaryServer",
+          "key": "impl Debug for driver::TemporaryServer",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "impl Debug for libtmux::tokio::TemporaryServer"
+        },
+        {
           "blocking": "impl Debug for libtmux::blocking::WindowTree",
           "key": "impl Debug for driver::WindowTree",
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "impl Debug for libtmux::tokio::WindowTree"
+        },
+        {
+          "blocking": "impl Drop for libtmux::blocking::TemporaryServer",
+          "key": "impl Drop for driver::TemporaryServer",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "impl Drop for libtmux::tokio::TemporaryServer"
         },
         {
           "blocking": "impl Eq for libtmux::blocking::KeyBinding",
@@ -12985,6 +13012,13 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "struct libtmux::tokio::SplitPane = libtmux_core::split_pane::SplitPane"
+        },
+        {
+          "blocking": "struct libtmux::blocking::TemporaryServer",
+          "key": "struct TemporaryServer",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux::tokio::TemporaryServer"
         },
         {
           "blocking": "struct libtmux::blocking::TmuxArg = libtmux_core::target::TmuxArg",
@@ -14716,13 +14750,6 @@
           "tokio": "enum libtmux::tokio::test::DaemonState"
         },
         {
-          "blocking": "enum libtmux::blocking::test::TestServerErrorKind",
-          "key": "enum test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "enum libtmux::tokio::test::TestServerErrorKind"
-        },
-        {
           "blocking": "function libtmux::blocking::test::DaemonState::is_running: const fn(self) -> bool",
           "blocking_output": "bool",
           "key": "function test::DaemonState::is_running",
@@ -14867,13 +14894,13 @@
           "tokio_output": "Self"
         },
         {
-          "blocking": "function libtmux::blocking::test::TestServerError::kind: const fn(&self) -> libtmux::blocking::test::TestServerErrorKind",
-          "blocking_output": "libtmux::blocking::test::TestServerErrorKind",
+          "blocking": "function libtmux::blocking::test::TestServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind",
+          "blocking_output": "libtmux::TemporaryServerErrorKind",
           "key": "function test::TestServerError::kind",
           "raw_surface_status": "matching",
           "status": "matching",
-          "tokio": "function libtmux::tokio::test::TestServerError::kind: const fn(&self) -> libtmux::tokio::test::TestServerErrorKind",
-          "tokio_output": "libtmux::tokio::test::TestServerErrorKind"
+          "tokio": "function libtmux::tokio::test::TestServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind",
+          "tokio_output": "libtmux::TemporaryServerErrorKind"
         },
         {
           "blocking": "function libtmux::blocking::test::TestServerError::stage: fn(&self) -> Option<&str>",
@@ -14967,13 +14994,6 @@
           "tokio": "impl Clone for libtmux::tokio::test::RetryTimeout"
         },
         {
-          "blocking": "impl Clone for libtmux::blocking::test::TestServerErrorKind",
-          "key": "impl Clone for driver::test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl Clone for libtmux::tokio::test::TestServerErrorKind"
-        },
-        {
           "blocking": "impl Copy for libtmux::blocking::test::DaemonState",
           "key": "impl Copy for driver::test::DaemonState",
           "raw_surface_status": "matching",
@@ -14986,13 +15006,6 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "impl Copy for libtmux::tokio::test::RetryTimeout"
-        },
-        {
-          "blocking": "impl Copy for libtmux::blocking::test::TestServerErrorKind",
-          "key": "impl Copy for driver::test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl Copy for libtmux::tokio::test::TestServerErrorKind"
         },
         {
           "blocking": "impl Debug for libtmux::blocking::test::DaemonState",
@@ -15030,13 +15043,6 @@
           "tokio": "impl Debug for libtmux::tokio::test::TestServerError"
         },
         {
-          "blocking": "impl Debug for libtmux::blocking::test::TestServerErrorKind",
-          "key": "impl Debug for driver::test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl Debug for libtmux::tokio::test::TestServerErrorKind"
-        },
-        {
           "blocking": "impl Display for libtmux::blocking::test::DaemonState",
           "key": "impl Display for driver::test::DaemonState",
           "raw_surface_status": "matching",
@@ -15058,13 +15064,6 @@
           "tokio": "impl Display for libtmux::tokio::test::TestServerError"
         },
         {
-          "blocking": "impl Drop for libtmux::blocking::test::TestServer",
-          "key": "impl Drop for driver::test::TestServer",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl Drop for libtmux::tokio::test::TestServer"
-        },
-        {
           "blocking": "impl Eq for libtmux::blocking::test::DaemonState",
           "key": "impl Eq for driver::test::DaemonState",
           "raw_surface_status": "matching",
@@ -15077,13 +15076,6 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "impl Eq for libtmux::tokio::test::RetryTimeout"
-        },
-        {
-          "blocking": "impl Eq for libtmux::blocking::test::TestServerErrorKind",
-          "key": "impl Eq for driver::test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl Eq for libtmux::tokio::test::TestServerErrorKind"
         },
         {
           "blocking": "impl Error for libtmux::blocking::test::RetryTimeout",
@@ -15114,13 +15106,6 @@
           "tokio": "impl PartialEq for libtmux::tokio::test::RetryTimeout"
         },
         {
-          "blocking": "impl PartialEq for libtmux::blocking::test::TestServerErrorKind",
-          "key": "impl PartialEq for driver::test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl PartialEq for libtmux::tokio::test::TestServerErrorKind"
-        },
-        {
           "blocking": "impl TrivialClone for libtmux::blocking::test::DaemonState",
           "key": "impl TrivialClone for driver::test::DaemonState",
           "raw_surface_status": "matching",
@@ -15133,13 +15118,6 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "impl TrivialClone for libtmux::tokio::test::RetryTimeout"
-        },
-        {
-          "blocking": "impl TrivialClone for libtmux::blocking::test::TestServerErrorKind",
-          "key": "impl TrivialClone for driver::test::TestServerErrorKind",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "impl TrivialClone for libtmux::tokio::test::TestServerErrorKind"
         },
         {
           "blocking": "module libtmux::blocking::test",
@@ -15203,76 +15181,6 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "variant libtmux::tokio::test::DaemonState::Unreadable"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::CleanupFailed",
-          "key": "variant test::TestServerErrorKind::CleanupFailed",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::CleanupFailed"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::DaemonExited",
-          "key": "variant test::TestServerErrorKind::DaemonExited",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::DaemonExited"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::DaemonPidMismatch",
-          "key": "variant test::TestServerErrorKind::DaemonPidMismatch",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::DaemonPidMismatch"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::DaemonSpawnFailed",
-          "key": "variant test::TestServerErrorKind::DaemonSpawnFailed",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::DaemonSpawnFailed"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::ExecutableNotFound",
-          "key": "variant test::TestServerErrorKind::ExecutableNotFound",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::ExecutableNotFound"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::FilesystemSetupFailed",
-          "key": "variant test::TestServerErrorKind::FilesystemSetupFailed",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::FilesystemSetupFailed"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::ReadinessProbeFailed",
-          "key": "variant test::TestServerErrorKind::ReadinessProbeFailed",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::ReadinessProbeFailed"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::ShutdownFailed",
-          "key": "variant test::TestServerErrorKind::ShutdownFailed",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::ShutdownFailed"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::SocketPathTooLong",
-          "key": "variant test::TestServerErrorKind::SocketPathTooLong",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::SocketPathTooLong"
-        },
-        {
-          "blocking": "variant libtmux::blocking::test::TestServerErrorKind::StartupTimedOut",
-          "key": "variant test::TestServerErrorKind::StartupTimedOut",
-          "raw_surface_status": "matching",
-          "status": "matching",
-          "tokio": "variant libtmux::tokio::test::TestServerErrorKind::StartupTimedOut"
         }
       ],
       "facade": [],
@@ -15282,8 +15190,8 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1568,
-      "sha256": "05608385d8953cee61151fb2ba34daa20b52922add5217cc2efc07fc6e7aab33"
+      "records": 1567,
+      "sha256": "09982f76ae8a61456edc3cab2a15c1b117c496172bd1cf20fdb8a8a4581853a1"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -15299,123 +15207,123 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 761,
+      "blocking_records": 749,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 681,
+      "tokio_records": 669,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 629,
+      "blocking_records": 635,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 549,
+      "tokio_records": 555,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 651,
+      "blocking_records": 657,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 571,
+      "tokio_records": 577,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 572,
+      "blocking_records": 578,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 534,
+      "tokio_records": 540,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 573,
+      "blocking_records": 579,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 535,
+      "tokio_records": 541,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 689,
+      "blocking_records": 695,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 609,
+      "tokio_records": 615,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 535,
+      "blocking_records": 541,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 497,
+      "tokio_records": 503,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 556,
+      "blocking_records": 562,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 518,
+      "tokio_records": 524,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 572,
+      "blocking_records": 578,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 534,
+      "tokio_records": 540,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 535,
+      "blocking_records": 541,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 497,
+      "tokio_records": 503,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 535,
+      "blocking_records": 541,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 497,
+      "tokio_records": 503,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 606,
+      "blocking_records": 594,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 568,
+      "tokio_records": 556,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 535,
+      "blocking_records": 541,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 497,
+      "tokio_records": 503,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 666,
+      "blocking_records": 672,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 586,
+      "tokio_records": 592,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 6,
-    "matching": 408,
+    "matching": 394,
     "missing-blocking": 2,
     "missing-tokio": 82,
-    "runtime-async-only": 265
+    "runtime-async-only": 267
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
   "schema_version": 3,
@@ -15543,9 +15451,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 681,
+    "covered_records": 669,
     "native_additions": 82,
-    "source_records": 681,
+    "source_records": 669,
     "uncovered_records": 0
   },
   "unresolved_proofs": []
