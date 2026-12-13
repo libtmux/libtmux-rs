@@ -67,6 +67,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   and examples, including text that looks like `.await` or `///`. (#344)
 - `LIBTMUX_TEST_TMUX` selects the same tmux binary for the test server and
   commands inside its panes, even when `PATH` has another version. (#336)
+- `just fixture-root` recognises directories that other Rust tests are
+  still using. Concurrent test runs can share the fixture root. (#386)
 - `Server::buffer` returns `Ok(None)` for a missing buffer. A failed read
   returns an error, including `ErrorKind::ServerGone` when the server
   is unavailable. (#385)
