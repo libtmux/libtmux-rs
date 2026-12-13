@@ -15,6 +15,12 @@ Notable changes to `libtmux-core`.
   `libtmux_blocking.` and `libtmux_tokio.` identifiers of the retired
   packages. Match on the new identifiers if you read the manifest.
 
+### Added
+
+- Use `hook_schemas()` to list tmux 3.8a hooks and
+  `OptionSchema::is_hook()` to recognise one option. The catalogue
+  also accepts `failed-key` for `remain-on-exit`. (#392)
+
 ## 0.2.0 - 2026-12-06
 
 No entries for `libtmux-core`.
