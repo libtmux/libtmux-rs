@@ -587,6 +587,13 @@ row. `Window::panes` returned `Error::DecodeListing` at `pane_current_path`,
 the next field. The reported field tells you where decoding stopped. A
 slow lookup can be earlier in the row.
 
+The built-in pane plans put `pane_current_command` last. tmux completes that
+value and the row delimiter before it checks the budget again. The blocking
+and Tokio clients then returned the full pane projection and intrinsic
+snapshot with the command delayed by 130 ms. Delaying an earlier path lookup
+still produced an incomplete row and a decode error. An explicit projection
+keeps the field order its caller requested.
+
 [format-limit]: https://github.com/tmux/tmux/blob/7f2a35ad3321f9ba57a1062ca73b1f3ff26aca53/format.c#L4750-L4767
 
 The default is 32 MiB of stdout and 1 MiB of stderr, high enough that only
