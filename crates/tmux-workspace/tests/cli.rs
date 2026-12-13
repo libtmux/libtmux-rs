@@ -1066,9 +1066,7 @@ async fn prompt_ready(server: &libtmux::tokio::Server, pane: &str) {
     panic!("pane {pane} never drew a prompt");
 }
 
-/// Drives one interactive load prompt from a real tmux pane: types the load
-/// command, waits for the question, answers by keystroke, and waits for the
-/// shell prompt to return, never by piping stdin.
+/// Drive a load prompt through a real tmux client and read the exit status.
 struct PromptDriver<'a> {
     guard: &'a libtmux::tokio::test::TestServer,
     keeper: &'a libtmux::tokio::Session,
@@ -1083,7 +1081,7 @@ impl PromptDriver<'_> {
         load_args: &str,
         prompt_needle: &str,
         answer: char,
-    ) -> libtmux::tokio::Pane {
+    ) -> (libtmux::tokio::Pane, String) {
         let client = AttachedClient::new(self.guard, self.keeper.id().as_ref());
         wait_for_client(self.guard.server(), self.keeper.id().as_ref()).await;
         let window = self
@@ -1098,9 +1096,12 @@ impl PromptDriver<'_> {
         prompt_ready(self.guard.server(), pane.id().as_ref()).await;
         let binary = self.binary;
         let socket = self.socket;
-        pane.send_line(format!("{binary} load -S {socket} {load_args}; echo RC=$?"))
-            .await
-            .unwrap();
+        // Only the result contains RC=. The shell also echoes the command.
+        pane.send_line(format!(
+            "{binary} load -S {socket} {load_args}; printf '\\n%s=%s\\n' RC \"$?\""
+        ))
+        .await
+        .unwrap();
         assert_eq!(
             pane.wait_for_text(prompt_needle, std::time::Duration::from_secs(5))
                 .await
@@ -1109,21 +1110,22 @@ impl PromptDriver<'_> {
             "wait for the load prompt",
         );
         pane.send_line(answer.to_string()).await.unwrap();
-        // Not `wait_for_text("RC=", ...)`: the shell echoes the typed
-        // command, including the literal `echo RC=$?` it has not run yet,
-        // so that text is on screen before the load even starts.
         assert_eq!(
-            pane.wait_for_quiet(
-                std::time::Duration::from_millis(300),
-                std::time::Duration::from_secs(10),
-            )
-            .await
-            .unwrap(),
+            pane.wait_for_text("RC=", std::time::Duration::from_secs(10))
+                .await
+                .unwrap(),
             libtmux::PaneWait::Arrived,
-            "wait for the shell after answering the prompt",
+            "wait for the load command to finish",
         );
+        let lines = pane.capture().await.unwrap();
+        let text = lines
+            .iter()
+            .map(|line| line.to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text.lines().any(|line| line.trim_end() == "RC=0"), "{text}");
         drop(client);
-        pane
+        (pane, text)
     }
 }
 
@@ -1147,7 +1149,7 @@ async fn new_session_prompt_answered_detached_builds_without_appending() {
         socket: guard.socket_path().to_str().unwrap(),
         directory: directory.path(),
     };
-    let pane = driver.ask("new.json", NEW_SESSION_PROMPT, 'n').await;
+    let (pane, _) = driver.ask("new.json", NEW_SESSION_PROMPT, 'n').await;
     let built = guard.server().session("prompted-new").await.unwrap();
     assert!(
         built.is_some(),
@@ -1192,7 +1194,7 @@ async fn new_session_prompt_answered_append_appends_the_current_session() {
         socket: guard.socket_path().to_str().unwrap(),
         directory: directory.path(),
     };
-    let pane = driver
+    let (pane, _) = driver
         .ask("earlier.json new.json", NEW_SESSION_PROMPT, 'a')
         .await;
     let names: Vec<_> = keeper
@@ -1237,7 +1239,7 @@ async fn exists_prompt_answered_no_changes_nothing() {
         socket: guard.socket_path().to_str().unwrap(),
         directory: directory.path(),
     };
-    let pane = driver
+    let (pane, text) = driver
         .ask("exists.json", "already running. Attach?", 'n')
         .await;
     assert_eq!(
@@ -1245,13 +1247,6 @@ async fn exists_prompt_answered_no_changes_nothing() {
         1,
         "answering n to the exists prompt changed the session"
     );
-    let text = pane.capture().await.unwrap();
-    let text = text
-        .iter()
-        .map(|line| line.to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(text.contains("RC=0"), "{text}");
     assert!(
         !text.contains("Reused"),
         "a declined attach is not a reuse: {text}"
@@ -1272,7 +1267,13 @@ async fn only_the_last_input_is_asked_about() {
     let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
     std::fs::write(
         directory.path().join("new.json"),
-        serde_json::json!({"session_name":"prompted-new","windows":[{"window_name":"pnew","panes":["blank"]}]}).to_string(),
+        // This load pauses after the answer, before the session exists.
+        serde_json::json!({
+            "session_name": "prompted-new",
+            "before_script": "sleep 2",
+            "windows": [{"window_name": "pnew", "panes": ["blank"]}],
+        })
+        .to_string(),
     )
     .unwrap();
     std::fs::write(
@@ -1287,20 +1288,13 @@ async fn only_the_last_input_is_asked_about() {
         socket: guard.socket_path().to_str().unwrap(),
         directory: directory.path(),
     };
-    let pane = driver
+    let (pane, text) = driver
         .ask("new.json exists.json", "already running. Attach?", 'n')
         .await;
-    let text = pane.capture().await.unwrap();
-    let text = text
-        .iter()
-        .map(|line| line.to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("\n");
     assert!(!text.contains(NEW_SESSION_PROMPT), "{text}");
     // Asked before any progress frame is drawn, so no redraw erases the
     // question or the answer to it.
     assert!(text.contains("already running. Attach? [Y/n] n"), "{text}");
-    assert!(text.contains("RC=0"), "{text}");
     assert!(
         guard
             .server()
