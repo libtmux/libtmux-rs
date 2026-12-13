@@ -11,9 +11,9 @@
 
 # tmux-workspace
 
-Load tmux sessions from YAML, and save running ones back to it. A native
-[tmuxp](https://tmuxp.git-pull.com/): it reads tmuxp's workspace files, finds
-them where tmuxp does and takes tmuxp's flags, as one binary with no Python.
+Load tmux sessions from [tmuxp](https://tmuxp.git-pull.com/) workspace
+files and save running sessions as YAML. The native loader runs without
+Python. The Python shell, plugins and custom builders use tmuxp.
 
 [![tmux-workspace](https://img.shields.io/crates/v/tmux-workspace.svg?label=tmux-workspace)](https://crates.io/crates/tmux-workspace)
 [![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/latest/workspace/)
@@ -222,13 +222,14 @@ $ tmux-workspace debug-info
 
 ## Coming from tmuxp
 
-Your workspace files load unchanged: the same keys, `.tmuxp.yaml` project
-files, directories (`$TMUXP_CONFIGDIR`, `~/.config/tmuxp`, `~/.tmuxp`) and
-[`load`][cli-load] flags (`-d`, `-s`, `-a`, `-L`, `-S`, `-f`, `-2`, `-y`). Where
-it differs:
+[`load`][cli-load] finds `.tmuxp.yaml` project files and workspaces in
+`$TMUXP_CONFIGDIR`, `~/.config/tmuxp` and `~/.tmuxp`. It accepts `-d`, `-s`,
+`-a`, `-L`, `-S`, `-f`, `-2` and `-y`. Check these details when porting a file.
 
-- An unknown key is refused rather than ignored. Prefix a key with `x-` to
-  carry your own fields; [`convert`][cli-convert] preserves them.
+- Include at least one window. Use `windows: [{}]` for one blank pane.
+- Put a command mapping such as `{cmd: make}` under `shell_command`.
+- The loader rejects unknown keys. Prefix custom fields with `x-` to keep
+  them through [`convert`][cli-convert].
 - A window that names no [`layout`] is tiled rather than stacked.
 - A [`session_name`] containing `:` or `.` is refused: tmux reads those as
   window and pane separators.
@@ -249,8 +250,8 @@ environment must provide.
 ### [`--json` and `--ndjson`][output]: output a program can read
 
 [`--json`] prints one JSON document, and [`--ndjson`] streams one event per
-line as windows and panes are created. A load under either needs `-d`, because
-nothing is attached:
+line as windows and panes are created. Use `-d` for either format unless
+you append to the current session.
 
 ```console
 $ tmux-workspace --ndjson load -d api web

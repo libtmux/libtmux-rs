@@ -2657,6 +2657,54 @@ async fn native_endpoint_fields_refuse_all_inputs_before_mutation() {
 }
 
 #[test]
+fn pane_search_matches_each_command_without_the_yaml_structure() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = directory.path().join(".tmuxp");
+    std::fs::create_dir(&config).unwrap();
+    std::fs::write(
+        config.join("editor.yaml"),
+        r"session_name: project
+windows:
+  - panes:
+      - echo first
+      - shell_command: {cmd: echo second, enter: false}
+      - shell_command:
+          - echo third
+          - {cmd: echo fourth}
+      - [echo fifth, echo sixth]
+      - start_directory: ./echo-metadata
+      - blank
+",
+    )
+    .unwrap();
+
+    let output = at(
+        &["search", "--json", "pane:^echo [a-z]+$"],
+        directory.path(),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let rows: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        rows[0]["matches"]["pane"],
+        serde_json::json!([
+            "echo first",
+            "echo second",
+            "echo third",
+            "echo fourth",
+            "echo fifth",
+            "echo sixth"
+        ])
+    );
+    let output = at(
+        &["search", "--json", "pane:echo-metadata|enter|^blank$"],
+        directory.path(),
+    );
+    assert!(output.status.success(), "{output:?}");
+    let matches: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(matches, serde_json::json!([]));
+}
+
+#[test]
 fn discovery_and_search_use_workspace_fields_and_case_modes() {
     let directory = tempfile::tempdir().unwrap();
     std::fs::create_dir(directory.path().join(".tmuxp")).unwrap();

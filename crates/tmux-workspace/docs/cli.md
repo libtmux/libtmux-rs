@@ -34,7 +34,11 @@ values.
 `search` matches regular expressions against those same files. A term written
 `FIELD:PATTERN` is limited to one field -- `name`, `session` (`s`), `path`
 (`p`), `window` (`w`) or `pane` -- and terms combine with AND unless `--any`
-is given. Both workspaces whose session is `api` and has a `logs` window:
+is given. Use `pane:^make$` to match a single command, even in a list or a
+`{cmd: make}` mapping. Search reads each pane's own command text before
+history suppression. It skips inherited setup commands and pane metadata.
+
+Find workspaces whose session matches `api` and whose window matches `logs`.
 
 ```console
 $ tmux-workspace search session:api window:logs
@@ -59,15 +63,24 @@ Without `-S`, `-L` or either variable, a `TMUX` that is not
 `socket,pid,session` stops the command with exit status 2. A flag or a
 variable names the server, so a `TMUX` beside it is not read.
 `shell` passes `-S` and `-L` on to tmuxp, which reads neither variable and
-uses the `TMUX` socket inside tmux.
+uses the `TMUX` socket inside tmux. Select an existing session for `shell`.
+The `-y` and `--yes` flags on `load` are unavailable on `shell`.
 
 ## Loading
 
 `load` builds each WORKSPACE in order, then attaches to the last one, or
 switches to it when run inside tmux. `-d` builds without attaching and `-s`
-names the last session. `-a` adds the windows to the session of the pane
-`load` runs in instead of creating one, and moves the client only to a window
-that sets `focus: true`; `-d` wins over `-a`.
+names the last session.
+
+- `-a` or `--append` adds the windows from every input to the current pane's
+  session. It moves the client only to a window with `focus: true`. Outside
+  tmux, `--append` fails before creating a session. `-d` takes precedence.
+- Give `load` a nonempty `windows` list of mappings. Use `windows: [{}]` for
+  one default window. A missing, null or empty `panes` list makes one blank
+  pane, including any inherited setup commands.
+- Put `{cmd: make, enter: false}` under `shell_command` or
+  `shell_command_before`. Both keys accept a single mapping or a list.
+  A bare `cmd` key on a pane is an error.
 
 `--dry-run` prints what `load` would build, read from the same normalized
 workspace it builds from: each session, window, layout, pane directory and

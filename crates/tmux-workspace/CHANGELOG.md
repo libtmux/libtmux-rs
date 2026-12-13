@@ -25,6 +25,12 @@ which a published crate cannot link by a relative path.
   the `libtmux-tokio` dependency with `libtmux`, features `["tokio"]`, and
   import from `libtmux::tokio`. The `tmux-workspace` command behaves as before.
 
+### Fixed
+
+- `tmux-workspace search` checks each command in a pane list or mapping.
+  `pane:^make$` matches a `make` command and skips directory names and
+  mapping keys. The guide covers both CLI and library syntax. (#372)
+
 ## 0.2.0 - 2026-12-06
 
 No entries for `tmux-workspace`.
