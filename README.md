@@ -31,9 +31,9 @@ share session, window and pane IDs, creation requests and receipts.
 
 </div>
 
-Use the native blocking or Tokio client to create sessions, split windows,
-[send input][`Pane::send_line`], wait for output and run a plan. You can also [query stored fields][Typed field handles], [load tmuxp
-workspaces][workspace-cli-load] from YAML and [drive tmux over MCP][mcp-tools].
+Start with a [blocking script](#quick-start), build a
+[Tokio service](crates/libtmux/docs/tokio.md#quick-start), or
+[connect an agent](#drive-tmux-from-an-agent).
 
 > Before `1.0.0`, any release may change or remove exported identifiers.
 > The changelog marks each break. Pin an exact version to keep using the
@@ -104,11 +104,9 @@ It prints one session name per line and leaves the daemon and sessions running.
 
 ## Is this for you?
 
-Both clients expose live sessions, windows, window links, panes and attached
-clients. Either can run plans, query snapshots and stream pane output. The
-blocking client returns each result directly and exposes a blocking iterator
-for output. The Tokio client lets you await those operations and poll an
-asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
+Both clients can [send input][`Pane::send_line`], [query snapshots][Typed field handles]
+and follow pane output. Use a blocking iterator or poll a Tokio stream.
+[Compare the APIs](crates/libtmux/docs/api-parity.md)
 
 | You want to | Use |
 | --- | --- |
@@ -121,8 +119,7 @@ asynchronous stream. [Public API comparison](crates/libtmux/docs/api-parity.md)
 | Filter your own structs with the same grammar | [`libtmux-macros`](crates/libtmux-macros) |
 | Load tmuxp workspaces from the command line, or build them from Rust | [`tmux-workspace`](crates/tmux-workspace) |
 
-Not for you if you need Windows without WSL, because tmux does not run there.
-
+On Windows, run tmux and your Rust program inside WSL.
 
 ## Work in panes
 
@@ -583,16 +580,17 @@ See [its README](crates/tmux-workspace/README.md) for every command.
 
 ### [`tmux-mcp`][mcp-tools]: a tmux server for agents
 
-[`tmux-mcp`](crates/tmux-mcp) is a separate package: a Model Context Protocol
-server over this API, read-biased, where every tool that changes state names
-exactly what it changes.
+[`tmux-mcp`](crates/tmux-mcp) is a Model Context Protocol server. By default
+an agent can read panes, arrange windows, send keys and run shell commands.
+Use a tmux socket you intend the agent to control.
 
 ```console
 $ cargo install tmux-mcp --locked
 ```
 
-See [its README](crates/tmux-mcp/README.md) for the tool list and for wiring
-it into an MCP client.
+The default is `LIBTMUX_TOOLSETS=inspect,manage,execute`.
+To offer only inspection tools, [set `LIBTMUX_TOOLSETS=inspect` for the client](crates/tmux-mcp/README.md#passing-options-a-socket-or-a-toolset).
+Check `tmux://capabilities` for the selected socket and tools.
 
 ## Packages
 
@@ -665,20 +663,20 @@ $ tmux-workspace freeze dev -o dev.yaml
 
 ### [`tmux-mcp`](https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-mcp)
 
-A Model Context Protocol server over `libtmux`, read-biased: every tool that
-changes state names what it changes.
+The [MCP server](#drive-tmux-from-an-agent) connects one client to one tmux
+socket. The default includes tools that run commands.
 
 [![tmux-mcp]][mcp-crate] [Tools][mcp-tools] · [API reference][mcp-api] ·
 [docs.rs][mcp-docsrs] · [Connect a client][mcp-connect] · [Guide][mcp-guide]
 
-Register it with Claude Code. [Its README][mcp-guide] covers the other
-clients:
+Register the default tools with Claude Code. [The guide][mcp-guide] covers
+other clients.
 
 ```console
 $ claude mcp add tmux -- tmux-mcp
 ```
 
-Offer only the read tools, on the tmux socket named `work`:
+For inspection tools on the socket named `work`, use this command instead.
 
 ```console
 $ claude mcp add tmux \

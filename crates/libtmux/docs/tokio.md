@@ -991,8 +991,9 @@ $ tmux-workspace freeze dev -o dev.yaml
 
 ### [`tmux-mcp`](https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-mcp)
 
-A Model Context Protocol server over this crate, read-biased: every tool that
-changes state names what it changes.
+The Model Context Protocol server lets an agent read panes, manage windows,
+send input and run commands. The default is
+`LIBTMUX_TOOLSETS=inspect,manage,execute`.
 
 [Tools][mcp-tools] · [API reference][mcp-api] · [docs.rs][mcp-docsrs] ·
 [Connect a client][mcp-connect] · [Guide][mcp-guide]
@@ -1001,13 +1002,14 @@ changes state names what it changes.
 $ cargo install tmux-mcp --locked
 ```
 
-Register it with Claude Code. [The guide][mcp-guide] covers the other clients:
+Register the default tools with Claude Code. [The guide][mcp-guide] covers
+other clients.
 
 ```console
 $ claude mcp add tmux -- tmux-mcp
 ```
 
-Offer only the read tools, on the tmux socket named `work`:
+For inspection tools on the socket named `work`, use this command instead.
 
 ```console
 $ claude mcp add tmux \
