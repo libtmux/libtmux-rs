@@ -62,6 +62,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   than a second and checks that cleanup stopped the child. (#363)
 - On Linux, `mcp-swap` skips older processes when cleaning up after
   its startup check. On busy hosts the check could time out. (#365)
+- The control mode cancellation tests read the probe PID only after the
+  fixture has written it. An empty file could fail the check. (#366)
 
 ## 0.2.0 - 2026-12-06
 
