@@ -147,6 +147,7 @@ function libtmux::ServerConfig::output_limits: const fn(self, limits: libtmux::O
 function libtmux::ServerConfig::tmux_executable: fn(self, executable: impl Into<OsString>) -> Self
 function libtmux::ServerConfig::tokio: fn(&self) -> Result<libtmux::tokio::Server, libtmux::Error>
 function libtmux::TemporaryServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind
+function libtmux::TemporaryServerError::retained_directory: fn(&self) -> Option<&Path>
 function libtmux::TemporaryServerError::stage: fn(&self) -> Option<&str>
 function libtmux::blocking::CancellationToken::cancel: fn(&self)
 function libtmux::blocking::CancellationToken::is_cancelled: fn(&self) -> bool
@@ -368,6 +369,7 @@ function libtmux::blocking::Server::split_pane_with: fn(&self, pane: &libtmux::P
 function libtmux::blocking::Server::split_window: fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>) -> Result<libtmux::CreatedPane, libtmux::Error>
 function libtmux::blocking::Server::split_window_with: fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedPane, libtmux::OperationError>
 function libtmux::blocking::Server::start: fn(&self) -> Result<(), libtmux::Error>
+function libtmux::blocking::Server::temporary: fn() -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::blocking::Server::temporary_in: fn(root: impl AsRef<Path>) -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::blocking::Server::tmux_executable: fn(&self) -> &OsStr
 function libtmux::blocking::Server::typed_global_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
@@ -390,6 +392,7 @@ function libtmux::blocking::Server::with_channel_lock: fn<T, E>(&self, channel: 
 function libtmux::blocking::Server::with_executable: fn(self, executable: impl Into<OsString>) -> Self
 function libtmux::blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
+function libtmux::blocking::Server::with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>
 function libtmux::blocking::ServerBuilder::build: fn(self) -> Result<libtmux::blocking::Server, libtmux::Error>
 function libtmux::blocking::ServerBuilder::colors: const fn(self, colors: u16) -> Self
 function libtmux::blocking::ServerBuilder::config_file: fn(self, path: impl Into<PathBuf>) -> Self
@@ -808,6 +811,7 @@ function libtmux::tokio::Server::spawn_shell: async fn(&self, command: impl Into
 function libtmux::tokio::Server::split_pane: async fn(&self, pane: &libtmux::PaneKey, request: impl Into<libtmux::SplitPane>) -> Result<libtmux::CreatedPane, libtmux::Error>
 function libtmux::tokio::Server::split_window: async fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>) -> Result<libtmux::CreatedPane, libtmux::Error>
 function libtmux::tokio::Server::start: async fn(&self) -> Result<(), libtmux::Error>
+function libtmux::tokio::Server::temporary: async fn() -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::tokio::Server::temporary_in: async fn(root: impl AsRef<Path>) -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::tokio::Server::tmux_executable: fn(&self) -> &OsStr
 function libtmux::tokio::Server::typed_global_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
@@ -828,6 +832,7 @@ function libtmux::tokio::Server::windows: async fn(&self) -> Result<Vec<libtmux:
 function libtmux::tokio::Server::with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Server::with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
+function libtmux::tokio::Server::with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>
 function libtmux::tokio::ServerBuilder::build: fn(self) -> Result<libtmux::tokio::Server, libtmux::Error>
 function libtmux::tokio::ServerBuilder::colors: const fn(self, colors: u16) -> Self
 function libtmux::tokio::ServerBuilder::config_file: fn(self, path: impl Into<PathBuf>) -> Self

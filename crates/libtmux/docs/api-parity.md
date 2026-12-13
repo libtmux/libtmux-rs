@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 669/669 (100%). Full declared coverage
+All-feature Tokio declarations covered: 671/671 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,18 +21,18 @@ need individual positive mappings.
 
 | Inventory scope | Public records |
 | --- | ---: |
-| `libtmux-core` | 3132 |
-| `libtmux` | 149 |
-| `libtmux::blocking` | 749 |
-| `libtmux::tokio` | 669 |
+| `libtmux-core` | 3133 |
+| `libtmux` | 150 |
+| `libtmux::blocking` | 751 |
+| `libtmux::tokio` | 671 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
-| declaration-difference | 6 |
+| declaration-difference | 7 |
 | matching | 394 |
 | missing-blocking | 2 |
 | missing-tokio | 82 |
-| runtime-async-only | 267 |
+| runtime-async-only | 268 |
 
 Raw missing paths can represent different runtime interfaces or additional
 native entry points. The reviewed comparison below retains every raw declaration
@@ -42,8 +42,8 @@ and status in the JSON; no namespace is exempted.
 | --- | ---: | ---: |
 | matching | 394 | 144 |
 | native-addition | 82 | 33 |
-| runtime-async-only | 267 | 267 |
-| verified-adapter | 8 | 6 |
+| runtime-async-only | 268 | 268 |
+| verified-adapter | 9 | 7 |
 
 ## Object and workflow methods
 
@@ -55,7 +55,7 @@ obligations.
 
 | Owner | Blocking calls | Tokio calls | Same names | Shared core calls |
 | --- | ---: | ---: | ---: | ---: |
-| `Server` | 127 | 116 | 116 | 0 |
+| `Server` | 129 | 118 | 118 | 0 |
 | `Session` | 51 | 51 | 51 | 0 |
 | `Window` | 59 | 59 | 59 | 0 |
 | `Pane` | 78 | 78 | 78 | 0 |
@@ -82,7 +82,7 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 2 | 0 | 27 | 0 |
 | control-and-streams | 288 | 4 | 0 | 43 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 471 | 38 | 0 | 3 | 0 |
+| output-and-errors | 472 | 39 | 0 | 3 | 0 |
 | plans | 484 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 1 | 0 | 9 | 0 |
@@ -106,6 +106,11 @@ call/closure traits, all inputs, outputs, bounds and error types are identical.
 
 The native closure completes synchronously; after replacing only async
 call/closure traits, all inputs, outputs, bounds and error types are identical.
+
+### `closure-server-with-temporary`
+
+The Tokio callback returns a future. Both clients pass the same server handle
+type for their driver and preserve the operation result and lifecycle error.
 
 ### `closure-session-with-window`
 
@@ -144,20 +149,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 669 | 749 | 0 | 0 |
-| `control-mode` | 555 | 635 | 0 | 0 |
-| `control-plan` | 577 | 657 | 0 | 0 |
-| `default` | 540 | 578 | 0 | 0 |
-| `derive` | 541 | 579 | 0 | 0 |
-| `full` | 615 | 695 | 0 | 0 |
-| `no-default` | 503 | 541 | 0 | 0 |
-| `plan` | 524 | 562 | 0 | 0 |
-| `query` | 540 | 578 | 0 | 0 |
-| `schema` | 503 | 541 | 0 | 0 |
-| `serde` | 503 | 541 | 0 | 0 |
-| `test-support` | 556 | 594 | 0 | 0 |
-| `tracing` | 503 | 541 | 0 | 0 |
-| `unstable-fuzzing` | 592 | 672 | 0 | 0 |
+| `all` | 671 | 751 | 0 | 0 |
+| `control-mode` | 557 | 637 | 0 | 0 |
+| `control-plan` | 579 | 659 | 0 | 0 |
+| `default` | 542 | 580 | 0 | 0 |
+| `derive` | 543 | 581 | 0 | 0 |
+| `full` | 617 | 697 | 0 | 0 |
+| `no-default` | 505 | 543 | 0 | 0 |
+| `plan` | 526 | 564 | 0 | 0 |
+| `query` | 542 | 580 | 0 | 0 |
+| `schema` | 505 | 543 | 0 | 0 |
+| `serde` | 505 | 543 | 0 | 0 |
+| `test-support` | 558 | 596 | 0 | 0 |
+| `tracing` | 505 | 543 | 0 | 0 |
+| `unstable-fuzzing` | 594 | 674 | 0 | 0 |
 
 ## Feature routing and proof limits
 

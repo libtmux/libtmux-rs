@@ -342,7 +342,7 @@ enum libtmux_core::driver::Error
 enum libtmux_core::driver::ErrorKind
 enum libtmux_core::driver::ObjectKind
 enum libtmux_core::driver::OptionErrorKind
-enum libtmux_core::driver::ScopeError<T, E>
+enum libtmux_core::driver::ScopeError<T, E, C = libtmux_core::driver::Error>
 enum libtmux_core::driver::ServerConfigurationErrorKind
 enum libtmux_core::driver::ServerGoneKind
 enum libtmux_core::formats::DecoderKind
@@ -806,9 +806,10 @@ function libtmux_core::driver::Error::operation_effect: fn(&self) -> Option<libt
 function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libtmux_core::Error>
 function libtmux_core::driver::ListingDecodeError::field_name: const fn(&self) -> Option<&'static str>
 function libtmux_core::driver::ListingDecodeError::row: const fn(&self) -> Option<usize>
+function libtmux_core::driver::ScopeError::after_cleanup: fn(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self>
 function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>
 function libtmux_core::driver::ScopeError::into_value: fn(self) -> Option<T>
-function libtmux_core::driver::ScopeError::tmux_error: const fn(&self) -> Option<&libtmux_core::driver::Error>
+function libtmux_core::driver::ScopeError::tmux_error: const fn(&self) -> Option<&C>
 function libtmux_core::escape_format: fn(text: impl AsRef<std::ffi::OsStr>) -> std::ffi::OsString
 function libtmux_core::formats::FormatDescriptor::decoder: const fn(&self) -> libtmux_core::formats::DecoderKind
 function libtmux_core::formats::FormatDescriptor::empty_policy: const fn(&self) -> libtmux_core::formats::EmptyPolicy
@@ -2084,7 +2085,7 @@ impl<I: Hash> Hash for libtmux_core::ObjectKey<I>
 impl<I: Iterator> libtmux_core::query::QueryIteratorExt for I
 impl<I: PartialEq> PartialEq for libtmux_core::ObjectKey<I>
 impl<S: libtmux_core::Snapshot> Debug for libtmux_core::SnapshotList<S>
-impl<T, E: fmt::Display> Display for libtmux_core::driver::ScopeError<T, E>
+impl<T, E: fmt::Display, C: fmt::Display> Display for libtmux_core::driver::ScopeError<T, E, C>
 impl<T, E> Clone for libtmux_core::query::EnumField<T, E>
 impl<T, E> Copy for libtmux_core::query::EnumField<T, E>
 impl<T, E> Debug for libtmux_core::query::EnumField<T, E>
@@ -2124,8 +2125,8 @@ impl<T: SnapshotFields> libtmux_core::query::ReadField<T> for libtmux_core::quer
 impl<T: SnapshotFields> libtmux_core::query::ReadField<T> for libtmux_core::query::TextField<T, libtmux_core::SessionId>
 impl<T: SnapshotFields> libtmux_core::query::ReadField<T> for libtmux_core::query::TextField<T, libtmux_core::TmuxText>
 impl<T: SnapshotFields> libtmux_core::query::ReadField<T> for libtmux_core::query::TextField<T, libtmux_core::WindowId>
-impl<T: fmt::Debug, E: fmt::Debug + fmt::Display> Error for libtmux_core::driver::ScopeError<T, E>
-impl<T: fmt::Debug, E: fmt::Debug> Debug for libtmux_core::driver::ScopeError<T, E>
+impl<T: fmt::Debug, E: fmt::Debug + fmt::Display, C: std::error::Error + 'static> Error for libtmux_core::driver::ScopeError<T, E, C>
+impl<T: fmt::Debug, E: fmt::Debug, C: fmt::Debug> Debug for libtmux_core::driver::ScopeError<T, E, C>
 impl<T: libtmux_core::query::FilterSchema> JsonSchema for libtmux_core::query::FilterExpr<T>
 impl<T: libtmux_core::query::Filterable> Serialize for libtmux_core::query::FilterExpr<T>
 impl<T: libtmux_core::query::Filterable> libtmux_core::query::Matcher<T> for &libtmux_core::query::FilterExpr<T>
@@ -2607,11 +2608,11 @@ struct_field libtmux_core::driver::Error::VersionProbeFailed::signal: Option<i32
 struct_field libtmux_core::driver::Error::WaitChild::command: libtmux_core::CommandSummary
 struct_field libtmux_core::driver::Error::WaitChild::request_id: u64
 struct_field libtmux_core::driver::Error::WaitChild::source: io::Error
-struct_field libtmux_core::driver::ScopeError::Cleanup::cleanup: libtmux_core::driver::Error
+struct_field libtmux_core::driver::ScopeError::Cleanup::cleanup: C
 struct_field libtmux_core::driver::ScopeError::Cleanup::value: T
-struct_field libtmux_core::driver::ScopeError::Creation::0: libtmux_core::driver::Error
+struct_field libtmux_core::driver::ScopeError::Creation::0: C
 struct_field libtmux_core::driver::ScopeError::Operation::0: E
-struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: libtmux_core::driver::Error
+struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: C
 struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::operation: E
 struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::bytes: usize
 struct_field libtmux_core::options::OptionValue::Flag::0: bool
