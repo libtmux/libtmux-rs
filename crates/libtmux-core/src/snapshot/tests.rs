@@ -3362,6 +3362,10 @@ fn assert_missing_field_terminator(
     assert_eq!(error.offset(), Some(offset));
     assert_eq!(error.profile(), None);
     assert_safe_diagnostic(error);
+    let display = error.to_string();
+    assert!(display.contains(&format!("row {row}")), "{display}");
+    assert!(display.contains(field_name), "{display}");
+    assert!(display.contains(&format!("byte {offset}")), "{display}");
 }
 
 #[test]
@@ -3785,5 +3789,6 @@ fn snapshot_list_rejects_an_unmarked_row_even_when_every_field_decodes() {
     stdout.extend(&row);
     let error = request.decode(Some(0), &stdout, 0, false).unwrap_err();
     assert_eq!(error.effect(), Effect::Observation);
+    assert!(error.to_string().contains("row 1"), "{error}");
     assert!(!format!("{error:?} {error}").contains("lines"));
 }

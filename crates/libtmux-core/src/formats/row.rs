@@ -385,7 +385,10 @@ pub enum FormatCodecPhase {
     Decode,
 }
 
-/// Coordinates of a field or row that failed to decode. The diagnostic omits the input bytes.
+/// Coordinates of a field or row that failed to decode.
+///
+/// The diagnostic reports zero-based rows, fields and byte offsets when
+/// available. It names the field without including any of the input bytes.
 ///
 /// # Examples
 ///
@@ -628,14 +631,20 @@ impl fmt::Display for FormatCodecError {
             FormatCodecErrorKind::InvalidValue => "invalid value",
             FormatCodecErrorKind::PlanRowMismatch => "plan row mismatch",
         };
-        let phase = match self.phase {
-            FormatCodecPhase::Plan => "plan",
-            FormatCodecPhase::Field => "field",
-            FormatCodecPhase::Escape => "escape",
-            FormatCodecPhase::RowTerminator => "row terminator",
-            FormatCodecPhase::Decode => "decode",
-        };
-        write!(formatter, "format codec {kind} in {phase} phase")
+        formatter.write_str(kind)?;
+        if let Some(row) = self.row {
+            write!(formatter, " at row {row}")?;
+        }
+        if let Some(field) = self.field {
+            write!(formatter, ", field {field}")?;
+        }
+        if let Some(name) = self.field_name {
+            write!(formatter, " ({name})")?;
+        }
+        if let Some(offset) = self.offset {
+            write!(formatter, ", byte {offset}")?;
+        }
+        Ok(())
     }
 }
 

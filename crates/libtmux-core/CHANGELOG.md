@@ -21,6 +21,12 @@ Notable changes to `libtmux-core`.
   `OptionSchema::is_hook()` to recognise one option. The catalogue
   also accepts `failed-key` for `remain-on-exit`. (#392)
 
+### Fixed
+
+- When a listing cannot be decoded, the error identifies the row,
+  format name and byte offset when available. It omits the row's
+  contents. (#394)
+
 ## 0.2.0 - 2026-12-06
 
 No entries for `libtmux-core`.
