@@ -60,6 +60,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   commands inside its panes, even when `PATH` has another version. (#336)
 - The `mcp-swap` startup test accepts a valid response that takes more
   than a second and checks that cleanup stopped the child. (#363)
+- On Linux, `mcp-swap` skips older processes when cleaning up after
+  its startup check. On busy hosts the check could time out. (#365)
 
 ## 0.2.0 - 2026-12-06
 
