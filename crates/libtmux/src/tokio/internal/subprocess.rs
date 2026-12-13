@@ -827,7 +827,8 @@ impl NativeChild {
 
     #[cfg(feature = "control-mode")]
     pub(in crate::tokio) fn retain(&mut self, owner: impl Any + Send) {
-        self.reservation = Some(Box::new((self.reservation.take(), owner)));
+        // Drop the PID guard before releasing the registration that wakes shutdown.
+        self.reservation = Some(Box::new((owner, self.reservation.take())));
     }
 
     #[cfg(any(test, feature = "control-mode"))]

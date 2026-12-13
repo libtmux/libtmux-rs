@@ -142,10 +142,6 @@ impl PinnedSocket {
         }
         selected
     }
-
-    pub(in crate::tokio) fn into_directory(self) -> tempfile::TempDir {
-        self.directory
-    }
 }
 
 #[cfg(test)]
@@ -188,10 +184,8 @@ mod tests {
         let result = PersistentChild::spawn(
             launch,
             request,
-            reservation,
+            reservation.with_pins(carrier, executable),
             Arc::clone(&client_pids),
-            carrier.into_directory(),
-            executable,
             identity,
         )
         .await;

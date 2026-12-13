@@ -662,13 +662,14 @@ impl Core {
             }
             let launch = self.driver.configuration.launch.clone();
             let socket = self.driver.configuration.identity.socket_path().to_owned();
-            let (reservation, carrier, executable) = tokio::task::spawn_blocking(move || {
+            let reservation = tokio::task::spawn_blocking(move || {
                 let carrier = super::control_socket::PinnedSocket::new(&socket)?;
                 let executable = carrier.pin_executable(&launch)?;
-                Ok::<_, Error>((reservation, carrier, executable))
+                Ok::<_, Error>(reservation.with_pins(carrier, executable))
             })
             .await
             .map_err(|_| Error::control_mode_closed())??;
+            let (carrier, executable) = &reservation.pins;
             let launch = self
                 .driver
                 .configuration
@@ -734,8 +735,6 @@ impl Core {
                 request,
                 reservation,
                 Arc::clone(&self.driver.control_client_pids),
-                carrier.into_directory(),
-                executable,
                 pinned,
             )
             .await
