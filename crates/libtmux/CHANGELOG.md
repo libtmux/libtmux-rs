@@ -77,6 +77,8 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- `TestServer` removes its directory when the last pane stream releases
+  its socket link, even if the Tokio runtime has already stopped. (#414)
 - `Server::load_buffer` and `Server::save_buffer` preserve repeated hash
   signs in file names such as `draft##2.txt`. (#360)
 - Tokio control clients now deliver the last queued notification before
