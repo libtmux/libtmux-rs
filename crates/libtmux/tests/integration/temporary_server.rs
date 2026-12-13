@@ -116,7 +116,7 @@ macro_rules! caller_files {
         {
             let mut deep = parent.path().canonicalize()?;
             while deep.as_os_str().len() < 4080 {
-                deep.push("x".repeat((4079 - deep.as_os_str().len()).min(200)));
+                deep.push("x".repeat((4080 - deep.as_os_str().len()).min(200)));
                 fs::create_dir(&deep)?;
             }
             let result = Server::temporary_in(&deep)$(.$wait)?;
@@ -261,18 +261,24 @@ fn startup_with_one_free_descriptor() -> Result<(), Box<dyn std::error::Error>> 
 }
 
 #[cfg(feature = "tokio")]
-#[tokio::test]
-async fn cancelling_startup_removes_the_directory() -> Result<(), Box<dyn std::error::Error>> {
+#[test]
+fn cancelling_startup_removes_the_directory() -> Result<(), Box<dyn std::error::Error>> {
     let parent = crate::fixture::directory()?;
     let root = parent.path().join("root");
     fs::create_dir(&root)?;
-    tokio::select! {
-        biased;
-        result = libtmux::tokio::Server::temporary_in(&root) => {
-            panic!("startup completed on its first poll: {result:?}");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(async {
+        tokio::select! {
+            biased;
+            result = libtmux::tokio::Server::temporary_in(&root) => {
+                panic!("startup completed on its first poll: {result:?}");
+            }
+            () = std::future::ready(()) => {}
         }
-        () = std::future::ready(()) => {}
-    }
+    });
+    drop(runtime);
     assert!(fs::read_dir(root)?.next().is_none());
     Ok(())
 }
@@ -291,16 +297,18 @@ async fn cancelling_startup_preserves_a_new_listener() -> Result<(), Box<dyn std
             result = &mut start => panic!("startup finished on first poll: {result:?}"),
             () = std::future::ready(()) => {}
         }
-        let socket = fs::read_dir(&root)?
-            .next()
-            .ok_or("no daemon directory")??
-            .path()
-            .join("s");
-        let limit = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !socket.try_exists()? {
-            assert!(std::time::Instant::now() < limit, "daemon did not bind");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
+        let socket = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            loop {
+                if let Some(entry) = fs::read_dir(&root)?.next() {
+                    let path = entry?.path().join("s");
+                    if path.try_exists()? {
+                        return Ok::<_, std::io::Error>(path);
+                    }
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+            }
+        })
+        .await??;
         fs::remove_file(&socket)?;
         let _replacement = UnixListener::bind(&socket)?;
         let socket = if moved {
@@ -360,5 +368,43 @@ fn blocking_control_preserves_caller_files() -> Result<(), Box<dyn std::error::E
 #[tokio::test]
 async fn tokio_control_preserves_caller_files() -> Result<(), Box<dyn std::error::Error>> {
     control_files!(tokio.await);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[test]
+fn cancelling_a_queued_start_does_no_filesystem_work() -> Result<(), Box<dyn std::error::Error>> {
+    use std::time::Duration;
+
+    let parent = crate::fixture::directory()?;
+    let root = parent.path().join("root");
+    fs::create_dir(&root)?;
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()?;
+    runtime.block_on(async {
+        let (ready, started) = tokio::sync::oneshot::channel();
+        let (release, waiting) = std::sync::mpsc::channel();
+        let blocker = tokio::task::spawn_blocking(move || {
+            ready.send(()).unwrap();
+            waiting.recv_timeout(Duration::from_secs(10))
+        });
+        started.await?;
+        let mut start = Box::pin(libtmux::tokio::Server::temporary_in(&root));
+        tokio::select! {
+            biased;
+            result = &mut start => panic!("a queued start returned {result:?}"),
+            () = std::future::ready(()) => {}
+        }
+        let queued = fs::read_dir(&root)?.next().is_none();
+        drop(start);
+        release.send(())?;
+        blocker.await??;
+        assert!(queued, "the async task prepared the directory itself");
+        Ok::<_, Box<dyn std::error::Error>>(())
+    })?;
+    drop(runtime);
+    assert!(fs::read_dir(&root)?.next().is_none());
     Ok(())
 }

@@ -399,8 +399,6 @@ impl TestServerBuilder {
         leader_observer: LeaderObserver,
         fallback_grace_ceiling: Option<Duration>,
     ) -> Result<TestServer, TestServerError> {
-        let files = OwnedFiles::create()?;
-
         let builder = Server::builder()
             .tmux_executable(self.executable)
             .output_limits(self.output_limits)
@@ -409,7 +407,7 @@ impl TestServerBuilder {
         let builder = builder.control_client_limits(self.control_client_limits);
         TemporaryServer::start(
             builder,
-            files,
+            || OwnedFiles::create().map_err(|error| error.0),
             self.lifecycle_timeout,
             leader_observer,
             fallback_grace_ceiling,

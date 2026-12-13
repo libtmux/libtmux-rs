@@ -111,10 +111,10 @@ impl Server {
     /// rollback fails. Shorten `root` if the generated socket path is too long.
     ///
     pub fn temporary_in(root: impl AsRef<Path>) -> Result<TemporaryServer, TemporaryServerError> {
-        let files = OwnedFiles::create_in(root.as_ref(), None, |_| {})?;
+        let root = root.as_ref().to_owned();
         TemporaryServer::start(
             Self::builder(),
-            files,
+            move || OwnedFiles::create_in(&root, None, |_| {}),
             STARTUP_TIMEOUT,
             leader_exited_unreaped,
             PLATFORM_FALLBACK_GRACE_CEILING,
@@ -142,51 +142,55 @@ impl TemporaryServer {
 
     pub(super) fn start(
         builder: ServerBuilder,
-        mut files: OwnedFiles,
+        create_files: impl FnOnce() -> Result<OwnedFiles, TemporaryServerError> + Send + 'static,
         lifecycle_timeout: Duration,
         leader_observer: LeaderObserver,
         fallback_grace_ceiling: Option<Duration>,
-        configure: impl FnOnce(&mut ProcessCommand),
+        configure: impl FnOnce(&mut ProcessCommand) + Send + 'static,
     ) -> Result<Self, TemporaryServerError> {
-        let server = builder
-            .socket_path(&files.socket_path)
-            .config_file(&files.config_path)
-            .prevent_server_start()
-            .build()
-            .map_err(|error| files.rollback(TemporaryServerError::configuration(&error)))?;
-        let mut command = ProcessCommand::new(server.tmux_executable());
-        command
-            .arg("-D")
-            .arg("-S")
-            .arg(&files.socket_path)
-            .arg("-f")
-            .arg(&files.config_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0);
-        configure(&mut command);
-        if let Some(containment) = &files.containment {
-            containment.configure(&mut command);
-        }
-        let child = match command.spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                let kind = if error.kind() == std::io::ErrorKind::NotFound {
-                    TemporaryServerErrorKind::ExecutableNotFound
-                } else {
-                    TemporaryServerErrorKind::DaemonSpawnFailed
-                };
-                let error = TemporaryServerError::new(kind).after_cleanup(close_executor(&server));
-                return Err(files.rollback(error));
+        let (server, mut lifecycle) = runtime::launch(move || {
+            let mut files = create_files()?;
+            let server = builder
+                .socket_path(&files.socket_path)
+                .config_file(&files.config_path)
+                .prevent_server_start()
+                .build()
+                .map_err(|error| files.rollback(TemporaryServerError::configuration(&error)))?;
+            let mut command = ProcessCommand::new(server.tmux_executable());
+            command
+                .arg("-D")
+                .arg("-S")
+                .arg(&files.socket_path)
+                .arg("-f")
+                .arg(&files.config_path)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .process_group(0);
+            configure(&mut command);
+            if let Some(containment) = &files.containment {
+                containment.configure(&mut command);
             }
-        };
-        let mut lifecycle = Lifecycle::new_with_leader_observer(
-            child,
-            files,
-            leader_observer,
-            fallback_grace_ceiling,
-        );
+            let child = match command.spawn() {
+                Ok(child) => child,
+                Err(error) => {
+                    let kind = if error.kind() == std::io::ErrorKind::NotFound {
+                        TemporaryServerErrorKind::ExecutableNotFound
+                    } else {
+                        TemporaryServerErrorKind::DaemonSpawnFailed
+                    };
+                    // No request has reached the client executor yet.
+                    return Err(files.rollback(TemporaryServerError::new(kind)));
+                }
+            };
+            let lifecycle = Lifecycle::new_with_leader_observer(
+                child,
+                files,
+                leader_observer,
+                fallback_grace_ceiling,
+            );
+            Ok((server, lifecycle))
+        })?;
         match lifecycle.ready(&server, lifecycle_timeout) {
             Ok((daemon_pid, server)) => Ok(Self {
                 server,

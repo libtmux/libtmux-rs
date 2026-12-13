@@ -401,9 +401,8 @@ impl TestServerBuilder {
     ///
     /// # Cancel safety
     ///
-    /// Nothing is left behind, on a best-effort basis: a start dropped before
-    /// it returns the guard forces its daemon down and removes its files at
-    /// once, and a failure doing so goes unreported.
+    /// A cancelled start stops its daemon and removes its files on a
+    /// best-effort basis. A launch worker may finish after cancellation.
     pub async fn start(self) -> Result<TestServer, TestServerError> {
         self.start_with_leader_observer(leader_exited_unreaped, platform_fallback_grace_ceiling())
             .await
@@ -414,8 +413,6 @@ impl TestServerBuilder {
         leader_observer: LeaderObserver,
         fallback_grace_ceiling: Option<Duration>,
     ) -> Result<TestServer, TestServerError> {
-        let files = OwnedFiles::create()?;
-
         let builder = Server::builder()
             .tmux_executable(self.executable)
             .output_limits(self.output_limits)
@@ -424,7 +421,7 @@ impl TestServerBuilder {
         let builder = builder.control_client_limits(self.control_client_limits);
         TemporaryServer::start(
             builder,
-            files,
+            || OwnedFiles::create().map_err(|error| error.0),
             self.lifecycle_timeout,
             leader_observer,
             fallback_grace_ceiling,

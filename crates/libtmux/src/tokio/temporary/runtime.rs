@@ -11,6 +11,25 @@ impl Drop for super::TemporaryServer {
     }
 }
 
+// A dropped join handle normally leaves queued work free to start later.
+struct CancelLaunch(tokio::task::AbortHandle);
+
+impl Drop for CancelLaunch {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+pub(super) async fn launch(
+    job: impl FnOnce() -> Result<(Server, Lifecycle), TemporaryServerError> + Send + 'static,
+) -> Result<(Server, Lifecycle), TemporaryServerError> {
+    let task = tokio::task::spawn_blocking(job);
+    let _cancel = CancelLaunch(task.abort_handle());
+    task.await.map_err(|_| {
+        TemporaryServerError::at(TemporaryServerErrorKind::DaemonSpawnFailed, "startup task")
+    })?
+}
+
 pub(super) async fn generation(
     server: &Server,
     timeout: Duration,

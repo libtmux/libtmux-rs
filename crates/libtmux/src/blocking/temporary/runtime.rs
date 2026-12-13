@@ -10,6 +10,12 @@ impl Drop for super::TemporaryServer {
     }
 }
 
+pub(super) fn launch(
+    job: impl FnOnce() -> Result<(Server, Lifecycle), TemporaryServerError>,
+) -> Result<(Server, Lifecycle), TemporaryServerError> {
+    job()
+}
+
 pub(super) fn generation(
     server: &Server,
     timeout: Duration,
