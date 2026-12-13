@@ -436,7 +436,9 @@ from a checkout.
 ## Isolate a native test
 
 Enable `test-support` in a development dependency to own a foreground daemon,
-private socket and configuration. The fixture uses blocking process ownership:
+private socket and configuration. The fixture sets `default-shell` and
+`default-command` to `/bin/sh`. Close control clients opened through a separate
+`Server` before shutting down the fixture.
 
 ```toml
 [dev-dependencies]
