@@ -37,26 +37,34 @@ fn initialize_result_is_accepted_with_the_spec_environment() {
 #[test]
 fn initialize_result_is_accepted_before_a_long_lived_server_exits() {
     let root = tempdir().expect("temporary root");
-    let child_pid = root.path().join("child.pid");
     let script = executable(
         root.path(),
         "long-lived",
-        &format!(
-            "#!/bin/sh\nread request\nsleep 30 &\necho $! > {}\nprintf '%s\\n' '{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"protocolVersion\":\"2025-06-18\"}}}}'\nwait\n",
-            child_pid.display()
-        ),
+        r#"#!/bin/sh
+read -r request
+sleep 30 &
+child=$!
+echo "$child" > "$0.pid"
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18"}}'
+wait "$child" && : > "$0.finished"
+"#,
     );
     let spec = ServerSpec {
         command: script.to_string_lossy().into_owned(),
         args: Vec::new(),
         env: BTreeMap::new(),
     };
-    let started = Instant::now();
 
     preflight(&spec, Duration::from_secs(2)).expect("initialize response before exit");
 
-    assert!(started.elapsed() < Duration::from_secs(1));
-    assert_process_stopped(&child_pid);
+    assert_process_stopped(&script.with_extension("pid"));
+    assert!(
+        !script
+            .with_extension("finished")
+            .try_exists()
+            .expect("exit marker"),
+        "server finished its wait before preflight stopped it"
+    );
 }
 
 #[cfg(target_os = "linux")]

@@ -58,6 +58,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   and examples, including text that looks like `.await` or `///`. (#344)
 - `LIBTMUX_TEST_TMUX` selects the same tmux binary for the test server and
   commands inside its panes, even when `PATH` has another version. (#336)
+- The `mcp-swap` startup test accepts a valid response that takes more
+  than a second and checks that cleanup stopped the child. (#363)
 
 ## 0.2.0 - 2026-12-06
 
