@@ -62,6 +62,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Fixed
 
+- The format-row fuzzer can exercise pane listings again. Its sample
+  rows now include `scroll_position`, and tests decode every sample
+  with the same field order as the fuzzer. (#408)
 - Refreshing a session, window or pane after tmux restarts reports
   `Error::ServerGenerationChanged`. Capturing an old pane can no longer
   read a new pane that reused its ID. (#359)

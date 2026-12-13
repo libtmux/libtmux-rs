@@ -819,6 +819,9 @@ is text and never reaches `%begin`, `%output`, or the block-number parsing that
 correlates a result with its command. `fuzz/seeds/` carries those shapes,
 including a line that is not UTF-8, because pane output is not required to be.
 Only the seeds are checked in, not what the fuzzer discovers from them.
+The stable workspace tests hydrate every checked-in format-row seed before the
+weekly fuzzer uses it. This catches a catalog change that leaves a real sample
+on the decoder's error path.
 
 The `__fuzz_*` functions let `fuzz/` reach the parsers while they stay private.
 They are behind `unstable-fuzzing`, which is not in `full` and which nothing but

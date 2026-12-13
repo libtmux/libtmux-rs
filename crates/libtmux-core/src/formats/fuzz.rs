@@ -2,7 +2,7 @@
 
 use super::plan::TransportDialect;
 use super::row::{FIELD_SEPARATOR, encode_like_tmux};
-use super::{FormatPlan, ListProfile};
+use super::{FormatCodecError, FormatPlan, ListProfile};
 use crate::snapshot::{
     hydrate_client_infos_from_stdout, hydrate_pane_projections_from_stdout,
     hydrate_session_infos_from_stdout, hydrate_window_projections_from_stdout,
@@ -35,41 +35,46 @@ const RELEASES: [(&[u8], &[u8]); 4] = [
 /// When a value tmux could print does not decode to itself.
 #[doc(hidden)]
 pub fn __fuzz_format_rows(data: &[u8]) {
+    // Arbitrary bytes often fail hydration. Only the checked-in seeds must pass.
+    exercise_format_rows(data, |_| {});
+}
+
+fn exercise_format_rows(data: &[u8], check: impl FnOnce(Result<usize, FormatCodecError>)) {
     let Some((&selector, rest)) = data.split_first() else {
-        return;
+        return check(Ok(0));
     };
     let (release, escaped) = RELEASES[usize::from(selector & 0b11)];
     let Ok(version) = TmuxVersion::parse_output(release) else {
-        return;
+        return check(Ok(0));
     };
     let identity = ServerIdentity::from_socket_path("/fuzz".into());
-    let plan = match (selector >> 2) & 0b11 {
-        0 => {
-            let plan = FormatPlan::for_profile(ListProfile::Sessions, &version);
-            let _ = hydrate_session_infos_from_stdout(&plan, rest);
-            plan
-        }
-        1 => {
-            let plan = FormatPlan::for_profile(ListProfile::Clients, &version);
-            let _ = hydrate_client_infos_from_stdout(&plan, rest);
-            plan
-        }
-        2 => {
-            let Ok(plan) = window_projection_plan(&version) else {
-                return;
-            };
-            let _ = hydrate_window_projections_from_stdout(&identity, &plan, rest);
-            plan
-        }
-        _ => {
-            let Ok(plan) = pane_projection_plan(&version) else {
-                return;
-            };
-            let _ = hydrate_pane_projections_from_stdout(&identity, &plan, rest);
-            plan
-        }
+    let hydrate = || {
+        let (plan, result) = match (selector >> 2) & 0b11 {
+            0 => {
+                let plan = FormatPlan::for_profile(ListProfile::Sessions, &version);
+                let rows = hydrate_session_infos_from_stdout(&plan, rest);
+                (plan, rows.map(|rows| rows.len()))
+            }
+            1 => {
+                let plan = FormatPlan::for_profile(ListProfile::Clients, &version);
+                let rows = hydrate_client_infos_from_stdout(&plan, rest);
+                (plan, rows.map(|rows| rows.len()))
+            }
+            2 => {
+                let plan = window_projection_plan(&version)?;
+                let rows = hydrate_window_projections_from_stdout(&identity, &plan, rest);
+                (plan, rows.map(|rows| rows.len()))
+            }
+            _ => {
+                let plan = pane_projection_plan(&version)?;
+                let rows = hydrate_pane_projections_from_stdout(&identity, &plan, rest);
+                (plan, rows.map(|rows| rows.len()))
+            }
+        };
+        round_trip(&plan, rest, escaped);
+        result
     };
-    round_trip(&plan, rest, escaped);
+    check(hydrate());
 }
 
 /// Write NUL-separated `values` as rows of `plan`, and decode them back.
@@ -100,4 +105,33 @@ fn round_trip(plan: &FormatPlan, values: &[u8], escaped: &[u8]) {
         .flat_map(|row| row.slots().map(|slot| slot.as_bytes().to_vec()))
         .collect();
     assert_eq!(decoded, expected, "{wire:?} (vis: {dialect})");
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    #[test]
+    fn every_checked_in_format_row_seed_hydrates() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/seeds/format_rows");
+        if !directory.is_dir() {
+            // The published crate excludes the repository's fuzz corpus.
+            return;
+        }
+        let mut seeds: Vec<PathBuf> = std::fs::read_dir(&directory)
+            .expect("the format-row seed directory is readable")
+            .map(|entry| entry.expect("a seed directory entry is readable").path())
+            .collect();
+        seeds.sort();
+        assert!(!seeds.is_empty(), "the format-row target has seeds");
+        for path in seeds {
+            let data = std::fs::read(&path).expect("the format-row seed is readable");
+            exercise_format_rows(&data, |result| {
+                let rows = result.unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+                assert!(rows > 0, "{} hydrates at least one row", path.display());
+            });
+        }
+    }
 }
