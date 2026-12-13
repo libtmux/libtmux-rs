@@ -2,12 +2,112 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import socket
+import sys
 from pathlib import Path
 
 import pytest
 import run_examples
+
+
+@pytest.mark.parametrize("mode", ["quiet", "closed", "driven", "inherited"])
+def test_an_example_must_finish_before_the_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], mode: str
+) -> None:
+    """The deadline covers stdout, child exit and a descendant holding the pipe."""
+    row = next(
+        row
+        for row in run_examples.parse_table(run_examples.TABLE)
+        if bool(row.driver) == (mode == "driven") and not row.needs and not row.arena_artifact
+    )
+    held = tmp_path / "held"
+    slow = f"""
+import fcntl, os, signal, time
+handle = open({str(held)!r}, "w")
+fcntl.flock(handle, fcntl.LOCK_EX)
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+print("ready", flush=True)
+if {mode!r} == "closed":
+    os.close(1)
+time.sleep(4)
+"""
+    if mode == "inherited":
+        program = f"import subprocess, sys; subprocess.Popen([sys.executable, '-c', {slow!r}])"
+    elif mode == "driven":
+        program = (
+            """
+import sys
+assert 'initialize' in sys.stdin.readline()
+print('{"result":{}}', flush=True)
+assert not sys.stdin.read()
+"""
+            + slow
+        )
+    else:
+        program = slow
+    monkeypatch.setattr(run_examples, "EXAMPLE_SECONDS", 1.5)
+    monkeypatch.setattr(run_examples, "cargo_run", lambda *_: [sys.executable, "-c", program])
+    out = tmp_path / "out"
+    launch = run_examples.run_driven if row.driver else run_examples.run_plain
+    assert not launch(row, run_examples.Fixture(tmp_path), out)
+    assert "ready" in out.read_text()
+    error = capsys.readouterr().err
+    assert row.example in error and "timed out" in error
+    with held.open() as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def test_driven_server_receives_eof_after_a_split_reply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    row = next(row for row in run_examples.parse_table(run_examples.TABLE) if row.driver)
+    program = """
+import sys, time
+assert 'initialize' in sys.stdin.readline()
+print('{"res', end="", flush=True)
+time.sleep(0.05)
+print('ult":{}}', flush=True)
+assert not sys.stdin.read()
+"""
+    monkeypatch.setattr(run_examples, "EXAMPLE_SECONDS", 4)
+    monkeypatch.setattr(run_examples, "cargo_run", lambda *_: [sys.executable, "-c", program])
+    out = tmp_path / "out"
+    assert run_examples.run_driven(row, run_examples.Fixture(tmp_path), out)
+    assert out.read_bytes() == b'{"result":{}}\n'
+
+
+@pytest.mark.parametrize(
+    ("finish", "failure", "diagnostic"),
+    [
+        ("sys.exit(0)", None, ""),
+        ("sys.exit(42)", "sandbox/exit", "sandbox/inspect exited with status 42"),
+        ("time.sleep(4)", "sandbox/timeout", "sandbox/inspect timed out"),
+    ],
+)
+def test_sandbox_probe_requires_success_after_the_expected_diagnostic(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    finish: str,
+    failure: str | None,
+    diagnostic: str,
+) -> None:
+    cargo = tmp_path / "cargo"
+    cargo.write_text(
+        f"#!{sys.executable}\n"
+        "import sys, time\n"
+        "print('no tmux server at example/default', flush=True)\n"
+        f"{finish}\n"
+    )
+    cargo.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(run_examples, "EXAMPLE_SECONDS", 1.5)
+    out = tmp_path / "probe"
+    assert run_examples.sandbox_probe(run_examples.Fixture(tmp_path), out) == failure
+    assert b"example/default" in out.read_bytes()
+    assert diagnostic in capsys.readouterr().err
 
 
 def test_a_row_is_eight_fields_and_a_short_row_is_padded() -> None:
