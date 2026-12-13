@@ -10,7 +10,7 @@ use crate::blocking::formats::TmuxText;
 use crate::blocking::internal::time::{Instant, sleep};
 use crate::blocking::{Command, ObjectError as Error, TmuxVersion};
 
-use super::{CaptureOptions, CapturedLine, POLL_INTERVAL, Pane, PaneWait, contains};
+use super::{CaptureOptions, CapturedLine, POLL_INTERVAL, Pane, PaneExit, PaneWait, contains};
 
 impl Pane {
     /// Watch what this pane writes, as it writes it.
@@ -391,6 +391,80 @@ impl Pane {
         self.look_until(within, |text, _| contains(text, needle))
     }
 
+    /// Wait for tmux to retain this pane's exit status or signal.
+    ///
+    /// Set `remain-on-exit` before the process ends to keep the report.
+    /// This method leaves the option unchanged. If tmux removes the pane
+    /// first, the result is [`PaneExit::Gone`].
+    ///
+    /// Each look reads the current pane on the original daemon. A respawn
+    /// between looks can hide an exit or replace it with the new process's
+    /// result. A pane handle identifies the pane across those respawns.
+    ///
+    /// Looks start immediately and repeat after 120 ms. A positive `within`
+    /// bounds every read and pause together. Zero allows one read under the
+    /// server's request timeout. A dead pane may still lack an exit report.
+    /// If neither report nor removal is visible in time, the result is
+    /// [`PaneExit::TimedOut`]. Reaping the client may take additional time.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the daemon disappears or changes, a read fails,
+    /// a shorter request timeout expires, or client cleanup fails.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// # fn example(pane: &libtmux::blocking::Pane) -> Result<(), libtmux::blocking::Error> {
+    /// use libtmux::blocking::PaneExit;
+    /// use std::time::Duration;
+    ///
+    /// if let PaneExit::Exited(status) = pane.wait_for_exit(Duration::from_secs(5))? {
+    ///     println!("status {status}");
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn wait_for_exit(&self, within: Duration) -> Result<PaneExit, Error> {
+        let wait = PollDeadline::new(within);
+        let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
+        loop {
+            let limit = wait.look_limit(self);
+            let probe = libtmux_core::OrdinaryPaneProbe::new(
+                self.id().clone(),
+                crate::blocking::internal::operation::nonce()?,
+            )
+            .with_exit();
+            let exit = match server.probe_pane_until(probe, limit) {
+                Ok(observed) if observed.key() == self.key() => observed.into_exit(),
+                Ok(_) => return Err(libtmux_core::Error::InvalidKey.into()),
+                Err(Error::CoreOperation { source }) if core_is_gone(&source) => {
+                    Some(PaneExit::Gone)
+                }
+                Err(error) if wait_limit_expired(&error, wait.read_limit, limit) => {
+                    return Ok(PaneExit::TimedOut);
+                }
+                Err(error) => return Err(error),
+            };
+            if limit.is_some_and(|end| Instant::now() >= end) {
+                return if limit == wait.read_limit {
+                    Ok(PaneExit::TimedOut)
+                } else {
+                    Err(libtmux_core::Error::LateObservation {
+                        operation: libtmux_core::CommandKind::ListPanes,
+                    }
+                    .into())
+                };
+            }
+            if let Some(exit) = exit {
+                return Ok(exit);
+            }
+            if !wait.next_look() {
+                return Ok(PaneExit::TimedOut);
+            }
+        }
+    }
+
     /// Wait until this pane stops producing output for `quiet_for`.
     ///
     /// For work that prints nothing recognisable at its end. Quiet is measured
@@ -575,16 +649,9 @@ impl Pane {
         // output that scrolled away would read as absent, and a needle
         // spanning a wrap point would never match.
         let options = CaptureOptions::history().join_wrapped();
-        let deadline = Instant::now().checked_add(within);
-        let wait_limit = deadline.filter(|_| !within.is_zero());
-        let look_limit = || {
-            self.core
-                .operation_deadline()
-                .into_iter()
-                .chain(wait_limit)
-                .min()
-        };
-        let mut observation_deadline = look_limit();
+        let wait = PollDeadline::new(within);
+        let wait_limit = wait.read_limit;
+        let mut observation_deadline = wait.look_limit(self);
         let version = match self.capture_version_until(observation_deadline) {
             Err(error) if wait_limit_expired(&error, wait_limit, observation_deadline) => {
                 return Ok(PaneWait::TimedOut);
@@ -600,7 +667,8 @@ impl Pane {
                     return Ok(PaneWait::TimedOut);
                 }
                 Err(error) => {
-                    if let Some(end) = confirmation_deadline(&error, observation_deadline, deadline)
+                    if let Some(end) =
+                        confirmation_deadline(&error, observation_deadline, wait.retry_limit)
                     {
                         return finish_confirmation(error, self.ended_after_failed_look(end));
                     }
@@ -626,18 +694,46 @@ impl Pane {
                 return Ok(PaneWait::Dead);
             }
 
-            let pause = deadline.map_or(POLL_INTERVAL, |end| {
-                POLL_INTERVAL.min(end.saturating_duration_since(Instant::now()))
-            });
-            if pause.is_zero() {
+            if !wait.next_look() {
                 return Ok(PaneWait::TimedOut);
             }
-            sleep(pause);
-            if deadline.is_some_and(|end| Instant::now() >= end) {
-                return Ok(PaneWait::TimedOut);
-            }
-            observation_deadline = look_limit();
+            observation_deadline = wait.look_limit(self);
         }
+    }
+}
+
+struct PollDeadline {
+    retry_limit: Option<Instant>,
+    read_limit: Option<Instant>,
+}
+
+impl PollDeadline {
+    fn new(within: Duration) -> Self {
+        let retry_limit = Instant::now().checked_add(within);
+        // Zero permits one read under the server's own deadline.
+        Self {
+            retry_limit,
+            read_limit: retry_limit.filter(|_| !within.is_zero()),
+        }
+    }
+
+    fn look_limit(&self, pane: &Pane) -> Option<Instant> {
+        pane.core
+            .operation_deadline()
+            .into_iter()
+            .chain(self.read_limit)
+            .min()
+    }
+
+    fn next_look(&self) -> bool {
+        let pause = self.retry_limit.map_or(POLL_INTERVAL, |end| {
+            POLL_INTERVAL.min(end.saturating_duration_since(Instant::now()))
+        });
+        if pause.is_zero() {
+            return false;
+        }
+        sleep(pause);
+        self.retry_limit.is_none_or(|end| Instant::now() < end)
     }
 }
 

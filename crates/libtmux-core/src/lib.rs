@@ -77,7 +77,7 @@ pub use ordinary_capture::OrdinaryCapturePrefix;
 pub use ordinary_creation::CreationNonce;
 pub use ordinary_read::{OrdinaryGenerationProbe, OrdinaryPaneObservation, OrdinaryPaneProbe};
 pub use pane_program::PaneProgram;
-pub use pane_values::{CaptureOptions, CapturedLine, PaneWait};
+pub use pane_values::{CaptureOptions, CapturedLine, PaneExit, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;
 pub use placement::{OptionScope, SplitDirection};

@@ -220,7 +220,8 @@ By what you came to do:
 | Add a window, split a pane | [`Session::new_window`], [`Pane::split`] | `examples/scratch.rs` |
 | Type into a pane | [`Pane::send_line`], [`Pane::send_keys`], [`Pane::send_key_names`] | `examples/scratch.rs` |
 | Read what a pane printed | [`Pane::capture`], [`Pane::capture_with`] | `examples/scratch.rs` |
-| Wait for output rather than sleep | [`Pane::wait_for_text`], [`Pane::wait_for_quiet`] | `examples/scratch.rs` |
+| Wait for output | [`Pane::wait_for_text`], [`Pane::wait_for_quiet`] | `examples/scratch.rs` |
+| Check an exit status or signal | `Pane::wait_for_exit` | [Test an interactive CLI](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#test-an-interactive-cli) |
 | Follow a pane as it writes | [`Pane::stream_output`] | [Pane output guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md#tokio) |
 | Hear about changes as they happen | [`ControlMode::attach`], [`ControlSender::subscribe`] | `examples/watch.rs` |
 | Select panes by a typed expression | [`Filterable::filter_fields`], [`QueryIteratorExt::matching`] | `examples/find.rs` |
@@ -396,9 +397,16 @@ deadline still returns successfully, so [`PaneWait`] is the answer.
   nothing left to capture. Set `remain-on-exit` on the pane if you need its
   last output, then call [`Pane::capture`] after the `Dead` answer.
 
-A tick is 120ms and costs a tmux process. The deadline above is for the
-*condition*; the server's [`default_timeout`][default-timeout] bounds each
-command.
+To check how the process ended, set `remain-on-exit` before it finishes
+and call `pane.wait_for_exit(timeout).await?`. The result distinguishes
+`PaneExit::Exited(code)` from `PaneExit::Signalled(signal)`. If tmux removes
+the pane first, the result is `PaneExit::Gone`. A pane can be dead while
+its status is still pending. The wait keeps checking until the report
+arrives or it returns `PaneExit::TimedOut`.
+
+The waits pause up to 120 ms between reads. A positive timeout covers
+the reads and pauses together. The server's [`default_timeout`][default-timeout]
+can cut a read short. A zero timeout allows one read under that limit.
 
 ## Watch tmux change
 

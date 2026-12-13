@@ -18,6 +18,8 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
+- `Pane::wait_for_exit` reports a retained pane's exit status or signal.
+  Both clients distinguish a timeout from a pane that disappeared. (#393)
 - `blocking::control::PaneOutput::next_chunk_timeout` waits up to the
   supplied duration for pane output. Pass `Duration::ZERO` to poll. A
   `PaneRead::TimedOut` leaves the stream open for the next read. (#347)

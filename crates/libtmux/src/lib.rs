@@ -58,7 +58,8 @@ pub use libtmux_core::{
 pub use libtmux_core::{
     CaptureOptions, CapturedLine, ChannelWait, ControlClientLimits, ControlLimits, DispatchLimits,
     EngineCapabilities, EnvironmentEntry, IndexedHooks, JoinOptions, LayoutSpec, OutputLimits,
-    PaneDirection, PaneWait, ReplaceMode, ResizeDirection, Respawn, Rotation, SparseValues,
+    PaneDirection, PaneExit, PaneWait, ReplaceMode, ResizeDirection, Respawn, Rotation,
+    SparseValues,
 };
 
 /// The native blocking client's server handle, also at [`blocking::Server`].

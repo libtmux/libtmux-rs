@@ -316,6 +316,7 @@ enum libtmux_core::LayoutSpec
 enum libtmux_core::OperandKind
 enum libtmux_core::OptionScope
 enum libtmux_core::PaneDirection
+enum libtmux_core::PaneExit
 enum libtmux_core::PaneProgressState
 enum libtmux_core::PaneSize
 enum libtmux_core::PaneTarget
@@ -1071,6 +1072,7 @@ impl Clone for libtmux_core::OptionScope
 impl Clone for libtmux_core::OrdinaryPaneObservation
 impl Clone for libtmux_core::OutputLimits
 impl Clone for libtmux_core::PaneDirection
+impl Clone for libtmux_core::PaneExit
 impl Clone for libtmux_core::PaneId
 impl Clone for libtmux_core::PaneProgram
 impl Clone for libtmux_core::PaneProgressState
@@ -1305,6 +1307,7 @@ impl Debug for libtmux_core::OrdinaryPaneProbe
 impl Debug for libtmux_core::OrdinaryVersionProbe
 impl Debug for libtmux_core::OutputLimits
 impl Debug for libtmux_core::PaneDirection
+impl Debug for libtmux_core::PaneExit
 impl Debug for libtmux_core::PaneId
 impl Debug for libtmux_core::PaneProgram
 impl Debug for libtmux_core::PaneProgressState
@@ -1492,6 +1495,7 @@ impl Eq for libtmux_core::OperandKind
 impl Eq for libtmux_core::OptionScope
 impl Eq for libtmux_core::OutputLimits
 impl Eq for libtmux_core::PaneDirection
+impl Eq for libtmux_core::PaneExit
 impl Eq for libtmux_core::PaneId
 impl Eq for libtmux_core::PaneProgram
 impl Eq for libtmux_core::PaneProgressState
@@ -1675,6 +1679,7 @@ impl Hash for libtmux_core::IdParseError
 impl Hash for libtmux_core::Layout
 impl Hash for libtmux_core::OperandKind
 impl Hash for libtmux_core::PaneDirection
+impl Hash for libtmux_core::PaneExit
 impl Hash for libtmux_core::PaneId
 impl Hash for libtmux_core::PaneSize
 impl Hash for libtmux_core::PaneTarget
@@ -1766,6 +1771,7 @@ impl PartialEq for libtmux_core::OperandKind
 impl PartialEq for libtmux_core::OptionScope
 impl PartialEq for libtmux_core::OutputLimits
 impl PartialEq for libtmux_core::PaneDirection
+impl PartialEq for libtmux_core::PaneExit
 impl PartialEq for libtmux_core::PaneId
 impl PartialEq for libtmux_core::PaneProgram
 impl PartialEq for libtmux_core::PaneProgressState
@@ -2326,6 +2332,8 @@ struct_field libtmux_core::Error::VersionProbeFailed::status: Option<i32>
 struct_field libtmux_core::Error::WindowIndexInUse::index: u32
 struct_field libtmux_core::LayoutSpec::Named::0: libtmux_core::Layout
 struct_field libtmux_core::LayoutSpec::Saved::0: std::ffi::OsString
+struct_field libtmux_core::PaneExit::Exited::0: u8
+struct_field libtmux_core::PaneExit::Signalled::0: libtmux_core::TmuxText
 struct_field libtmux_core::PaneFields::alternate_saved_x: libtmux_core::query::IntegerField<Target, u32>
 struct_field libtmux_core::PaneFields::alternate_saved_y: libtmux_core::query::IntegerField<Target, u32>
 struct_field libtmux_core::PaneFields::bracket_paste_flag: libtmux_core::query::BoolField<Target>
@@ -2754,6 +2762,10 @@ variant libtmux_core::PaneDirection::Above
 variant libtmux_core::PaneDirection::Below
 variant libtmux_core::PaneDirection::Left
 variant libtmux_core::PaneDirection::Right
+variant libtmux_core::PaneExit::Exited
+variant libtmux_core::PaneExit::Gone
+variant libtmux_core::PaneExit::Signalled
+variant libtmux_core::PaneExit::TimedOut
 variant libtmux_core::PaneProgressState::Error
 variant libtmux_core::PaneProgressState::Hidden
 variant libtmux_core::PaneProgressState::Indeterminate

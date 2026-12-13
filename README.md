@@ -702,6 +702,11 @@ $ claude mcp add tmux \
 - **Unix only.** Native Windows is unsupported, because tmux does not run
   there.
 
+For timely pane exit reports with `libutempter`, use tmux 3.6 or newer.
+Earlier versions need the [exit notification fix][pane-exit-fix].
+
+[pane-exit-fix]: crates/libtmux/docs/findings.md#delayed-pane-exit-reports
+
 [Documentation](https://libtmux.org/en/rs/) ·
 [API reference][libtmux-api] ·
 [docs.rs][libtmux-docsrs] ·

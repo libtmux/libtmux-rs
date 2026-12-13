@@ -1,6 +1,6 @@
 //! Pane handles and their snapshot getters.
 
-pub use libtmux_core::{CaptureOptions, CapturedLine, PaneWait};
+pub use libtmux_core::{CaptureOptions, CapturedLine, PaneExit, PaneWait};
 
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -105,12 +105,11 @@ const fn pane_mode_is_active(count: u32) -> bool {
 )]
 /// - Pipe: [`pipe`]
 ///
-/// **Waiting.** A wait polls every 120ms, looks before it first sleeps, and
-/// reads scrollback with wrapped lines joined. Running out of time is
-/// [`PaneWait::TimedOut`], not an error, and a pane whose process ends answers
-/// [`PaneWait::Dead`] rather than running to the deadline. `wait_for_text`
-/// matches a literal needle, `wait_until` takes a predicate over the lines, and
-/// `wait_for_quiet` waits for a silence.
+/// **Waiting.** An output wait checks immediately, then polls every 120 ms.
+/// It reads scrollback with wrapped lines joined. A process that ends before
+/// the condition holds gives [`PaneWait::Dead`]. A missed deadline gives
+/// [`PaneWait::TimedOut`]. [`wait_for_exit`] reads the pane's retained status
+/// or signal without capturing output.
 ///
 /// [`wait_for_text`], [`wait_until`], [`wait_for_quiet`]
 ///
@@ -206,6 +205,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// [`capture_lines`]: Pane::capture_lines
 /// [`pipe`]: Pane::pipe
 /// [`wait_for_text`]: Pane::wait_for_text
+/// [`wait_for_exit`]: Pane::wait_for_exit
 /// [`wait_until`]: Pane::wait_until
 /// [`wait_for_quiet`]: Pane::wait_for_quiet
 /// [`split`]: Pane::split
@@ -450,7 +450,7 @@ impl Pane {
         self.projection.pane().pane_tty()
     }
 
-    /// Return the process id of the pane's foreground process.
+    /// Return the PID of the first process tmux started in the pane.
     ///
     /// `None` for a pane with no process: tmux 3.8 reports `#{pane_pid}` as
     /// an empty string once the pane's process has exited (`remain-on-exit`
@@ -1682,9 +1682,8 @@ impl fmt::Display for Pane {
 
 /// How often a wait looks at the pane.
 ///
-/// A poll costs one `capture-pane`, so this trades answer latency against
-/// commands per second. Chosen to keep a wait under ten dispatches a second
-/// while still answering inside the time a person notices.
+/// Keep each wait below ten polls a second. Output waits read the screen,
+/// while exit waits need only the pane metadata.
 const POLL_INTERVAL: Duration = Duration::from_millis(120);
 
 /// Whether `haystack` holds `needle`, byte for byte.

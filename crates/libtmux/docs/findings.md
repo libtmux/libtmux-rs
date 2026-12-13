@@ -9,6 +9,7 @@ is shaped the way it is.
 - [Five option-refusal messages map to three error kinds](#five-option-refusal-messages-map-to-three-error-kinds)
 - [tmux merges the server and session environments only when it starts a process](#tmux-merges-the-server-and-session-environments-only-when-it-starts-a-process)
 - [tmux 3.3 through 3.4 send `run-shell` output to a pane](#tmux-33-through-34-send-run-shell-output-to-a-pane)
+- [Delayed pane exit reports](#delayed-pane-exit-reports)
 - [Muting a control-mode pane kills the server before tmux 3.7](#muting-a-control-mode-pane-kills-the-server-before-tmux-37)
 - [A live pane can leave a control connection's output coverage](#a-live-pane-can-leave-a-control-connections-output-coverage)
 - [Asking for the clipboard can kill tmux before 3.6a](#asking-for-the-clipboard-can-kill-tmux-before-36a)
@@ -119,6 +120,34 @@ the others return the output.
 
 The compatibility lanes found this. The tmux the local gate runs is outside the
 range.
+
+## Delayed pane exit reports
+
+On some tmux builds before 3.6 linked with `libutempter`, a retained pane
+can report `pane_dead=1` while both `pane_dead_status` and
+`pane_dead_signal` are empty. The `pane-died` hook can arrive late too.
+The [upstream fix](https://github.com/tmux/tmux/commit/fa5f3cef3d651b0eb9abfa77fc37ccade81679b5)
+signals tmux to check for child exits after removing a terminal record.
+Use tmux 3.6 or newer, or a build with that patch, when you need prompt
+exit reports.
+
+On Linux arm64, 24 trials per build ran a child that exited 37 with
+`remain-on-exit` enabled. A `pane-died` hook signalled a `wait-for` channel.
+The test checked the channel and the retained status within two seconds.
+
+| tmux build | Late reports through tmux | Late reports through Rust |
+| --- | ---: | ---: |
+| Ubuntu 3.4-1ubuntu0.3 | 4 | 1 |
+| Upstream 3.4 with `--enable-utempter` | 3 | 1 |
+| Same build with the two-line fix | 0 | 0 |
+| 3.8 | 0 | 0 |
+
+The Ubuntu package used `libutempter0` 1.2.1-3build1. In each late native
+trial, another child exiting made status 37 visible. The Rust trials used
+`TestServer`, `Pane::respawn` and `Server::wait_for_channel`.
+`Pane::wait_for_exit` keeps polling for a status or signal when the dead
+flag arrives first. If the report never arrives within the budget, the
+result is `PaneExit::TimedOut`.
 
 ## Muting a control-mode pane kills the server before tmux 3.7
 

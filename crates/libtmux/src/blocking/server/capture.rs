@@ -90,30 +90,25 @@ impl Server {
         deadline: Option<crate::blocking::internal::time::Instant>,
     ) -> Result<libtmux_core::OrdinaryPaneObservation, Error> {
         let probe = libtmux_core::OrdinaryPaneProbe::new(
-            pane.clone(),
+            pane,
             crate::blocking::internal::operation::nonce()?,
         );
+        self.probe_pane_until(probe, deadline)
+    }
+
+    pub(in crate::blocking) fn probe_pane_until(
+        &self,
+        probe: libtmux_core::OrdinaryPaneProbe,
+        deadline: Option<crate::blocking::internal::time::Instant>,
+    ) -> Result<libtmux_core::OrdinaryPaneObservation, Error> {
         let (result, late) = self.execute_pane_read(
             probe.arguments(),
             "run-shell",
             self.core.expected_generation(),
             deadline,
         )?;
-        if !late {
-            if let Some(error) = result.refusal_for("observe pane") {
-                if error.is_object_gone() {
-                    return Err(libtmux_core::Error::PaneNotFound(pane).into());
-                }
-            }
-        }
         probe
-            .decode(
-                self.socket_path(),
-                result.exit_code(),
-                result.stdout(),
-                result.stderr(),
-                late,
-            )
+            .decode_result(self.socket_path(), &result, late)
             .map_err(Into::into)
     }
 
