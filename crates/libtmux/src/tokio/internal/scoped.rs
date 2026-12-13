@@ -196,17 +196,13 @@ where
             .map_err(ScopeError::Creation)?;
         let outcome = operation(&created).await;
 
-        match (outcome, cleanup.finish().await) {
-            (outcome, Ok(())) => outcome.map_err(ScopeError::Operation),
-            (Ok(value), Err(error)) => Err(ScopeError::Cleanup {
-                value,
-                cleanup: error.after_effect(operation_name),
-            }),
-            (Err(operation), Err(cleanup)) => Err(ScopeError::OperationAndCleanup {
-                operation,
-                cleanup: cleanup.after_effect(operation_name),
-            }),
-        }
+        ScopeError::after_cleanup(
+            outcome,
+            cleanup
+                .finish()
+                .await
+                .map_err(|error| error.after_effect(operation_name)),
+        )
     }
 }
 

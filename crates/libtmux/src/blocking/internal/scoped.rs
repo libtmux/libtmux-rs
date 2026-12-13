@@ -42,17 +42,12 @@ where
         cleanup: Some(cleanup),
     };
     let outcome = operation(&created);
-    match (outcome, cleanup.finish()) {
-        (outcome, Ok(())) => outcome.map_err(ScopeError::Operation),
-        (Ok(value), Err(error)) => Err(ScopeError::Cleanup {
-            value,
-            cleanup: error.after_effect(operation_name),
-        }),
-        (Err(operation), Err(error)) => Err(ScopeError::OperationAndCleanup {
-            operation,
-            cleanup: error.after_effect(operation_name),
-        }),
-    }
+    ScopeError::after_cleanup(
+        outcome,
+        cleanup
+            .finish()
+            .map_err(|error| error.after_effect(operation_name)),
+    )
 }
 
 struct ScopeCleanup<R, Cleanup: FnOnce(R) -> Result<(), Error>> {
