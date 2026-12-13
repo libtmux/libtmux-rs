@@ -1,7 +1,8 @@
 name: CI
 
-# A push or pull request builds the oldest and the newest supported tmux. The
-# weekly schedule and a dispatch with scope=full build every lane in
+# Pushes and ordinary pull requests build the oldest and newest supported tmux.
+# Middle stack changes keep both when they exercise tmux. The weekly schedule
+# and a dispatch with scope=full build every lane in
 # .github/ci-matrix.txt. scripts/ci-plan/ci_plan.py decides, and the
 # compatibility job takes its matrix from that plan.
 on:
@@ -63,6 +64,9 @@ jobs:
       skip: ${{ steps.plan.outputs.skip }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # Compare the pull request merge with its first parent.
+          fetch-depth: 2
 
       - uses: taiki-e/install-action@v2
         with:
@@ -173,6 +177,8 @@ jobs:
   # API, so this does not judge whether a change is allowed, it says one
   # happened, which is what review needs.
   api:
+    needs: plan
+    if: ${{ !contains(fromJSON(needs.plan.outputs.skip), 'api') }}
     name: public API surface
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -324,6 +330,8 @@ jobs:
           key: bench-criterion-${{ github.run_id }}
 
   python-bridge:
+    needs: plan
+    if: ${{ !contains(fromJSON(needs.plan.outputs.skip), 'python-bridge') }}
     name: workspace Python version check
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -402,6 +410,7 @@ jobs:
   # proves a refusal. A push builds the oldest and the newest; the schedule and
   # scope=full build every lane in the manifest.
   compat:
+    if: ${{ !contains(fromJSON(needs.plan.outputs.skip), 'compat') }}
     name: tmux compatibility (${{ matrix.name }})
     needs: plan
     runs-on: ${{ needs.plan.outputs.os }}

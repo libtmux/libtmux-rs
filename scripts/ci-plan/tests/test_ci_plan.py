@@ -331,6 +331,7 @@ def invoke(
     env.update(environment)
     result = subprocess.run(
         [sys.executable, str(SCRIPTS / "ci-plan" / "ci_plan.py"), *argv],
+        cwd=directory,
         capture_output=True,
         text=True,
         env=env,
@@ -339,13 +340,141 @@ def invoke(
     return result.returncode, output.read_text(encoding="utf-8"), result.stderr
 
 
+@pytest.mark.parametrize(
+    ("base", "position", "size", "role"),
+    [
+        ("master", 1, 1, "lowest"),
+        ("master", 1, 4, "lowest"),
+        ("parent", 2, 4, "intermediate"),
+        ("parent", 4, 4, "tip"),
+        ("master", 2, 4, "lowest"),
+        ("parent", 1, 4, "ordinary"),
+        ("parent", 5, 4, "ordinary"),
+        ("parent", True, 4, "ordinary"),
+    ],
+)
+def test_stack_position_uses_the_current_base(
+    base: str, position: int, size: int, role: str
+) -> None:
+    request = {
+        "base": {"ref": base},
+        "stack": {"base": {"ref": "master"}, "position": position, "size": size},
+    }
+    assert ci_plan.stack_position(request) == role
+
+
+@pytest.mark.parametrize(
+    ("path", "skip"),
+    [
+        ("README.md", ["compat", "api", "python-bridge"]),
+        ("tools/mcp-swap/src/lib.rs", ["compat", "api", "python-bridge"]),
+        ("crates/libtmux-core/src/reply.rs", []),
+        ("crates/libtmux/src/tokio/server.rs", []),
+        ("crates/libtmux/src/blocking/server.rs", ["python-bridge"]),
+        ("crates/libtmux/tests/integration/pane.rs", ["api", "python-bridge"]),
+        ("crates/tmux-workspace/tests/cli.rs", ["api"]),
+        ("crates/tmux-workspace/src/lib.rs", []),
+        ("crates/tmux-mcp/src/exec.rs", ["python-bridge"]),
+        ("crates/tmux-mcp/examples/wire_capture.rs", ["python-bridge"]),
+        ("crates/libtmux/tests/sandbox_doctest.md", ["python-bridge"]),
+        ("crates/libtmux/docs/api-parity.json", ["compat", "python-bridge"]),
+        ("crates/libtmux-core/docs/public-api.txt", ["compat", "python-bridge"]),
+        ("crates/tmux-mcp/README.md", ["compat", "python-bridge"]),
+        ("crates/libtmux/docs/other.json", []),
+        ("tools/mcp-swap/tests/integration/preflight.rs", ["compat", "api", "python-bridge"]),
+        ("Cargo.lock", []),
+        (".github/workflows/ci.yml", []),
+        ("new-component/source.rs", []),
+    ],
+)
+def test_only_middle_changes_can_omit_unrelated_jobs(path: str, skip: list[str]) -> None:
+    for role in ("ordinary", "lowest", "intermediate", "tip"):
+        inputs = ci_plan.Inputs(event="pull_request")
+        result = ci_plan.plan(REAL_LANES, inputs, position=role, changed=(path,))
+        extra = skip if role == "intermediate" else []
+        assert result.skip == ["fuzz", "bench", *extra]
+        assert tags(result) == ([] if "compat" in extra else ["3.3a", "3.8"])
+
+
+def test_a_mixed_diff_keeps_every_job_needed_by_either_side() -> None:
+    changes = ("crates/libtmux-core/src/reply.rs", "crates/tmux-workspace/tests/cli.rs")
+    for paths in (changes, changes[::-1], (), ("README.md", "Cargo.toml")):
+        inputs = ci_plan.Inputs(event="pull_request")
+        result = ci_plan.plan(REAL_LANES, inputs, position="intermediate", changed=paths)
+        assert result.skip == ["fuzz", "bench"]
+
+
+def test_middle_pull_request_compares_both_sides_of_a_rename(tmp_path: pathlib.Path) -> None:
+    def git(*args: str) -> str:
+        result = subprocess.run(
+            ["git", "-c", "user.name=CI", "-c", "user.email=ci@example.org", *args],
+            cwd=tmp_path,
+            capture_output=True,
+            check=True,
+            text=True,
+        )
+        return result.stdout.strip()
+
+    git("init", "-q", "-b", "parent")
+    source = "crates/tmux-mcp/src/exec.rs"
+    (tmp_path / source).parent.mkdir(parents=True)
+    (tmp_path / source).write_text("decoder\n", encoding="utf-8")
+    git("add", source)
+    git("commit", "-qm", "parent")
+    base = git("rev-parse", "HEAD")
+    git("switch", "-qc", "topic")
+    git("mv", source, "README.md")
+    git("commit", "-qm", "move")
+    head = git("rev-parse", "HEAD")
+    git("switch", "-q", "parent")
+    git("merge", "-q", "--no-ff", "-m", "merge", head)
+
+    event = tmp_path / "event.json"
+    for expected, skipped in ((base, ["python-bridge"]), (OTHER, [])):
+        request = {
+            "base": {"ref": "parent", "sha": expected},
+            "head": {"sha": head},
+            "stack": {"base": {"ref": "master"}, "position": 2, "size": 3},
+        }
+        event.write_text(json.dumps({"pull_request": request}), encoding="utf-8")
+        code, output, stderr = invoke(
+            tmp_path, {"GITHUB_EVENT_NAME": "pull_request", "GITHUB_EVENT_PATH": str(event)}
+        )
+        assert code == 0, stderr
+        fields = dict(line.split("=", 1) for line in output.splitlines())
+        assert fields["position"] == "intermediate"
+        assert json.loads(fields["skip"]) == ["fuzz", "bench", *skipped]
+        assert fields["jobs"] == "2"
+
+
+@pytest.mark.parametrize(
+    ("job", "result", "code"),
+    [
+        ("compat", "skipped", 0),
+        ("compat", "failure", 1),
+        ("compat", "cancelled", 1),
+        ("api", "skipped", 1),
+        ("plan", "failure", 1),
+    ],
+)
+def test_required_checks_the_exact_plan(
+    tmp_path: pathlib.Path, job: str, result: str, code: int
+) -> None:
+    env = {
+        "ALLOW_SKIPPED": json.dumps(["compat"]),
+        "NEEDS_JSON": json.dumps({job: {"result": result}}),
+    }
+    actual, _, _ = invoke(tmp_path, env, "verify")
+    assert actual == code
+
+
 def test_it_writes_the_plan_to_github_output(tmp_path: pathlib.Path) -> None:
     code, output, _ = invoke(tmp_path, {"GITHUB_EVENT_NAME": "pull_request"})
     assert code == 0
     fields = dict(line.split("=", 1) for line in output.splitlines())
     assert fields["scope"] == "edges"
     assert fields["periodic"] == "false"
-    assert fields["skip"] == "fuzz bench"
+    assert json.loads(fields["skip"]) == ["fuzz", "bench"]
     assert fields["jobs"] == "2"
     assert [leg["lane"] for leg in json.loads(fields["lanes"])] == ["3.3a", "3.8"]
 

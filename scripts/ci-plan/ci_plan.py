@@ -10,14 +10,17 @@
     ci_plan.py verify   read NEEDS_JSON and ALLOW_SKIPPED, and fail unless every
                         job the plan put in scope passed
 
-A push or pull request runs the first and last supported release. The whole
-manifest runs for the weekly schedule and for a dispatch with scope=full. A
+Pushes and ordinary pull requests run both supported endpoints. The lowest
+open request and the tip of a stack do too. Middle requests can omit jobs
+unrelated to the diff between the checked merge and its first parent.
+The weekly schedule and a dispatch with scope=full run every lane. A
 dispatch with scope=custom runs the tmux versions, tags, branches or commits it
 names. The fuzz and bench jobs run on a schedule and on any dispatch.
 
 Inputs reach this script only through the environment: INPUT_SCOPE,
 INPUT_TMUX_REF, INPUT_RUST_TOOLCHAIN, INPUT_OS and INPUT_TMATE. Any other event
-ignores them. CI_MATRIX names another manifest, for the tests.
+ignores them. GITHUB_EVENT_PATH supplies stack metadata for pull requests.
+CI_MATRIX names another manifest for the tests.
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -117,6 +121,104 @@ def one_of(allowed: tuple[str, ...], value: str, label: str) -> str:
     return value
 
 
+def stack_position(request: object) -> str:
+    """The lowest open pull request targets the stack base, even after a rebase."""
+    match request:
+        case {
+            "base": {"ref": str(base)},
+            "stack": {"base": {"ref": str(root)}, "position": int(position), "size": int(size)},
+        } if (
+            base and root and type(position) is int and type(size) is int and 1 <= position <= size
+        ):
+            if base == root:
+                return "lowest"
+            if position == size:
+                return "tip"
+            if position > 1:
+                return "intermediate"
+    return "ordinary"
+
+
+def changed_paths(request: object) -> tuple[str, ...]:
+    """Only compare a checkout whose merge parents match this pull request."""
+    match request:
+        case {"base": {"sha": str(base)}, "head": {"sha": str(head)}}:
+            parents = f"{base} {head}".encode()
+        case _:
+            return ()
+    try:
+        actual = subprocess.run(
+            ["git", "show", "-s", "--format=%P", "HEAD"], capture_output=True, check=True
+        )
+        if actual.stdout.strip() != parents:
+            return ()
+        diff = subprocess.run(
+            ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD"],
+            capture_output=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return ()
+    return tuple(os.fsdecode(path) for path in diff.stdout.split(b"\0") if path)
+
+
+def stack_change(event_path: str) -> tuple[str, tuple[str, ...]]:
+    """Missing metadata or an incomplete checkout retains all checks."""
+    if not event_path:
+        return "ordinary", ()
+    try:
+        event = json.loads(pathlib.Path(event_path).read_bytes())
+    except (OSError, ValueError):
+        return "ordinary", ()
+    request = event.get("pull_request") if isinstance(event, dict) else None
+    role = stack_position(request)
+    return role, changed_paths(request) if role == "intermediate" else ()
+
+
+def unrelated_jobs(paths: tuple[str, ...]) -> list[str]:
+    """Only skip a job if every path has a known owner outside that job."""
+    if not paths:
+        return []
+    jobs = ("compat", "api", "python-bridge")
+    needed: set[str] = set()
+    for path in paths:
+        if path in {"README.md", "CHANGELOG.md", "REVIEW.md", "AGENTS.md"} or path.startswith(
+            ("tools/mcp-swap/src/", "tools/mcp-swap/tests/")
+        ):
+            continue
+        match path.split("/", 3):
+            case ["crates", _, "CHANGELOG.md"]:
+                continue
+            case ["crates", _, "README.md"]:
+                needed.add("api")
+            case ["crates", _, "docs", file] if file.endswith(".md") or file in {
+                "api-parity.json",
+                "api-profiles.json",
+                "public-api.txt",
+            }:
+                needed.add("api")
+            case ["crates", name, area, file] if name in {
+                "libtmux-core",
+                "libtmux",
+                "libtmux-macros",
+                "tmux-workspace",
+                "tmux-mcp",
+            } and area in {"src", "tests", "examples", "benches"}:
+                needed.add("compat")
+                if area in {"src", "examples"} or not file.endswith(".rs"):
+                    needed.add("api")
+                # The workspace bridge exercises the Tokio client on a live daemon.
+                if name == "tmux-workspace" or (
+                    area == "src"
+                    and name != "tmux-mcp"
+                    and not path.startswith("crates/libtmux/src/blocking/")
+                ):
+                    needed.add("python-bridge")
+            case _:
+                return []
+    return [job for job in jobs if job not in needed]
+
+
 @dataclass(frozen=True)
 class Inputs:
     """The run's event and its dispatch inputs, as the workflow passes them."""
@@ -141,9 +243,16 @@ class Plan:
     periodic: bool
     #: Jobs the plan leaves out of scope, which may be skipped.
     skip: list[str]
+    position: str
 
 
-def plan(lanes: list[Lane], inputs: Inputs) -> Plan:
+def plan(
+    lanes: list[Lane],
+    inputs: Inputs,
+    *,
+    position: str = "ordinary",
+    changed: tuple[str, ...] = (),
+) -> Plan:
     """Plan one run."""
     dispatch = inputs.event == "workflow_dispatch"
     if inputs.event in ("push", "pull_request"):
@@ -202,7 +311,14 @@ def plan(lanes: list[Lane], inputs: Inputs) -> Plan:
         )
 
     periodic = inputs.event in ("schedule", "workflow_dispatch")
-    return Plan(scope, legs, runner, periodic, [] if periodic else list(PERIODIC_JOBS))
+    skip = [] if periodic else list(PERIODIC_JOBS)
+    if inputs.event != "pull_request":
+        position = "ordinary"
+    if position == "intermediate":
+        skip.extend(unrelated_jobs(changed))
+    if "compat" in skip:
+        legs = []
+    return Plan(scope, legs, runner, periodic, skip, position)
 
 
 def unpassed(needs: Mapping[str, object], allow_skipped: list[str]) -> list[str]:
@@ -226,7 +342,8 @@ def write_outputs(result: Plan, environ: Mapping[str, str]) -> None:
         f"lanes={json.dumps(result.legs, separators=(',', ':'))}",
         f"os={result.os}",
         f"periodic={'true' if result.periodic else 'false'}",
-        f"skip={' '.join(result.skip)}",
+        f"position={result.position}",
+        f"skip={json.dumps(result.skip, separators=(',', ':'))}",
         f"jobs={len(result.legs)}",
     ]
     destination = environ.get("GITHUB_OUTPUT")
@@ -241,6 +358,8 @@ def write_outputs(result: Plan, environ: Mapping[str, str]) -> None:
         with open(summary, "a", encoding="utf-8") as handle:
             handle.write(
                 "### tmux plan\n\n"
+                f"- stack position: `{result.position}`\n"
+                f"- skipped jobs: `{' '.join(result.skip) or 'none'}`\n"
                 f"- scope: `{result.scope}`\n"
                 f"- tmux lanes: `{' '.join(leg['lane'] for leg in result.legs)}`\n"
                 f"- planned compatibility jobs: {len(result.legs)}\n"
@@ -257,7 +376,13 @@ def verify(environ: Mapping[str, str]) -> None:
         raise PlanError("NEEDS_JSON is not JSON") from error
     if not isinstance(needs, dict):
         raise PlanError("NEEDS_JSON is not an object of jobs")
-    failures = unpassed(needs, environ.get("ALLOW_SKIPPED", "").split())
+    try:
+        skip = json.loads(environ.get("ALLOW_SKIPPED", "[]"))
+    except json.JSONDecodeError as error:
+        raise PlanError("ALLOW_SKIPPED is not JSON") from error
+    if not isinstance(skip, list) or not all(isinstance(job, str) for job in skip):
+        raise PlanError("ALLOW_SKIPPED must list job names")
+    failures = unpassed(needs, skip)
     if failures:
         raise PlanError("these jobs did not pass:\n" + "\n".join(failures))
     sys.stdout.write("required: every planned job passed\n")
@@ -275,6 +400,9 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
             raise PlanError("GITHUB_EVENT_NAME is not set")
         manifest = pathlib.Path(environ.get("CI_MATRIX") or DEFAULT_MANIFEST)
         lanes = parse_manifest(manifest.read_text(encoding="utf-8"))
+        position, changed = "ordinary", ()
+        if event == "pull_request":
+            position, changed = stack_change(environ.get("GITHUB_EVENT_PATH", ""))
         result = plan(
             lanes,
             Inputs(
@@ -285,6 +413,8 @@ def main(argv: list[str], environ: Mapping[str, str]) -> int:
                 os=environ.get("INPUT_OS", ""),
                 tmate=environ.get("INPUT_TMATE", ""),
             ),
+            position=position,
+            changed=changed,
         )
         write_outputs(result, environ)
     except PlanError as error:
