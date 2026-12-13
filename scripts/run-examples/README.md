@@ -6,6 +6,11 @@ or leaves a socket in `/tmp/libtmux-rs-dev`. `cargo test --all-targets`
 compiles an example and never runs it, so an example that fails at runtime
 passes every other gate.
 
+After the build, each example and the sandbox check have two minutes to exit.
+The deadline covers the MCP handshake, the last byte of output and process exit.
+If a command times out, the runner names it, stops its process group and marks
+the run as failed. The shared fixture stays up for the remaining examples.
+
 `TABLE` in the script has one row for each example: its crate, features,
 arguments, a driver for its standard input, the line it must print, what
 it needs, and its arena artifact ID. The script checks the table against
@@ -17,8 +22,9 @@ The `native_workflow` program and the mixed reader run as copied binaries
 against that socket. Their before-and-after session IDs and daemon generation
 must match. Copying the binaries at build time also keeps a later build from
 replacing the binary a reader is about to run.
-Before the table, the script runs `inspect` with every variable that selects a
-server aimed at the fixture and requires that it finds none.
+Before running the table, the script points every server selector at the fixture
+and starts `inspect` in the sandbox. It must report that the default socket
+has no server and exit successfully.
 
 ## Documentation arena
 
