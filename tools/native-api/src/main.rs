@@ -9,6 +9,7 @@ const MODULES: &[&str] = &[
     "internal/configuration.rs",
     "internal/launch.rs",
     "server/builder.rs",
+    "temporary.rs",
     "client.rs",
     "session.rs",
     "session/settings.rs",

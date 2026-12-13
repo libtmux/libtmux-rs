@@ -50,7 +50,7 @@ pub struct ServerBuilder {
     dispatch_limits: DispatchLimits,
     #[cfg(feature = "control-mode")]
     control_client_limits: ControlClientLimits,
-    #[cfg(feature = "test-support")]
+
     prevent_server_start: bool,
 }
 
@@ -96,7 +96,7 @@ impl ServerBuilder {
             dispatch_limits: DispatchLimits::default(),
             #[cfg(feature = "control-mode")]
             control_client_limits: ControlClientLimits::default(),
-            #[cfg(feature = "test-support")]
+
             prevent_server_start: false,
         }
     }
@@ -271,7 +271,6 @@ impl ServerBuilder {
         self
     }
 
-    #[cfg(feature = "test-support")]
     pub(in crate::blocking) const fn prevent_server_start(mut self) -> Self {
         self.prevent_server_start = true;
         self
@@ -331,7 +330,7 @@ impl ServerBuilder {
         .with_limits(self.output_limits, self.dispatch_limits);
         #[cfg(feature = "control-mode")]
         let configuration = configuration.with_control_client_limits(self.control_client_limits);
-        #[cfg(feature = "test-support")]
+
         let configuration = if self.prevent_server_start {
             configuration.prevent_server_start()
         } else {

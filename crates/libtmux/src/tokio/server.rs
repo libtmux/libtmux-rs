@@ -330,6 +330,10 @@ pub struct Server {
 pub use libtmux_core::ChannelWait;
 
 impl Server {
+    pub(super) fn close_admission(&self) {
+        self.core.close_admission();
+    }
+
     /// Build a handle onto a connection an object already holds.
     ///
     /// Not feature-gated: a `Client` resolving what it is attached to needs a
@@ -343,9 +347,8 @@ impl Server {
         self.core.endpoint_version().await
     }
 
-    #[cfg(feature = "test-support")]
-    pub(in crate::tokio) async fn fixture_pid(&self) -> Result<CommandResult, Error> {
-        self.core.fixture_pid().await
+    pub(in crate::tokio) async fn daemon_pid(&self) -> Result<CommandResult, Error> {
+        self.core.daemon_pid().await
     }
 
     #[cfg(all(feature = "control-mode", feature = "plan"))]

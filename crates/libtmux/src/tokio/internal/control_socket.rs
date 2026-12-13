@@ -12,9 +12,8 @@ use crate::tokio::Error;
 
 pub(in crate::tokio) struct PinnedSocket {
     directory: tempfile::TempDir,
-    // Drop the carrier before the fixture can remove its parent.
-    #[cfg(feature = "test-support")]
-    _fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,
+    // Drop the carrier before the owner can remove its parent.
+    _owner: Option<std::sync::Arc<crate::owned_socket::Directory>>,
 }
 
 pub(in crate::tokio) struct PinnedExecutable {
@@ -79,8 +78,7 @@ impl PinnedSocket {
         let parent = socket
             .parent()
             .ok_or_else(|| Error::control_mode(io::Error::other("control socket has no parent")))?;
-        #[cfg(feature = "test-support")]
-        let fixture = crate::fixture_file::Directory::for_carrier(parent);
+        let fixture = crate::owned_socket::Directory::for_carrier(parent);
         let metadata = std::fs::symlink_metadata(&socket).map_err(Error::control_mode)?;
         if !metadata.file_type().is_socket() {
             return Err(Error::control_mode(io::Error::other(
@@ -119,8 +117,7 @@ impl PinnedSocket {
             }
             return Ok(Self {
                 directory,
-                #[cfg(feature = "test-support")]
-                _fixture: fixture,
+                _owner: fixture,
             });
         }
         Err(Error::control_mode(failure.unwrap_or_else(|| {
@@ -199,8 +196,7 @@ mod tests {
 
         let carrier = PinnedSocket {
             directory: tempfile::tempdir().unwrap(),
-            #[cfg(feature = "test-support")]
-            _fixture: None,
+            _owner: None,
         };
         let launch = LaunchContext::new("/bin/true").with_current_dir(carrier.directory.path());
         let executable = carrier.pin_executable(&launch).unwrap();

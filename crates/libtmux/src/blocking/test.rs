@@ -18,8 +18,6 @@
 //! $ cargo test
 //! ```
 
-mod lifecycle;
-
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
@@ -30,20 +28,25 @@ use std::process::{Command as ProcessCommand, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::io::Errno;
-use rustix::process::{Pid, getpgid, test_kill_process};
+use rustix::process::{Pid, test_kill_process};
 
-use self::lifecycle::{
-    CleanupOutcome, Lifecycle, OwnedFiles, StartupGuard, leader_exited_unreaped,
-    readiness_with_timeout, remaining_timeout, server_startup_failure, startup_failure,
-    startup_timeout,
+use super::temporary::{
+    CLEANUP_POLL_INTERVAL, Containment, LeaderObserver, Lifecycle, OwnedFiles,
+    PLATFORM_FALLBACK_GRACE_CEILING, TemporaryServer, leader_exited_unreaped,
 };
+#[cfg(test)]
+use super::temporary::{CleanupOutcome, LeaderObservation};
+pub use crate::TemporaryServerErrorKind as TestServerErrorKind;
+use crate::fixture_cleanup::OwnerContainment;
+
 #[cfg(feature = "control-mode")]
 use crate::blocking::ControlClientLimits;
 use crate::blocking::Server;
 use crate::blocking::{DispatchLimits, OutputLimits};
-use crate::fixture_cleanup::CLEANUP_POLL_INTERVAL;
 
-use crate::fixture_file::{CONFIG_NAME, OWNER_NAME, SOCKET_NAME};
+#[cfg(test)]
+use crate::owned_socket::CONFIG_NAME;
+use crate::owned_socket::{OWNER_NAME, SOCKET_NAME};
 
 /// Where this crate's fixtures live, and nothing else does.
 ///
@@ -145,87 +148,50 @@ fn platform_fallback_grace_ceiling() -> Option<Duration> {
     PLATFORM_FALLBACK_GRACE_CEILING.map(scaled)
 }
 
-#[cfg(any(
-    target_os = "cygwin",
-    target_os = "horizon",
-    target_os = "openbsd",
-    target_os = "redox",
-    target_os = "wasi"
-))]
-const FALLBACK_GRACE_CEILING: Duration = Duration::from_secs(5);
+impl Containment for OwnerContainment {
+    fn configure(&self, command: &mut ProcessCommand) {
+        OwnerContainment::configure(self, command);
+    }
 
-#[cfg(any(
-    target_os = "cygwin",
-    target_os = "horizon",
-    target_os = "openbsd",
-    target_os = "redox",
-    target_os = "wasi"
-))]
-const PLATFORM_FALLBACK_GRACE_CEILING: Option<Duration> = Some(FALLBACK_GRACE_CEILING);
-
-#[cfg(not(any(
-    target_os = "cygwin",
-    target_os = "horizon",
-    target_os = "openbsd",
-    target_os = "redox",
-    target_os = "wasi"
-)))]
-const PLATFORM_FALLBACK_GRACE_CEILING: Option<Duration> = None;
-
-// The observer travels with the child owner so startup and graceful cleanup
-// preserve the same non-reaping result on every supported Unix target.
-type LeaderObserver = fn(Pid) -> LeaderObservation;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum LeaderObservation {
-    Running,
-    ExitedUnreaped,
-    ExternallyReaped,
-    #[allow(
-        dead_code,
-        reason = "constructed on targets without a non-reaping waitid observer"
-    )]
-    Unavailable,
-    Failed,
+    fn terminate(&self) -> bool {
+        self.terminate_all(scaled(CONTAINMENT_TIMEOUT)).is_success()
+    }
 }
 
-/// The category of a [`TestServer`] lifecycle failure.
-///
-/// # Examples
-///
-/// ```
-/// use libtmux::blocking::test::TestServerErrorKind;
-///
-/// fn cleanup_needs_inspection(kind: TestServerErrorKind) -> bool {
-///     matches!(kind, TestServerErrorKind::ShutdownFailed | TestServerErrorKind::CleanupFailed)
-/// }
-/// assert!(cleanup_needs_inspection(TestServerErrorKind::CleanupFailed));
-/// assert!(!cleanup_needs_inspection(TestServerErrorKind::ExecutableNotFound));
-/// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[non_exhaustive]
-pub enum TestServerErrorKind {
-    /// The fixture directory or configuration file could not be prepared.
-    FilesystemSetupFailed,
-    /// The generated Unix socket path cannot carry tmux's C-string terminator.
-    SocketPathTooLong,
-    /// The configured tmux executable was not found.
-    ExecutableNotFound,
-    /// Starting the foreground tmux daemon failed.
-    DaemonSpawnFailed,
-    /// The foreground daemon exited before readiness completed.
-    DaemonExited,
-    /// The readiness probe could not be issued or returned malformed output.
-    ReadinessProbeFailed,
-    /// The daemon reported a different PID than the retained child.
-    DaemonPidMismatch,
-    /// Startup did not become ready before the configured deadline.
-    StartupTimedOut,
-    /// Startup rollback or shutdown could not terminate or wait for the daemon,
-    /// or close the client executor.
-    ShutdownFailed,
-    /// Fixed-entry removal or owned-directory removal could not be proved.
-    CleanupFailed,
+impl OwnedFiles {
+    fn create() -> Result<Self, TestServerError> {
+        Self::create_with_setup_hook(|_| {})
+    }
+
+    fn create_with_setup_hook(hook: impl FnOnce(&Path)) -> Result<Self, TestServerError> {
+        fs::create_dir_all(FIXTURE_ROOT)
+            .map_err(|_| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
+        let mut files = Self::create_in(
+            Path::new(FIXTURE_ROOT),
+            Some(FIXTURE_CONFIG.as_bytes()),
+            hook,
+        )
+        .map_err(TestServerError)?;
+        let seed = files
+            .socket_path
+            .parent()
+            .and_then(Path::file_name)
+            .ok_or_else(|| TestServerError::new(TestServerErrorKind::FilesystemSetupFailed))?;
+        files.containment = Some(Box::new(OwnerContainment::new(seed)));
+        Ok(files)
+    }
+}
+
+#[cfg(test)]
+impl Lifecycle {
+    fn new(child: std::process::Child, files: OwnedFiles) -> Self {
+        Self::new_with_leader_observer(
+            child,
+            files,
+            leader_exited_unreaped,
+            platform_fallback_grace_ceiling(),
+        )
+    }
 }
 
 /// A source-less, redacted failure from [`TestServer`].
@@ -243,53 +209,19 @@ pub enum TestServerErrorKind {
 ///     }
 /// }
 /// ```
-pub struct TestServerError {
-    kind: TestServerErrorKind,
-    /// Which step produced it, for kinds several steps can produce.
-    ///
-    /// A fixture that fails on someone else's machine is debugged from this
-    /// line alone, and `ShutdownFailed` alone does not say whether the
-    /// executor, the wait, or the signal was the part that went wrong.
-    stage: Option<String>,
-}
-
-impl fmt::Debug for TestServerError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter
-            .debug_struct("TestServerError")
-            .field("kind", &self.kind)
-            .field("stage", &self.stage)
-            .finish()
-    }
-}
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct TestServerError(crate::TemporaryServerError);
 
 impl TestServerError {
-    fn configuration(error: &crate::Error) -> Self {
-        match error {
-            crate::Error::InvalidServerConfiguration {
-                kind: crate::ServerConfigurationErrorKind::SocketPathTooLong { .. },
-                ..
-            } => Self::new(TestServerErrorKind::SocketPathTooLong),
-            _ => Self::new(TestServerErrorKind::FilesystemSetupFailed),
-        }
-    }
-
     const fn new(kind: TestServerErrorKind) -> Self {
-        Self { kind, stage: None }
+        Self(crate::TemporaryServerError::new(kind))
     }
 
-    /// Record which step failed, where the kind alone is ambiguous.
-    fn at(kind: TestServerErrorKind, stage: impl Into<String>) -> Self {
-        Self {
-            kind,
-            stage: Some(stage.into()),
-        }
-    }
-
-    /// Which step produced this, when the kind alone does not say.
+    /// Which step failed when the kind alone does not say.
     #[must_use]
     pub fn stage(&self) -> Option<&str> {
-        self.stage.as_deref()
+        self.0.stage()
     }
 
     /// Return the stable category for this failure.
@@ -309,28 +241,9 @@ impl TestServerError {
     /// ```
     #[must_use]
     pub const fn kind(&self) -> TestServerErrorKind {
-        self.kind
+        self.0.kind()
     }
 }
-
-impl fmt::Display for TestServerError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self.kind {
-            TestServerErrorKind::FilesystemSetupFailed => "test-server filesystem setup failed",
-            TestServerErrorKind::SocketPathTooLong => "test-server socket path is too long",
-            TestServerErrorKind::ExecutableNotFound => "test-server executable was not found",
-            TestServerErrorKind::DaemonSpawnFailed => "test-server daemon spawn failed",
-            TestServerErrorKind::DaemonExited => "test-server daemon exited during startup",
-            TestServerErrorKind::ReadinessProbeFailed => "test-server readiness probe failed",
-            TestServerErrorKind::DaemonPidMismatch => "test-server daemon PID did not match",
-            TestServerErrorKind::StartupTimedOut => "test-server startup timed out",
-            TestServerErrorKind::ShutdownFailed => "test-server shutdown failed",
-            TestServerErrorKind::CleanupFailed => "test-server cleanup failed",
-        })
-    }
-}
-
-impl std::error::Error for TestServerError {}
 
 /// A consuming builder for an isolated foreground tmux test server.
 ///
@@ -479,10 +392,6 @@ impl TestServerBuilder {
         self.start_with_leader_observer(leader_exited_unreaped, platform_fallback_grace_ceiling())
     }
 
-    #[allow(
-        clippy::too_many_lines,
-        reason = "server construction and rollback ownership form one startup sequence"
-    )]
     fn start_with_leader_observer(
         self,
         leader_observer: LeaderObserver,
@@ -491,122 +400,31 @@ impl TestServerBuilder {
         let files = OwnedFiles::create()?;
 
         let builder = Server::builder()
-            .socket_path(&files.socket_path)
-            .config_file(&files.config_path)
-            .tmux_executable(self.executable.clone())
+            .tmux_executable(self.executable)
             .output_limits(self.output_limits)
             .dispatch_limits(self.dispatch_limits);
         #[cfg(feature = "control-mode")]
         let builder = builder.control_client_limits(self.control_client_limits);
-        let server = builder
-            .prevent_server_start()
-            .build()
-            .map_err(|error| TestServerError::configuration(&error))?;
-
-        let mut command = ProcessCommand::new(&self.executable);
-        command
-            .arg("-D")
-            .arg("-S")
-            .arg(&files.socket_path)
-            .arg("-f")
-            .arg(&files.config_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0);
-        // tmux hands its own environment to every session and every pane, and
-        // `show-environment` reads it back, so a fixture that isolates the
-        // socket and the config and not the environment is isolated only
-        // halfway: a test that lists the environment prints whatever the
-        // developer exported, secrets included. Only what tmux and a pane's
-        // shell need is passed through.
-        command.env_clear();
-        for name in INHERITED_ENVIRONMENT {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
-        command.env("TERM", TERM);
-        files.containment.configure(&mut command);
-        let child = match command.spawn() {
-            Ok(child) => child,
-            Err(error) => {
-                let kind = if error.kind() == std::io::ErrorKind::NotFound {
-                    TestServerErrorKind::ExecutableNotFound
-                } else {
-                    TestServerErrorKind::DaemonSpawnFailed
-                };
-                return server_startup_failure(&server, kind);
-            }
-        };
-        let mut startup = StartupGuard::new(Lifecycle::new_with_leader_observer(
-            child,
+        TemporaryServer::start(
+            builder,
             files,
+            self.lifecycle_timeout,
             leader_observer,
             fallback_grace_ceiling,
-        ));
-        let Some(lifecycle) = startup.lifecycle() else {
-            return server_startup_failure(&server, TestServerErrorKind::CleanupFailed);
-        };
-        if getpgid(Some(lifecycle.pid)).ok() != Some(lifecycle.pid) {
-            return startup_failure(&server, startup, TestServerErrorKind::DaemonSpawnFailed);
-        }
-
-        let Ok(daemon_pid) = u32::try_from(lifecycle.pid.as_raw_pid()) else {
-            return startup_failure(&server, startup, TestServerErrorKind::DaemonSpawnFailed);
-        };
-        let started = Instant::now();
-        loop {
-            let Some(lifecycle) = startup.lifecycle_mut() else {
-                return server_startup_failure(&server, TestServerErrorKind::CleanupFailed);
-            };
-            match lifecycle.observe_leader() {
-                LeaderObservation::ExitedUnreaped => {
-                    return startup_failure(&server, startup, TestServerErrorKind::DaemonExited);
+            |command| {
+                // The daemon passes its environment to every pane and
+                // exposes it to show-environment.
+                command.env_clear();
+                for name in INHERITED_ENVIRONMENT {
+                    if let Some(value) = std::env::var_os(name) {
+                        command.env(name, value);
+                    }
                 }
-                LeaderObservation::ExternallyReaped | LeaderObservation::Failed => {
-                    return startup_failure(&server, startup, TestServerErrorKind::ShutdownFailed);
-                }
-                LeaderObservation::Running | LeaderObservation::Unavailable => {}
-            }
-            let Some(remaining) = remaining_timeout(started, self.lifecycle_timeout) else {
-                return startup_timeout(&server, startup);
-            };
-            match readiness_with_timeout(&server, remaining) {
-                Err(()) => return startup_timeout(&server, startup),
-                Ok(Ok(Some(found))) if found == daemon_pid => {
-                    let Some(lifecycle) = startup.disarm() else {
-                        return server_startup_failure(&server, TestServerErrorKind::CleanupFailed);
-                    };
-                    return Ok(TestServer {
-                        server,
-                        socket_path: lifecycle.files.socket_path.clone(),
-                        daemon_pid,
-                        lifecycle_timeout: self.lifecycle_timeout,
-                        lifecycle: Some(lifecycle),
-                    });
-                }
-                Ok(Ok(Some(_))) => {
-                    return startup_failure(
-                        &server,
-                        startup,
-                        TestServerErrorKind::DaemonPidMismatch,
-                    );
-                }
-                Ok(Ok(None)) => {}
-                Ok(Err(())) => {
-                    return startup_failure(
-                        &server,
-                        startup,
-                        TestServerErrorKind::ReadinessProbeFailed,
-                    );
-                }
-            }
-            if remaining_timeout(started, self.lifecycle_timeout).is_none() {
-                return startup_timeout(&server, startup);
-            }
-            std::thread::sleep(RETRY_POLL_INTERVAL);
-        }
+                command.env("TERM", TERM);
+            },
+        )
+        .map(TestServer)
+        .map_err(TestServerError)
     }
 }
 
@@ -637,19 +455,13 @@ impl TestServerBuilder {
 /// # }
 /// ```
 #[must_use = "keep the guard alive or call shutdown to clean up its daemon"]
-pub struct TestServer {
-    server: Server,
-    socket_path: PathBuf,
-    daemon_pid: u32,
-    lifecycle_timeout: Duration,
-    lifecycle: Option<Lifecycle>,
-}
+pub struct TestServer(TemporaryServer);
 
 impl fmt::Debug for TestServer {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("TestServer")
-            .field("daemon_pid", &self.daemon_pid)
+            .field("daemon_pid", &self.0.daemon_pid)
             .finish_non_exhaustive()
     }
 }
@@ -768,7 +580,7 @@ impl TestServer {
     /// ```
     #[must_use]
     pub fn server(&self) -> &Server {
-        &self.server
+        self.0.server()
     }
 
     /// Return this guard's explicit Unix socket path.
@@ -785,7 +597,7 @@ impl TestServer {
     /// ```
     #[must_use]
     pub fn socket_path(&self) -> &Path {
-        &self.socket_path
+        self.server().socket_path()
     }
 
     /// Create a session on this fixture's server.
@@ -838,7 +650,7 @@ impl TestServer {
     /// ```
     #[must_use]
     pub const fn daemon_pid(&self) -> u32 {
-        self.daemon_pid
+        self.0.daemon_pid
     }
 
     /// Report whether the daemon is still running, and how it ended if not.
@@ -871,9 +683,11 @@ impl TestServer {
     /// # }
     /// ```
     pub fn daemon_state(&mut self) -> DaemonState {
-        self.lifecycle
-            .as_mut()
-            .map_or(DaemonState::Unreadable, Lifecycle::daemon_state)
+        match self.0.lifecycle.as_mut().map(Lifecycle::daemon_status) {
+            Some(Ok(None)) => DaemonState::Running,
+            Some(Ok(Some(status))) => DaemonState::Gone(status),
+            Some(Err(())) | None => DaemonState::Unreadable,
+        }
     }
 
     /// Stop the client executor and consume the daemon guard.
@@ -897,45 +711,8 @@ impl TestServer {
     /// # }
     /// ```
     ///
-    pub fn shutdown(mut self) -> Result<(), TestServerError> {
-        let executor_failed = self.server.shutdown().is_err();
-        let Some(mut lifecycle) = self.lifecycle.take() else {
-            return Err(TestServerError::at(
-                TestServerErrorKind::CleanupFailed,
-                "lifecycle already taken",
-            ));
-        };
-        let timeout = self.lifecycle_timeout;
-        let cleanup = lifecycle.cleanup(timeout);
-        let detail = lifecycle.failure();
-        if executor_failed {
-            return Err(TestServerError::at(
-                TestServerErrorKind::ShutdownFailed,
-                "executor",
-            ));
-        }
-        match cleanup {
-            CleanupOutcome::Complete => Ok(()),
-            CleanupOutcome::LifecycleFailed | CleanupOutcome::LifecycleAndFilesystemFailed => {
-                Err(TestServerError::at(
-                    TestServerErrorKind::ShutdownFailed,
-                    detail.unwrap_or_else(|| "daemon did not exit".to_owned()),
-                ))
-            }
-            CleanupOutcome::FilesystemFailed => Err(TestServerError::at(
-                TestServerErrorKind::CleanupFailed,
-                "files remain",
-            )),
-        }
-    }
-}
-
-impl Drop for TestServer {
-    fn drop(&mut self) {
-        let _ = self.server.shutdown();
-        if let Some(mut lifecycle) = self.lifecycle.take() {
-            let _ = lifecycle.force_cleanup();
-        }
+    pub fn shutdown(self) -> Result<(), TestServerError> {
+        self.0.shutdown().map_err(TestServerError)
     }
 }
 

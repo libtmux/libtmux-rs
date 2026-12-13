@@ -313,10 +313,16 @@ impl CoreConfiguration {
         DEFAULT_TIMEOUT
     }
 
-    #[cfg(feature = "test-support")]
-    pub(in crate::blocking) fn prevent_server_start(mut self) -> Self {
-        self.global_argv.insert(0, OsString::from("-N"));
-        self.launch = self.launch.with_environment("TERM", "xterm-256color");
+    pub(in crate::blocking) fn live_only(mut self) -> Self {
+        if self.global_argv.first().is_none_or(|arg| arg != "-N") {
+            self.global_argv.insert(0, OsString::from("-N"));
+        }
+        self
+    }
+
+    pub(in crate::blocking) fn prevent_server_start(self) -> Self {
+        let mut config = self.live_only();
+        config.launch = config.launch.with_environment("TERM", "xterm-256color");
         for name in [
             "TMUX",
             "TMUX_PANE",
@@ -324,10 +330,13 @@ impl CoreConfiguration {
             "LIBTMUX_SOCKET_PATH",
             "LIBTMUX_SOCKET_NAME",
         ] {
-            self.launch = self.launch.with_environment_removed(name);
+            config.launch = config.launch.with_environment_removed(name);
         }
-        self.synchronous_reap_on_supervisor_drop = true;
-        self
+        #[cfg(feature = "test-support")]
+        {
+            config.synchronous_reap_on_supervisor_drop = true;
+        }
+        config
     }
 
     pub(in crate::blocking) fn identity(&self) -> &ServerIdentity {

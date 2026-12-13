@@ -578,8 +578,7 @@ impl Core {
         self.dispatch_checked(request, true).await
     }
 
-    #[cfg(feature = "test-support")]
-    pub(in crate::tokio) async fn fixture_pid(&self) -> Result<CommandResult, Error> {
+    pub(in crate::tokio) async fn daemon_pid(&self) -> Result<CommandResult, Error> {
         let request = CommandRequest::with_global_argv(
             self.next_request_id(),
             &self.driver.configuration.global_argv,
@@ -815,6 +814,12 @@ impl Core {
                 })
             })
             .transpose()
+    }
+
+    pub(in crate::tokio) fn close_admission(&self) {
+        self.driver.executor.close_admission();
+        #[cfg(feature = "control-mode")]
+        self.driver.persistent_clients.close_admission();
     }
 
     pub(in crate::tokio) async fn shutdown(&self) -> Result<(), Error> {

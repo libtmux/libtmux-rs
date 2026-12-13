@@ -65,6 +65,23 @@ struct Shared {
     admission: ProcessAdmission,
 }
 
+impl Shared {
+    fn close_admission(&self) {
+        self.scopes.close();
+        {
+            let lifecycle = lock_lifecycle(self);
+            self.stopped.send_replace(true);
+            for dispatch in lifecycle
+                .entries
+                .values()
+                .filter(|dispatch| !dispatch.scope_cleanup)
+            {
+                dispatch.cancel.send_replace(true);
+            }
+        }
+    }
+}
+
 struct Lifecycle {
     entries: HashMap<RequestId, ActiveDispatch>,
     cleanup_failure: Option<CleanupFailure>,
@@ -496,22 +513,14 @@ impl Executor for SubprocessExecutor {
         Some(&self.shared.scopes)
     }
 
+    fn close_admission(&self) {
+        self.shared.close_admission();
+    }
+
     fn shutdown(&self) -> ShutdownFuture {
         let shared = Arc::clone(&self.shared);
         ShutdownFuture::new(async move {
-            shared.scopes.close();
-            {
-                let lifecycle = lock_lifecycle(&shared);
-                shared.stopped.send_replace(true);
-                for dispatch in lifecycle
-                    .entries
-                    .values()
-                    .filter(|dispatch| !dispatch.scope_cleanup)
-                {
-                    let _ = dispatch.cancel.send(true);
-                }
-            }
-
+            shared.close_admission();
             // A released scope can still register a cleanup client after ordinary admission closes.
             let scoped = shared.scopes.drain().await;
             loop {

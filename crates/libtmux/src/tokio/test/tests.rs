@@ -149,7 +149,7 @@ async fn never_observe_fallback_cleans_an_exited_leaders_group() {
         .tmux_executable(&executable)
         .lifecycle_timeout(Duration::from_secs(5))
         .start_with_leader_observer(
-            |_| LeaderObservation::Unavailable,
+            |_| LeaderObservation::Running,
             Some(Duration::from_millis(50)),
         )
         .await
@@ -223,7 +223,7 @@ fn unavailable_observer_caps_oversized_grace_before_group_cleanup() {
         let mut lifecycle = Lifecycle::new_with_leader_observer(
             child,
             files,
-            |_| LeaderObservation::Unavailable,
+            |_| LeaderObservation::Running,
             Some(Duration::from_millis(25)),
         );
 
@@ -310,7 +310,7 @@ fn socket_limit_reserves_tmux_c_string_terminator() {
 
     let error = super::Server::at(full_sun_path).expect_err("no room for NUL");
     assert_eq!(
-        super::TestServerError::configuration(&error).kind(),
+        crate::TemporaryServerError::configuration(&error).kind(),
         TestServerErrorKind::SocketPathTooLong
     );
     assert!(super::Server::at(tmux_max).is_ok());
