@@ -853,10 +853,12 @@ daemon answers a current client differently from its own. **3.7** is built to
 pin its known `break-pane` defect.
 
 `.github/ci-matrix.txt` lists the lanes, each with the commit its tag must
-name. A push or pull request builds the first and last supported release,
-3.3a and 3.8. The weekly schedule and a dispatch with `scope=full` build every
-lane. The `required` job is the one check that passes only when every planned
-job did.
+name. Pushes and ordinary pull requests build 3.3a and 3.8. In a stack,
+the lowest open pull request and the tip run the same checks. The
+[planner](../scripts/ci-plan/README.md) keeps both versions on middle
+requests that change tmux behavior. The weekly schedule and a dispatch
+with `scope=full` build every lane. The `required` job passes only when
+every planned job did.
 
 Where a release is wrong rather than merely old, the crate says so rather than
 working around it silently: `run_shell` refuses on 3.3 through 3.4, which drop

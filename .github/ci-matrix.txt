@@ -4,8 +4,8 @@
 #
 # One lane per line, in six fields:
 #
-#   kind      supported    a released tmux in the support table. A push or pull
-#                          request runs the first and the last.
+#   kind      supported    a released tmux in the support table. An edges
+#                          run builds the first and last.
 #             witness      a release kept to pin one defect
 #             refused      a release below the floor, proven refused
 #             development  an unreleased tmux, pinned to a commit
