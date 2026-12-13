@@ -249,16 +249,18 @@ it should match on the error.
 ## The test guard
 
 `test-support` exports [`TestServer`], the same guard this crate's own suite
-uses. Each guard owns a tmux child on a private socket with an empty config,
-so tests cannot reach your real server or each other.
+uses. Each guard runs a tmux child on its own socket. Its config sets
+`default-shell` and `default-command` to `/bin/sh`.
 
-The guard gives that child only the environment tmux and a pane's shell need:
-`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, the locale variables and
-`TMUX_TMPDIR`. A test that reads the environment cannot read yours.
+The child inherits `PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_ALL`,
+`LC_CTYPE` and `TMUX_TMPDIR` when set. The guard sets `TERM` itself.
 
-`shutdown().await` closes escaped clients, waits the daemon, and reports
-cleanup failures. `Drop` forces best-effort cleanup even after the runtime has
-ended. On Linux, cleanup also sweeps processes by an exact environment marker
+`shutdown().await` closes clients owned by the shared server, waits for the
+daemon and reports cleanup failures. A separate control client in the same
+process can still hold a socket link. Close it first to let shutdown confirm
+removal. On drop, the last client releases the directory after the daemon
+has stopped. Cleanup on drop is best effort, even after runtime teardown.
+On Linux, cleanup also sweeps processes by an exact environment marker
 through pidfds, so PID reuse cannot redirect a signal.
 
 `LIBTMUX_TEST_TMUX` points the guard at a specific build when one release

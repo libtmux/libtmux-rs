@@ -19,6 +19,8 @@ mod commands;
 #[cfg(all(feature = "control-mode", feature = "test-support"))]
 mod control;
 #[cfg(all(feature = "control-mode", feature = "test-support"))]
+mod control_cleanup;
+#[cfg(all(feature = "control-mode", feature = "test-support"))]
 mod control_mode_routing;
 mod examples_manifest;
 #[cfg(feature = "derive")]

@@ -258,6 +258,7 @@ impl PersistentClients {
         };
 
         Ok(PersistentReservation {
+            pins: (),
             stopped,
             deadline,
             registration: PersistentRegistration {
@@ -286,7 +287,9 @@ impl PersistentClients {
 }
 
 #[cfg(feature = "control-mode")]
-pub(in crate::tokio) struct PersistentReservation {
+pub(in crate::tokio) struct PersistentReservation<P = ()> {
+    // Release pins before waking shutdown, including in a cancelled blocking job.
+    pub(in crate::tokio) pins: P,
     stopped: watch::Receiver<bool>,
     deadline: Option<Instant>,
     registration: PersistentRegistration,
@@ -298,6 +301,28 @@ impl PersistentReservation {
         self.stopped.clone()
     }
 
+    pub(in crate::tokio) fn with_pins(
+        self,
+        socket: super::control_socket::PinnedSocket,
+        executable: super::control_socket::PinnedExecutable,
+    ) -> PinnedReservation {
+        PersistentReservation {
+            pins: (socket, executable),
+            stopped: self.stopped,
+            deadline: self.deadline,
+            registration: self.registration,
+        }
+    }
+}
+
+#[cfg(feature = "control-mode")]
+type PinnedReservation = PersistentReservation<(
+    super::control_socket::PinnedSocket,
+    super::control_socket::PinnedExecutable,
+)>;
+
+#[cfg(feature = "control-mode")]
+impl<P: Send + 'static> PersistentReservation<P> {
     async fn start<T: Send + 'static>(
         self,
         request: CommandRequest,
@@ -388,22 +413,22 @@ impl PersistentChild {
     pub(in crate::tokio) async fn spawn(
         launch: LaunchContext,
         request: CommandRequest,
-        reservation: PersistentReservation,
+        reservation: PinnedReservation,
         control_client_pids: Arc<Mutex<std::collections::HashSet<u32>>>,
-        socket_carrier: tempfile::TempDir,
-        executable: super::control_socket::PinnedExecutable,
         identity: libtmux_core::control::ControlIdentity,
     ) -> Result<Self, Error> {
-        let spawn = move |reservation: PersistentReservation, request: CommandRequest| {
+        let spawn = move |reservation: PinnedReservation, request: CommandRequest| {
             validate_request(&launch, &request)?;
             let mut command = launch.command(request.argv());
             command
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
+            let (_, executable) = &reservation.pins;
+            let wrapper = executable.wrapper().map(Path::to_owned);
             let mut child = super::subprocess::NativeChild::spawn(
                 &mut command,
-                Box::new(reservation.registration),
+                Box::new((reservation.pins, reservation.registration)),
             )
             .map_err(Error::control_mode)?;
             // Drop the group guard before the child can enter its fallback reaper.
@@ -457,8 +482,6 @@ impl PersistentChild {
                     return Err(primary);
                 }
             };
-            let wrapper = executable.wrapper().map(Path::to_owned);
-            child.retain((socket_carrier, executable));
             Ok(Self {
                 process_group,
                 child,

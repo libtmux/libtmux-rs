@@ -1897,7 +1897,7 @@ fn caller_umask_is_overridden_to_exact_mode_0700() {
             let config = guard
                 .server()
                 .config_file()
-                .expect("test server owns an empty config");
+                .expect("test server owns its config");
             let mode = fs::metadata(directory)
                 .expect("owned directory exists")
                 .permissions()

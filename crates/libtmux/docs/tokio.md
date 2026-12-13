@@ -859,11 +859,10 @@ libtmux = { version = "0.2.0", default-features = false, features = ["tokio", "t
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-Each guard owns a tmux child on a private socket with an empty config, so tests
-cannot reach your real server or each other.
-
-The guard owns both the foreground daemon and its socket files. Explicit
-shutdown confirms that both are gone:
+Each guard starts a foreground tmux daemon on its own socket. Its private
+config sets `default-shell` and `default-command` to `/bin/sh`. Close any
+control streams opened through a separate `Server` first so the guard can
+confirm that both the daemon and its files are gone.
 
 ```rust,ignore
 use libtmux::tokio::test::TestServer;

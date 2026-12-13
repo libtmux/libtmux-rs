@@ -974,7 +974,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "8f00135a797122db936668ce0d127058de646a0c0a8819f6c066003732ef6476"
+    "sha256": "514b690d91ef07383ea3371e53500f5f3527207b807d6640f0551d03fe6b3b32"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1346,6 +1346,21 @@
           "attribute": "#[cfg(feature = \"plan\")]",
           "following": "pub(in crate::blocking) fn create_session(",
           "source": "crates/libtmux/src/blocking/control/operations.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "_fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,",
+          "source": "crates/libtmux/src/blocking/control/pin.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "let fixture = crate::fixture_file::Directory::for_carrier(parent);",
+          "source": "crates/libtmux/src/blocking/control/pin.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "_fixture: fixture,",
+          "source": "crates/libtmux/src/blocking/control/pin.rs"
         },
         {
           "attribute": "#[cfg(feature = \"plan\")]",
@@ -2053,6 +2068,61 @@
           "source": "crates/libtmux/src/config.rs"
         },
         {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "use std::sync::{",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "identity: (u64, u64),",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "remove_on_drop: AtomicBool,",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "type Directories = std::collections::BTreeMap<(u64, u64), Weak<Directory>>;",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "fn directories() -> MutexGuard<'static, Directories> {",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "impl Directory {",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "impl Drop for Directory {",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "identity: (expected.dev(), expected.ino()),",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "remove_on_drop: AtomicBool::new(false),",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "directories().insert(root.identity, Arc::downgrade(&root));",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "{",
+          "source": "crates/libtmux/src/fixture_file.rs"
+        },
+        {
           "attribute": "#[cfg(feature = \"derive\")]",
           "following": "extern crate self as libtmux;",
           "source": "crates/libtmux/src/lib.rs"
@@ -2473,6 +2543,31 @@
           "source": "crates/libtmux/src/tokio/internal/configuration.rs"
         },
         {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "_fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,",
+          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "let fixture = crate::fixture_file::Directory::for_carrier(parent);",
+          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "_fixture: fixture,",
+          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "#[tokio::test]",
+          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"test-support\")]",
+          "following": "_fixture: None,",
+          "source": "crates/libtmux/src/tokio/internal/control_socket.rs"
+        },
+        {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "use std::time::Duration;",
           "source": "crates/libtmux/src/tokio/internal/core.rs"
@@ -2784,12 +2879,22 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub(in crate::tokio) struct PersistentReservation {",
+          "following": "pub(in crate::tokio) struct PersistentReservation<P = ()> {",
           "source": "crates/libtmux/src/tokio/internal/process.rs"
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
           "following": "impl PersistentReservation {",
+          "source": "crates/libtmux/src/tokio/internal/process.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "type PinnedReservation = PersistentReservation<(",
+          "source": "crates/libtmux/src/tokio/internal/process.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "impl<P: Send + 'static> PersistentReservation<P> {",
           "source": "crates/libtmux/src/tokio/internal/process.rs"
         },
         {
