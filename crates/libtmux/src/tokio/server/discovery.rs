@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use super::Server;
 use crate::tokio::client::Client;
-use crate::tokio::internal::listing::{self, Pushdown as _};
+use crate::tokio::internal::listing;
 use crate::tokio::pane::Pane;
 #[cfg(feature = "query")]
 use crate::tokio::query::{FilterSchema, Filterable, ManyRelation};
@@ -154,7 +154,7 @@ impl Server {
         // An id is a sigil and digits, so it can be handed to tmux as a
         // predicate and matched server-side. tmux returns the one row rather
         // than every row for this to scan.
-        let infos = listing::sessions(&server.core, Some(&id.predicate("session_id"))).await?;
+        let infos = listing::sessions(&server.core, Some(id)).await?;
 
         infos
             .into_iter()
@@ -222,7 +222,7 @@ impl Server {
         let projections = listing::panes(
             &server.core,
             listing::Scope::Server,
-            Some(&id.predicate("pane_id")),
+            Some(listing::By::Id(id)),
         )
         .await?;
 

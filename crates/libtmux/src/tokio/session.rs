@@ -12,7 +12,7 @@ use std::time::SystemTime;
 
 use crate::tokio::formats::TmuxText;
 use crate::tokio::internal::core::Core;
-use crate::tokio::internal::listing::{self, Pushdown as _};
+use crate::tokio::internal::listing;
 use crate::tokio::internal::scoped;
 use crate::tokio::pane::Pane;
 #[cfg(feature = "query")]
@@ -969,7 +969,7 @@ impl Session {
         let projections = listing::windows(
             &self.core,
             listing::Scope::Target(&target),
-            Some(&index.predicate("window_index")),
+            Some(listing::By::Index(index)),
         )
         .await?;
 

@@ -219,11 +219,11 @@ impl WindowLink {
             )),
             Ok(Some(_)) => {
                 let target = link.target();
-                let filter = link.window().id().predicate("window_id");
+                let filter = listing::By::Id(&link.window().id());
                 match listing::windows(
                     &self.window.core,
                     Scope::Target(link.session().as_ref()),
-                    Some(&filter),
+                    Some(filter),
                 )
                 .await
                 {
@@ -247,11 +247,11 @@ impl WindowLink {
     }
 
     async fn refresh_at(&mut self, session: &SessionId, index: i32) -> Result<(), Error> {
-        let filter = self.window.id().predicate("window_id");
+        let filter = listing::By::Id(self.window.id());
         let projection = listing::windows(
             &self.window.core,
             Scope::Target(session.as_ref()),
-            Some(&filter),
+            Some(filter),
         )
         .await?
         .into_iter()

@@ -208,11 +208,11 @@ impl WindowLink {
             )),
             Ok(Some(_)) => {
                 let target = link.target();
-                let filter = link.window().id().predicate("window_id");
+                let filter = listing::By::Id(&link.window().id());
                 match listing::windows(
                     &self.window.core,
                     Scope::Target(link.session().as_ref()),
-                    Some(&filter),
+                    Some(filter),
                 ) {
                     Ok(rows)
                         if !rows.iter().any(|row| {
@@ -234,11 +234,11 @@ impl WindowLink {
     }
 
     fn refresh_at(&mut self, session: &SessionId, index: i32) -> Result<(), Error> {
-        let filter = self.window.id().predicate("window_id");
+        let filter = listing::By::Id(self.window.id());
         let projection = listing::windows(
             &self.window.core,
             Scope::Target(session.as_ref()),
-            Some(&filter),
+            Some(filter),
         )?
         .into_iter()
         .find(|row| {

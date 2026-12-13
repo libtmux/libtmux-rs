@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use super::Server;
 use crate::blocking::client::Client;
-use crate::blocking::internal::listing::{self, Pushdown as _};
+use crate::blocking::internal::listing;
 use crate::blocking::pane::Pane;
 #[cfg(feature = "query")]
 use crate::blocking::query::{FilterSchema, Filterable, ManyRelation};
@@ -154,7 +154,7 @@ impl Server {
         // An id is a sigil and digits, so it can be handed to tmux as a
         // predicate and matched server-side. tmux returns the one row rather
         // than every row for this to scan.
-        let infos = listing::sessions(&server.core, Some(&id.predicate("session_id")))?;
+        let infos = listing::sessions(&server.core, Some(id))?;
 
         infos
             .into_iter()
@@ -219,7 +219,7 @@ impl Server {
         let projections = listing::panes(
             &server.core,
             listing::Scope::Server,
-            Some(&id.predicate("pane_id")),
+            Some(listing::By::Id(id)),
         )?;
 
         projections

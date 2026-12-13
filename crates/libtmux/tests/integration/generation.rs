@@ -7,6 +7,19 @@ use libtmux::{Command, Error, ErrorKind};
 const CLIENT: &str = r#"#!/bin/sh
 set -eu
 case "$*" in
+  *list-sessions*) rows=$0.sessions ;;
+  *list-windows*) rows=$0.windows ;;
+  *list-panes*) rows=$0.panes ;;
+  *) rows= ;;
+esac
+if test -n "$rows" && test -f "$0.cache"; then
+  if ! test -f "$rows"; then
+    "${LIBTMUX_TEST_TMUX:-tmux}" "$@" > "$rows"
+  fi
+  cat "$rows"
+  exit 0
+fi
+case "$*" in
   *"capture-pane -p -t "*)
     if test -L "$0.next"; then
       mv -f "$0.next" "$0.socket"
@@ -153,5 +166,82 @@ fn blocking_classifies_the_daemon_that_answered_the_read() -> Result<(), Box<dyn
 async fn tokio_classifies_the_daemon_that_answered_the_read()
 -> Result<(), Box<dyn std::error::Error>> {
     switched_reads!(tokio.await);
+    Ok(())
+}
+
+#[track_caller]
+fn assert_mismatch<T: std::fmt::Debug>(
+    result: &Result<Option<T>, Error>,
+    command: &str,
+    field: &str,
+) {
+    assert!(
+        matches!(result, Err(Error::DecodeListing { list_command, detail, .. })
+            if *list_command == command && detail.row() == Some(0)
+                && detail.field_name() == Some(field)),
+        "expected a mismatch on {command} {field}, got {result:?}",
+    );
+}
+
+macro_rules! mismatched_lookup {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::{Server, test::{TestServer, install_executable}};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let source = fixture.session("source")$(.$wait)??;
+        let other = fixture.session("other")$(.$wait)??;
+        let root = fixture.socket_path().parent().ok_or("missing fixture directory")?;
+        let dir = tempfile::tempdir_in(root)?;
+        let client = dir.path().join("client");
+        let cache = client.with_extension("cache");
+        let pane_rows = client.with_extension("panes");
+        install_executable(&client, CLIENT)?;
+        let server = Server::builder().socket_path(fixture.socket_path()).tmux_executable(client).build()?;
+        let session = server.session_by_id(other.id())$(.$wait)??.ok_or("missing session")?;
+        let pane = session.panes()$(.$wait)??.remove(0);
+
+        // Replay one genuine row per command against a different lookup on the same daemon.
+        std::fs::write(cache, "")?;
+        let saved = server.session_by_id(source.id())$(.$wait)??.ok_or("missing session")?;
+        let first = saved.panes()$(.$wait)??.remove(0);
+        let window = server.window_by_id(first.window_id())$(.$wait)??.ok_or("missing window")?;
+        let session_by_id = server.session_by_id(session.id())$(.$wait)?;
+        let session_by_key = server.session_by_key(session.key())$(.$wait)?;
+        let pane_by_id = server.pane_by_id(pane.id())$(.$wait)?;
+        let pane_by_key = server.pane_by_key(pane.key())$(.$wait)?;
+        let window_by_id = server.window_by_id(pane.window_id())$(.$wait)?;
+        let window_at = saved.window_at(window.index() + 1)$(.$wait)?;
+        let pane_at = window.pane_at(first.index() + 1)$(.$wait)?;
+
+        // Pane::window projects a window from list-panes.
+        std::fs::remove_file(pane_rows)?;
+        let actual = first.window()$(.$wait)??.ok_or("missing pane window")?;
+        assert_eq!(actual.id(), window.id());
+        let containing_window = pane.window()$(.$wait)?;
+        dir.close()?;
+        fixture.shutdown()$(.$wait)??;
+
+        assert_mismatch(&session_by_id, "list-sessions", "session_id");
+        assert_mismatch(&session_by_key, "list-sessions", "session_id");
+        assert_mismatch(&pane_by_id, "list-panes", "pane_id");
+        assert_mismatch(&pane_by_key, "list-panes", "pane_id");
+        assert_mismatch(&window_by_id, "list-windows", "window_id");
+        assert_mismatch(&window_at, "list-windows", "window_index");
+        assert_mismatch(&pane_at, "list-panes", "pane_index");
+        assert_mismatch(&containing_window, "list-panes", "pane_id");
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_rejects_an_unrelated_lookup_row() -> Result<(), Box<dyn std::error::Error>> {
+    mismatched_lookup!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_rejects_an_unrelated_lookup_row() -> Result<(), Box<dyn std::error::Error>> {
+    mismatched_lookup!(tokio.await);
     Ok(())
 }

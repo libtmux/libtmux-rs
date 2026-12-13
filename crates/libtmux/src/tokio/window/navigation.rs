@@ -3,7 +3,7 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 
 use super::{PaneDirection, Window};
-use crate::tokio::internal::listing::{self, Pushdown as _};
+use crate::tokio::internal::listing;
 use crate::tokio::pane::Pane;
 use crate::tokio::session::Session;
 use crate::tokio::{Command, Error, ObjectKind};
@@ -227,7 +227,7 @@ impl Window {
         let links = listing::windows(
             &self.core,
             listing::Scope::Server,
-            Some(&self.id().predicate("window_id")),
+            Some(listing::By::Id(self.id())),
         )
         .await?;
 
@@ -238,8 +238,7 @@ impl Window {
             if !seen.insert(session.number()) {
                 continue;
             }
-            let infos =
-                listing::sessions(&self.core, Some(&session.predicate("session_id"))).await?;
+            let infos = listing::sessions(&self.core, Some(session)).await?;
             // A session that goes away between the two listings is dropped
             // rather than reported half-formed.
             sessions.extend(
@@ -282,7 +281,7 @@ impl Window {
         let projections = listing::panes(
             &self.core,
             listing::Scope::Target(&target),
-            Some(&index.predicate("pane_index")),
+            Some(listing::By::Index(index)),
         )
         .await?;
 
