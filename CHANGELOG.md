@@ -54,6 +54,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Fixed
 
+- Refreshing a session, window or pane after tmux restarts reports
+  `Error::ServerGenerationChanged`. Capturing an old pane can no longer
+  read a new pane that reused its ID. (#359)
 - `native-api` preserves string literals when it generates blocking methods
   and examples, including text that looks like `.await` or `///`. (#344)
 - `LIBTMUX_TEST_TMUX` selects the same tmux binary for the test server and
