@@ -83,6 +83,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   its startup check. On busy hosts the check could time out. (#365)
 - The control mode cancellation tests read the probe PID only after the
   fixture has written it. An empty file could fail the check. (#366)
+- The channel restart test waits for a client on each daemon. A slow
+  startup could fail the test before the first client ran. (#400)
 - Interactive `tmux-workspace load` tests wait for the command to exit.
   A slow setup script could leave a progress line on screen long enough
   for the tests to mistake it for the final result. (#374)
