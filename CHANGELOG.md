@@ -47,6 +47,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
   lists each dependency, import and signature change with its code.
 - The MCP wait tests now check live output only after tmux has captured
   the initial screen. A slow reader could make these tests fail. (#341)
+- CI skips unrelated tmux, API and Python bridge checks for middle pull
+  requests in a GitHub stack. The lowest open request and the tip keep
+  the full set of checks. (#381)
 - The release order is `libtmux-macros`, `libtmux-core`, `libtmux`,
   `tmux-workspace`, then `tmux-mcp`. It has two fewer steps than before.
 - New GitHub releases include the upgrade summary and a link to the
