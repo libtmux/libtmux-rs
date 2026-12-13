@@ -179,6 +179,14 @@ fn main() -> Result<(), libtmux::Error> {
 A `PaneKey` from either client reaches the other unchanged, so a script can
 create a session and hand `created.pane()` to the Tokio client.
 
+### Reuse a buffer name
+
+Both clients take `Option<&[u8]>` for the name in `set_buffer`, `load_buffer`,
+`save_buffer` and `paste_buffer`. Change `Some("notes")` to `Some(b"notes")`.
+For a name from `buffer_names()`, pass `Some(name.as_bytes())`. This preserves
+names that older versions of tmux accept even when they contain invalid
+UTF-8. Calls with `None` stay the same.
+
 ### Derive
 
 `#[derive(libtmux::Filterable)]` serves both clients, and

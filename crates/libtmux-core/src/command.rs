@@ -119,6 +119,19 @@ pub struct Command {
 }
 
 impl Command {
+    /// Start a buffer command with the exact name from a tmux listing.
+    #[cfg(unix)]
+    #[doc(hidden)]
+    pub fn buffer(operation: &'static str, name: Option<&[u8]>) -> Self {
+        use std::os::unix::ffi::OsStrExt as _;
+
+        let command = Self::new(operation);
+        match name {
+            Some(bytes) => command.arg("-b").arg(OsStr::from_bytes(bytes)),
+            None => command,
+        }
+    }
+
     /// Encode a sequence of concrete tmux keys after checking every name.
     ///
     /// # Errors
