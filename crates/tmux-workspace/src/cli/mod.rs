@@ -262,15 +262,14 @@ fn convert(options: &clap::ArgMatches, importer: Option<&str>, report: &Reporter
         .get_one::<String>("workspace_file")
         .ok_or_else(|| CliError::usage("workspace source is required"))?;
     let source = discovery::resolve(source, importer)?;
-    let value = document::read(&source)?;
-    let value = match importer {
-        Some(kind) => {
-            let value = document::import(kind, &value, &source)?;
-            normalize::workspace(&value, &source)?;
-            value
-        }
-        None => value,
-    };
+    let value = document::read(&source, |value| {
+        let Some(kind) = importer else {
+            return Ok(value);
+        };
+        let workspace = document::import(kind, &value, &source)?;
+        normalize::workspace(&workspace, &source)?;
+        Ok(workspace)
+    })?;
     let format = options.get_one::<String>("workspace-format").map_or_else(
         || {
             if importer.is_none() && source.extension().is_some_and(|ext| ext != "json") {

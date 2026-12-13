@@ -5,10 +5,17 @@ use std::path::Path;
 use serde_json::{Map, Value, json};
 use yaml_rust2::{Yaml, YamlEmitter, YamlLoader};
 
-use super::{CliError, Result};
+use super::{CliError, Result, discovery};
 
-pub(super) fn read(path: &Path) -> Result<Value> {
-    parse(&fs::read_to_string(path)?)
+pub(super) fn read<T>(path: &Path, decode: impl FnOnce(Value) -> Result<T>) -> Result<T> {
+    fs::read_to_string(path)
+        .map_err(CliError::from)
+        .and_then(|source| parse(&source))
+        .and_then(decode)
+        .map_err(|mut error| {
+            error.message = format!("{} ({})", error.message, discovery::masked(path));
+            error
+        })
 }
 
 pub(super) fn parse(source: &str) -> Result<Value> {
