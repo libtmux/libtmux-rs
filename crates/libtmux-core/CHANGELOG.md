@@ -23,6 +23,9 @@ Notable changes to `libtmux-core`.
 
 ### Fixed
 
+- Built-in pane listings now request `pane_current_command` last. On
+  tmux 3.7 and later a slow command lookup could cut off the rest of
+  the row. Custom projections keep their requested field order. (#411)
 - When a listing cannot be decoded, the error identifies the row,
   format name and byte offset when available. It omits the row's
   contents. (#394)
