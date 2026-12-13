@@ -51,6 +51,8 @@ The native blocking and Tokio clients are modules of `libtmux`.
   guides are the module documentation of `libtmux::blocking` and
   `libtmux::tokio`, at `crates/libtmux/docs/blocking.md` and
   `crates/libtmux/docs/tokio.md`.
+- The MCP setup guides explain that the default tools can run shell
+  commands and show how to choose inspection tools instead. (#367)
 
 ### Fixed
 
