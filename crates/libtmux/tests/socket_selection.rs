@@ -8,6 +8,9 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::ffi::OsString;
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
@@ -62,12 +65,6 @@ impl Call {
             .position(|argument| argument == flag)?;
         self.arguments.get(at + 1).map(String::as_str)
     }
-}
-
-fn fixture_root() -> PathBuf {
-    let root = PathBuf::from("/tmp/libtmux-rs-test");
-    std::fs::create_dir_all(&root).expect("fixture root exists");
-    root
 }
 
 /// The fake `tmux`, first on the child's `PATH`: it records its arguments and
@@ -152,7 +149,7 @@ fn child_run(directory: &Path) {
 /// Run `case` again with only `environment` set, and return what the stand-in
 /// recorded.
 fn record(case: &str, explicit: Explicit, environment: &[(&str, &str)]) -> Vec<Call> {
-    let directory = tempfile::tempdir_in(fixture_root()).expect("case directory");
+    let directory = fixture::directory().expect("case directory");
     let root = directory.path().join("root");
     std::fs::create_dir(&root).expect("private socket root");
     let output = ProcessCommand::new(std::env::current_exe().expect("test executable"))
@@ -365,10 +362,7 @@ struct Private {
 
 impl Private {
     fn new() -> Self {
-        let directory = tempfile::Builder::new()
-            .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in(fixture_root())
-            .expect("case directory");
+        let directory = fixture::directory().expect("case directory");
         Self { directory }
     }
 

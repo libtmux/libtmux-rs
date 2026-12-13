@@ -20,7 +20,7 @@ impl PollingFixture {
         let guard = TestServer::new().await.unwrap();
         let session = guard.session("confirmation-cleanup").await.unwrap();
         let original = session.panes().await.unwrap().remove(0);
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = crate::fixture::directory().unwrap();
         let executable = directory.path().join("filtered-native");
         let armed = directory.path().join("armed");
         let pid = directory.path().join("confirmation.pid");

@@ -1,10 +1,13 @@
 use super::*;
 
+#[path = "../../tests/support/fixture.rs"]
+mod fixture;
+
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
-use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -47,7 +50,7 @@ fn failed_pane_lookup_preserves_the_stream_error_and_child_cleanup() {
 }
 
 struct NativeFrameFixture {
-    root: std::path::PathBuf,
+    root: tempfile::TempDir,
     socket: std::path::PathBuf,
     executable: OsString,
 }
@@ -55,21 +58,9 @@ struct NativeFrameFixture {
 impl NativeFrameFixture {
     fn new() -> Self {
         let executable = std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into());
-        let mut random = [0_u8; 16];
-        getrandom::fill(&mut random).expect("fixture entropy");
-        let root = Path::new("/tmp/libtmux-rs-test").join(format!(
-            "frame-generation-{}-{:032x}",
-            std::process::id(),
-            u128::from_be_bytes(random)
-        ));
-        std::fs::create_dir_all(root.parent().expect("fixture parent"))
-            .expect("fixture parent exists");
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&root)
-            .expect("fixture owns a fresh directory");
+        let root = fixture::directory().expect("private frame directory");
         let fixture = Self {
-            socket: root.join("s"),
+            socket: root.path().join("s"),
             root,
             executable,
         };
@@ -93,7 +84,6 @@ impl Drop for NativeFrameFixture {
             .arg(&self.socket)
             .arg("kill-server")
             .output();
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
@@ -164,7 +154,7 @@ async fn native_frame_generation_case(replacement: Option<OsString>) {
             "the owned replacement has a different daemon process"
         );
     }
-    let marker = fixture.root.join("forbidden-user-job");
+    let marker = fixture.root.path().join("forbidden-user-job");
     let mut command = OsString::from("printf executed > ");
     command.push(quote_shell_word(marker.as_os_str()));
     let nonce = format!("nativegeneration{}", std::process::id());

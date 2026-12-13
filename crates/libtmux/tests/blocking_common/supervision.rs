@@ -1,6 +1,6 @@
-use std::fs::DirBuilder;
-use std::os::unix::fs::DirBuilderExt as _;
-use std::path::{Path, PathBuf};
+#[cfg(target_os = "linux")]
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
@@ -11,18 +11,7 @@ pub(super) struct Fixture(tempfile::TempDir);
 
 impl Fixture {
     pub(super) fn new() -> Self {
-        let root = Path::new("/tmp/libtmux-rs-test");
-        DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(root)
-            .expect("fixture root exists");
-        Self(
-            tempfile::Builder::new()
-                .prefix("blocking-child-")
-                .tempdir_in(root)
-                .expect("private fixture directory"),
-        )
+        Self(crate::fixture::directory().expect("private fixture directory"))
     }
 
     pub(super) fn path(&self, name: &str) -> PathBuf {

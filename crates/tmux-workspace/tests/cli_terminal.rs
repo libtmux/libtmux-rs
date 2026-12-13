@@ -2,6 +2,9 @@
 #![cfg(all(feature = "cli", target_os = "linux"))]
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::{process::Stdio, time::Duration};
 
 #[tokio::test]
@@ -81,7 +84,7 @@ async fn terminal_fixture_resolves_tmux_from_path() {
 
 async fn terminal_case(action: &str, append: bool, tostop: bool) -> serde_json::Value {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let helper = directory.path().join("terminal_lifecycle.py");
     std::fs::write(&helper, include_str!("fixtures/terminal_lifecycle.py")).unwrap();
     let mut command = tokio::process::Command::new("python3");

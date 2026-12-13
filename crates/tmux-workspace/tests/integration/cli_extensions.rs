@@ -82,7 +82,7 @@ async fn neutral_extensions_load_natively_without_python() {
     let guard = TestServer::new().await.unwrap();
     let keeper = guard.session("extension-keeper").await.unwrap();
     let pane = keeper_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = crate::fixture::directory().unwrap();
     for extensions in [
         json!({}),
         json!({"plugins": []}),
@@ -137,7 +137,7 @@ async fn configured_extensions_keep_the_explicit_python_bridge() {
     let guard = TestServer::new().await.unwrap();
     let keeper = guard.session("extension-keeper").await.unwrap();
     let pane = keeper_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = crate::fixture::directory().unwrap();
     for extensions in [
         json!({"plugins": ["extension.Plugin"]}),
         json!({"plugins": [""]}),
@@ -186,7 +186,7 @@ async fn invalid_extensions_refuse_all_inputs_before_scripts_or_append() {
     let guard = TestServer::new().await.unwrap();
     let keeper = guard.session("extension-keeper").await.unwrap();
     let pane = keeper_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = crate::fixture::directory().unwrap();
     write_workspace(directory.path(), "first.json", &json!({}));
     for extensions in invalid_extensions() {
         write_workspace(directory.path(), "second.json", &extensions);

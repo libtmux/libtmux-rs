@@ -2,6 +2,9 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[path = "../support/fixture.rs"]
+mod fixture;
+
 #[path = "../support/mod.rs"]
 mod support;
 

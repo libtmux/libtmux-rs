@@ -134,7 +134,7 @@ async fn an_unexpected_daemon_exit_during_capture_is_dead() {
 #[tokio::test]
 async fn an_incomplete_control_eof_after_server_death_is_dead() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let client = incomplete_client(&guard, directory.path(), ":");
     let pane = filtered_pane(&guard, &client).await;
     capture_hook(guard.server(), "kill-server").await;
@@ -152,7 +152,7 @@ async fn an_incomplete_control_eof_after_server_death_is_dead() {
 #[tokio::test]
 async fn loss_of_a_confirmation_client_during_graceful_shutdown_is_rechecked() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let armed = directory.path().join("armed");
     let observed = directory.path().join("first-status");
     let first_stdout = directory.path().join("first-stdout");
@@ -212,7 +212,7 @@ async fn loss_of_a_confirmation_client_during_graceful_shutdown_is_rechecked() {
 #[tokio::test]
 async fn a_pathless_confirmation_reply_does_not_establish_server_death() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let armed = directory.path().join("armed");
     let first = directory.path().join("first");
     let retried = directory.path().join("retried");
@@ -251,7 +251,7 @@ async fn a_pathless_confirmation_reply_does_not_establish_server_death() {
 #[tokio::test]
 async fn an_incomplete_control_eof_after_pane_death_is_dead() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let client = incomplete_client(&guard, directory.path(), ":");
     let pane = filtered_pane(&guard, &client).await;
     capture_hook(guard.server(), &format!("kill-pane -t {}", pane.id())).await;
@@ -291,7 +291,7 @@ async fn failed_looks(pane: &Pane) -> Vec<Error> {
 #[tokio::test]
 async fn incomplete_capture_frames_from_a_live_server_stay_errors() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let client = incomplete_client(&guard, directory.path(), ":");
     let pane = filtered_pane(&guard, &client).await;
     for error in failed_looks(&pane).await {
@@ -307,7 +307,7 @@ async fn incomplete_capture_frames_from_a_live_server_stay_errors() {
 #[tokio::test]
 async fn malformed_absence_evidence_keeps_the_original_capture_error() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let marker = directory.path().join("confirmation-started");
     let client = incomplete_client(
         &guard,
@@ -356,7 +356,7 @@ async fn failed_capture_hooks_from_a_live_server_stay_errors() {
 #[tokio::test]
 async fn an_absence_check_cannot_extend_the_wait_deadline() {
     let guard = TestServer::new().await.expect("tmux starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned filter directory");
+    let directory = crate::fixture::directory().expect("owned filter directory");
     let marker = directory.path().join("confirmation-started");
     let armed = directory.path().join("confirmation-armed");
     let client = incomplete_client(

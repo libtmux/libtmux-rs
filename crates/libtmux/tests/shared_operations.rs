@@ -2,6 +2,9 @@
 
 #![cfg(feature = "test-support")]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::time::Duration;
 
 use libtmux::tokio::test::{TestServer, scaled, unique_name};
@@ -173,7 +176,7 @@ async fn a_duplicate_diagnostic_cannot_refute_creation_after_its_receipt_is_lost
 
     let guard = TestServer::new().await.expect("tmux starts");
     let _keeper = guard.session("keeper").await.expect("warm daemon");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = fixture::directory().expect("owned directory");
     let wrapper = directory.path().join("lost-receipt-tmux");
     let submissions = directory.path().join("submissions");
     let executable = guard

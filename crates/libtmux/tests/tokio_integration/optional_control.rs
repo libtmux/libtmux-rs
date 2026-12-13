@@ -142,7 +142,7 @@ async fn control_acquisition_rank(reported: &str, refused: bool) {
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witness");
+    let directory = crate::fixture::directory().expect("owned witness");
     let marker = directory.path().join("control-started");
     let wrapper = directory.path().join("tmux");
     let script = format!(
@@ -241,7 +241,7 @@ async fn real_tmux_compat_optional_control_refuses_3_3a_before_identification() 
         .await
         .expect("3.3a starts");
     let session = guard.session("keeper").await.expect("ordinary creation");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witness");
+    let directory = crate::fixture::directory().expect("owned witness");
     let marker = directory.path().join("control-started");
     let wrapper = directory.path().join("tmux");
     let script = format!(
@@ -325,10 +325,7 @@ async fn real_tmux_compat_optional_scanner_a_long_native_socket_can_acquire_cont
     let Some(guard) = qualified_fixture().await else {
         return;
     };
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("owned long endpoint");
+    let directory = crate::fixture::directory().expect("owned long endpoint");
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -410,7 +407,7 @@ async fn real_tmux_compat_optional_control_probes_share_one_acquisition_deadline
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned probe witness");
+    let directory = crate::fixture::directory().expect("owned probe witness");
     let server = delayed_server(&guard, directory.path(), "1.2", Duration::from_secs(2));
     let result = ControlMode::attach(&server, session.id()).await;
     let timed_out = matches!(result, Err(Error::Timeout { .. }));
@@ -434,7 +431,7 @@ async fn real_tmux_compat_optional_control_cancellation_reaps_the_probe_and_carr
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned probe witness");
+    let directory = crate::fixture::directory().expect("owned probe witness");
     let server = delayed_server(
         &guard,
         directory.path(),
@@ -473,7 +470,7 @@ async fn real_tmux_compat_optional_control_replacement_cannot_redirect_identific
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witness");
+    let directory = crate::fixture::directory().expect("owned witness");
     let wrapper = directory.path().join("tmux");
     let witness = directory.path().join("witness.json");
     let script = format!(
@@ -631,7 +628,7 @@ async fn real_tmux_compat_optional_control_opening_shares_the_acquisition_deadli
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned opening witness");
+    let directory = crate::fixture::directory().expect("owned opening witness");
     std::fs::write(directory.path().join("delay-opening"), b"").expect("delay the first opening");
     let budget = scaled(Duration::from_secs(3));
     let server =
@@ -658,7 +655,7 @@ async fn real_tmux_compat_optional_control_reopens_after_timed_out_startup() {
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned opening witness");
+    let directory = crate::fixture::directory().expect("owned opening witness");
     let delay = directory.path().join("delay-opening");
     std::fs::write(&delay, b"").expect("stall the first opening");
     let budget = scaled(Duration::from_secs(3));
@@ -682,7 +679,7 @@ async fn real_tmux_compat_optional_control_send_uses_its_full_timeout() {
         return;
     };
     let session = guard.session("keeper").await.expect("session");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned timing witness");
+    let directory = crate::fixture::directory().expect("owned timing witness");
     let budget = scaled(Duration::from_secs(4));
     std::fs::write(directory.path().join("delay-opening"), b"").expect("delay qualification");
     let server =

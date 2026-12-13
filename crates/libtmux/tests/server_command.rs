@@ -4,6 +4,9 @@
 // in-test exemptions, and these files have them.
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 use std::collections::hash_map::DefaultHasher;
 use std::error::Error as StdError;
 use std::ffi::{OsStr, OsString};
@@ -396,8 +399,7 @@ async fn public_capability_raw_command_and_shutdown_boundary_is_usable() {
 /// diagnostic proves submission; the absent receipt leaves creation unknown.
 #[tokio::test]
 async fn a_missing_socket_directory_without_a_receipt_leaves_creation_unknown() {
-    fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned directory");
+    let directory = fixture::directory().expect("owned directory");
     let server = Server::builder()
         .tmux_executable(std::env::var_os("LIBTMUX_TEST_TMUX").unwrap_or_else(|| "tmux".into()))
         .socket_path(directory.path().join("missing-parent").join("sock"))
@@ -1120,11 +1122,7 @@ fn extreme_default_timeouts_do_not_overflow_current_thread_dispatch() {
 
 #[tokio::test]
 async fn real_tmux_preserves_literal_semicolon_effects_on_an_isolated_socket() {
-    fs::create_dir_all("/tmp/libtmux-rs-test").expect("fixture root");
-    let directory = tempfile::Builder::new()
-        .permissions(fs::Permissions::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .expect("temporary directory");
+    let directory = fixture::directory().expect("temporary directory");
     assert_eq!(
         fs::metadata(directory.path()).unwrap().permissions().mode() & 0o7777,
         0o700

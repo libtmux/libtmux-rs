@@ -5,6 +5,9 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
+#[path = "support/fixture.rs"]
+mod fixture;
+
 mod support;
 
 /// Read the variable that gates a real-tmux case.
@@ -35,7 +38,7 @@ async fn old_daemon_refuses_load_before_scripts_or_mutation() {
         .start()
         .await
         .expect("unsupported boundary fixture starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("workspace directory");
+    let directory = fixture::directory().expect("workspace directory");
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({
@@ -106,7 +109,7 @@ async fn obsolete_python_backend_refuses_before_extension_imports() {
     };
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("bridge-keeper").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("extension.py"),
         "from pathlib import Path\nPath('extension-imported').touch()\n",
@@ -158,7 +161,7 @@ async fn qualified_python_bridge_builds_on_the_minimum_daemon() {
         .start()
         .await
         .unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("extension.py"),
         "from tmuxp.workspace.builder.classic import ClassicWorkspaceBuilder\nclass Builder(ClassicWorkspaceBuilder):\n    def build(self, *args, **kwargs):\n        super().build(*args, **kwargs)\n        self.session.set_environment('BRIDGE_CALLED', 'yes')\n",
@@ -200,7 +203,7 @@ async fn outside_tmux_attach_requires_terminal_before_scripts_or_session_mutatio
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("terminal-keeper").await.unwrap();
     let pane = current_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let marker = directory.path().join("before-script-ran");
     std::fs::write(
         directory.path().join("workspace.json"),
@@ -267,7 +270,7 @@ async fn inside_tmux_attach_switches_an_attached_client_without_a_terminal() {
     let pane = current_pane(&keeper).await;
     let client = AttachedClient::new(&guard, keeper.id().as_ref());
     wait_for_client(guard.server(), keeper.id().as_ref()).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let marker = directory.path().join("before-script-ran");
     std::fs::write(
         directory.path().join("workspace.json"),
@@ -311,7 +314,7 @@ async fn unusable_attach_context_refuses_before_building_anything() {
     let pane = current_pane(&keeper).await;
     let socket = guard.socket_path().display().to_string();
     let live = format!("{socket},{},0", guard.daemon_pid());
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let marker = directory.path().join("before-script-ran");
     std::fs::write(
         directory.path().join("workspace.json"),
@@ -382,10 +385,7 @@ async fn attach_accepts_matching_explicit_and_inherited_comma_socket_paths() {
     let pane = current_pane(&keeper).await;
     let client = AttachedClient::new(&guard, keeper.id().as_ref());
     wait_for_client(guard.server(), keeper.id().as_ref()).await;
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .unwrap();
+    let directory = fixture::directory().unwrap();
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -507,7 +507,7 @@ async fn cross_server_attach_refuses_before_building_whether_or_not_the_target_r
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("terminal-keeper").await.unwrap();
     let pane = current_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({"session_name":"other-workspace","windows":[{"panes":["blank"]}]})
@@ -561,7 +561,7 @@ async fn cross_server_attach_refuses_before_building_whether_or_not_the_target_r
 #[tokio::test]
 async fn run_shell_style_load_has_no_terminal_and_no_tmux_pane() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({"session_name":"runshell-built","windows":[{"panes":["blank"]}]})
@@ -603,7 +603,7 @@ async fn run_shell_style_load_has_no_terminal_and_no_tmux_pane() {
 #[tokio::test]
 async fn automatic_rename_is_enabled_only_once_the_panes_shell_has_drawn() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let log = directory.path().join("set-option.log");
     // Record the cursor of the window's pane each time a window option is set:
     // 0,0 means the shell has drawn nothing yet.
@@ -662,7 +662,7 @@ async fn automatic_rename_is_enabled_only_once_the_panes_shell_has_drawn() {
 #[tokio::test]
 async fn load_sizes_a_created_session_from_tmuxp_environment_variables() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("ws.json"),
         serde_json::json!({"session_name":"sized","windows":[{"panes":["blank"]}]}).to_string(),
@@ -720,7 +720,7 @@ async fn load_passes_no_explicit_size_when_detection_is_disabled() {
         )
         .await
         .unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("ws.json"),
         serde_json::json!({"session_name":"undetected","windows":[{"panes":["blank"]}]})
@@ -762,7 +762,7 @@ async fn load_passes_no_explicit_size_when_detection_is_disabled() {
 
 #[tokio::test]
 async fn load_rejects_an_out_of_range_dimension_before_any_target_lookup() {
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("ws.json"),
         serde_json::json!({"session_name":"never","windows":[{"panes":["blank"]}]}).to_string(),
@@ -788,7 +788,7 @@ async fn layout_preflight_checks_all_inputs_before_scripts_or_append() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("layout-cli-keeper").await.unwrap();
     let pane = current_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let marker = directory.path().join("layout-script");
     std::fs::write(
         directory.path().join("first.json"),
@@ -865,7 +865,7 @@ async fn real_tmux_compat_layout_preflight_corpus_preserves_keeper() {
     } else {
         "3.2a"
     };
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     for case in corpus.as_array().unwrap() {
         let count = usize::try_from(case["pane_count"].as_u64().unwrap()).unwrap();
         std::fs::write(directory.path().join("layout.json"), serde_json::json!({
@@ -969,7 +969,7 @@ fn command_at(arguments: &[&str], directory: &Path) -> Command {
 #[tokio::test]
 async fn native_commands_ignore_the_fixture_executable_variable() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         r#"{"session_name":"native-path","windows":[{"panes":["blank"]}]}"#,
@@ -1005,7 +1005,7 @@ async fn native_commands_ignore_the_fixture_executable_variable() {
 #[tokio::test]
 async fn diagnostics_ignore_the_fixture_executable_variable() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let expected = Command::new(guard.server().tmux_executable())
         .arg("-V")
         .output()
@@ -1136,7 +1136,7 @@ const NEW_SESSION_PROMPT: &str = "load detached (n)";
 async fn new_session_prompt_answered_detached_builds_without_appending() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("keeper").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("new.json"),
         serde_json::json!({"session_name":"prompted-new","windows":[{"window_name":"pnew","panes":["blank"]}]}).to_string(),
@@ -1176,7 +1176,7 @@ async fn new_session_prompt_answered_detached_builds_without_appending() {
 async fn new_session_prompt_answered_append_appends_the_current_session() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("keeper").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("new.json"),
         serde_json::json!({"session_name":"prompted-new","windows":[{"window_name":"pnew","panes":["blank"]}]}).to_string(),
@@ -1226,7 +1226,7 @@ async fn exists_prompt_answered_no_changes_nothing() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("keeper").await.unwrap();
     let existing = guard.session("already-there").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("exists.json"),
         serde_json::json!({"session_name":"already-there","windows":[{"window_name":"unwanted","panes":["blank"]}]}).to_string(),
@@ -1264,7 +1264,7 @@ async fn only_the_last_input_is_asked_about() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("keeper").await.unwrap();
     let existing = guard.session("already-there").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("new.json"),
         // This load pauses after the answer, before the session exists.
@@ -1320,10 +1320,7 @@ async fn append_authenticates_inherited_and_selected_daemons_before_python_or_mu
     let pane = current_pane(&first).await;
     assert_eq!(pane, current_pane(&second).await);
     assert_ne!(original.daemon_pid(), replacement.daemon_pid());
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .unwrap();
+    let directory = fixture::directory().unwrap();
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -1417,10 +1414,7 @@ async fn append_accepts_matching_explicit_and_inherited_comma_socket_paths() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let session = guard.session("borrowed").await.unwrap();
     let pane = current_pane(&session).await;
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .unwrap();
+    let directory = fixture::directory().unwrap();
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -1481,10 +1475,7 @@ async fn empty_tmux_context_allows_freezing_an_isolated_default_endpoint() {
 
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::Builder::new()
-        .permissions(PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .unwrap();
+    let directory = fixture::directory().unwrap();
     assert_eq!(
         PermissionsExt::mode(&std::fs::metadata(directory.path()).unwrap().permissions()) & 0o7777,
         0o700,
@@ -1533,7 +1524,7 @@ fn freeze_without_a_flag(directory: &Path, variables: &[(&str, &std::ffi::OsStr)
 async fn the_socket_path_variable_chooses_the_server_when_no_flag_is_given() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let output = freeze_without_a_flag(
         directory.path(),
         &[
@@ -1550,10 +1541,7 @@ async fn the_socket_path_variable_chooses_the_server_when_no_flag_is_given() {
 async fn the_socket_name_variable_chooses_the_server_when_no_flag_is_given() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .unwrap();
+    let directory = fixture::directory().unwrap();
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -1571,7 +1559,7 @@ async fn the_socket_name_variable_chooses_the_server_when_no_flag_is_given() {
 async fn a_socket_flag_leaves_both_socket_variables_unread() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let output = command_at(
         &[
             "freeze",
@@ -1600,7 +1588,7 @@ async fn a_socket_flag_leaves_both_socket_variables_unread() {
 async fn a_tmux_variable_that_describes_no_server_is_refused_unless_a_flag_names_one() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let refused = freeze_without_a_flag(directory.path(), &[("TMUX", "not-a-context".as_ref())]);
     let named = command_at(
         &[
@@ -1628,10 +1616,7 @@ async fn a_tmux_variable_that_describes_no_server_is_refused_unless_a_flag_names
 async fn a_socket_variable_names_the_server_so_a_malformed_tmux_is_not_read() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("borrowed").await.unwrap();
-    let directory = tempfile::Builder::new()
-        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
-        .tempdir_in("/tmp/libtmux-rs-test")
-        .unwrap();
+    let directory = fixture::directory().unwrap();
     assert_eq!(
         std::os::unix::fs::PermissionsExt::mode(
             &std::fs::metadata(directory.path()).unwrap().permissions(),
@@ -1677,7 +1662,7 @@ async fn a_socket_variable_wins_over_the_server_tmux_names() {
     inside.session("elsewhere").await.unwrap();
     let chosen = libtmux::tokio::test::TestServer::new().await.unwrap();
     chosen.session("borrowed").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let context = format!(
         "{},{},0",
         inside.socket_path().display(),
@@ -1701,7 +1686,7 @@ async fn with_no_flag_and_no_variable_the_tmux_server_is_the_one_the_pane_is_in(
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let session = guard.session("borrowed").await.unwrap();
     let pane = current_pane(&session).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let context = format!("{},{},0", guard.socket_path().display(), guard.daemon_pid());
     let output = freeze_without_a_flag(
         directory.path(),
@@ -1740,7 +1725,7 @@ async fn freeze_defaults_to_this_panes_session_only_on_its_own_server() {
     let decoy = elsewhere.session("decoy").await.unwrap();
     elsewhere.session("second").await.unwrap();
     assert_eq!(current_pane(&decoy).await, pane, "the IDs have to collide");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let freeze = |guard: &libtmux::tokio::test::TestServer| {
         let socket = guard.socket_path().to_str().unwrap().to_owned();
         at_pane(
@@ -1769,7 +1754,7 @@ async fn freeze_never_derives_a_destination_from_a_session_name() {
     // `/` on every one, so the separator under test is the one that survives.
     guard.session("sub/escaped").await.unwrap();
     guard.session("kept").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let work = directory.path().join("work");
     std::fs::create_dir_all(work.join("sub")).unwrap();
     let socket = guard.server().socket_path().to_str().unwrap();
@@ -1810,7 +1795,7 @@ async fn freeze_save_to_never_prompts_even_without_a_terminal_or_yes() {
     // so this alone already proves --save-to needs no --yes to succeed.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     guard.session("scripted").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let output = at(
         &[
             "freeze",
@@ -1838,10 +1823,7 @@ async fn append_rechecks_after_python_runtime_and_before_script() {
         let second = replacement.session("replacement").await.unwrap();
         assert_eq!(first.id(), second.id());
         let pane = current_pane(&first).await;
-        let directory = tempfile::Builder::new()
-            .permissions(PermissionsExt::from_mode(0o700))
-            .tempdir_in("/tmp/libtmux-rs-test")
-            .unwrap();
+        let directory = fixture::directory().unwrap();
         assert_eq!(
             PermissionsExt::mode(&std::fs::metadata(directory.path()).unwrap().permissions())
                 & 0o7777,
@@ -2528,7 +2510,7 @@ async fn imported_workspaces_load_with_ordered_commands_and_relocated_roots() {
             .set_global_option("default-shell", "/bin/sh")
             .await
             .unwrap();
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = fixture::directory().unwrap();
         let root = directory.path().join("project root");
         let runtime = root.join("window root");
         let saved = directory.path().join("saved elsewhere");
@@ -2609,7 +2591,7 @@ async fn native_endpoint_fields_refuse_all_inputs_before_mutation() {
         let keeper = guard.session("endpoint-keeper").await.unwrap();
         let keeper_id = keeper.id().to_string();
         let pane = current_pane(&keeper).await;
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = fixture::directory().unwrap();
         let first = serde_json::json!({"session_name":"first-endpoint","before_script":"touch marker","windows":[{}]});
         let mut second = serde_json::json!({"session_name":"second-endpoint","windows":[{}]});
         second[key] = serde_json::json!("not-the-selected-endpoint");
@@ -2726,7 +2708,7 @@ fn discovery_and_search_use_workspace_fields_and_case_modes() {
 #[tokio::test]
 async fn bootstrap_resolves_only_its_executable_from_the_config_directory() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let config_directory = directory.path().join("config directory");
     let caller = directory.path().join("caller directory");
     let runtime = config_directory.join("runtime directory");
@@ -2957,7 +2939,7 @@ async fn load_renames_only_the_last_input_and_retessellates_many_panes() {
 #[tokio::test]
 async fn load_logging_separates_metadata_from_captures_and_mandatory_errors() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     for (mode, level, status) in [
         ("human", "info", 0),
         ("json", "info", 9),
@@ -3033,7 +3015,7 @@ async fn load_logging_separates_metadata_from_captures_and_mandatory_errors() {
 #[tokio::test]
 async fn load_logging_caps_utf8_per_stream_and_resets_for_the_next_child() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let limit = 1024 * 1024;
     for (stream, letter) in [("stdout", "a"), ("stderr", "b")] {
         std::fs::write(
@@ -3147,7 +3129,7 @@ fn assert_logged_children(records: &[serde_json::Value], limit: usize) {
 #[tokio::test]
 async fn load_logging_failure_preserves_primary_status_and_diagnostic_order() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let cases = [
         ("human", 0, "merged", "info"),
         ("json", 9, "merged", "info"),
@@ -3323,7 +3305,7 @@ async fn closed_load_output_preserves_completed_inputs_and_child_failure() {
 
     for status in [0, 9] {
         let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-        let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+        let directory = fixture::directory().unwrap();
         for name in ["first", "second"] {
             let mut config =
                 serde_json::json!({"session_name":name,"windows":[{"panes":["blank"]}]});
@@ -3410,7 +3392,7 @@ async fn closed_load_output_preserves_completed_inputs_and_child_failure() {
 #[tokio::test]
 async fn failing_before_script_removes_the_owned_session_and_reads_as_one_sentence() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("bf.yaml"),
         "session_name: bsfail\nbefore_script: /bin/sh -c 'exit 3'\nwindows:\n  - panes: [echo x]\n",
@@ -3443,7 +3425,7 @@ async fn before_script_that_cannot_start_removes_the_owned_session_too() {
     // that nothing ever created stays missing without depending on any
     // fixed system binary (no /bin/false: macOS carries none).
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let missing = directory.path().join("missing-script");
     std::fs::write(
         directory.path().join("bf.yaml"),
@@ -3498,7 +3480,7 @@ async fn appended_before_script_failure_leaves_the_borrowed_session_and_stays_pa
         .await
         .unwrap();
     let pane = current_pane(&session).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let missing = directory.path().join("missing-script");
     std::fs::write(
         directory.path().join("bf.yaml"),
@@ -3539,7 +3521,7 @@ async fn closed_workspace_completed_event_retains_the_completed_input() {
     use tokio::io::AsyncReadExt;
 
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let capture = "x".repeat(256 * 1024);
     std::fs::write(directory.path().join("capture"), &capture).unwrap();
     std::fs::write(directory.path().join("workspace.json"), serde_json::json!({"session_name":"streamed","before_script":"/bin/cat capture","windows":[{"panes":["blank"]}]}).to_string()).unwrap();
@@ -3657,7 +3639,7 @@ async fn append_index_collision_states_the_exit_status_plainly() {
     let session = guard.session("borrowed").await.unwrap();
     let pane = current_pane(&session).await;
     let existing_index = session.active_window().await.unwrap().unwrap().index();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("collide.json"),
         serde_json::json!({
@@ -3695,7 +3677,7 @@ async fn detached_flag_beats_append_inside_and_outside_tmux() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("keeper").await.unwrap();
     let pane = current_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({"session_name":"detached-wins","windows":[{"panes":["blank"]}]})
@@ -3731,7 +3713,7 @@ async fn append_summary_says_appended_with_a_single_space() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let keeper = guard.session("keeper").await.unwrap();
     let pane = current_pane(&keeper).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({"session_name":"ignored","windows":[{"window_name":"added","panes":["blank"]}]})
@@ -3842,7 +3824,7 @@ fn invalid_execution_models_are_rejected_before_creating_a_server() {
 
 #[tokio::test]
 async fn machine_error_codes_match_the_ten_condition_table() {
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(directory.path().join("bad.yaml"), "a: [\n").unwrap();
     std::fs::write(
         directory.path().join("bogus.yaml"),
@@ -3985,7 +3967,7 @@ async fn unreadable_pane_state_is_reported_as_itself_rather_than_a_timeout() {
     use std::os::unix::fs::PermissionsExt;
 
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let wrapper = directory.path().join("tmux-no-cursor");
     std::fs::write(
         &wrapper,
@@ -4038,7 +4020,7 @@ async fn unreadable_pane_state_is_reported_as_itself_rather_than_a_timeout() {
 #[tokio::test]
 async fn a_builder_setting_this_tool_lacks_is_named_and_still_loads() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("other.json"),
         serde_json::json!({
@@ -4450,7 +4432,7 @@ async fn load_places_panes_after_the_first_in_config_order() {
     // tmux inserts a detached split immediately after its source pane, so
     // splitting the same target repeatedly reverses everything after it.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.yaml"),
         "session_name: paneorder\nwindows:\n  - window_name: plain\n    panes:\n      - printf 'MARK-A\\n'; sleep 300\n      - printf 'MARK-B\\n'; sleep 300\n      - printf 'MARK-C\\n'; sleep 300\n      - printf 'MARK-D\\n'; sleep 300\n",
@@ -4495,7 +4477,7 @@ async fn load_places_panes_after_the_first_in_config_order() {
 
 #[test]
 fn a_dry_run_describes_the_build_and_touches_nothing() {
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({"session_name":"planned", "before_script":"touch script-ran",
@@ -4538,7 +4520,7 @@ fn a_dry_run_describes_the_build_and_touches_nothing() {
 #[tokio::test]
 async fn a_loader_variable_reaches_the_pane_as_data_not_code() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({"session_name":"values","windows":[{"panes":[
@@ -4586,7 +4568,7 @@ async fn ndjson_load_emits_completion_events_with_tmux_ids() {
     // A streaming consumer needs to know when a pane or window finishes,
     // and pane-created needs ids to correlate without a second lookup.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({
@@ -4666,7 +4648,7 @@ async fn ndjson_brackets_before_script_with_started_and_completed_events() {
     // what status, and which input it belongs to, matching go's three
     // events instead of an unbracketed, input-less script-output.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.json"),
         serde_json::json!({
@@ -4724,7 +4706,7 @@ async fn panes_without_a_start_directory_use_the_invocation_directory() {
     // With no start_directory anywhere, panes should start in the
     // invocation directory, matching tmuxp.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let base = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let base = fixture::directory().unwrap();
     let document_directory = base.path().join("workspaces");
     let invocation_directory = base.path().join("caller");
     std::fs::create_dir_all(&document_directory).unwrap();
@@ -4788,7 +4770,7 @@ async fn global_options_use_tmuxs_global_session_scope() {
     // global_options must apply through the session's global table
     // (`set-option -g`); the server table refuses most option names.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.yaml"),
         "session_name: globaloptions\nglobal_options:\n  history-limit: 4242\nwindows:\n  - panes:\n      - blank\n",
@@ -4831,7 +4813,7 @@ async fn freeze_never_carries_the_sessions_environment() {
         .set_environment("SSH_AUTH_SOCK", "/tmp/agent.should-not-leak")
         .await
         .unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let socket = guard.socket_path().to_str().unwrap();
     let output = at(
         &["freeze", "-S", socket, "--json", "frozen-env"],
@@ -4858,7 +4840,7 @@ async fn load_accepts_both_options_and_options_after_spellings() {
     // freeze emits window options under options_after, so load must keep
     // accepting both spellings.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.yaml"),
         "session_name: optionspellings\nwindows:\n  - window_name: one\n    options:\n      main-pane-width: 42\n    panes:\n      - blank\n  - window_name: two\n    options_after:\n      main-pane-width: 43\n    panes:\n      - blank\n",
@@ -4898,7 +4880,7 @@ async fn freeze_does_not_carry_the_capturing_terminals_size() {
     // the workspace asked for. Writing it into the frozen document would
     // pin every future reload to that size on any server.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("workspace.yaml"),
         "session_name: sizesource\nwindows:\n  - panes:\n      - blank\n",
@@ -4934,7 +4916,7 @@ async fn freeze_does_not_carry_the_capturing_terminals_size() {
 #[tokio::test]
 async fn a_mid_build_failure_removes_the_session_and_the_rerun_fails_the_same_way() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("fail.yaml"),
         "session_name: rerun\nwindows:\n  - window_name: one\n    panes: [echo A]\n  - window_name: two\n    options:\n      not-a-real-option: 1\n    panes: [echo B]\n  - window_name: three\n    panes: [echo C]\n",
@@ -4991,7 +4973,7 @@ async fn reusing_a_session_without_the_document_s_windows_is_a_mismatch() {
         .unwrap();
     let mut window = session.active_window().await.unwrap().unwrap();
     window.rename("one").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("half.yaml"),
         "session_name: half\nwindows:\n  - window_name: one\n    panes: [echo A]\n  - window_name: two\n    panes: [echo B]\n",
@@ -5043,7 +5025,7 @@ async fn refusals_report_only_shared_machine_codes() {
     ];
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let socket = guard.socket_path().to_str().unwrap().to_owned();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     for (name, body) in [
         (
             "namedlayout.yaml",
@@ -5111,7 +5093,7 @@ async fn refusals_report_only_shared_machine_codes() {
 #[tokio::test]
 async fn a_window_option_under_session_options_lands_on_the_windows() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("pbi.yaml"),
         "session_name: pbi\noptions:\n  base-index: 1\n  pane-base-index: 1\nwindows:\n  - window_name: w\n    panes: [echo A, echo B]\n",
@@ -5146,8 +5128,8 @@ async fn a_window_option_under_session_options_lands_on_the_windows() {
 #[tokio::test]
 async fn a_null_start_directory_is_absent_and_an_absent_one_is_reported() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let elsewhere = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
-    let invocation = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let elsewhere = fixture::directory().unwrap();
+    let invocation = fixture::directory().unwrap();
     std::fs::write(
         elsewhere.path().join("nulldir.yaml"),
         "session_name: nulldir\nstart_directory: ~\nwindows:\n  - panes: [blank]\n",
@@ -5210,7 +5192,7 @@ async fn a_pane_command_waits_for_any_shell_not_only_zsh() {
     use std::os::unix::fs::PermissionsExt;
 
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let shell = directory.path().join("never-prompts");
     std::fs::write(&shell, "#!/bin/sh\nexec sleep 30\n").unwrap();
     std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -5259,7 +5241,7 @@ async fn a_pane_command_waits_for_any_shell_not_only_zsh() {
 #[tokio::test]
 async fn freeze_refuses_a_session_name_load_would_not_accept() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let destination = directory.path().join("frozen.yaml");
     let output = at(
         &[
@@ -5308,7 +5290,7 @@ async fn freeze_refuses_an_existing_dotted_session_the_same_way() {
         return;
     }
 
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let destination = directory.path().join("frozen.yaml");
     let output = at(
         &[
@@ -5335,7 +5317,7 @@ async fn freeze_refuses_an_existing_dotted_session_the_same_way() {
 #[tokio::test]
 async fn a_window_with_no_declared_focus_ends_on_its_last_pane() {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("focus.yaml"),
         "session_name: focused\nwindows:\n  - window_name: silent\n    panes: [blank, blank, blank]\n  - window_name: claimed\n    panes:\n      - blank\n      - shell_command: blank\n        focus: true\n      - blank\n",
@@ -5380,7 +5362,7 @@ async fn the_attach_handoff_carries_the_endpoint_flags() {
     let pane = current_pane(&keeper).await;
     let client = AttachedClient::new(&guard, keeper.id().as_ref());
     wait_for_client(guard.server(), keeper.id().as_ref()).await;
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let trace = directory.path().join("trace");
     let wrapper = directory.path().join("tmux");
     std::fs::write(&wrapper, "#!/bin/sh\nprintf '<%s>' \"$@\" >> \"$WORKSPACE_TMUX_TRACE\"\nprintf '\\n' >> \"$WORKSPACE_TMUX_TRACE\"\nexec \"$WORKSPACE_REAL_TMUX\" \"$@\"\n").unwrap();
@@ -5433,7 +5415,7 @@ async fn the_attach_handoff_carries_the_endpoint_flags() {
 async fn guarded_handoff(replacement: Option<std::ffi::OsString>) -> (Output, bool, bool) {
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
     let _keeper = guard.session("handoff-keeper").await.unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = fixture::directory().unwrap();
     let wrapper = directory.path().join("tmux");
     libtmux::tokio::test::install_executable(
         &wrapper,
@@ -5547,7 +5529,7 @@ async fn cli_load_preserves_literal_hashes_in_names_and_directories() {
     let guard = libtmux::tokio::test::TestServer::new()
         .await
         .expect("fixture server starts");
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("workspace directory");
+    let directory = fixture::directory().expect("workspace directory");
     let start_dir = directory.path().join("dir#S");
     std::fs::create_dir(&start_dir).expect("hash start directory created");
     let canonical_start_dir = start_dir.canonicalize().expect("canonical start directory");

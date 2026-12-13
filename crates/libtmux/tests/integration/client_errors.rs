@@ -1,15 +1,17 @@
 //! External callers can classify failures from either native client.
 
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+#[path = "../support/fixture.rs"]
+mod fixture;
+
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 macro_rules! daemon_endpoints {
     ($client:ident $(.$wait:ident)?) => {{
         use std::os::unix::net::UnixListener;
 
         use libtmux::{$client::Server, ErrorKind};
 
-        let root = "/tmp/libtmux-rs-test";
-        std::fs::create_dir_all(root)?;
-        let directory = tempfile::tempdir_in(root)?;
+        let directory = fixture::directory()?;
         let socket = directory.path().join("s");
         let server = Server::builder().socket_path(&socket).build()?;
         let executable = server.capabilities()$(.$wait)??;

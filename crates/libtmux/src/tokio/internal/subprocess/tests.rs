@@ -591,7 +591,7 @@ async fn cancelled_dispatch_keeps_capacity_until_its_child_is_reaped() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn cancelled_parked_dispatch_keeps_its_slot_until_the_child_is_reaped() {
     let waits = crate::tokio::internal::wait_for::ChannelWaits::new(1);
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").expect("owned witness");
+    let directory = crate::fixture::directory().expect("owned witness");
     let pid_path = directory.path().join("parked-holder.pid");
     let reached = Arc::new(tokio::sync::Notify::new());
     let release = Arc::new(tokio::sync::Notify::new());
@@ -1245,8 +1245,7 @@ async fn check_probe_timeout(cases: &str, expected_probe: u64) {
     use crate::tokio::internal::core::{BuildContext, CoreConfiguration, SocketSelection};
     use crate::tokio::internal::support::versions::{VersionCache, dispatch};
 
-    fs::create_dir_all("/tmp/libtmux-rs-test").unwrap();
-    let directory = tempfile::tempdir_in("/tmp/libtmux-rs-test").unwrap();
+    let directory = crate::fixture::directory().unwrap();
     let executable = directory.path().join("parked-tmux");
     let probe_pid = directory.path().join("probe.pid");
     let script = format!(
