@@ -103,6 +103,18 @@ def test_the_periodic_jobs_run_when_the_plan_says_so(name: str) -> None:
     assert "if: needs.plan.outputs.periodic == 'true'" in section
 
 
+def test_stack_skips_follow_the_plan_that_checks_results() -> None:
+    plan = job_section(CI, "plan")
+    assert "fetch-depth: 2" in plan
+    assert "skip: ${{ steps.plan.outputs.skip }}" in plan
+    for job in ("compat", "api", "python-bridge"):
+        section = job_section(CI, job)
+        assert "needs: plan" in section
+        assert "if: ${{ !contains(fromJSON(needs.plan.outputs.skip), '" + job + "') }}" in section
+    for job in ("verify", "native-clients"):
+        assert "needs.plan.outputs.skip" not in job_section(CI, job)
+
+
 def test_inputs_reach_the_plan_only_through_the_environment() -> None:
     for line in CI.splitlines():
         if "${{ inputs." in line:
