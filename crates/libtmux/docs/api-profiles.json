@@ -630,7 +630,7 @@
     "crates/libtmux-core/src/error.rs": "a392d4075b06be5f6a61dd85a4c14399de5200431dbadaff8b5e00241d125483",
     "crates/libtmux-core/src/formats.rs": "972ac717897ccb0a3bae3cc5f1c4a7c8c8146e2bb124adc40bee826d8e009c33",
     "crates/libtmux-core/src/formats/catalog.rs": "8fcba4450aea53f3e3792403adbb48d7b5d0fdb0bde01b817e44eb39f680e129",
-    "crates/libtmux-core/src/formats/fuzz.rs": "ceff7cf4bf654ae5946195d07245e04c9d900bb5cae887c25c20d7a88d0468c1",
+    "crates/libtmux-core/src/formats/fuzz.rs": "4e142fd9f069a7c8ec183c262df0b7707114f10d3493dc2fb4a42aa8d695a5a8",
     "crates/libtmux-core/src/formats/plan.rs": "5dacc8cf8b7f6e50129143686e78e653d3c1c27cd1f64648f19473858ce0a35f",
     "crates/libtmux-core/src/formats/row.rs": "04e9d97e8e07992f584d38361ca5e84a63759f337d95333125953001245668a4",
     "crates/libtmux-core/src/formats/tests.rs": "b5b576b3d379ef0749f7cec01422b1a4aa7a71908cafce1a888539396ce3404a",
