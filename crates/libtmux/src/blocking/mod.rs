@@ -119,6 +119,8 @@ mod mutations;
 mod server;
 use internal::core::Core;
 mod supervisor;
+mod temporary;
+pub use temporary::TemporaryServer;
 #[cfg(feature = "test-support")]
 pub mod test;
 

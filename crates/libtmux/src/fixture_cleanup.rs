@@ -7,19 +7,6 @@ use std::time::Duration;
 // Yield the CPU while waiting for a child to handle its shutdown signal.
 pub(super) const CLEANUP_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
-pub(super) fn leader_grace(timeout: Duration, ceiling: Option<Duration>) -> Duration {
-    ceiling.map_or(timeout, |cap| timeout.min(cap))
-}
-
-#[test]
-fn the_grace_ceiling_can_only_shorten_the_leader_wait() {
-    let cap = Duration::from_millis(25);
-    let shorter = Duration::from_millis(5);
-    assert_eq!(leader_grace(shorter, Some(cap)), shorter);
-    assert_eq!(leader_grace(Duration::MAX, Some(cap)), cap);
-    assert_eq!(leader_grace(Duration::MAX, None), Duration::MAX);
-}
-
 #[cfg(target_os = "linux")]
 const OWNER_ENV: &str = "LIBTMUX_TEST_SERVER_OWNER";
 

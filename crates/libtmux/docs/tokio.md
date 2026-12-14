@@ -104,6 +104,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 Run `cargo run -- /path/to/socket` with an endpoint you already use.
 
+To own the daemon for the life of your program, use
+`let guard = Server::temporary_in(root).await?;` with an existing directory.
+Borrow `guard.server()` for commands. Call `guard.shutdown().await?` to
+stop the daemon and remove its socket. The
+[blocking example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#start-a-private-server)
+shows which files the guard owns.
+
 ### Create a session
 
 Save this service as `src/main.rs` and pass the same socket. It lists the

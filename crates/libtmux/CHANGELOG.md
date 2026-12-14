@@ -18,6 +18,9 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
+- `Server::temporary_in` starts a private tmux daemon in a directory
+  you choose. Both clients can run several sessions and stop the daemon
+  even if its socket disappears. (#416)
 - `Pane::wait_for_exit` reports a retained pane's exit status or signal.
   Both clients distinguish a timeout from a pane that disappeared. (#393)
 - `blocking::control::PaneOutput::next_chunk_timeout` waits up to the
@@ -77,6 +80,10 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
+- Closing a control client preserves files left beside its socket link.
+  (#416)
+- `TestServer` keeps the startup error in `Error::source` when rollback
+  also fails. (#416)
 - On Linux, test servers skip processes older than the test binary
   during cleanup. This reduces shutdown time on busy hosts. (#415)
 - `TestServer` removes its directory when the last pane stream releases

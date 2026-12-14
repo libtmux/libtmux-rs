@@ -308,7 +308,6 @@ dependencies = [
  "libtmux-core",
  "rustix",
  "serde",
- "tempfile",
  "thiserror",
  "tokio",
 ]

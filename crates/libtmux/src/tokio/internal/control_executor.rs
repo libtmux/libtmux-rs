@@ -109,6 +109,10 @@ impl Executor for ControlModeExecutor {
         })
     }
 
+    fn close_admission(&self) {
+        self.ordinary.close_admission();
+    }
+
     fn shutdown(&self) -> ShutdownFuture {
         // The borrowed connection keeps its event owner's lifetime.
         self.ordinary.shutdown()

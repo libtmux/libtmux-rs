@@ -147,7 +147,7 @@ fn never_observe_fallback_cleans_an_exited_leaders_group() {
         .tmux_executable(&executable)
         .lifecycle_timeout(Duration::from_secs(5))
         .start_with_leader_observer(
-            |_| LeaderObservation::Unavailable,
+            |_| LeaderObservation::Running,
             Some(Duration::from_millis(50)),
         )
         .expect_err("exited fallback leader is rejected");
@@ -220,7 +220,7 @@ fn unavailable_observer_caps_oversized_grace_before_group_cleanup() {
         let mut lifecycle = Lifecycle::new_with_leader_observer(
             child,
             files,
-            |_| LeaderObservation::Unavailable,
+            |_| LeaderObservation::Running,
             Some(Duration::from_millis(25)),
         );
 
@@ -307,7 +307,7 @@ fn socket_limit_reserves_tmux_c_string_terminator() {
 
     let error = super::Server::at(full_sun_path).expect_err("no room for NUL");
     assert_eq!(
-        super::TestServerError::configuration(&error).kind(),
+        crate::TemporaryServerError::configuration(&error).kind(),
         TestServerErrorKind::SocketPathTooLong
     );
     assert!(super::Server::at(tmux_max).is_ok());
@@ -621,7 +621,7 @@ fn abandoned_socket_probe_distinguishes_live_and_stale_paths() {
     use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, bind, socket_with};
 
     let (root, socket, _listener) = reaper_listener_fixture();
-    assert!(!super::abandoned_socket_closed(&socket));
+    assert!(!crate::owned_socket::socket_closed(&socket));
 
     // A forked child can retain a listener until exec, so the stale fixture
     // must never listen.
@@ -635,7 +635,7 @@ fn abandoned_socket_probe_distinguishes_live_and_stale_paths() {
     .unwrap();
     bind(&bound, &SocketAddrUnix::new(&stale).unwrap()).unwrap();
     drop(bound);
-    assert!(super::abandoned_socket_closed(&stale));
+    assert!(crate::owned_socket::socket_closed(&stale));
 }
 
 #[test]

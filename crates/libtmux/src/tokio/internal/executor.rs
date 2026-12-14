@@ -226,6 +226,13 @@ pub(in crate::tokio) trait Executor: Send + Sync + 'static {
         None
     }
 
+    /// Reject new work without waiting for running clients to exit.
+    #[cfg(not(test))]
+    fn close_admission(&self);
+
+    #[cfg(test)]
+    fn close_admission(&self) {}
+
     fn shutdown(&self) -> ShutdownFuture;
 
     #[cfg(feature = "control-mode")]

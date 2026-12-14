@@ -1,20 +1,15 @@
 use std::ffi::OsString;
 use std::fs::File;
 use std::io;
-use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, PermissionsExt as _};
-use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use super::process::LaunchContext;
 use crate::control_executable::Executable;
-
+use crate::owned_socket::ControlLink;
 use crate::tokio::Error;
 
 pub(in crate::tokio) struct PinnedSocket {
-    directory: tempfile::TempDir,
-    // Drop the carrier before the fixture can remove its parent.
-    #[cfg(feature = "test-support")]
-    _fixture: Option<std::sync::Arc<crate::fixture_file::Directory>>,
+    link: Box<ControlLink>,
 }
 
 pub(in crate::tokio) struct PinnedExecutable {
@@ -35,7 +30,7 @@ impl PinnedExecutable {
 
 impl PinnedSocket {
     pub(in crate::tokio) fn pin_executable(
-        &self,
+        &mut self,
         launch: &LaunchContext,
     ) -> Result<PinnedExecutable, Error> {
         let path = launch
@@ -53,21 +48,10 @@ impl PinnedSocket {
             });
         }
         let wrapper = (kind == Executable::Script).then_some(path);
-        let copy = self.directory.path().join("client");
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            let mut output = std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o500)
-                .open(&copy)
-                .map_err(Error::control_mode)?;
-            io::copy(&mut source, &mut output).map_err(Error::control_mode)?;
-            output.sync_all().map_err(Error::control_mode)?;
-            output
-                .set_permissions(std::fs::Permissions::from_mode(0o500))
-                .map_err(Error::control_mode)?;
-        }
+        let copy = self
+            .link
+            .copy_client(&mut source)
+            .map_err(Error::control_mode)?;
         Ok(PinnedExecutable {
             path: copy.into_os_string(),
             wrapper,
@@ -75,61 +59,15 @@ impl PinnedSocket {
         })
     }
     pub(in crate::tokio) fn new(socket: &Path) -> Result<Self, Error> {
-        let socket = socket.canonicalize().map_err(Error::control_mode)?;
-        let parent = socket
-            .parent()
-            .ok_or_else(|| Error::control_mode(io::Error::other("control socket has no parent")))?;
-        #[cfg(feature = "test-support")]
-        let fixture = crate::fixture_file::Directory::for_carrier(parent);
-        let metadata = std::fs::symlink_metadata(&socket).map_err(Error::control_mode)?;
-        if !metadata.file_type().is_socket() {
-            return Err(Error::control_mode(io::Error::other(
-                "control endpoint is not a Unix socket",
-            )));
-        }
-        // A valid original path may leave no room for a peer carrier. Try
-        // shorter ancestors, requiring a usable address and the same inode.
-        let mut failure = None;
-        for parent in parent.ancestors() {
-            let directory = match tempfile::Builder::new()
-                .prefix(".lt-")
-                .permissions(std::fs::Permissions::from_mode(0o700))
-                .tempdir_in(parent)
-            {
-                Ok(directory) => directory,
-                Err(error) => {
-                    failure = Some(error);
-                    continue;
-                }
-            };
-            let link = directory.path().join("s");
-            if let Err(error) =
-                SocketAddr::from_pathname(&link).and_then(|_| std::fs::hard_link(&socket, &link))
-            {
-                failure = Some(error);
-                continue;
-            }
-            let linked = std::fs::symlink_metadata(&link).map_err(Error::control_mode)?;
-            if !linked.file_type().is_socket()
-                || (metadata.dev(), metadata.ino()) != (linked.dev(), linked.ino())
-            {
-                return Err(Error::control_mode(io::Error::other(
-                    "control socket changed while pinning",
-                )));
-            }
-            return Ok(Self {
-                directory,
-                #[cfg(feature = "test-support")]
-                _fixture: fixture,
-            });
-        }
-        Err(Error::control_mode(failure.unwrap_or_else(|| {
-            io::Error::other("no usable private control socket path")
-        })))
+        ControlLink::new(socket)
+            .map(|link| Self {
+                link: Box::new(link),
+            })
+            .map_err(Error::control_mode)
     }
 
     pub(in crate::tokio) fn arguments(&self, global: &[OsString]) -> Vec<OsString> {
-        let pin = self.directory.path().join("s").into_os_string();
+        let pin = self.link.socket().into_os_string();
         // Keep launch flags, replacing the one captured endpoint selector.
         let mut selected = Vec::with_capacity(global.len() + 2);
         let mut replaced = false;
@@ -197,12 +135,11 @@ mod tests {
         use crate::tokio::{Command, ControlClientLimits, ControlModeErrorKind, Error};
         use libtmux_core::{CreationNonce, control::ControlProbe};
 
-        let carrier = PinnedSocket {
-            directory: tempfile::tempdir().unwrap(),
-            #[cfg(feature = "test-support")]
-            _fixture: None,
-        };
-        let launch = LaunchContext::new("/bin/true").with_current_dir(carrier.directory.path());
+        let directory = crate::fixture::directory().unwrap();
+        let socket = directory.path().join("s");
+        let _listener = UnixListener::bind(&socket).unwrap();
+        let mut carrier = PinnedSocket::new(&socket).unwrap();
+        let launch = LaunchContext::new("/bin/true").with_current_dir(directory.path());
         let executable = carrier.pin_executable(&launch).unwrap();
         let request_id = RequestId::new(1);
         let request = CommandRequest::with_global_argv(request_id, &[], Command::new("attach"));
@@ -248,11 +185,11 @@ mod tests {
     }
 
     fn arguments(global: &[&str]) -> (Vec<OsString>, OsString) {
-        let directory = tempfile::tempdir().expect("temporary directory");
+        let directory = crate::fixture::directory().expect("temporary directory");
         let socket = directory.path().join("server.sock");
         let _listener = UnixListener::bind(&socket).expect("socket inode");
         let pinned = PinnedSocket::new(&socket).expect("socket pins");
-        let pin = pinned.directory.path().join("s").into_os_string();
+        let pin = pinned.link.socket().into_os_string();
         let global: Vec<OsString> = global.iter().map(OsString::from).collect();
         (pinned.arguments(&global), pin)
     }

@@ -20,9 +20,12 @@ use libtmux::tokio::{Command, CommandChain, Server};
 fn recording_tmux(directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let executable = directory.join("recording-client");
     let log = directory.join("recording-client.log");
+    let escaped_log = format!("'{}'", log.to_string_lossy().replace('\'', "'\\''"));
     libtmux::tokio::test::install_executable(
         &executable,
-        "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$0.log\"\nexec \"${LIBTMUX_TEST_TMUX:-tmux}\" \"$@\"\n",
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> {escaped_log}\nexec \"${{LIBTMUX_TEST_TMUX:-tmux}}\" \"$@\"\n"
+        ),
     )
     .expect("install the recording client");
     fs::write(&log, "").expect("initialize the process log");

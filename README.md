@@ -94,8 +94,8 @@ It prints one session name per line and leaves the daemon and sessions running.
 
 ### Choose a client
 
-- [Blocking guide](crates/libtmux/docs/blocking.md) for scoped sessions and
-  interactive CLI tests.
+- [Blocking guide](crates/libtmux/docs/blocking.md) to start a private server, scope
+  a session or test an interactive CLI.
 - [Tokio guide](crates/libtmux/docs/tokio.md#quick-start) for an async project
   and a scoped service.
 - [Use both clients](#use-both-clients) to pass a pane key between them.
@@ -209,25 +209,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         r#"BEGIN { print ARGV[1]; ARGV[1] = ""; fflush() } {}"#,
         message,
     ]);
-    let server = Server::builder().config_file("/dev/null").build()?;
-    let name = format!("libtmux-argv-{}", std::process::id());
-    let seen = server.with_session(NewSession::new(name).program(program), |session| {
-        let pane = session.panes()?.pop().ok_or("session has no pane")?;
-        Ok::<_, Box<dyn std::error::Error>>(
-            pane.wait_until(Duration::from_secs(5), |lines| {
-                lines.iter().any(|line| line.as_bytes() == message.as_bytes())
-            })?,
-        )
+    let root = std::env::var_os("TMUX_TMPDIR").ok_or("set TMUX_TMPDIR")?;
+    let guard = Server::temporary_in(root)?;
+    let server = guard.server();
+    let created = server.new_session(NewSession::new("build").program(program))?;
+    let pane = server.pane_by_key(created.pane())?.ok_or("pane exited")?;
+    let seen = pane.wait_until(Duration::from_secs(5), |lines| {
+        lines.iter().any(|line| line.as_bytes() == message.as_bytes())
     })?;
-    server.shutdown()?;
+    guard.shutdown()?;
     assert_eq!(seen, PaneWait::Arrived);
     Ok(())
 }
 ```
 
-Choose an absolute socket path in a fresh private directory. Run
-`LIBTMUX_SOCKET_PATH="$socket" cargo run`. Remove the socket and directory
-afterward. [Private socket setup and cleanup](crates/libtmux/docs/blocking.md#create-and-clean-a-session)
+Run the example in a short directory you own. The
+[temporary server](crates/libtmux/docs/blocking.md#start-a-private-server)
+uses its own subdirectory and removes it on shutdown.
+
+```console
+$ mkdir -p /tmp/libtmux-rs-dev
+$ TMUX_TMPDIR=/tmp/libtmux-rs-dev cargo run
+```
 
 Use `.program(program)` on `NewSession`, `NewWindow` and `SplitPane` in either
 client. Plans accept it on `NewSession`, `NewWindow` and `SplitWindow`.

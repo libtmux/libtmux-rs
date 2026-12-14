@@ -12,6 +12,17 @@ use libtmux_core::{DispatchLimits, OutputLimits};
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 use crate::Error;
 
+// tmux reserves one byte of sun_path for the terminating NUL.
+pub(crate) fn check_socket_path(
+    socket: &std::path::Path,
+) -> Result<(), crate::ServerConfigurationErrorKind> {
+    std::os::unix::net::SocketAddr::from_pathname(socket)
+        .map(|_| ())
+        .map_err(|_| crate::ServerConfigurationErrorKind::SocketPathTooLong {
+            bytes: socket.as_os_str().len(),
+        })
+}
+
 /// Socket, executable and budgets for one tmux server, before choosing a client.
 ///
 /// A mixed application configures the server once and builds a

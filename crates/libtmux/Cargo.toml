@@ -56,11 +56,11 @@ include = [
 default = ["blocking", "query"]
 # The native blocking client: `libtmux::Server` and `libtmux::blocking`. Its
 # normal dependency graph holds no Tokio.
-blocking = ["dep:getrandom", "dep:rustix", "dep:thiserror", "rustix/event", "rustix/fs"]
+blocking = ["dep:getrandom", "dep:rustix", "dep:thiserror", "rustix/event"]
 # The native Tokio client, `libtmux::tokio`. Additive: the root `Server` keeps
 # its blocking meaning, and is absent when `blocking` is off.
 tokio = ["dep:futures-core", "dep:getrandom", "dep:rustix", "dep:thiserror", "dep:tokio"]
-control-mode = ["dep:tempfile"]
+control-mode = []
 # The derive writes `impl Filterable`, which does not exist without `query`.
 derive = ["libtmux-core/derive", "query"]
 # Recording tmux work before doing it. No new dependencies: it is opt-in
@@ -71,7 +71,7 @@ query = ["libtmux-core/query"]
 # generation part of the ordinary serialization feature.
 schema = ["dep:schemars", "dep:serde_json", "libtmux-core/schema", "serde"]
 serde = ["dep:serde", "libtmux-core/serde"]
-test-support = ["dep:tempfile", "rustix?/fs", "rustix?/net"]
+test-support = []
 tracing = ["dep:tracing"]
 # Exposes internal parsers to a fuzzer. Not a supported API, not in
 # `full`, and nothing but `fuzz/` turns it on.
@@ -85,11 +85,10 @@ full = ["blocking", "tokio", "control-mode", "derive", "plan", "query", "schema"
 futures-core = { version = "0.3", optional = true }
 getrandom = { version = "0.3", optional = true }
 libtmux-core.workspace = true
-rustix = { version = "1.1.4", optional = true, features = ["process"] }
+rustix = { version = "1.1.4", optional = true, features = ["fs", "net", "process"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
-tempfile = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 # Every Tokio feature the client needs is named here. A `tokio?/feature`
 # forward in another feature would put Tokio in a blocking caller's lockfile.

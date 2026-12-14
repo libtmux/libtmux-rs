@@ -268,14 +268,17 @@ impl PersistentClients {
         })
     }
 
-    pub(in crate::tokio) async fn shutdown(&self) {
+    pub(in crate::tokio) fn close_admission(&self) {
         {
             let mut lifecycle = lock_persistent(&self.shared);
             lifecycle.accepting = false;
             self.shared.stopped.send_replace(true);
         }
         self.admission.close();
+    }
 
+    pub(in crate::tokio) async fn shutdown(&self) {
+        self.close_admission();
         loop {
             let notified = self.shared.empty.notified();
             if lock_persistent(&self.shared).active == 0 {

@@ -75,10 +75,14 @@ mod fixture;
 
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 mod config;
-#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
-mod fixture_file;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+mod owned_socket;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+mod temporary_error;
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 pub use config::ServerConfig;
+#[cfg(any(feature = "blocking", feature = "tokio"))]
+pub use temporary_error::{TemporaryServerError, TemporaryServerErrorKind};
 #[cfg(all(feature = "control-mode", any(feature = "blocking", feature = "tokio")))]
 mod control_executable;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]

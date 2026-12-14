@@ -345,6 +345,8 @@ mod window;
 #[doc(hidden)]
 pub use libtmux_core::layout::__fuzz_layout;
 
+mod temporary;
+pub use temporary::TemporaryServer;
 #[cfg(feature = "test-support")]
 pub mod test;
 

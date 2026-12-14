@@ -578,8 +578,7 @@ impl Core {
         self.dispatch_checked(request, true).await
     }
 
-    #[cfg(feature = "test-support")]
-    pub(in crate::tokio) async fn fixture_pid(&self) -> Result<CommandResult, Error> {
+    pub(in crate::tokio) async fn daemon_pid(&self) -> Result<CommandResult, Error> {
         let request = CommandRequest::with_global_argv(
             self.next_request_id(),
             &self.driver.configuration.global_argv,
@@ -663,7 +662,7 @@ impl Core {
             let launch = self.driver.configuration.launch.clone();
             let socket = self.driver.configuration.identity.socket_path().to_owned();
             let reservation = tokio::task::spawn_blocking(move || {
-                let carrier = super::control_socket::PinnedSocket::new(&socket)?;
+                let mut carrier = super::control_socket::PinnedSocket::new(&socket)?;
                 let executable = carrier.pin_executable(&launch)?;
                 Ok::<_, Error>(reservation.with_pins(carrier, executable))
             })
@@ -815,6 +814,12 @@ impl Core {
                 })
             })
             .transpose()
+    }
+
+    pub(in crate::tokio) fn close_admission(&self) {
+        self.driver.executor.close_admission();
+        #[cfg(feature = "control-mode")]
+        self.driver.persistent_clients.close_admission();
     }
 
     pub(in crate::tokio) async fn shutdown(&self) -> Result<(), Error> {

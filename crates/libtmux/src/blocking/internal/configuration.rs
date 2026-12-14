@@ -5,7 +5,6 @@
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -220,14 +219,7 @@ impl CoreConfiguration {
         let endpoint = resolve_server_endpoint(explicit_path, socket_name, inputs)
             .map_err(|error| map_identity_error(&error))?;
         let identity = endpoint.identity;
-        // tmux copies the resolved pathname, including its NUL, into sun_path.
-        // Empty paths and embedded NULs were rejected during resolution.
-        let socket = identity.socket_path();
-        if SocketAddr::from_pathname(socket).is_err() {
-            return Err(ServerConfigurationErrorKind::SocketPathTooLong {
-                bytes: socket.as_os_str().len(),
-            });
-        }
+        crate::config::check_socket_path(identity.socket_path())?;
         // With nothing chosen, tmux gets neither `-S` nor `-L` and picks the
         // server itself: the one `TMUX` names, else its default socket.
         let (socket_name, mut global_argv, inherited, left_to_tmux, socket_root) =
@@ -313,10 +305,16 @@ impl CoreConfiguration {
         DEFAULT_TIMEOUT
     }
 
-    #[cfg(feature = "test-support")]
-    pub(in crate::blocking) fn prevent_server_start(mut self) -> Self {
-        self.global_argv.insert(0, OsString::from("-N"));
-        self.launch = self.launch.with_environment("TERM", "xterm-256color");
+    pub(in crate::blocking) fn live_only(mut self) -> Self {
+        if self.global_argv.first().is_none_or(|arg| arg != "-N") {
+            self.global_argv.insert(0, OsString::from("-N"));
+        }
+        self
+    }
+
+    pub(in crate::blocking) fn prevent_server_start(self) -> Self {
+        let mut config = self.live_only();
+        config.launch = config.launch.with_environment("TERM", "xterm-256color");
         for name in [
             "TMUX",
             "TMUX_PANE",
@@ -324,10 +322,13 @@ impl CoreConfiguration {
             "LIBTMUX_SOCKET_PATH",
             "LIBTMUX_SOCKET_NAME",
         ] {
-            self.launch = self.launch.with_environment_removed(name);
+            config.launch = config.launch.with_environment_removed(name);
         }
-        self.synchronous_reap_on_supervisor_drop = true;
-        self
+        #[cfg(feature = "test-support")]
+        {
+            config.synchronous_reap_on_supervisor_drop = true;
+        }
+        config
     }
 
     pub(in crate::blocking) fn identity(&self) -> &ServerIdentity {
