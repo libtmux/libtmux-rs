@@ -30,6 +30,8 @@ which a published crate cannot link by a relative path.
 - `tmux-workspace search` checks each command in a pane list or mapping.
   `pane:^make$` matches a `make` command and skips directory names and
   mapping keys. The guide covers both CLI and library syntax. (#372)
+- The workspace README links to the current Rust API pages for
+  `Workspace`, `WorkspaceBuilder`, their methods and `freeze`. (#423)
 
 ## 0.2.0 - 2026-12-06
 
