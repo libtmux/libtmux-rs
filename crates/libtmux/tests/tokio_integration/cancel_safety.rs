@@ -58,6 +58,7 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     ("src/tokio/session.rs", "Session", "with_window"),
     ("src/tokio/session/settings.rs", "Session", "set_hooks"),
     ("src/tokio/temporary.rs", "Server", "temporary_in"),
+    ("src/tokio/temporary.rs", "Server", "with_temporary"),
     ("src/tokio/temporary.rs", "TemporaryServer", "shutdown"),
     ("src/tokio/test.rs", "TestServer", "shutdown"),
     ("src/tokio/test.rs", "TestServerBuilder", "start"),
