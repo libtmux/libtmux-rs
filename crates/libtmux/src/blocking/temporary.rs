@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 use crate::blocking::{Server, ServerBuilder};
 use crate::owned_socket::{CONFIG_NAME, SOCKET_NAME, SocketFiles};
-use crate::{TemporaryServerError, TemporaryServerErrorKind};
+use crate::{ScopeError, TemporaryServerError, TemporaryServerErrorKind};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, getpgid, kill_process, kill_process_group};
 
@@ -97,6 +97,64 @@ impl fmt::Debug for TemporaryServer {
 }
 
 impl Server {
+    /// Start a private tmux server under `TMUX_TMPDIR`, or the system temporary
+    /// directory when the variable is unset or empty.
+    ///
+    /// The daemon starts empty and ignores the user's tmux configuration.
+    /// Use [`Self::temporary_in`] to choose a shorter root.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::blocking::Server;
+    ///
+    /// let guard = Server::temporary()?;
+    /// let session = guard.server().new_session("work")?;
+    /// println!("{}", session.session());
+    /// guard.shutdown()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TemporaryServerError`] if setup, startup or readiness fails.
+    pub fn temporary() -> Result<TemporaryServer, TemporaryServerError> {
+        let root = std::env::var_os("TMUX_TMPDIR")
+            .filter(|value| !value.is_empty())
+            .map_or_else(std::env::temp_dir, PathBuf::from);
+        Self::temporary_in(root)
+    }
+
+    /// Run an operation on a private server and wait for it to shut down.
+    ///
+    /// The server starts empty. The operation may use any number of sessions.
+    /// If the operation panics, the guard attempts cleanup during unwinding.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::blocking::Server;
+    ///
+    /// let receipt = Server::with_temporary(|server| {
+    ///     server.new_session("work")
+    /// })?;
+    /// println!("Closed session {}", receipt.session());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`ScopeError`] preserves the operation result if cleanup fails. Use
+    /// [`TemporaryServerError::retained_directory`] to locate leftover files.
+    ///
+    pub fn with_temporary<T, E>(
+        operation: impl FnOnce(&Server) -> Result<T, E>,
+    ) -> Result<T, ScopeError<T, E, TemporaryServerError>> {
+        let guard = Self::temporary().map_err(ScopeError::Creation)?;
+        let result = operation(guard.server());
+        ScopeError::after_cleanup(result, guard.shutdown())
+    }
+
     /// Start a private tmux daemon in a new directory under an existing `root`.
     ///
     /// The daemon uses `tmux` from `PATH` and skips the user's tmux configuration.
@@ -283,7 +341,8 @@ impl OwnedFiles {
             error.after_cleanup(Err(TemporaryServerError::at(
                 TemporaryServerErrorKind::CleanupFailed,
                 "files remain",
-            )))
+            )
+            .retained_at(&self.socket_path)))
         }
     }
 
@@ -357,12 +416,14 @@ impl Lifecycle {
                     TemporaryServerErrorKind::ShutdownFailed,
                     self.failure()
                         .unwrap_or_else(|| "daemon did not exit".to_owned()),
-                ))
+                )
+                .retained_at(&self.files.socket_path))
             }
             CleanupOutcome::FilesystemFailed => Err(TemporaryServerError::at(
                 TemporaryServerErrorKind::CleanupFailed,
                 "files remain",
-            )),
+            )
+            .retained_at(&self.files.socket_path)),
         }
     }
 

@@ -30,6 +30,14 @@ Five crates are published from this release, down from seven:
 `libtmux-macros`, `libtmux-core`, `libtmux`, `tmux-workspace` and `tmux-mcp`.
 The native blocking and Tokio clients are modules of `libtmux`.
 
+### Added
+
+- `Server::temporary` and `Server::with_temporary` start a private daemon
+  under `TMUX_TMPDIR` or the system temporary directory and stop it on
+  return, panic or cancellation. `ScopeError` now carries a lifecycle error
+  type and `TemporaryServerError::retained_directory` exposes leftover paths
+  to callers while omitting them from error logs. (#417)
+
 ### Changed
 
 - **Breaking.** Both clients accept buffer names as bytes in `set_buffer`,

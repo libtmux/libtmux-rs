@@ -65,6 +65,27 @@
       ]
     },
     {
+      "id": "closure-server-with-temporary",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>"
+      ],
+      "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/temporary.rs",
+          "contains": "pub fn with_temporary"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/temporary.rs",
+          "contains": "pub async fn with_temporary"
+        }
+      ]
+    },
+    {
       "id": "closure-session-with-window",
       "kind": "closure-adapter",
       "blocking": [

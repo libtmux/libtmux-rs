@@ -428,3 +428,94 @@ fn cancelling_a_queued_start_does_no_filesystem_work() -> Result<(), Box<dyn std
     assert!(fs::read_dir(&root)?.next().is_none());
     Ok(())
 }
+
+macro_rules! scoped_server {
+    ($client:ident $(.$wait:ident, $asynchronous:ident)?) => {{
+        use libtmux::$client::Server;
+        let root = std::env::var_os("TMUX_TMPDIR").ok_or("missing test sandbox")?;
+        let root = Path::new(&root).canonicalize()?;
+        let (directory, pid) = Server::with_temporary($($asynchronous)? |server| {
+            let directory = check_directory(&root, server.socket_path())?;
+            server.new_session("private")$(.$wait)??;
+            let pid = server.cmd(pid_command())$(.$wait)??.stdout().to_vec();
+            Ok::<_, Box<dyn std::error::Error>>((directory, pid))
+        })$(.$wait)??;
+        assert_stopped(&directory, &pid)?;
+
+        let result = Server::with_temporary($($asynchronous)? |server| {
+            let path = server.socket_path().with_file_name("note");
+            fs::write(&path, "caller").unwrap();
+            Err::<(), _>(path)
+        })$(.$wait)?;
+        let Err(ScopeError::OperationAndCleanup { operation: note, cleanup }) = result else {
+            panic!("expected both failures, got {result:?}");
+        };
+        assert_eq!(cleanup.kind(), TemporaryServerErrorKind::CleanupFailed);
+        assert_eq!(cleanup.retained_directory(), note.parent());
+        let directory = note.parent().unwrap();
+        assert!(!format!("{cleanup:?} {cleanup}").contains(&*directory.to_string_lossy()));
+        assert_eq!(fs::read(&note)?, b"caller");
+        fs::remove_file(&note)?;
+        fs::remove_dir(directory)?;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_scoped_server() -> Result<(), Box<dyn std::error::Error>> {
+    scoped_server!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_scoped_server() -> Result<(), Box<dyn std::error::Error>> {
+    scoped_server!(tokio.await, async);
+    Ok(())
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn scoped_panic_stops_only_the_private_server() -> Result<(), Box<dyn std::error::Error>> {
+    use libtmux::Server;
+    let borrowed = Server::temporary()?;
+    borrowed.server().new_session("live")?;
+    let (send, receive) = std::sync::mpsc::channel();
+    let panic = std::panic::catch_unwind(|| {
+        Server::with_temporary(|server| -> Result<(), Box<dyn std::error::Error>> {
+            server.new_session("live")?;
+            let pid = server.cmd(pid_command())?.stdout().to_vec();
+            send.send((server.socket_path().to_owned(), pid))?;
+            panic!("stop the private body");
+        })
+    });
+    assert!(panic.is_err());
+    let (path, pid) = receive.try_recv()?;
+    assert_stopped(path.parent().ok_or("missing directory")?, &pid)?;
+    assert_eq!(borrowed.server().sessions()?.len(), 1);
+    borrowed.shutdown()?;
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn scoped_cancellation_stops_only_the_private_server()
+-> Result<(), Box<dyn std::error::Error>> {
+    use libtmux::tokio::Server;
+    let borrowed = Server::temporary().await?;
+    borrowed.server().new_session("live").await?;
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let task = tokio::spawn(Server::with_temporary(async move |server| {
+        server.new_session("live").await?;
+        let pid = server.cmd(pid_command()).await?.stdout().to_vec();
+        send.send((server.socket_path().to_owned(), pid)).unwrap();
+        std::future::pending::<Result<(), libtmux::Error>>().await
+    }));
+    let (path, pid) = tokio::time::timeout(std::time::Duration::from_secs(10), receive).await??;
+    task.abort();
+    assert!(task.await.unwrap_err().is_cancelled());
+    assert_stopped(path.parent().ok_or("missing directory")?, &pid)?;
+    assert_eq!(borrowed.server().sessions().await?.len(), 1);
+    borrowed.shutdown().await?;
+    Ok(())
+}

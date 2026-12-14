@@ -4,22 +4,17 @@ use super::Error;
 
 /// A scoped resource's creation, operation, or cleanup failure.
 ///
-/// Returned by `Server::with_session`,
-/// `Session::with_window`, and `Window::with_pane`. The
-/// operation error keeps its original type and value, with no `From<Error>`
-/// requirement. Cleanup failures retain [`Error::AfterEffect`] because
-/// creation succeeded; an operation error alone makes no replay guarantee.
+/// Session, window and pane scopes use [`Error`] for creation and cleanup.
+/// Their cleanup failures carry [`Error::AfterEffect`] because creation succeeded.
+/// A private server scope uses its own lifecycle error for `C`. The operation
+/// can return any error `E`, including one with no conversion from `C`.
 /// [`Self::Cleanup`] retains the operation's own result too: it already
 /// computed `T` when cleanup failed, and matching the variant is the only way
 /// to reach it, since the outer `Result` is `Err` either way.
 ///
-/// `Debug`, `Display`, and [`std::error::Error`] are implemented for every
-/// `T` and `E`, but each only shows a value when its type supports it:
-/// `Debug` needs `T: Debug` and `E: Debug`, `Display` needs `E: Display`, and
-/// `Error` needs both, since it requires them as supertraits. A caller whose
-/// types have neither still gets a working scope: both values remain
-/// reachable by matching the variant, and creation and cleanup failures
-/// format and chain regardless.
+/// Match the variants without trait bounds. Formatting needs the corresponding
+/// traits on the values shown. Only creation and cleanup failures appear
+/// in the error chain.
 ///
 /// [`std::error::Error::source`] exposes the cleanup error in
 /// [`Self::Cleanup`] and [`Self::OperationAndCleanup`], and the creation
@@ -49,11 +44,11 @@ use super::Error;
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[non_exhaustive]
-pub enum ScopeError<T, E> {
+pub enum ScopeError<T, E, C = Error> {
     /// The resource could not be created; the operation did not run.
     Creation(
         /// The error returned while creating the scoped resource.
-        Error,
+        C,
     ),
     /// The operation failed and cleanup succeeded.
     Operation(
@@ -65,19 +60,33 @@ pub enum ScopeError<T, E> {
         /// The operation's own result, since the caller cannot reach it any
         /// other way once cleanup fails.
         value: T,
-        /// The cleanup error, marked as [`Error::AfterEffect`].
-        cleanup: Error,
+        /// The cleanup error.
+        cleanup: C,
     },
     /// The operation and cleanup both failed.
     OperationAndCleanup {
         /// The caller's original operation error.
         operation: E,
-        /// The cleanup error, marked as [`Error::AfterEffect`].
-        cleanup: Error,
+        /// The cleanup error.
+        cleanup: C,
     },
 }
 
-impl<T, E> ScopeError<T, E> {
+impl<T, E, C> ScopeError<T, E, C> {
+    /// Combine a completed operation with the result of releasing its resource.
+    ///
+    /// # Errors
+    ///
+    /// Preserves the operation result if cleanup fails and both errors if
+    /// the operation also failed.
+    pub fn after_cleanup(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self> {
+        match (outcome, cleanup) {
+            (outcome, Ok(())) => outcome.map_err(Self::Operation),
+            (Ok(value), Err(cleanup)) => Err(Self::Cleanup { value, cleanup }),
+            (Err(operation), Err(cleanup)) => Err(Self::OperationAndCleanup { operation, cleanup }),
+        }
+    }
+
     /// Take the operation's own error, when the operation is what failed.
     ///
     /// `None` for a creation failure, where the operation never ran, and for
@@ -124,7 +133,7 @@ impl<T, E> ScopeError<T, E> {
     /// assert!(failed.tmux_error().is_none());
     /// ```
     #[must_use]
-    pub const fn tmux_error(&self) -> Option<&Error> {
+    pub const fn tmux_error(&self) -> Option<&C> {
         match self {
             Self::Creation(error)
             | Self::Cleanup { cleanup: error, .. }
@@ -134,7 +143,7 @@ impl<T, E> ScopeError<T, E> {
     }
 }
 
-impl<T: fmt::Debug, E: fmt::Debug> fmt::Debug for ScopeError<T, E> {
+impl<T: fmt::Debug, E: fmt::Debug, C: fmt::Debug> fmt::Debug for ScopeError<T, E, C> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Creation(error) => formatter.debug_tuple("Creation").field(error).finish(),
@@ -153,7 +162,7 @@ impl<T: fmt::Debug, E: fmt::Debug> fmt::Debug for ScopeError<T, E> {
     }
 }
 
-impl<T, E: fmt::Display> fmt::Display for ScopeError<T, E> {
+impl<T, E: fmt::Display, C: fmt::Display> fmt::Display for ScopeError<T, E, C> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Creation(error) => write!(formatter, "scoped resource creation failed: {error}"),
@@ -169,7 +178,9 @@ impl<T, E: fmt::Display> fmt::Display for ScopeError<T, E> {
     }
 }
 
-impl<T: fmt::Debug, E: fmt::Debug + fmt::Display> std::error::Error for ScopeError<T, E> {
+impl<T: fmt::Debug, E: fmt::Debug + fmt::Display, C: std::error::Error + 'static> std::error::Error
+    for ScopeError<T, E, C>
+{
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Creation(error) => Some(error),

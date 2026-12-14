@@ -234,6 +234,7 @@
         "split_window",
         "split_window_with",
         "start",
+        "temporary",
         "temporary_in",
         "tmux_executable",
         "typed_global_option",
@@ -255,7 +256,8 @@
         "with_channel_lock",
         "with_executable",
         "with_routed_control",
-        "with_session"
+        "with_session",
+        "with_temporary"
       ],
       "ServerBuilder": [
         "build",
@@ -717,6 +719,7 @@
         "split_pane",
         "split_window",
         "start",
+        "temporary",
         "temporary_in",
         "tmux_executable",
         "typed_global_option",
@@ -736,7 +739,8 @@
         "windows",
         "with_channel_lock",
         "with_routed_control",
-        "with_session"
+        "with_session",
+        "with_temporary"
       ],
       "ServerBuilder": [
         "build",
@@ -984,7 +988,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "af58117c7dd1f31959564b5176bb0351dd7254017bc3edb10a8bcae0aa9c99e9"
+    "sha256": "dbf2e5c6ff733a9a6024fd03a5ebf74787d68f71e624b234a278feb933813258"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -993,16 +997,16 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 149,
-    "libtmux-core": 3132,
-    "libtmux::blocking": 749,
-    "libtmux::tokio": 669
+    "libtmux": 150,
+    "libtmux-core": 3133,
+    "libtmux::blocking": 751,
+    "libtmux::tokio": 671
   },
   "declared_function_counts": {
     "matching": 144,
     "native-addition": 33,
-    "runtime-async-only": 267,
-    "verified-adapter": 6
+    "runtime-async-only": 268,
+    "verified-adapter": 7
   },
   "driver_aliases": {
     "blocking": {
@@ -1240,8 +1244,8 @@
   "driver_status_counts": {
     "matching": 394,
     "native-addition": 82,
-    "runtime-async-only": 267,
-    "verified-adapter": 8
+    "runtime-async-only": 268,
+    "verified-adapter": 9
   },
   "features": {
     "libtmux": {
@@ -9495,6 +9499,7 @@
         "enum libtmux::TemporaryServerErrorKind",
         "enum libtmux::VersionError = libtmux_core::version::VersionError",
         "function libtmux::TemporaryServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind",
+        "function libtmux::TemporaryServerError::retained_directory: fn(&self) -> Option<&Path>",
         "function libtmux::TemporaryServerError::stage: fn(&self) -> Option<&str>",
         "impl Clone for libtmux::TemporaryServerErrorKind",
         "impl Copy for libtmux::TemporaryServerErrorKind",
@@ -9531,7 +9536,7 @@
         "enum libtmux_core::driver::Error",
         "enum libtmux_core::driver::ErrorKind",
         "enum libtmux_core::driver::OptionErrorKind",
-        "enum libtmux_core::driver::ScopeError<T, E>",
+        "enum libtmux_core::driver::ScopeError<T, E, C = libtmux_core::driver::Error>",
         "enum libtmux_core::driver::ServerConfigurationErrorKind",
         "enum libtmux_core::formats::row::FormatCodecErrorKind",
         "function libtmux_core::CreatedSession::generation: const fn(&self) -> libtmux_core::ServerGeneration",
@@ -9593,9 +9598,10 @@
         "function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libtmux_core::Error>",
         "function libtmux_core::driver::ListingDecodeError::field_name: const fn(&self) -> Option<&'static str>",
         "function libtmux_core::driver::ListingDecodeError::row: const fn(&self) -> Option<usize>",
+        "function libtmux_core::driver::ScopeError::after_cleanup: fn(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self>",
         "function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>",
         "function libtmux_core::driver::ScopeError::into_value: fn(self) -> Option<T>",
-        "function libtmux_core::driver::ScopeError::tmux_error: const fn(&self) -> Option<&libtmux_core::driver::Error>",
+        "function libtmux_core::driver::ScopeError::tmux_error: const fn(&self) -> Option<&C>",
         "function libtmux_core::supervision::CleanupErrors::after: fn(kill: std::io::Result<()>, reap: std::io::Result<()>) -> Result<(), Self>",
         "impl Clone for libtmux_core::CreatedSession",
         "impl Clone for libtmux_core::Effect",
@@ -9694,9 +9700,9 @@
         "impl TrivialClone for libtmux_core::driver::OptionErrorKind",
         "impl TrivialClone for libtmux_core::driver::ServerConfigurationErrorKind",
         "impl TrivialClone for libtmux_core::formats::row::FormatCodecErrorKind",
-        "impl<T, E: fmt::Display> Display for libtmux_core::driver::ScopeError<T, E>",
-        "impl<T: fmt::Debug, E: fmt::Debug + fmt::Display> Error for libtmux_core::driver::ScopeError<T, E>",
-        "impl<T: fmt::Debug, E: fmt::Debug> Debug for libtmux_core::driver::ScopeError<T, E>",
+        "impl<T, E: fmt::Display, C: fmt::Display> Display for libtmux_core::driver::ScopeError<T, E, C>",
+        "impl<T: fmt::Debug, E: fmt::Debug + fmt::Display, C: std::error::Error + 'static> Error for libtmux_core::driver::ScopeError<T, E, C>",
+        "impl<T: fmt::Debug, E: fmt::Debug, C: fmt::Debug> Debug for libtmux_core::driver::ScopeError<T, E, C>",
         "struct libtmux_core::CreatedSession",
         "struct libtmux_core::FormatCodecError",
         "struct libtmux_core::IdParseError",
@@ -9843,11 +9849,11 @@
         "struct_field libtmux_core::driver::Error::WaitChild::command: libtmux_core::CommandSummary",
         "struct_field libtmux_core::driver::Error::WaitChild::request_id: u64",
         "struct_field libtmux_core::driver::Error::WaitChild::source: io::Error",
-        "struct_field libtmux_core::driver::ScopeError::Cleanup::cleanup: libtmux_core::driver::Error",
+        "struct_field libtmux_core::driver::ScopeError::Cleanup::cleanup: C",
         "struct_field libtmux_core::driver::ScopeError::Cleanup::value: T",
-        "struct_field libtmux_core::driver::ScopeError::Creation::0: libtmux_core::driver::Error",
+        "struct_field libtmux_core::driver::ScopeError::Creation::0: C",
         "struct_field libtmux_core::driver::ScopeError::Operation::0: E",
-        "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: libtmux_core::driver::Error",
+        "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::cleanup: C",
         "struct_field libtmux_core::driver::ScopeError::OperationAndCleanup::operation: E",
         "struct_field libtmux_core::driver::ServerConfigurationErrorKind::SocketPathTooLong::bytes: usize",
         "struct_field libtmux_core::supervision::CleanupErrors::kill: Option<std::io::Error>",
@@ -12032,6 +12038,15 @@
           "tokio_output": "Result<(), libtmux::Error>"
         },
         {
+          "blocking": "function libtmux::blocking::Server::temporary: fn() -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>",
+          "blocking_output": "Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>",
+          "key": "function Server::temporary",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Server::temporary: async fn() -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>",
+          "tokio_output": "Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>"
+        },
+        {
           "blocking": "function libtmux::blocking::Server::temporary_in: fn(root: impl AsRef<Path>) -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>",
           "blocking_output": "Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>",
           "key": "function Server::temporary_in",
@@ -12258,6 +12273,29 @@
               "id": "closure-server-with-session",
               "kind": "closure-adapter",
               "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
+          "blocking": "function libtmux::blocking::Server::with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "key": "function Server::with_temporary",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Server::with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "verified_mappings": [
+            {
+              "id": "closure-server-with-temporary",
+              "kind": "closure-adapter",
+              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-server-with-temporary",
+              "kind": "closure-adapter",
+              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
               "status": "verified-adapter"
             }
           ]
@@ -15190,140 +15228,140 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1567,
-      "sha256": "09982f76ae8a61456edc3cab2a15c1b117c496172bd1cf20fdb8a8a4581853a1"
+      "records": 1572,
+      "sha256": "30dce0ad73bfecfed05eaa15dd4c97e9e57827ab510122b5ffc39bd8aa8c0092"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3132,
-      "sha256": "36f3ef80e4a38be37f64dc9fc0dc9fc7f0f35927e9c05f15a3a57b03f6142301"
+      "records": 3133,
+      "sha256": "055d7e82bc31f36b4807f3cd903e01b9f482d11c4817abd96f50e970ff5853e1"
     }
   },
   "mapping_policy": {
     "path": "scripts/api-parity/mappings.json",
-    "sha256": "b47e0db80d96a3eae24d4910b4a5afac0803f05875025e0c67d003cb8a1456b3"
+    "sha256": "35b0ad51069189bd765c69fe6f7bfac07de7491dedc27c92a48b34a083c42177"
   },
   "parity_status": "declared-complete",
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 749,
+      "blocking_records": 751,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 669,
+      "tokio_records": 671,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 635,
+      "blocking_records": 637,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 555,
+      "tokio_records": 557,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 657,
+      "blocking_records": 659,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 577,
+      "tokio_records": 579,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 578,
+      "blocking_records": 580,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 540,
+      "tokio_records": 542,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 579,
+      "blocking_records": 581,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 541,
+      "tokio_records": 543,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 695,
+      "blocking_records": 697,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 615,
+      "tokio_records": 617,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 541,
+      "blocking_records": 543,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 503,
+      "tokio_records": 505,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 562,
+      "blocking_records": 564,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 524,
+      "tokio_records": 526,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 578,
+      "blocking_records": 580,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 540,
+      "tokio_records": 542,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 541,
+      "blocking_records": 543,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 503,
+      "tokio_records": 505,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 541,
+      "blocking_records": 543,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 503,
+      "tokio_records": 505,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 594,
+      "blocking_records": 596,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 556,
+      "tokio_records": 558,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 541,
+      "blocking_records": 543,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 503,
+      "tokio_records": 505,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 672,
+      "blocking_records": 674,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 592,
+      "tokio_records": 594,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
-    "declaration-difference": 6,
+    "declaration-difference": 7,
     "matching": 394,
     "missing-blocking": 2,
     "missing-tokio": 82,
-    "runtime-async-only": 267
+    "runtime-async-only": 268
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
   "schema_version": 3,
@@ -15401,7 +15439,7 @@
     "driver::CommandResult": 13,
     "driver::Error": 15,
     "driver::ListingDecodeError": 2,
-    "driver::ScopeError": 3,
+    "driver::ScopeError": 4,
     "formats::FormatDescriptor": 8,
     "formats::row::ParsedSlot": 4,
     "options": 2,
@@ -15451,9 +15489,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 669,
+    "covered_records": 671,
     "native_additions": 82,
-    "source_records": 669,
+    "source_records": 671,
     "uncovered_records": 0
   },
   "unresolved_proofs": []
