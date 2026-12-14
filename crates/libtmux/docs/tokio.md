@@ -60,7 +60,7 @@ tmux, and agents that share a terminal.
 
 ## Quick start
 
-Connect to a running tmux server by passing its socket path. Add `libtmux`
+Connect to your current tmux server using [`Server::from_env`]. Add `libtmux`
 with the `tokio` feature and without its default blocking client, then add a
 Tokio runtime.
 
@@ -85,10 +85,9 @@ use std::io::{self, Write};
 use libtmux::tokio::{Error, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass a socket path")?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let sessions = runtime.block_on(async {
-        let server = Server::at(socket)?;
+        let server = Server::from_env()?;
         Error::after_cleanup(server.sessions().await, server.shutdown().await)
     })?;
     let mut stdout = io::stdout().lock();
@@ -102,10 +101,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /tokio-example -->
 
-Run `cargo run -- /path/to/socket` with an endpoint you already use.
+Run `cargo run` from a pane inside tmux.
 
 To own the daemon for the life of your program, use
-`let guard = Server::temporary_in(root).await?;` with an existing directory.
+`let guard = Server::temporary().await?;` (or `Server::temporary_in(root).await?`).
 Borrow `guard.server()` for commands. Call `guard.shutdown().await?` to
 stop the daemon and remove its socket. The
 [blocking example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#start-a-private-server)
@@ -113,9 +112,9 @@ shows which files the guard owns.
 
 ### Create a session
 
-Save this service as `src/main.rs` and pass the same socket. It lists the
-existing sessions, creates a session, waits for its pane to print `ready`
-and captures the screen. The scope kills its session even if the wait fails.
+Save this service as `src/main.rs` and run `cargo run`. It starts a private
+server, ensures a session via `find_or_create_session`, waits for its pane to
+print `ready`, captures the screen, and shuts down cleanly.
 
 Add these dependencies to `Cargo.toml`.
 
@@ -128,28 +127,45 @@ tokio = { version = "1.40", features = ["macros", "rt"] }
 ```
 
 ```rust,no_run
-//! List sessions, create one with cleanup and read its pane on Tokio.
+//! Start a private server, create a session with cleanup and read its pane on Tokio.
 
 use std::error::Error;
 use std::time::Duration;
 
-use libtmux::tokio::Server;
-use libtmux::{NewSession, PaneWait};
+use libtmux::tokio::{Server, SessionOutcome};
+use libtmux::{NewSession, PaneWait, TmuxText};
+
+enum PaneOutput {
+    Lines(Vec<TmuxText>),
+    Missing,
+    NotReady(PaneWait),
+}
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute tmux socket path")?;
-    let server = Server::at(socket)?;
-
-    for session in server.sessions().await? {
-        println!("existing: {}", session.name().to_string_lossy());
-    }
+    let guard = Server::temporary().await?;
+    let server = guard.server();
 
     let request = NewSession::new("first-service").command("printf 'ready\\n'; exec cat");
-    let lines = server
-        .with_session(request, async |session| -> Result<_, Box<dyn Error>> {
+    let output = match server.find_or_create_session(request).await? {
+        SessionOutcome::Created(receipt) => {
+            let outcome = async {
+                let Some(pane) = server.pane_by_key(receipt.pane()).await? else {
+                    return Ok(PaneOutput::Missing);
+                };
+                let seen = pane.wait_for_text("ready", Duration::from_secs(5)).await?;
+                if seen != PaneWait::Arrived {
+                    return Ok(PaneOutput::NotReady(seen));
+                }
+                Ok(PaneOutput::Lines(pane.capture().await?))
+            }
+            .await;
+            libtmux::Error::after_cleanup(outcome, server.kill_created_session(&receipt).await)?
+        }
+        SessionOutcome::Reused(session_key) => {
+            let Some(session) = server.session_by_key(&session_key).await? else {
+                return Err("the reused session is gone".into());
+            };
             let pane = session
                 .panes()
                 .await?
@@ -159,23 +175,29 @@ async fn main() -> Result<(), Box<dyn Error>> {
             if seen != PaneWait::Arrived {
                 return Err(format!("waiting for output returned {seen:?}").into());
             }
-            Ok(pane.capture().await?)
-        })
-        .await?;
+            PaneOutput::Lines(pane.capture().await?)
+        }
+    };
 
+    let lines = match output {
+        PaneOutput::Lines(lines) => lines,
+        PaneOutput::Missing => return Err("the pane is gone".into()),
+        PaneOutput::NotReady(seen) => {
+            return Err(format!("waiting for output returned {seen:?}").into());
+        }
+    };
     let first = lines.first().ok_or("the pane printed nothing")?;
     println!("pane printed: {}", first.to_string_lossy());
-    server.shutdown().await?;
+    guard.shutdown().await?;
     Ok(())
 }
 ```
 
 <!-- /first-service-example -->
 
-With an existing session named `fixture`, it prints the following.
+It prints the following:
 
 ```text
-existing: fixture
 pane printed: ready
 ```
 
@@ -185,35 +207,13 @@ program from a checkout. To use a pane key from a blocking client, follow
 
 ## Run the mixed example on an isolated socket
 
-Run `api_mixed` on a private socket. The shell records the daemon and session
-IDs, checks that the program preserved them, then stops that daemon.
+The blocking client starts a private server and creates a session. The Tokio
+client reads its pane by key. The program then shuts down both clients and
+the private server.
 
-```sh
-(
-  set -eu
-  mkdir -p /tmp/libtmux-rs-dev
-  directory=$(mktemp -d /tmp/libtmux-rs-dev/mixed.XXXXXX)
-  socket="$directory/socket"
-  cleanup() {
-    tmux -S "$socket" kill-server >/dev/null 2>&1 || return
-    attempts=0
-    while tmux -N -S "$socket" list-sessions >/dev/null 2>&1; do
-      attempts=$((attempts + 1))
-      [ "$attempts" -lt 100 ] || return 1
-      sleep 0.01
-    done
-    rm -f "$socket"
-    rmdir "$directory"
-  }
-  trap 'status=$?; cleanup || { echo "cleanup failed: $directory" >&2; exit 1; }; exit "$status"' EXIT
-  tmux -S "$socket" -f /dev/null new-session -d -s fixture
-  before=$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')
-  cargo run --quiet -p libtmux --example api_mixed --features tokio -- "$socket"
-  [ "$(tmux -S "$socket" list-sessions -F '#{pid} #{start_time} #{session_id}')" = "$before" ]
-)
+```console
+$ cargo run --quiet -p libtmux --example api_mixed --features tokio
 ```
-
-It prints `mixed runtime`.
 
 ## Where to start
 

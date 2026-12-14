@@ -39,7 +39,7 @@ Add `libtmux` to use the default blocking client. It needs no async runtime.
 $ cargo add libtmux
 ```
 
-Save this as `src/main.rs` to list the sessions on an existing tmux server.
+Save this as `src/main.rs` to list the sessions on your current tmux server.
 
 <!-- blocking-inspect-example -->
 
@@ -47,10 +47,7 @@ Save this as `src/main.rs` to list the sessions on an existing tmux server.
 use libtmux::{Error, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass a tmux socket path")?;
-    let server = Server::at(socket)?;
+    let server = Server::from_env()?;
     let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
 
     for session in sessions {
@@ -62,10 +59,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /blocking-inspect-example -->
 
-Run it inside tmux to pass the current server's socket.
+Run it from a pane inside tmux.
 
 ```console
-$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+$ cargo run
 ```
 
 It prints one session name per line and leaves the daemon and sessions running.
@@ -90,11 +87,10 @@ The [scoped control example](https://github.com/libtmux/libtmux-rs/blob/master/c
 reads the build session and window IDs through the same attached client.
 The original server still owns its ordinary client.
 
-In the [blocking guide's private-socket example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#test-an-interactive-cli),
-replace the `cargo run` line with the following command from a checkout.
+From a checkout, run the self-contained example directly.
 
-```sh
-cargo run -p libtmux --features control-mode --example scoped_control -- "$socket"
+```console
+$ cargo run -p libtmux --features control-mode --example scoped_control
 ```
 
 It prints `read the build session over control`.
@@ -134,11 +130,11 @@ the session. It shows the dependencies and a complete program.
 
 ## Preview a session palette
 
-Run [the session palette example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/session_palette.rs) with the name
-and absolute socket path of an existing session.
+Inside tmux, run [the session palette example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/session_palette.rs) with the name
+of an existing session on your current server (`Server::from_env`).
 
 ```console
-$ cargo run -p libtmux --example session_palette -- work "$socket"
+$ cargo run -p libtmux --example session_palette -- work
 ```
 
 The example changes the status bar on that session. Press Enter or close
@@ -179,17 +175,10 @@ index, then unlinks it. The reviewer stays on their original window. The
 build pane keeps running in the work session after the unlink. The example
 then cleans up both of its sessions.
 
-From a checkout, run it on a private socket:
+From a checkout, run it directly:
 
-```sh
-(
-set -eu
-mkdir -p /tmp/libtmux-rs-dev
-directory=$(mktemp -d /tmp/libtmux-rs-dev/shared.XXXXXX)
-socket="$directory/socket"
-trap 'tmux -N -S "$socket" kill-server >/dev/null 2>&1 || :; rm -f -- "$socket"; rmdir "$directory"' EXIT
-cargo run -p libtmux --example shared_window -- "$socket"
-)
+```console
+$ cargo run -p libtmux --example shared_window
 ```
 
 ## Use both clients
@@ -210,15 +199,19 @@ tokio = { version = "1.40", features = ["rt", "time"] }
 use std::io::Write as _;
 use std::time::Duration;
 
-use libtmux::{Error, NewSession, PaneWait, ServerConfig};
+use libtmux::blocking::{PaneWait, Server, SessionOutcome};
+use libtmux::{Error, NewSession, ServerConfig};
+
+enum CaptureOutcome {
+    Ready(Vec<u8>),
+    Missing,
+    NotReady(PaneWait),
+}
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass a tmux socket path")?;
-    let config = ServerConfig::at(socket);
-    let blocking = config.blocking()?;
-    let service = config.tokio()?;
+    let guard = Server::temporary()?;
+    let blocking = guard.server();
+    let service = ServerConfig::at(blocking.socket_path()).tokio()?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;
@@ -226,40 +219,72 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let request = NewSession::new("mixed")
         .size(40, 1)
         .command("printf 'mixed runtime'; exec cat");
-    let capture = blocking.with_session(request, |session| {
-        let pane = session.panes()?.pop().ok_or("the session has no pane")?;
-        let key = pane.key();
+    let outcome = blocking.find_or_create_session(request)?;
+    let receipt = match &outcome {
+        SessionOutcome::Created(created) => Some(created),
+        SessionOutcome::Reused(_) => None,
+    };
+    let pane_key = receipt.map(|created| created.pane().clone());
+    let session_key = outcome.session_key();
+    let capture = (|| -> Result<CaptureOutcome, Error> {
+        let key = match pane_key {
+            Some(pane) => pane,
+            None => {
+                let Some(session) = blocking.session_by_key(&session_key)? else {
+                    return Ok(CaptureOutcome::Missing);
+                };
+                let Some(pane) = session.panes()?.pop() else {
+                    return Ok(CaptureOutcome::Missing);
+                };
+                pane.key().clone()
+            }
+        };
         runtime.block_on(async {
-            let pane = service.pane_by_key(key).await?.ok_or("the pane is gone")?;
+            let Some(pane) = service.pane_by_key(&key).await? else {
+                return Ok(CaptureOutcome::Missing);
+            };
             let readiness = pane
                 .wait_for_text("mixed runtime", Duration::from_secs(5))
                 .await?;
             if readiness != PaneWait::Arrived {
-                return Err(format!("pane readiness returned {readiness:?}").into());
+                return Ok(CaptureOutcome::NotReady(readiness));
             }
-            Ok::<_, Box<dyn std::error::Error>>(service.capture(key).await?)
+            Ok(CaptureOutcome::Ready(service.capture(&key).await?))
         })
-    });
-    let shutdown = Error::after_cleanup(blocking.shutdown(), runtime.block_on(service.shutdown()));
-    let bytes = match (capture, shutdown) {
-        (Ok(bytes), Ok(())) => bytes,
+    })();
+    let cleanup = match receipt {
+        Some(created) => blocking
+            .kill_created_session(created)
+            .map_err(|error| error.after_creation(created.clone())),
+        None => Ok(()),
+    };
+    let capture = Error::after_cleanup(capture, cleanup);
+    let capture = Error::after_cleanup(capture, runtime.block_on(service.shutdown()));
+    let outcome = match (capture, guard.shutdown()) {
+        (Ok(outcome), Ok(())) => outcome,
         (Err(error), Ok(())) => return Err(error.into()),
         (Ok(_), Err(error)) => return Err(error.into()),
         (Err(error), Err(shutdown)) => {
-            return Err(format!("{error}; client shutdown failed: {shutdown}").into());
+            return Err(format!("{error}; server shutdown failed: {shutdown}").into());
         }
     };
-    std::io::stdout().write_all(&bytes)?;
+    match outcome {
+        CaptureOutcome::Ready(bytes) => std::io::stdout().write_all(&bytes)?,
+        CaptureOutcome::Missing => return Err("the session or pane is gone".into()),
+        CaptureOutcome::NotReady(readiness) => {
+            return Err(format!("pane readiness returned {readiness:?}").into());
+        }
+    }
     Ok(())
 }
 ```
 
 <!-- /mixed-example -->
 
-Run it against a server you already use, as in the quick start. It prints
+Run it directly. It starts a private server, ensures its session and prints
 `mixed runtime` after the marker arrives. The wait reports `Dead` or
-`TimedOut` when a pane exits or remains silent. The session scope handles
-cleanup in each case.
+`TimedOut` when a pane exits or remains silent. Cleanup retires the created
+session and private server in each case.
 
 The [mixed-client checkout example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#run-the-mixed-example-on-an-isolated-socket)
 uses the pane key from a creation receipt and runs on an isolated socket.

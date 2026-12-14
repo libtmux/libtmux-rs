@@ -15,11 +15,11 @@ recognise the eight-byte marker across chunk boundaries. If the stream ends
 before the marker, the program returns an error.
 
 Add the dependencies for your client to `Cargo.toml` and save the Rust
-program as `src/main.rs`. Pass the absolute socket path of an existing
-server to `cargo run`. The session scope kills the session it created.
+program as `src/main.rs`. Each program starts its own temporary server, runs
+against a session inside it, and stops the server when done.
 
 ```console
-$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+$ cargo run
 ```
 
 When the marker arrives, the program prints `received N bytes`. The count
@@ -99,10 +99,8 @@ fn wait_for_marker(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute tmux socket path")?;
-    let server = Server::at(socket)?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
 
     let request = NewSession::new("stream-output").command("exec cat");
     let received = server.with_session(
@@ -123,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     )?;
 
-    server.shutdown()?;
+    guard.shutdown()?;
     println!("received {received} bytes");
     Ok(())
 }
@@ -201,10 +199,8 @@ async fn wait_for_marker(
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute tmux socket path")?;
-    let server = Server::at(socket)?;
+    let guard = Server::temporary().await?;
+    let server = guard.server();
 
     let request = NewSession::new("stream-output").command("exec cat");
     let received = server
@@ -232,7 +228,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await?;
 
-    server.shutdown().await?;
+    guard.shutdown().await?;
     println!("received {received} bytes");
     Ok(())
 }
