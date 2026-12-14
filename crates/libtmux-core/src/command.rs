@@ -365,6 +365,36 @@ impl Command {
         self.control_mode_line_bounded(usize::MAX)
     }
 
+    /// Quote a branch for tmux's command parser without losing Unix operand bytes.
+    pub(crate) fn nested_line(&self) -> Option<String> {
+        use std::fmt::Write as _;
+
+        let mut line = String::new();
+        for word in self.logical_words() {
+            if !line.is_empty() {
+                line.push(' ');
+            }
+            if let Some(token) = render_control_mode_token(word) {
+                line.push_str(&token);
+                continue;
+            }
+            // The command parser accepts octal escapes inside double quotes,
+            // including bytes that cannot appear in a control input record.
+            // tmux limits the whole command message. Encoding every byte
+            // in octal can turn one 4 KiB argument into a 16 KiB command.
+            line.push('"');
+            for &byte in word.as_encoded_bytes() {
+                match byte {
+                    0 => return None,
+                    b' '..=b'~' => push_quoted_character(&mut line, char::from(byte)),
+                    _ => write!(line, "\\{byte:03o}").ok()?,
+                }
+            }
+            line.push('"');
+        }
+        Some(line)
+    }
+
     /// Render one control record while bounding the allocation before quoting.
     #[doc(hidden)]
     #[must_use]
@@ -741,14 +771,18 @@ pub(crate) fn render_control_mode_token(value: &OsStr) -> Option<String> {
     let mut rendered = String::with_capacity(text.len() + 2);
     rendered.push('"');
     for character in text.chars() {
-        if matches!(character, '\\' | '"' | '$' | '~') {
-            rendered.push('\\');
-        }
-        rendered.push(character);
+        push_quoted_character(&mut rendered, character);
     }
     rendered.push('"');
 
     Some(rendered)
+}
+
+fn push_quoted_character(token: &mut String, character: char) {
+    if matches!(character, '\\' | '"' | '$' | '~') {
+        token.push('\\');
+    }
+    token.push(character);
 }
 
 /// Report whether tmux's command parser would read this word as a directive.

@@ -168,7 +168,7 @@ impl OrdinaryGenerationProbe {
         Self::parse_generation(row)
     }
 
-    fn parse_generation(report: &str) -> Result<crate::ServerGeneration, Error> {
+    pub(crate) fn parse_generation(report: &str) -> Result<crate::ServerGeneration, Error> {
         let (pid, started) = report.split_once(',').ok_or(Error::InvalidKey)?;
         let pid = parse_number::<u32>(pid)
             .filter(|pid| *pid > 0)

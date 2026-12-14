@@ -1,6 +1,6 @@
 //! Exact child argv through the typed creation and restart requests.
 
-use std::ffi::OsStr;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -26,16 +26,16 @@ const ARGS: &[&str] = &[
 struct Probe {
     executable: PathBuf,
     ready: String,
-    arguments: &'static [&'static str],
+    arguments: Vec<OsString>,
 }
 
 impl Probe {
-    fn install(socket: &Path, label: &str, arguments: &'static [&'static str]) -> io::Result<Self> {
+    fn install(socket: &Path, label: &str, arguments: &[&str]) -> io::Result<Self> {
         let executable = socket.with_file_name(format!("{label} #{{pane_id}} '$HOME=;"));
         let probe = Self {
             executable,
             ready: format!("child recorded argv {label}"),
-            arguments,
+            arguments: arguments.iter().map(OsString::from).collect(),
         };
         install_executable(
             &probe.executable,
@@ -50,7 +50,7 @@ IFS= read -r acknowledgement
     }
 
     fn program(&self) -> io::Result<PaneProgram> {
-        Ok(PaneProgram::new(&self.executable)?.args(self.arguments.iter().copied()))
+        Ok(PaneProgram::new(&self.executable)?.args(&self.arguments))
     }
 
     fn recording(&self) -> PathBuf {
@@ -76,7 +76,7 @@ IFS= read -r acknowledgement
     fn assert_argv(&self) -> io::Result<()> {
         let mut expected = Vec::new();
         for word in std::iter::once(self.executable.as_os_str())
-            .chain(self.arguments.iter().map(OsStr::new))
+            .chain(self.arguments.iter().map(OsString::as_os_str))
         {
             expected.extend_from_slice(word.as_encoded_bytes());
             expected.push(0);
@@ -96,6 +96,46 @@ impl Drop for Probe {
         let _ = std::fs::remove_file(&self.executable);
         let _ = std::fs::remove_file(self.recording());
     }
+}
+
+macro_rules! exact_session_program {
+    ($client:ident, $check:ident $(.$wait:ident)?) => {{
+        use std::os::unix::ffi::OsStringExt as _;
+
+        let guard = libtmux::$client::test::TestServer::new()$(.$wait)??;
+        let mut probe = Probe::install(guard.socket_path(), "exact", ARGS)?;
+        let mut bytes = vec![b'x'; 4096];
+        bytes.extend_from_slice(b"line\n$HOME \"\xff;");
+        probe.arguments.extend([
+            OsString::from("%if"),
+            OsString::new(),
+            OsString::from_vec(bytes),
+        ]);
+        let request = NewSession::new("exact").program(probe.program()?);
+        let server = guard.server();
+        let outcome = server.find_or_create_session(request)$(.$wait)??;
+        let libtmux::SessionOutcome::Created(receipt) = outcome else {
+            return Err("missing creation receipt".into());
+        };
+        let pane = server.pane_by_key(receipt.pane())$(.$wait)??.ok_or("missing pane")?;
+        probe.$check(&pane)$(.$wait)??;
+        drop(probe);
+        guard.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_find_or_create_preserves_child_argv() -> TestResult {
+    exact_session_program!(blocking, check_blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_find_or_create_preserves_child_argv() -> TestResult {
+    exact_session_program!(tokio, check_tokio.await);
+    Ok(())
 }
 
 fn timeout() -> Duration {

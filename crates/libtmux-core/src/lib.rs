@@ -83,7 +83,7 @@ pub use placement::assignment;
 pub use placement::{OptionScope, SplitDirection};
 pub use receipt::{
     Capture, CreatedPane, CreatedSession, CreatedWindow, CreationKind, CreationReceipt, ObjectKey,
-    ObservePane, PaneKey, SessionKey, WindowKey,
+    ObservePane, PaneKey, SessionKey, SessionOutcome, WindowKey,
 };
 pub use reply::Reply;
 pub use server_types::ChannelWait;

@@ -326,6 +326,7 @@ enum libtmux_core::ResizeDirection
 enum libtmux_core::Respawn
 enum libtmux_core::Rotation
 enum libtmux_core::SessionNameError
+enum libtmux_core::SessionOutcome
 enum libtmux_core::SessionTarget
 enum libtmux_core::SplitDirection
 enum libtmux_core::VersionError
@@ -526,7 +527,7 @@ function libtmux_core::NewSession::decode: fn(&self, socket: &Path, reply: &[u8]
 function libtmux_core::NewSession::environment: fn(self, name: impl Into<OsString>, value: impl Into<OsString>) -> Self
 function libtmux_core::NewSession::new: fn(name: impl Into<libtmux_core::TmuxArg>) -> Self
 function libtmux_core::NewSession::operands: fn(&self, print_format: &str) -> Vec<libtmux_core::Operand>
-function libtmux_core::NewSession::ordinary_arguments: fn(&self, nonce: libtmux_core::CreationNonce) -> Vec<std::ffi::OsString>
+function libtmux_core::NewSession::ordinary_arguments: fn(&self, nonce: libtmux_core::CreationNonce) -> Vec<OsString>
 function libtmux_core::NewSession::ordinary_operands: fn(&self, nonce: libtmux_core::CreationNonce) -> Vec<libtmux_core::Operand>
 function libtmux_core::NewSession::program: fn(self, program: libtmux_core::PaneProgram) -> Self
 function libtmux_core::NewSession::size: fn(self, width: u32, height: u32) -> Self
@@ -660,6 +661,7 @@ function libtmux_core::ServerGeneration::start_time: fn(self) -> SystemTime
 function libtmux_core::SessionFields::for_target: fn(target: &'static str) -> Self
 function libtmux_core::SessionName::as_str: fn(&self) -> &str
 function libtmux_core::SessionName::new: fn(name: impl Into<String>) -> Result<Self, libtmux_core::SessionNameError>
+function libtmux_core::SessionOutcome::session_key: fn(&self) -> libtmux_core::SessionKey
 function libtmux_core::SessionSnapshot::get: fn<F: libtmux_core::query::ReadField<Self>>(&self, field: F) -> libtmux_core::Availability<<F as libtmux_core::query::ReadField>::Value<'_>>
 function libtmux_core::SessionSnapshot::session_activity: const fn(&self) -> &i64
 function libtmux_core::SessionSnapshot::session_attached: const fn(&self) -> &u32
@@ -1092,6 +1094,7 @@ impl Clone for libtmux_core::ServerIdentity
 impl Clone for libtmux_core::SessionId
 impl Clone for libtmux_core::SessionName
 impl Clone for libtmux_core::SessionNameError
+impl Clone for libtmux_core::SessionOutcome
 impl Clone for libtmux_core::SessionSnapshot
 impl Clone for libtmux_core::SessionTarget
 impl Clone for libtmux_core::SplitDirection
@@ -1327,6 +1330,7 @@ impl Debug for libtmux_core::ServerIdentity
 impl Debug for libtmux_core::SessionId
 impl Debug for libtmux_core::SessionName
 impl Debug for libtmux_core::SessionNameError
+impl Debug for libtmux_core::SessionOutcome
 impl Debug for libtmux_core::SessionSnapshot
 impl Debug for libtmux_core::SessionTarget
 impl Debug for libtmux_core::SplitDirection
@@ -1515,6 +1519,7 @@ impl Eq for libtmux_core::ServerIdentity
 impl Eq for libtmux_core::SessionId
 impl Eq for libtmux_core::SessionName
 impl Eq for libtmux_core::SessionNameError
+impl Eq for libtmux_core::SessionOutcome
 impl Eq for libtmux_core::SessionSnapshot
 impl Eq for libtmux_core::SessionTarget
 impl Eq for libtmux_core::SplitDirection
@@ -1791,6 +1796,7 @@ impl PartialEq for libtmux_core::ServerIdentity
 impl PartialEq for libtmux_core::SessionId
 impl PartialEq for libtmux_core::SessionName
 impl PartialEq for libtmux_core::SessionNameError
+impl PartialEq for libtmux_core::SessionOutcome
 impl PartialEq for libtmux_core::SessionSnapshot
 impl PartialEq for libtmux_core::SessionTarget
 impl PartialEq for libtmux_core::SplitDirection
@@ -2418,6 +2424,8 @@ struct_field libtmux_core::SessionFields::session_name: libtmux_core::query::Tex
 struct_field libtmux_core::SessionFields::session_path: libtmux_core::query::TextField<Target>
 struct_field libtmux_core::SessionFields::session_windows: libtmux_core::query::IntegerField<Target, u32>
 struct_field libtmux_core::SessionNameError::Separator::separator: char
+struct_field libtmux_core::SessionOutcome::Created::0: libtmux_core::CreatedSession
+struct_field libtmux_core::SessionOutcome::Reused::0: libtmux_core::SessionKey
 struct_field libtmux_core::SessionTarget::Id::0: libtmux_core::SessionId
 struct_field libtmux_core::VersionError::InvalidVersionOutput::output_len: usize
 struct_field libtmux_core::VersionError::UnrecognizedTmuxVersion::found: libtmux_core::TmuxVersion
@@ -2723,6 +2731,8 @@ variant libtmux_core::Error::Deadline
 variant libtmux_core::Error::FramedRead
 variant libtmux_core::Error::InvalidKey
 variant libtmux_core::Error::InvalidRequestTimeout
+variant libtmux_core::Error::InvalidSessionName
+variant libtmux_core::Error::InvalidSessionOperand
 variant libtmux_core::Error::JoinedCaptureHook
 variant libtmux_core::Error::LateCreation
 variant libtmux_core::Error::LateObservation
@@ -2790,6 +2800,8 @@ variant libtmux_core::Rotation::Down
 variant libtmux_core::Rotation::Up
 variant libtmux_core::SessionNameError::Empty
 variant libtmux_core::SessionNameError::Separator
+variant libtmux_core::SessionOutcome::Created
+variant libtmux_core::SessionOutcome::Reused
 variant libtmux_core::SessionTarget::Id
 variant libtmux_core::SplitDirection::Above
 variant libtmux_core::SplitDirection::Below

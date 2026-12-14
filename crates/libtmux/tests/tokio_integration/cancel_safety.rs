@@ -39,6 +39,7 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     ("src/tokio/plan/run.rs", "ControlSender", "run_plan"),
     ("src/tokio/server.rs", "Server", "daemon_capabilities"),
     ("src/tokio/server.rs", "Server", "daemon_version"),
+    ("src/tokio/server.rs", "Server", "find_or_create_session"),
     ("src/tokio/server.rs", "Server", "new_session"),
     ("src/tokio/server/channels.rs", "Server", "lock_channel"),
     ("src/tokio/server/channels.rs", "Server", "wait_for_channel"),

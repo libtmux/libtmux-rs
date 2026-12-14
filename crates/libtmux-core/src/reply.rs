@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::{
     Capture, CommandKind, CreatedSession, CreationKind, CreationNonce, CreationReceipt, Error,
-    NewSession, ObservePane, PaneId, PaneKey, framed,
+    NewSession, ObservePane, PaneId, PaneKey, ServerIdentity, SessionKey, SessionOutcome, framed,
 };
 
 /// A native driver's collected reply before operation-specific verification.
@@ -191,6 +191,35 @@ impl Reply {
             CreationReceipt::Session(receipt) => Ok(receipt),
             _ => Err(Error::AfterCreate),
         }
+    }
+
+    /// Read a stamped exact session lookup or the ordinary creation receipt.
+    ///
+    /// # Errors
+    ///
+    /// An absent or ambiguous reply leaves the effect unknown. Only a verified
+    /// creation receipt supplies ownership evidence after a later failure.
+    #[doc(hidden)]
+    pub fn find_or_create_session(
+        self,
+        request: NewSession,
+        socket: &Path,
+        nonce: CreationNonce,
+        diagnostic: &[u8],
+    ) -> Result<SessionOutcome, Error> {
+        let Some(row) = nonce.marked_row(&self.stdout, "libtmux-reuse") else {
+            return self
+                .ordinary_creation_with_diagnostic(request, socket, nonce, diagnostic)
+                .map(SessionOutcome::Created);
+        };
+        let key = reused_session(socket, row).ok_or(Error::UnconfirmedCreation {
+            status: self.status,
+            late: self.late,
+        })?;
+        if self.status != Some(0) {
+            return Err(self.command_error(CommandKind::ListSessions));
+        }
+        self.observation(CommandKind::ListSessions, Ok(SessionOutcome::Reused(key)))
     }
 
     /// Verify the first ordinary creation receipt without losing its operation kind.
@@ -382,6 +411,15 @@ impl Reply {
             result => result,
         }
     }
+}
+
+fn reused_session(socket: &Path, row: &[u8]) -> Option<SessionKey> {
+    let (generation, session) = std::str::from_utf8(row).ok()?.split_once(' ')?;
+    Some(SessionKey::new(
+        ServerIdentity::from_socket_path(socket.to_owned()),
+        crate::OrdinaryGenerationProbe::parse_generation(generation).ok()?,
+        session.parse().ok()?,
+    ))
 }
 
 pub(crate) fn duplicate_session_diagnostic(diagnostic: &[u8]) -> bool {

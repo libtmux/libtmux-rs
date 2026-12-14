@@ -82,8 +82,8 @@ pub use libtmux_core::options::{
 pub use libtmux_core::{
     Availability, ClientSnapshot, Command, CommandChain, CommandSummary, CreatedPane,
     CreatedSession, CreatedWindow, CreationReceipt, EngineCapabilities, NewSession, NewWindow,
-    PaneKey, PaneProgram, PaneProgressState, PaneSnapshot, SessionKey, SessionSnapshot, SplitPane,
-    WindowKey, WindowLinkSnapshot, WindowSnapshot,
+    PaneKey, PaneProgram, PaneProgressState, PaneSnapshot, SessionKey, SessionOutcome,
+    SessionSnapshot, SplitPane, WindowKey, WindowLinkSnapshot, WindowSnapshot,
 };
 pub use libtmux_core::{
     CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
@@ -385,6 +385,63 @@ impl Server {
             .map_err(Into::into)
     }
 
+    /// Reuse an exact session name or create a detached session when absent.
+    ///
+    /// tmux selects the branch on its command queue without attaching a client.
+    /// An existing session keeps its windows, environment and processes. Only
+    /// the creator gets a receipt. Use [`Self::session_by_key`] to fetch a
+    /// live handle from either result. The session can disappear before
+    /// that lookup.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::blocking::{Server, SessionOutcome};
+    ///
+    /// # fn example(server: &Server) -> Result<(), Box<dyn std::error::Error>> {
+    /// let outcome = server.find_or_create_session("build")?;
+    /// match outcome {
+    ///     SessionOutcome::Created(receipt) => println!("Created {}", receipt.session()),
+    ///     SessionOutcome::Reused(key) => println!("Reused {}", key.id()),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Refuses NUL bytes and names outside the [`SessionOutcome`] restrictions
+    /// before dispatch. A lost reply can leave the effect unknown.
+    /// Check [`Error::creation_receipt`] for evidence after a later failure.
+    pub fn find_or_create_session(
+        &self,
+        request: impl Into<NewSession>,
+    ) -> Result<SessionOutcome, Error> {
+        self.find_or_create_session_with(request.into(), RequestOptions::default())
+            .map_err(Into::into)
+    }
+
+    /// Find or create a detached session with a deadline or cancellation token.
+    ///
+    /// # Errors
+    ///
+    /// Returns the failures of [`Self::find_or_create_session`]. A cancellation
+    /// before dispatch leaves the session list unchanged. After dispatch,
+    /// check [`OperationError::creation_receipt`] before trying again.
+    pub fn find_or_create_session_with(
+        &self,
+        request: NewSession,
+        options: RequestOptions,
+    ) -> Result<SessionOutcome, OperationError> {
+        let options = self.request_options(options)?;
+        let nonce = fresh_nonce(&options)?;
+        let arguments = request.find_or_create_arguments(nonce)?;
+        let (version, allow_start) = self.session_version(&options)?;
+        let (reply, diagnostic) =
+            self.session_reply(options, nonce, arguments, &version, allow_start)?;
+        reply.find_or_create_session(request, self.socket_path(), nonce, &diagnostic)
+    }
+
     /// Create a detached session with per-request options.
     ///
     /// # Errors
@@ -405,11 +462,17 @@ impl Server {
         options: RequestOptions,
     ) -> Result<CreatedSession, OperationError> {
         let options = self.request_options(options)?;
-        let (version, allow_start) = self
-            .core
-            .qualified_version(&options, self.core.expected_generation().is_none())
-            .map_err(before_submission)?;
+        let (version, allow_start) = self.session_version(&options)?;
         self.create_qualified(request, options, &version, allow_start)
+    }
+
+    fn session_version(
+        &self,
+        options: &ActiveRequest,
+    ) -> Result<(TmuxVersion, bool), OperationError> {
+        self.core
+            .qualified_version(options, self.core.expected_generation().is_none())
+            .map_err(before_submission)
     }
 
     fn create_qualified(
@@ -420,24 +483,36 @@ impl Server {
         allow_start: bool,
     ) -> Result<CreatedSession, OperationError> {
         let nonce = fresh_nonce(&options)?;
-        let mut arguments = request.ordinary_arguments(nonce);
+        let (reply, diagnostic) = self.session_reply(
+            options,
+            nonce,
+            request.ordinary_arguments(nonce),
+            version,
+            allow_start,
+        )?;
+        reply.ordinary_creation_with_diagnostic(request, self.socket_path(), nonce, &diagnostic)
+    }
+
+    fn session_reply(
+        &self,
+        options: ActiveRequest,
+        nonce: CreationNonce,
+        mut arguments: Vec<OsString>,
+        version: &TmuxVersion,
+        allow_start: bool,
+    ) -> Result<(Reply, Vec<u8>), OperationError> {
         if !allow_start {
             arguments.insert(0, "-N".into());
         }
         let arguments = version.fence_ordinary_argv(self.core.fence_generation(arguments));
         let (output, late) = self.core.output(arguments, options, Some(nonce))?;
-        Reply::new(
+        let reply = Reply::new(
             output.status.code(),
             output.stdout,
             output.stderr.len(),
             late,
-        )
-        .ordinary_creation_with_diagnostic(
-            request,
-            self.socket_path(),
-            nonce,
-            &output.stderr,
-        )
+        );
+        Ok((reply, output.stderr))
     }
 
     /// Read the current daemon's PID and whole-second start time.
