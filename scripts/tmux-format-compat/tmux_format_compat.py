@@ -9,7 +9,7 @@
 
 tmux's own output and error wording change between releases, so each lane
 builds its release from the commit `.github/ci-matrix.txt` pins and runs the
-whole workspace, or proves a refusal. `LIBTMUX_COMPAT_LANES` names the lanes,
+workspace or checks a version boundary. `LIBTMUX_COMPAT_LANES` names the lanes,
 such as "3.3a 3.8", and may name a tmux tag, branch or commit the manifest does
 not hold. Unset, every lane in the manifest runs.
 
@@ -18,12 +18,8 @@ contains every process the builds and tests start and removes the build
 directory afterwards. The supervisor needs Linux, a `C.UTF-8` locale and a
 Python with pidfd support.
 
-Supported lanes run the whole workspace against their build. The older lanes
-prove refusal without effects. The crate's version sensitivity is not confined
-to the codec: flags, control mode, and the stderr wording that separates a
-missing target from a refusal all differ by release in principle, and asserting
-them on one version proves nothing about the others. The manifest says which
-lanes run and why each is there.
+Supported releases run the whole workspace. Each witness checks one version
+boundary. The manifest lists the releases and the contract each one runs.
 """
 
 from __future__ import annotations
@@ -57,7 +53,13 @@ REQUIRED_FAMILIES = (
     "real_tmux_compat_error_",
 )
 GENERIC_CONTRACTS = ("workspace", "format-catalog", "development", "custom")
-REFUSAL_CONTRACTS = ("reject-core", "reject-boundary", "reject-pre-probe", "feature-boundary")
+BOUNDARY_CONTRACTS = (
+    "reject-core",
+    "reject-boundary",
+    "reject-pre-probe",
+    "feature-boundary",
+    "clipboard-query",
+)
 
 
 class CompatFailure(Exception):
@@ -86,10 +88,10 @@ def cargo_test(package: str, *arguments: str, features: bool = True) -> tuple[st
     return (*command, *arguments)
 
 
-def refusal_steps(
+def boundary_steps(
     contract: str, tmux_binary: Path, current_binary: Path, newer_binary: Path, control_client: Path
 ) -> list[Step]:
-    """The steps of a lane that proves a refusal rather than running the workspace.
+    """The steps for one version boundary.
 
     `LIBTMUX_REQUIRE_NATIVE` names the variables a lane provides: a case gated on
     one fails instead of skipping.
@@ -167,6 +169,20 @@ def refusal_steps(
                 },
             )
         ]
+    if contract == "clipboard-query":
+        return [
+            Step(
+                cargo_test(
+                    "libtmux",
+                    "--test",
+                    "optional_features",
+                    "real_tmux_compat_clipboard_query_follows_the_lane_release",
+                    "--",
+                    "--exact",
+                ),
+                {"LIBTMUX_TEST_TMUX": binary},
+            )
+        ]
     if contract == "feature-boundary":
         return [
             Step(
@@ -194,7 +210,7 @@ def refusal_steps(
                 },
             ),
         ]
-    raise ValueError(f"{contract} is not a refusal contract")
+    raise ValueError(f"{contract} is not a boundary contract")
 
 
 def feature_environment(tag: str, tmux_binary: Path) -> dict[str, str]:
@@ -352,7 +368,7 @@ class Harness:
         run(argv, cwd=ROOT, env=step.env)
 
     def test_lane(self, tag: str) -> None:
-        """Run a lane's tests: the workspace, or the refusal it exists to prove."""
+        """Run the workspace or one feature check for this release."""
         lane = self.lanes.get(tag)
         contract = lane.contract if lane else "custom"
         binary = self.binary(tag)
@@ -364,8 +380,8 @@ class Harness:
             current.is_file() and os.access(current, os.X_OK)
         ):
             raise CompatFailure(f"tmux {tag} runs behind the 3.3a client, which is not built")
-        if contract in REFUSAL_CONTRACTS:
-            for step in refusal_steps(contract, binary, current, newer, self.binary("3.6b")):
+        if contract in BOUNDARY_CONTRACTS:
+            for step in boundary_steps(contract, binary, current, newer, self.binary("3.6b")):
                 self.run_step(step)
             return
 

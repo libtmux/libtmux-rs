@@ -839,18 +839,17 @@ publisher above after its first upload.
 
 ## Compatibility
 
-Pinned compatibility releases are built from source in CI and run the whole
-workspace, because tmux's own output and error wording change between
-releases. The lanes cover **3.3a, 3.4, 3.5a, 3.6b, 3.7b, and 3.8** — the final
-patch of each series, which is what a distribution ships and what a user runs;
-3.4 is the exception because that series has no later patch. A tmux master
-commit is pinned beside them.
+CI builds tmux from pinned source commits. The full workspace runs on
+**3.3a, 3.4, 3.5a, 3.6b, 3.7b, and 3.8** and on a pinned development commit.
+The 3.7b build also checks the format catalogue.
 
 Other lanes build **3.0a, 3.1c, 3.2a, and 3.3**, and check that each is
 refused before any command reaches it. 3.0a and 3.1c run as the daemon
 behind the 3.3a client as well as with their own client, because an old
-daemon answers a current client differently from its own. **3.7** is built to
-pin its known `break-pane` defect.
+daemon answers a current client differently from its own.
+
+Two focused checks run on the release where each behavior first matters.
+**3.6a** accepts the clipboard query. **3.7** has a known `break-pane` defect.
 
 `.github/ci-matrix.txt` lists the lanes, each with the commit its tag must
 name. Pushes and ordinary pull requests build 3.3a and 3.8. In a stack,
