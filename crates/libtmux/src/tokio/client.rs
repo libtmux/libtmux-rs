@@ -279,11 +279,9 @@ impl Client {
     /// `None` when the client is attached to nothing, which is an ordinary
     /// state rather than a failure.
     ///
-    /// Resolved through `#{session_id}` rather than `#{client_session}`. The
-    /// latter is what tmux calls the attachment, but it is a *name*, and a
-    /// name is not a handle: tmux will create a session called `a:b` and then
-    /// refuse to address it, because `:` separates a session from a window in
-    /// a target. The ID is unambiguous by construction.
+    /// Uses `#{session_id}`. The `#{client_session}` field holds a name,
+    /// which may contain a colon or period that tmux treats as a target
+    /// separator. The ID identifies the session even after a rename.
     ///
     /// Costs one tmux command. tmux fills a client's session into the same
     /// format tree it fills the client's own fields into, so the whole session

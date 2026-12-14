@@ -493,20 +493,12 @@ impl fmt::Debug for ServerIdentity {
 
 /// A session name tmux can address.
 ///
-/// tmux will happily create a session whose name holds `:` or `.`, and then
-/// cannot find it again: those are its target separators, so it splits the
-/// name before looking anything up.
+/// A colon or period separates parts of a tmux target. Some releases replace
+/// these characters with underscores at creation. Others preserve the spelling
+/// but interpret the characters as separators during lookup. Use the session
+/// ID to address a session created elsewhere.
 ///
-/// ```console
-/// $ tmux new-session -d -s 'a:b'      # accepted
-/// $ tmux has-session -t 'a:b'
-/// can't find window: b
-/// $ tmux kill-session -t 'a:b'
-/// can't find window: b
-/// ```
-///
-/// The session exists and cannot be killed by its own name. An empty name is
-/// rejected for the same reason: an empty target means "the current one".
+/// An empty target selects the current session.
 ///
 /// # Examples
 ///
@@ -575,15 +567,13 @@ impl From<SessionName> for OsString {
     }
 }
 
-/// Why a session name is one tmux could not address.
+/// Why a session name cannot be used as a literal tmux target.
 ///
 /// # Examples
 ///
 /// ```
 /// use libtmux_core::{SessionName, SessionNameError};
 ///
-/// // tmux splits a target on `:` and `.`, so a name holding either would not be
-/// // addressable by name afterwards.
 /// assert!(matches!(
 ///     SessionName::new("build:release"),
 ///     Err(SessionNameError::Separator { separator: ':' }),

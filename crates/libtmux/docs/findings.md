@@ -413,12 +413,10 @@ attachment is part of a client's identity. That question has no useful answer:
 identity here is `(ServerIdentity, client_name)`, and every other field in the
 snapshot is mutable state too.
 
-The reason is narrower. `format_cb_client_session` returns
-`c->session->name`, so `client_session` is a name, and tmux cannot always
-address a session by its name: it will create a session called `a:b` and then
-refuse to address it, because `:` separates a session from a window in a
-target. Projecting the field would put a value in the snapshot that a caller
-cannot reliably turn back into a `Session`.
+`format_cb_client_session` returns `c->session->name`. Creating `a:b`
+produced `a_b` on tmux 3.3a, 3.4 and 3.6b. Versions 3.7b, 3.8 and 3.8a
+kept `a:b`. All six rejected the plain target `a:b`. The same distinction
+held for `c.d`. A session ID avoids parsing the name as a target.
 
 A client's format tree resolves the whole chain as ids, which is what the
 accessors use:
