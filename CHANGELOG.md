@@ -78,6 +78,10 @@ The native blocking and Tokio clients are modules of `libtmux`.
 
 ### Fixed
 
+- `SessionName`, `Client::session` and `findings.md` distinguish tmux
+  releases that replace `:` and `.` with underscores at creation from newer
+  releases that keep the spelling while still rejecting plain target lookups.
+  (#426)
 - Release planning rejects stale exact requirements for crates in the
   same release and for target-specific dependencies. (#412)
 - `just examples` bounds each command at two minutes, closes stdout even
