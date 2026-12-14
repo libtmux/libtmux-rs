@@ -227,6 +227,8 @@ line and takes precedence. Machine output never contains ANSI escapes, and a
 load under either needs `-d` unless it appends. Every record carries
 `schema_version`. A failure writes
 `{"schema_version":1,"code":"...","message":"..."}` to stderr.
+For a workspace read or parse error, `message` includes the input path.
+A path under your home directory starts with `~`.
 NDJSON events already written to stdout remain available after a failure;
 nonempty stdout does not imply success:
 

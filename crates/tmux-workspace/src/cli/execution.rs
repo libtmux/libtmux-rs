@@ -254,7 +254,7 @@ fn read_inputs(args: &ArgMatches) -> Result<Vec<(PathBuf, normalize::Workspace)>
     let count = files.len();
     for (index, file) in files.enumerate() {
         let path = discovery::resolve(file, None)?;
-        let mut workspace = normalize::workspace(&document::read(&path)?, &path)?;
+        let mut workspace = document::read(&path, |value| normalize::workspace(&value, &path))?;
         if index + 1 == count {
             if let Some(name) = option(args, "session-name") {
                 workspace.name.clone_from(name);
