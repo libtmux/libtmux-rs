@@ -24,6 +24,26 @@ fn assert_stopped(directory: &Path, pid: &[u8]) -> Result<(), Box<dyn std::error
     Ok(())
 }
 
+// tmux creates server_fd without FD_CLOEXEC, so a pane child forked by
+// new-session can briefly hold the listening descriptor until closefrom()
+// after the daemon itself has already exited and been reaped.
+fn assert_socket_closed(alias: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        if std::os::unix::net::UnixStream::connect(alias).is_err() {
+            return Ok(());
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(format!(
+                "socket alias remained connectable after daemon shutdown: {}",
+                alias.display()
+            )
+            .into());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
 fn pid_command() -> libtmux::Command {
     libtmux::Command::new("display-message")
         .arg("-p")
@@ -66,7 +86,7 @@ macro_rules! isolated_servers {
         let escaped = server.clone();
         guard.shutdown()$(.$wait)??;
         assert_stopped(&first, pid.stdout())?;
-        assert!(std::os::unix::net::UnixStream::connect(&alias).is_err());
+        assert_socket_closed(&alias)?;
         fs::remove_file(alias)?;
         assert!(escaped.new_session("revive")$(.$wait)?.is_err());
         assert_eq!(other.server().sessions()$(.$wait)??.len(), 1);
