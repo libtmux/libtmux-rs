@@ -433,10 +433,10 @@ or [MIT license](LICENSE-MIT) at your option.
 [`--json`]: https://libtmux.org/en/rs/latest/workspace/reference/output/
 [`--ndjson`]: https://libtmux.org/en/rs/latest/workspace/reference/output/
 [`TMUX_WORKSPACE_PYTHON`]: https://libtmux.org/en/rs/latest/workspace/reference/compatibility/
-[`Workspace`]: https://libtmux.org/en/rs/latest/workspace/reference/config-workspace/
-[`Workspace::from_yaml`]: https://libtmux.org/en/rs/latest/workspace/reference/config-workspace-from_yaml/
-[`unsupported_keys`]: https://libtmux.org/en/rs/latest/workspace/reference/config-workspace-unsupported_keys/
-[`WorkspaceBuilder`]: https://libtmux.org/en/rs/latest/workspace/reference/src-workspacebuilder/
-[`WorkspaceBuilder::plan`]: https://libtmux.org/en/rs/latest/workspace/reference/src-workspacebuilder-plan/
-[`WorkspaceBuilder::build`]: https://libtmux.org/en/rs/latest/workspace/reference/src-workspacebuilder-build/
-[`freeze`]: https://libtmux.org/en/rs/latest/workspace/reference/freeze-freeze/
+[`Workspace`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-config-workspace/
+[`Workspace::from_yaml`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-config-workspace-from_yaml/
+[`unsupported_keys`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-config-workspace-unsupported_keys/
+[`WorkspaceBuilder`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-workspacebuilder/
+[`WorkspaceBuilder::plan`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-workspacebuilder-plan/
+[`WorkspaceBuilder::build`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-workspacebuilder-build/
+[`freeze`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-freeze-freeze/
