@@ -1,9 +1,9 @@
 # tmux-format-compat
 
-Builds each pinned tmux release from source and runs the workspace against it.
-tmux's output and error wording change between releases, so a lane proves
-either that the whole workspace passes on a release, or that the crate refuses
-one it does not support before any command reaches it.
+Builds each pinned tmux release from source. Supported releases run the
+workspace. Focused checks cover clipboard queries on 3.6a and `break-pane`
+on 3.7. Older releases check that the crate refuses unsupported commands
+before dispatch.
 
 | File | What it does |
 | --- | --- |
