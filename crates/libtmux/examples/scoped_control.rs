@@ -6,10 +6,8 @@ use libtmux::blocking::Server;
 use libtmux::{Command, NewSession};
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute socket path")?;
-    let server = Server::builder().socket_path(socket).build()?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
     server.with_session(
         NewSession::new("build"),
         |anchor| -> Result<(), Box<dyn Error>> {
@@ -41,7 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             Ok(())
         },
     )?;
-    server.shutdown()?;
+    guard.shutdown()?;
     println!("read the build session over control");
     Ok(())
 }

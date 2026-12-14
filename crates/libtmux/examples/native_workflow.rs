@@ -1,4 +1,4 @@
-//! Create windows, wait for pane text and run a marked plan.
+//! Start a private server, create windows, wait for pane text and run a marked plan.
 
 use std::time::Duration;
 
@@ -7,10 +7,8 @@ use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
 use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
     server.with_session(
         NewSession::new("native-workflow")
             .size(120, 40)
@@ -51,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         },
     )?;
-    server.shutdown()?;
+    guard.shutdown()?;
     println!("native workflow");
     Ok(())
 }

@@ -2,7 +2,6 @@
 
 use std::io;
 use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
 
 use libtmux::Error;
 use libtmux::blocking::{Server, Session};
@@ -55,18 +54,14 @@ fn preview(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut arguments = std::env::args_os().skip(1);
-    let (Some(name), Some(socket), None) = (arguments.next(), arguments.next(), arguments.next())
-    else {
-        return Err("pass a session name followed by its absolute socket path".into());
+    let (Some(name), None) = (arguments.next(), arguments.next()) else {
+        return Err("pass a session name".into());
     };
-    if !Path::new(&socket).is_absolute() {
-        return Err("the socket path must be absolute".into());
-    }
-    let server = Server::builder().socket_path(socket).build()?;
+    let server = Server::from_env()?;
     let result = (|| {
         let session = server
             .session(name.as_bytes())?
-            .ok_or("the named session does not exist on this socket")?;
+            .ok_or("the named session does not exist on the current server")?;
         preview(&session)
     })();
     let closed = server.shutdown();

@@ -51,10 +51,8 @@ async fn wait_for_marker(
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute tmux socket path")?;
-    let server = Server::at(socket)?;
+    let guard = Server::temporary().await?;
+    let server = guard.server();
 
     let request = NewSession::new("stream-output").command("exec cat");
     let received = server
@@ -82,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .await?;
 
-    server.shutdown().await?;
+    guard.shutdown().await?;
     println!("received {received} bytes");
     Ok(())
 }
