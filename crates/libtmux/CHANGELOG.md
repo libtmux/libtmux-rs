@@ -100,6 +100,8 @@ which a published crate cannot link by a relative path.
 - Copied Tokio examples run with the guide’s single-thread runtime and
   create private sockets under `TMUX_TMPDIR` or the system temporary
   directory. (#371)
+- The wait guide explains when a signal carries over to the next wait and
+  lists the features needed to poll or stream pane output. (#422)
 
 ## 0.2.0 - 2026-12-06
 
