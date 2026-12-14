@@ -91,15 +91,15 @@ libtmux | watch    | tokio,control-mode |    |               | on the same socke
 libtmux | matrix   | tokio,plan,control-mode,query |    |               | every mode built the same thing: true
 libtmux | orchestrate | tokio |    |               | 3 of 3 jobs finished
 libtmux | recover  | tokio |    |               | is_object_gone: false
-libtmux | api_mixed | blocking,tokio | | | mixed runtime | socket copied
-libtmux | first_script | blocking | | | pane printed: ready | socket copied
-libtmux | first_service | tokio | | | pane printed: ready | socket copied
-libtmux | stream_output | blocking,control-mode | | | received | socket copied control
-libtmux | stream_output_tokio | tokio,control-mode | | | received | socket copied control
-libtmux | native_workflow | blocking,plan | | | native workflow | socket copied
-libtmux | session_palette | blocking | examples | | Session palette restored | socket copied
-libtmux | scoped_control | blocking,control-mode | | | read the build session over control | socket copied control
-libtmux | shared_window | blocking | | | build pane survived the review link | socket copied
+libtmux | api_mixed | blocking,tokio | | | mixed runtime | copied
+libtmux | first_script | blocking | | | pane printed: ready | copied
+libtmux | first_service | tokio | | | pane printed: ready | copied
+libtmux | stream_output | blocking,control-mode | | | received | copied control
+libtmux | stream_output_tokio | tokio,control-mode | | | received | copied control
+libtmux | native_workflow | blocking,plan | | | native workflow | copied
+libtmux | session_palette | blocking | examples | | Session palette restored | pane copied
+libtmux | scoped_control | blocking,control-mode | | | read the build session over control | copied control
+libtmux | shared_window | blocking | | | build pane survived the review link | copied
 tmux-mcp | budget   |                                               |    |               | of it output schemas
 tmux-mcp | surface  |                                               |    |               | answers with:
 tmux-mcp | readonly |                                               |    | mcp_handshake

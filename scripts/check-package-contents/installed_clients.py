@@ -38,6 +38,54 @@ FIXTURES = Path("/tmp/libtmux-rs-test")
 RECORDER_REVISION = "324117e5f6057496c1032a349c8a00f124669339"
 STREAM_LIMIT = 8 * 1024 * 1024
 
+BORROWED_MIXED_PROBE_PROGRAM = """\
+use std::io::{self, Write};
+use std::time::Duration;
+use libtmux::tokio::{PaneWait, Server};
+use libtmux::{CreatedSession, Error, NewSession, Server as BlockingServer, ServerConfig};
+enum CaptureOutcome { PaneAbsent, NotReady(PaneWait), Captured(Vec<u8>) }
+async fn capture(server: &Server, receipt: &CreatedSession) -> Result<CaptureOutcome, Error> {
+    let Some(pane) = server.pane_by_key(receipt.pane()).await? else { return Ok(CaptureOutcome::PaneAbsent); };
+    let readiness = pane.wait_for_text("mixed runtime", Duration::from_secs(5)).await?;
+    if readiness != PaneWait::Arrived { return Ok(CaptureOutcome::NotReady(readiness)); }
+    Ok(CaptureOutcome::Captured(server.capture(receipt.pane()).await?))
+}
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let blocking = BlockingServer::from_env()?;
+    let service = ServerConfig::at(blocking.socket_path()).tokio()?;
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let creation = blocking.new_session(
+        NewSession::new("work").size(40, 1).command("printf 'mixed runtime'; exec cat"),
+    );
+    let captured = match creation {
+        Ok(receipt) => {
+            let captured = runtime
+                .block_on(capture(&service, &receipt))
+                .map_err(|error| error.after_creation(receipt.clone()));
+            let cleanup = blocking
+                .kill_created_session(&receipt)
+                .map_err(|error| error.after_creation(receipt.clone()));
+            Error::after_cleanup(captured, cleanup)
+        }
+        Err(error) => {
+            let cleanup = error.creation_receipt().map_or(Ok(()), |receipt| {
+                blocking
+                    .kill_created_session(receipt)
+                    .map_err(|cleanup| cleanup.after_creation(receipt.clone()))
+            });
+            Error::after_cleanup(Err(error), cleanup)
+        }
+    };
+    let captured = Error::after_cleanup(captured, blocking.close_ordinary().map_err(Error::from));
+    let captured = Error::after_cleanup(captured, runtime.block_on(service.shutdown()));
+    match captured? {
+        CaptureOutcome::Captured(bytes) => { io::stdout().lock().write_all(&bytes)?; Ok(()) }
+        CaptureOutcome::PaneAbsent => Err("the created pane is gone".into()),
+        CaptureOutcome::NotReady(readiness) => Err(format!("pane readiness returned {readiness:?}").into()),
+    }
+}
+"""
+
 FIXTURE_PROGRAM = """\
 use std::io::{self, Write};
 use libtmux::blocking::test::TestServer;
@@ -535,7 +583,7 @@ CLIPBOARD_EXAMPLES = (
         "first-service",
         "docs/tokio.md",
         "first_service",
-        b"existing: installed-keeper\npane printed: ready\n",
+        b"pane printed: ready\n",
         True,
     ),
     ("mixed", "README.md", None, b"mixed runtime\n", True),
@@ -927,6 +975,29 @@ def build_fixture(
     return cargo.target / "debug/installed-fixture", record
 
 
+def build_borrowed_mixed_probe(
+    cargo: Cargo,
+    directory: Path,
+    staged: Mapping[str, Path],
+    versions: Mapping[str, str],
+    extras: str,
+) -> Path:
+    """Build the borrowed-server failure probe using `Server::from_env`."""
+    project = directory / "borrowed-mixed-probe"
+    (project / "src").mkdir(parents=True)
+    (project / "Cargo.toml").write_text(
+        '[package]\nname = "borrowed-mixed-probe"\nversion = "0.0.0"\nedition = "2024"\n'
+        "[dependencies]\n"
+        f'libtmux = {{ version = "={versions["libtmux"]}", default-features = false, features = ["blocking", "tokio"] }}\n'
+        f"{extras}\n"
+        f"{registry_patches(staged)}"
+    )
+    (project / "src/main.rs").write_text(BORROWED_MIXED_PROBE_PROGRAM)
+    check_dependency_tree(cargo.tree(project), staged, expect_tokio=True)
+    cargo.run(project, "build", "--locked", "--quiet")
+    return cargo.target / "debug/borrowed-mixed-probe"
+
+
 def consume(
     cargo: Cargo,
     directory: Path,
@@ -1041,6 +1112,7 @@ def consume(
     consumers = []
     mixed_record = {}
     fixture_binary, fixture_record = build_fixture(cargo, directory, staged, versions, output)
+    probe_binary = build_borrowed_mixed_probe(cargo, directory, staged, versions, extras)
     for reader in lanes:
         lane, package, expected = reader.name, reader.package, reader.expected
         manifest = reader.reader_manifest
@@ -1070,13 +1142,7 @@ def consume(
             if actual != expected:
                 raise ValueError("pure consumer emitted unexpected stdout")
         elif expected is not None:
-            if lane in {
-                "blocking-inspect",
-                "tokio",
-                "mixed",
-                "clipboard-first-service",
-                "clipboard-mixed",
-            }:
+            if lane in {"blocking-inspect", "tokio"}:
                 driver = directory / f"driver-{lane}"
                 command = [
                     sys.executable,
@@ -1089,15 +1155,14 @@ def consume(
                     "--output-dir",
                     str(driver),
                 ]
-                observed = record(
-                    recorder, output / lane, command, "--require-capture" if lane == "mixed" else ""
-                )
+                observed = record(recorder, output / lane, command, "")
             else:
-                FIXTURES.mkdir(mode=0o700, exist_ok=True)
-                with tempfile.TemporaryDirectory(
-                    prefix="installed-reader-", dir=FIXTURES
-                ) as fixture:
-                    observed = record(recorder, output / lane, [str(binary), f"{fixture}/s"], "")
+                observed = record(
+                    recorder,
+                    output / lane,
+                    [str(binary)],
+                    "--require-capture" if lane == "mixed" else "",
+                )
             check_record(observed, output / lane, expected, require_capture=lane == "mixed")
             scenarios = {
                 "mixed": (
@@ -1119,7 +1184,7 @@ def consume(
                         str(Path(__file__).resolve()),
                         "--drive-reader",
                         "--reader-binary",
-                        str(binary),
+                        str(probe_binary),
                         "--fixture-binary",
                         str(fixture_binary),
                         "--reader-case",
@@ -1331,7 +1396,11 @@ def drive_reader(reader: Path, fixture_binary: Path, output: Path, scenario: str
             projection = "#{pid},#{start_time},#{session_id},#{session_name},#{session_windows}"
             before = tmux("list-sessions", "-F", projection)
             result = subprocess.run(
-                [str(reader), socket], capture_output=True, check=False, timeout=30
+                [str(reader)],
+                env={**os.environ, "TMUX": f"{socket},0,0"},
+                capture_output=True,
+                check=False,
+                timeout=30,
             )
             after = tmux("list-sessions", "-F", projection)
             (output / "reader.stdout").write_bytes(result.stdout)
