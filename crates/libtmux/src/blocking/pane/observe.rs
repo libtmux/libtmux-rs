@@ -738,28 +738,7 @@ impl PollDeadline {
 }
 
 fn wait_limit_expired(error: &Error, wait: Option<Instant>, look: Option<Instant>) -> bool {
-    if wait != look || wait.is_none_or(|end| Instant::now() < end) {
-        return false;
-    }
-    let mut cause = error;
-    while let Error::OperationFailure { source, .. } = cause {
-        cause = source;
-    }
-    let Error::CoreOperation { source } = cause else {
-        return matches!(cause, Error::Timeout { .. });
-    };
-    let mut operation = source.as_ref();
-    while let libtmux_core::Error::AdmissionFailed { source }
-    | libtmux_core::Error::ObservationFailed { source, .. } = operation
-    {
-        operation = source;
-    }
-    matches!(
-        operation,
-        libtmux_core::Error::Deadline
-            | libtmux_core::Error::BeforeSpawn
-            | libtmux_core::Error::LateObservation { .. }
-    )
+    wait == look && wait.is_some_and(|end| Instant::now() >= end) && error.is_wait_timeout()
 }
 
 fn finish_confirmation(

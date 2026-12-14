@@ -78,6 +78,33 @@ impl Error {
         }
     }
 
+    /// Identify a timeout with no accompanying cleanup failure.
+    ///
+    /// The caller checks which deadline expired.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn is_wait_timeout(&self) -> bool {
+        let mut cause = self;
+        while let Self::OperationFailure { source, .. } = cause {
+            cause = source;
+        }
+        let Self::CoreOperation { source } = cause else {
+            return matches!(cause, Self::Timeout { .. });
+        };
+        let mut operation = source.as_ref();
+        while let crate::Error::AdmissionFailed { source }
+        | crate::Error::ObservationFailed { source, .. } = operation
+        {
+            operation = source;
+        }
+        matches!(
+            operation,
+            crate::Error::Deadline
+                | crate::Error::BeforeSpawn
+                | crate::Error::LateObservation { .. }
+        )
+    }
+
     /// Borrow the core operation failure when the driver received one.
     ///
     /// For a combined operation and cleanup failure this follows the original
@@ -233,6 +260,37 @@ pub(super) fn core_kind(error: &crate::Error) -> ErrorKind {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn wait_timeouts_preserve_cleanup_and_decode_failures() {
+        use crate::{CommandKind, Error as CoreError};
+
+        let observed = |source| {
+            Error::from(CoreError::ObservationFailed {
+                operation: CommandKind::ServerGeneration,
+                source: Box::new(source),
+            })
+        };
+        for elapsed in [
+            CoreError::BeforeSpawn,
+            CoreError::Deadline,
+            CoreError::LateObservation {
+                operation: CommandKind::ServerGeneration,
+            },
+        ] {
+            assert!(observed(elapsed).is_wait_timeout());
+        }
+        assert!(!observed(CoreError::FramedRead).is_wait_timeout());
+        let pending = observed(CoreError::CleanupPending(Box::new(CoreError::Deadline)));
+        assert_eq!(pending.kind(), ErrorKind::Timeout);
+        assert!(!pending.is_wait_timeout());
+        let combined = Error::after_cleanup::<()>(
+            Err(observed(CoreError::Deadline)),
+            Err(Error::ShutdownPending),
+        )
+        .unwrap_err();
+        assert!(!combined.is_wait_timeout());
+    }
 
     #[test]
     fn unidentified_creation_never_becomes_a_partial_effect_or_transient_error() {

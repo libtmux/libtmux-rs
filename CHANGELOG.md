@@ -94,6 +94,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
 - Both clients return `Error::DecodeListing` when a lookup by ID or index
   receives a different object. `Pane::window` checks the source pane and
   its window in the same read. (#420)
+- `blocking::Server::wait_for_channel` returns `ChannelWait::TimedOut`
+  when its deadline expires while identifying the daemon. A cleanup
+  failure still returns an error. (#421)
 - Both clients reject overlong socket paths when building a server.
   `SocketPathTooLong` reports the resolved path length in bytes. (#390)
 - If control mode fails to start through a copied tmux wrapper, the
