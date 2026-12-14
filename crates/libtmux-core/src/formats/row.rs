@@ -30,13 +30,14 @@ impl FormatPlan {
     /// NUL rejection stays at this framing boundary because [`TmuxText`]
     /// intentionally remains a general byte container outside tmux parsing.
     pub fn parse_rows(&self, stdout: &[u8]) -> Result<Vec<ParsedRow>, FormatCodecError> {
-        self.parse_marked_rows(stdout, b"")
+        self.parse_marked_rows(stdout, b"", None)
     }
 
     pub(crate) fn parse_marked_rows(
         &self,
         stdout: &[u8],
         marker: &[u8],
+        marker_field: Option<&'static str>,
     ) -> Result<Vec<ParsedRow>, FormatCodecError> {
         let mut cursor = 0;
         let mut row = 0;
@@ -47,7 +48,7 @@ impl FormatPlan {
                 return Err(FormatCodecError::row_mismatch(
                     row,
                     None,
-                    None,
+                    marker_field,
                     Some(cursor),
                 ));
             }

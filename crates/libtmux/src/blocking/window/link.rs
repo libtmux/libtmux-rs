@@ -201,24 +201,25 @@ impl WindowLink {
 
     fn placement_failure(&self, link: &WindowLinkSnapshot) -> Option<Error> {
         let server = crate::blocking::Server::from_core(Arc::clone(&self.window.core));
-        match server.window_by_id(&link.window().id()) {
+        let window_id = link.window().id();
+        match server.window_by_id(&window_id) {
             Ok(None) => Some(Error::from_object_gone(
                 ObjectKind::Window,
-                link.window().id().to_string(),
+                window_id.to_string(),
             )),
             Ok(Some(_)) => {
                 let target = link.target();
-                let filter = link.window().id().predicate("window_id");
+                let filter = listing::By::Id(&window_id);
                 match listing::windows(
                     &self.window.core,
                     Scope::Target(link.session().as_ref()),
-                    Some(&filter),
+                    Some(filter),
                 ) {
                     Ok(rows)
                         if !rows.iter().any(|row| {
                             row.link().identity().session_id() == link.session()
                                 && row.link().identity().window_index() == link.index()
-                                && row.window().window_id() == &link.window().id()
+                                && row.window().window_id() == &window_id
                         }) =>
                     {
                         Some(Error::from_link_gone(ObjectKind::Window, target))
@@ -234,11 +235,11 @@ impl WindowLink {
     }
 
     fn refresh_at(&mut self, session: &SessionId, index: i32) -> Result<(), Error> {
-        let filter = self.window.id().predicate("window_id");
+        let filter = listing::By::Id(self.window.id());
         let projection = listing::windows(
             &self.window.core,
             Scope::Target(session.as_ref()),
-            Some(&filter),
+            Some(filter),
         )?
         .into_iter()
         .find(|row| {

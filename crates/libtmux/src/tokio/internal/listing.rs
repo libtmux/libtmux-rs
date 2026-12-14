@@ -11,9 +11,10 @@ use crate::tokio::error::ListingDecodeError;
 use crate::tokio::formats::{FormatCodecError, FormatPlan, ListProfile};
 use crate::tokio::internal::core::Core;
 use crate::tokio::snapshot::{
-    ClientInfo, PaneProjection, SessionInfo, WindowProjection, hydrate_client_infos_from_stdout,
-    hydrate_pane_projections_from_stdout, hydrate_session_infos_from_stdout,
-    hydrate_window_projections_from_stdout, pane_projection_plan, window_projection_plan,
+    ClientInfo, PaneProjection, PaneWindowPlan, SessionInfo, WindowProjection,
+    hydrate_client_infos_from_stdout, hydrate_pane_projections_from_stdout,
+    hydrate_session_infos_from_stdout, hydrate_window_projections_from_stdout,
+    pane_projection_plan, window_projection_plan,
 };
 use crate::tokio::{Command, Error};
 
@@ -94,6 +95,41 @@ pushdown_via_display!(
     u32,
 );
 
+/// A window or pane lookup. Keep the typed value until the reply has
+/// been checked, even when tmux evaluated the predicate server-side.
+#[derive(Clone, Copy)]
+pub(in crate::tokio) enum By<Id, Index> {
+    Id(Id),
+    Index(Index),
+}
+
+impl<Id: Pushdown, Index: Pushdown> By<&Id, Index> {
+    fn predicate(&self, id_field: &str, index_field: &str) -> String {
+        match self {
+            Self::Id(id) => id.predicate(id_field),
+            Self::Index(index) => index.predicate(index_field),
+        }
+    }
+}
+
+/// A linked object can appear several times. Every row must match.
+fn check_rows<Row>(
+    command: &'static str,
+    rows: &[Row],
+    field: &'static str,
+    matches: impl Fn(&Row) -> bool,
+) -> Result<(), Error> {
+    if let Some(row) = rows.iter().position(|row| !matches(row)) {
+        return Err(decode_error(command)(FormatCodecError::row_mismatch(
+            row,
+            None,
+            Some(field),
+            None,
+        )));
+    }
+    Ok(())
+}
+
 pub(super) struct Listing(Command);
 
 impl Listing {
@@ -150,31 +186,66 @@ fn decode_error(list_command: &'static str) -> impl Fn(FormatCodecError) -> Erro
 /// List sessions.
 pub(in crate::tokio) async fn sessions(
     core: &Core,
-    filter: Option<&str>,
+    id: Option<&crate::tokio::SessionId>,
 ) -> Result<Vec<SessionInfo>, Error> {
     const LIST_COMMAND: &str = "list-sessions";
 
     let version = core.format_version().await?;
     let plan = FormatPlan::for_profile(ListProfile::Sessions, &version);
-    let stdout = list(core, LIST_COMMAND, Scope::Unscoped, filter, plan.template()).await?;
-
-    hydrate_session_infos_from_stdout(&plan, &stdout).map_err(decode_error(LIST_COMMAND))
+    let filter = id.map(|id| id.predicate("session_id"));
+    let stdout = list(
+        core,
+        LIST_COMMAND,
+        Scope::Unscoped,
+        filter.as_deref(),
+        plan.template(),
+    )
+    .await?;
+    let rows =
+        hydrate_session_infos_from_stdout(&plan, &stdout).map_err(decode_error(LIST_COMMAND))?;
+    if let Some(id) = id {
+        check_rows(LIST_COMMAND, &rows, "session_id", |row| {
+            row.session_id() == id
+        })?;
+    }
+    Ok(rows)
 }
 
 /// List windows, either server-wide or under one target.
 pub(in crate::tokio) async fn windows(
     core: &Core,
     scope: Scope<'_>,
-    filter: Option<&str>,
+    filter: Option<By<&crate::tokio::WindowId, i32>>,
 ) -> Result<Vec<WindowProjection>, Error> {
     const LIST_COMMAND: &str = "list-windows";
 
     let version = core.format_version().await?;
     let plan = window_projection_plan(&version).map_err(decode_error(LIST_COMMAND))?;
-    let stdout = list(core, LIST_COMMAND, scope, filter, plan.template()).await?;
+    let predicate = filter
+        .as_ref()
+        .map(|by| by.predicate("window_id", "window_index"));
+    let stdout = list(
+        core,
+        LIST_COMMAND,
+        scope,
+        predicate.as_deref(),
+        plan.template(),
+    )
+    .await?;
 
-    hydrate_window_projections_from_stdout(core.configuration().identity(), &plan, &stdout)
-        .map_err(decode_error(LIST_COMMAND))
+    let rows =
+        hydrate_window_projections_from_stdout(core.configuration().identity(), &plan, &stdout)
+            .map_err(decode_error(LIST_COMMAND))?;
+    match filter {
+        Some(By::Id(id)) => check_rows(LIST_COMMAND, &rows, "window_id", |row| {
+            row.window().window_id() == id
+        })?,
+        Some(By::Index(index)) => check_rows(LIST_COMMAND, &rows, "window_index", |row| {
+            row.link().identity().window_index() == index
+        })?,
+        None => {}
+    }
+    Ok(rows)
 }
 
 /// Prefer the observed placement while it exists, then another in that
@@ -184,20 +255,17 @@ pub(in crate::tokio) async fn window_by_id(
     id: &crate::tokio::WindowId,
     previous: Option<&crate::tokio::snapshot::WindowLinkIdentity>,
 ) -> Result<Option<WindowProjection>, Error> {
-    let rows = windows(core, Scope::Server, Some(&id.predicate("window_id"))).await?;
-    Ok(rows
-        .into_iter()
-        .filter(|row| row.window().window_id() == id)
-        .min_by_key(|row| {
-            let link = row.link();
-            let identity = link.identity();
-            let placement = match previous {
-                Some(old) if old == identity => 0,
-                Some(old) if old.session_id() == identity.session_id() => 1,
-                _ => 2,
-            };
-            (placement, !link.is_active(), identity.window_index())
-        }))
+    let rows = windows(core, Scope::Server, Some(By::Id(id))).await?;
+    Ok(rows.into_iter().min_by_key(|row| {
+        let link = row.link();
+        let identity = link.identity();
+        let placement = match previous {
+            Some(old) if old == identity => 0,
+            Some(old) if old.session_id() == identity.session_id() => 1,
+            _ => 2,
+        };
+        (placement, !link.is_active(), identity.window_index())
+    }))
 }
 
 /// Resolve one pane and hydrate its containing window from the same tmux row.
@@ -208,7 +276,7 @@ pub(in crate::tokio) async fn window_for_pane(
     const LIST_COMMAND: &str = "list-panes";
 
     let version = core.format_version().await?;
-    let plan = window_projection_plan(&version).map_err(decode_error(LIST_COMMAND))?;
+    let plan = PaneWindowPlan::new(&version, pane).map_err(decode_error(LIST_COMMAND))?;
     let target = pane.to_string();
     let filter = pane.predicate("pane_id");
     let stdout = match list(
@@ -216,7 +284,7 @@ pub(in crate::tokio) async fn window_for_pane(
         LIST_COMMAND,
         Scope::Target(&target),
         Some(&filter),
-        plan.template(),
+        &plan.template(),
     )
     .await
     {
@@ -224,28 +292,45 @@ pub(in crate::tokio) async fn window_for_pane(
         result => result?,
     };
 
-    Ok(
-        hydrate_window_projections_from_stdout(core.configuration().identity(), &plan, &stdout)
-            .map_err(decode_error(LIST_COMMAND))?
-            .into_iter()
-            .next(),
-    )
+    plan.decode(core.configuration().identity(), &stdout)
+        .map_err(decode_error(LIST_COMMAND))
 }
 
 /// List panes, either server-wide or under one target.
 pub(in crate::tokio) async fn panes(
     core: &Core,
     scope: Scope<'_>,
-    filter: Option<&str>,
+    filter: Option<By<&crate::tokio::PaneId, u32>>,
 ) -> Result<Vec<PaneProjection>, Error> {
     const LIST_COMMAND: &str = "list-panes";
 
     let version = core.format_version().await?;
     let plan = pane_projection_plan(&version).map_err(decode_error(LIST_COMMAND))?;
-    let stdout = list(core, LIST_COMMAND, scope, filter, plan.template()).await?;
+    let predicate = filter
+        .as_ref()
+        .map(|by| by.predicate("pane_id", "pane_index"));
+    let stdout = list(
+        core,
+        LIST_COMMAND,
+        scope,
+        predicate.as_deref(),
+        plan.template(),
+    )
+    .await?;
 
-    hydrate_pane_projections_from_stdout(core.configuration().identity(), &plan, &stdout)
-        .map_err(decode_error(LIST_COMMAND))
+    let rows =
+        hydrate_pane_projections_from_stdout(core.configuration().identity(), &plan, &stdout)
+            .map_err(decode_error(LIST_COMMAND))?;
+    match filter {
+        Some(By::Id(id)) => check_rows(LIST_COMMAND, &rows, "pane_id", |row| {
+            row.pane().pane_id() == id
+        })?,
+        Some(By::Index(index)) => check_rows(LIST_COMMAND, &rows, "pane_index", |row| {
+            *row.pane().pane_index() == index
+        })?,
+        None => {}
+    }
+    Ok(rows)
 }
 
 /// List attached clients.

@@ -14,7 +14,7 @@ use std::time::SystemTime;
 
 use crate::blocking::formats::TmuxText;
 use crate::blocking::internal::core::Core;
-use crate::blocking::internal::listing::{self, Pushdown as _};
+use crate::blocking::internal::listing;
 use crate::blocking::internal::scoped;
 use crate::blocking::pane::Pane;
 #[cfg(feature = "query")]
@@ -911,7 +911,7 @@ impl Session {
         let projections = listing::windows(
             &self.core,
             listing::Scope::Target(&target),
-            Some(&index.predicate("window_index")),
+            Some(listing::By::Index(index)),
         )?;
 
         projections
