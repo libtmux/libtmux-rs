@@ -919,91 +919,50 @@ instead of a type inferred from the value, and its example says so.
 
 ## Waiting on a channel or a pane
 
-`Server::wait_for_channel` is the blocking half of `wait-for`, which
-`signal_channel` long lacked. Its documentation deferred it until a wait running
-out of time could be told from tmux failing to reply, which `ChannelWait` now
-carries. tmux latches a signal nobody is waiting on: one signal releases every
-waiter present, and the latch then releases one later wait, so signalling
-before the wait starts is safe, measured on 3.7c. That removed the
-`Server::cmd(wait-for)` workaround from `tmux-mcp`.
+Use `Server::wait_for_channel` when the program can signal completion with
+`tmux wait-for -S <channel>` or `Server::signal_channel`. tmux handles the
+two arrival orders differently.
 
-`wait-for` is a rendezvous between commands. Something has to signal it, so it
-serves "tell me when this is done" only for work written to announce itself.
-Watching a pane whose work does not announce itself needs a different
-mechanism.
+- If clients are waiting, one signal releases all of them. A later wait needs
+  another signal.
+- If nobody is waiting, tmux saves the signal for the next wait. That wait
+  consumes it.
 
-`Pane::wait_for_text` and `Pane::wait_for_quiet` watch a pane by polling, and
-need no feature, because a caller who dispatches a command needs to know when
-it finished. Each look reads the scrollback with wrapped lines joined, so text
-that scrolled off before the look still counts, and a needle that spans a wrap
-still matches. A dead pane ends the wait instead of holding it to the deadline,
-and running out of time is `PaneWait::TimedOut`, not an error.
+If the program only writes to its pane, wait for the output instead.
 
-`Pane::wait_until` runs the same loop with a predicate over the captured lines,
-for what a literal needle cannot express. It also polls on a handle from
-`Server::over_control_mode`, where `control-mode` is on and the feature cost
-does not apply. There the reason is ownership. A connection's `%output` goes to
-whoever holds its events, and the handle holds only the sender, so waking on
-output would attach a second client for every wait, a cost the `streamed` bench
-lane leaves out of its number. The capture itself uses an ordinary client so
-arbitrary pane bytes cannot be confused with a control reply delimiter.
+The default build enables `blocking` and `query`. With default features
+disabled, choose `blocking` or `tokio`. Neither client needs `query` for
+these waits.
+
+| Wait for | Method | Extra feature |
+| --- | --- | --- |
+| A literal byte sequence in the scrollback | `Pane::wait_for_text` | None |
+| Captured text to stop changing | `Pane::wait_for_quiet` | None |
+| A condition on captured lines | `Pane::wait_until` | None |
+| Live output chunks | `Pane::stream_output` | `control-mode` |
+
+The three polling methods return `PaneWait::Arrived` when the condition holds.
+They return `PaneWait::TimedOut` at the deadline and `PaneWait::Dead` if the
+pane or server disappears during the wait. A retained dead pane can still
+satisfy the condition on its last capture. The outcome carries no output.
 
 ## Why pane waits poll the scrollback
 
-Before these waits, `libtmux::tokio::test::retry_until` was the only waiting primitive
-this crate exposed, and `test` sits behind `test-support`, which the manifest
-says belongs "to a dev-dependency, not to a build of the library". A caller who
-needed to wait for anything a pane did wrote that loop themselves. The port
-inherited the gap: the Python library keeps `retry_until` in
-`libtmux/test/retry.py` for the same reason, and of the seven ports only the
-Swift one shipped a pane wait a production caller could reach.
+A command can print more than a screen between two captures. In an early
+test, `seq 1 100` pushed the opening marker off the screen. The closing
+marker still gave us exit status zero, but we lost the output. A 300-character
+line also appeared as four lines. Polling the available scrollback and joining
+wrapped lines lets a wait find text above the screen or across a wrap. Text
+tmux has already discarded is gone.
 
-`tmux-mcp` filled the gap downstream by rebuilding run-and-report in `exec.rs`:
-sentinels bracketing the command, a scanner reassembling output around them,
-and separate waits for text and for quiet. AGENTS.md treats a workaround there
-as a finding about this crate, and this was the largest.
+Polling also works on a handle from `Server::over_control_mode`. Its sender
+can issue commands, but the receiver owns the connection’s `%output` events.
+Reading those events inside a wait would take them away from the receiver.
+`Pane::stream_output` opens its own control client. Choose it when you need
+live bytes, including terminal escape sequences. A match can span chunks.
 
-Thirty-five lines against the public API run a command and report its exit
-status correctly, and then `seq 1 100` returns status 0 with no output: the
-opening sentinel scrolled off the visible screen before the closing one
-arrived, so the body came back empty while the status still parsed. A
-three-hundred-character line arrives as four, wrapped at the pane's width.
-Both failures report success, the failure a consumer pays for most.
-
-Those two failures set two requirements before any design. A wait must not
-report success while losing output, and it must survive a line wider than the
-pane. Together they force scrollback capture, `OutputLimits`, and
-width-independent reassembly instead of a screen read.
-
-Precedent settled a third. A wait that runs out of time is an outcome, not an
-error: `RetryTimeout` already treats it that way, and a caller who cannot
-separate "it never happened" from "the connection broke" has to guess which of
-them is worth retrying.
-
-The Swift port does not choose between streaming and polling. It subscribes to
-`%output` as a doorbell and captures for the content, because a notification
-carries escape sequences and can split a word across two of them. Around that
-sit a primed first capture, so output produced while the connection opens is
-not lost; a `#{pane_dead}` subscription, so a dead pane ends the wait instead
-of holding it to the deadline; and coalescing, because an unbatched burst is
-one notification per character.
-
-Historical native measurements received `%output` and
-`%subscription-changed` on 3.2a, 3.4, 3.5a, 3.6b, 3.7 and 3.7c,
-with no errors anywhere, and the `#{pane_dead}` half needs `refresh-client -B`,
-which landed in 3.2.
-
-The feature cost rules a doorbell out as the only path. A doorbell needs
-`control-mode`; a capture poll needs only the base API, and
-`default = ["query"]`. A doorbell-only wait would be absent from a default
-build, decided by a flag its signature never mentions. This manifest reserves a
-feature for "API surface a caller who only dispatches commands never needs",
-and a caller who dispatches a command does need to know when it finished.
-Waiting cannot be opt-in, which makes the polling path the floor and a doorbell
-an optimisation above it.
-
-`benches/waits.rs` measures what a doorbell would buy, against the same pane on
-both paths:
+Compare both paths on the same pane with the Tokio benchmark. The
+`test-support` feature supplies the private server.
 
 ```console
 $ cargo bench -p libtmux --features tokio,test-support,control-mode --bench waits
