@@ -23,6 +23,8 @@ Notable changes to `libtmux-core`.
 
 ### Fixed
 
+- Session names and buffer paths keep every hash sign before a
+  bracket, as in `task#[2]`. (#418)
 - Built-in pane listings now request `pane_current_command` last. On
   tmux 3.7 and later a slow command lookup could cut off the rest of
   the row. Custom projections keep their requested field order. (#411)

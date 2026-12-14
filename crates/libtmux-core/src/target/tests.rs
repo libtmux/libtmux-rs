@@ -51,6 +51,12 @@ fn literal_provenance_does_not_change_encoded_argument_traits() {
     assert_eq!(literal.clone().into_os_string(), "##{session_id}");
 }
 
+#[test]
+fn literal_hash_runs_before_a_bracket_survive_format_expansion() {
+    let literal = TmuxArg::literal("task#[1] ##[2] ##3 #[#S] #");
+    assert_eq!(literal.as_os_str(), "task#[1] ##[2] ####3 #[##S] ##");
+}
+
 #[cfg(unix)]
 #[test]
 fn literal_and_text_arguments_preserve_nul_and_non_utf8_bytes() {
