@@ -14,6 +14,7 @@ pub(in crate::tokio) struct PinnedSocket {
 
 pub(in crate::tokio) struct PinnedExecutable {
     path: OsString,
+    arg0: OsString,
     wrapper: Option<PathBuf>,
     _source: File,
 }
@@ -21,6 +22,10 @@ pub(in crate::tokio) struct PinnedExecutable {
 impl PinnedExecutable {
     pub(in crate::tokio) fn path(&self) -> &std::ffi::OsStr {
         &self.path
+    }
+
+    pub(in crate::tokio) fn arg0(&self) -> &std::ffi::OsStr {
+        &self.arg0
     }
 
     pub(in crate::tokio) fn wrapper(&self) -> Option<&Path> {
@@ -36,6 +41,7 @@ impl PinnedSocket {
         let path = launch
             .resolved_executable()
             .ok_or_else(|| Error::control_mode(io::ErrorKind::NotFound.into()))?;
+        let arg0 = path.clone().into_os_string();
         let mut source = File::open(&path).map_err(Error::control_mode)?;
         let kind = Executable::inspect(&source).map_err(Error::control_mode)?;
         #[cfg(target_os = "linux")]
@@ -43,6 +49,7 @@ impl PinnedSocket {
             use std::os::fd::AsRawFd as _;
             return Ok(PinnedExecutable {
                 path: format!("/proc/self/fd/{}", source.as_raw_fd()).into(),
+                arg0,
                 wrapper: None,
                 _source: source,
             });
@@ -54,6 +61,7 @@ impl PinnedSocket {
             .map_err(Error::control_mode)?;
         Ok(PinnedExecutable {
             path: copy.into_os_string(),
+            arg0,
             wrapper,
             _source: source,
         })
