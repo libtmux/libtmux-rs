@@ -14,13 +14,8 @@ fn share_at(window: &Window, session: &Session, index: i32) -> Result<(), Box<dy
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute socket path")?;
-    let server = Server::builder()
-        .socket_path(socket)
-        .config_file("/dev/null")
-        .build()?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
     let sharing = server.with_session(NewSession::new("work"), |work| {
         server.with_session(
             NewSession::new("review"),
@@ -57,7 +52,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             },
         )
     });
-    match (sharing, server.shutdown()) {
+    match (sharing, guard.shutdown()) {
         (Ok(()), Ok(())) => {}
         (Err(error), Ok(())) => return Err(error.into()),
         (Ok(()), Err(error)) => return Err(error.into()),

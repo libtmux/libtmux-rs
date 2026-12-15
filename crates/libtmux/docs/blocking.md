@@ -45,10 +45,10 @@ $ cargo add libtmux
 
 ### Start a private server
 
-Pass an existing directory you own to `Server::temporary_in`. The guard
-starts a daemon without sessions, gives it a private socket and keeps it
-running when the last session ends. The server skips your tmux configuration.
-Its panes inherit your environment.
+`Server::temporary` starts a private daemon without sessions under `TMUX_TMPDIR`
+(or the system temporary directory) and stops it when the guard shuts down or
+drops. Use `Server::temporary_in` to pick a shorter directory when needed. The
+server skips your tmux configuration, and its panes inherit your environment.
 
 Save this as `src/main.rs`.
 
@@ -56,8 +56,7 @@ Save this as `src/main.rs`.
 use libtmux::Server;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let root = std::env::args_os().nth(1).ok_or("pass a directory")?;
-    let guard = Server::temporary_in(root)?;
+    let guard = Server::temporary()?;
     let created = guard.server().new_session("build")?;
     println!("created session {}", created.session());
     guard.shutdown()?;
@@ -66,20 +65,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 ```console
-$ mkdir -p /tmp/libtmux-rs-dev
-$ cargo run -- /tmp/libtmux-rs-dev
+$ cargo run
 ```
 
 `guard.shutdown()` stops the daemon and all its sessions, removes the socket
 and reports any cleanup failure. Dropping the guard attempts the same cleanup
 without reporting errors. Keep the root path short so the socket name fits.
 
-### Choose a socket path
+### Scope a session
 
-Use [`Server::at`] to manage a session on a server that can outlive your
-program. [`Server::with_session`] creates a session, runs your code and kills
-only that session. Its error retains both an operation failure and a cleanup
-failure when both occur.
+[`Server::temporary`] owns a daemon for the duration of your program, and
+[`Server::with_session`] creates a session, runs your code and kills only that
+session. Its error retains both an operation failure and a cleanup failure
+when both occur. (Use [`Server::at`] or [`Server::from_env`] when attaching to
+a server that should outlive your program.)
 
 <!-- blocking-example -->
 
@@ -87,9 +86,8 @@ failure when both occur.
 use libtmux::blocking::{NewSession, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os().nth(1).ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
-    server.with_session(
+    let guard = Server::temporary()?;
+    guard.server().with_session(
         NewSession::new("readme").command("exec sleep 30"),
         |session| {
             assert_eq!(session.name().as_bytes(), b"readme");
@@ -97,7 +95,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok::<_, libtmux::blocking::Error>(())
         },
     )?;
-    server.shutdown()?;
+    guard.shutdown()?;
     println!("created and cleaned one session");
     Ok(())
 }
@@ -105,34 +103,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /blocking-example -->
 
-Pass a socket path in a private directory you own. These commands choose a
-separate endpoint for this program:
+Run it directly:
 
 ```console
-$ mkdir -p /tmp/libtmux-rs-dev
+$ cargo run
 ```
 
-```console
-$ directory=$(mktemp -d /tmp/libtmux-rs-dev/readme.XXXXXX)
-```
-
-```console
-$ cargo run -- "$directory/socket"
-```
-
-It prints `created and cleaned one session`. The scope kills its session even
-if reading the panes fails. After the example succeeds, remove the socket left
-by tmux and its private directory:
-
-```console
-$ rm -f -- "$directory/socket" && rmdir -- "$directory"
-```
+It prints `created and cleaned one session`. The scope kills its session and
+private daemon even if reading the panes fails.
 
 The [first script](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/first_script.rs) also waits for its pane to
-print `ready` and captures the screen. Run it from a checkout inside tmux.
+print `ready` and captures the screen. Run it directly from a checkout.
 
 ```console
-$ cargo run -p libtmux --example first_script -- "$(tmux display-message -p '#{socket_path}')"
+$ cargo run -p libtmux --example first_script
 ```
 
 ## Test an interactive CLI
@@ -146,21 +130,12 @@ reply appears, then checks the greeter's exit status.
 ```rust,no_run
 use libtmux::{NewSession, PaneExit, PaneProgram, PaneWait, Server};
 use std::error::Error;
-use std::path::PathBuf;
 use std::time::Duration;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .ok_or("pass an absolute socket path in a private directory")?;
     let timeout = Duration::from_secs(5);
-    let server = Server::builder()
-        .socket_path(socket)
-        .config_file("/dev/null")
-        .default_timeout(timeout)
-        .build()?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
     let greeter = PaneProgram::new("/bin/sh")?.args([
         "-c",
         r#"
@@ -189,9 +164,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         Ok::<_, Box<dyn Error>>(pane.wait_for_exit(timeout)?)
     });
 
-    let status = match (test, server.shutdown()) {
+    let status = match (test, guard.shutdown()) {
         (Ok(status), Ok(())) => status,
-        failures => return Err(format!("CLI test and client shutdown {failures:?}").into()),
+        failures => return Err(format!("CLI test and server shutdown {failures:?}").into()),
     };
     assert_eq!(status, PaneExit::Exited(37));
     println!("greeting test passed");
@@ -201,29 +176,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 <!-- /blocking-cli-example -->
 
-Run it with a socket path in a fresh private directory.
+Run it directly. `Server::temporary` starts an empty daemon with a private
+socket and waits until it is ready, then stops and removes it on shutdown.
 
-```sh
-(
-  set -eu
-  mkdir -p /tmp/libtmux-rs-dev
-  directory=$(mktemp -d /tmp/libtmux-rs-dev/greeter.XXXXXX)
-  socket="$directory/greeter"
-  cleanup() {
-    attempts=0
-    while [ -S "$socket" ] && tmux -N -S "$socket" display-message -p '#{pid}' >/dev/null 2>&1; do
-      attempts=$((attempts + 1))
-      if [ "$attempts" -ge 100 ]; then
-        printf 'tmux is still running at %s\n' "$socket" >&2
-        return 1
-      fi
-      sleep 0.02
-    done
-    rm -f -- "$socket" && rmdir "$directory"
-  }
-  trap 'status=$?; cleanup || exit 1; exit "$status"' EXIT
-  cargo run -- "$socket"
-)
+```console
+$ cargo run
 ```
 
 It prints `greeting test passed`. `with_session` handles session cleanup, and
@@ -240,9 +197,9 @@ named `build`. Fetch the rows once with `session.panes()?` or
 `server.hierarchy()?`. Calling `.matching()` on those rows evaluates the
 predicate in memory and makes no further tmux requests.
 
-Run this program with an absolute socket path as above. It creates a
+Run this program directly. It starts a private server, creates a
 120-column window, splits it into two full-width panes, and queries the
-result. The session scope cleans up both panes.
+result. The temporary scope stops the server and cleans up both panes.
 
 <!-- blocking-query-example -->
 
@@ -250,13 +207,12 @@ result. The session scope cleans up both panes.
 # #[cfg(feature = "query")]
 # mod example {
 use libtmux::blocking::query::{Filterable as _, QueryIteratorExt as _};
-use libtmux::blocking::{Error, NewSession, Pane, Server, SessionTree, SplitDirection, WindowTree};
+use libtmux::blocking::{NewSession, Pane, Server, SessionTree, SplitDirection, WindowTree};
+use libtmux::Error;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
     server.with_session(
         NewSession::new("readme-query")
             .window_name("build")
@@ -285,7 +241,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         },
     )?;
-    server.shutdown()?;
+    guard.shutdown()?;
     Ok(())
 }
 # }
@@ -383,9 +339,9 @@ both client features and builds them from one `ServerConfig`.
 
 ## Create windows, wait and run a plan
 
-Enable `plan` for the selected blocking client. This complete program takes
-an absolute socket path, creates literal window names, waits for pane text,
-and runs a marked plan. The session scope removes its session after success,
+Enable `plan` for the selected blocking client. This complete program starts
+a private server, creates literal window names, waits for pane text,
+and runs a marked plan. The temporary scope retires its session and server after success,
 a failed operation or an unwinding body.
 
 ```console
@@ -395,7 +351,7 @@ $ cargo add libtmux --features plan
 <!-- native-workflow-example -->
 
 ```rust,no_run,ignore
-//! Create windows, wait for pane text and run a marked plan.
+//! Start a private server, create windows, wait for pane text and run a marked plan.
 
 use std::time::Duration;
 
@@ -404,10 +360,8 @@ use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
 use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let socket = std::env::args_os()
-        .nth(1)
-        .ok_or("pass an absolute socket path")?;
-    let server = Server::at(socket)?;
+    let guard = Server::temporary()?;
+    let server = guard.server();
     server.with_session(
         NewSession::new("native-workflow")
             .size(120, 40)
@@ -448,7 +402,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(())
         },
     )?;
-    server.shutdown()?;
+    guard.shutdown()?;
     println!("native workflow");
     Ok(())
 }
@@ -456,11 +410,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <!-- /native-workflow-example -->
 
-Save it as `src/main.rs` and run it against an existing tmux socket.
+Save it as `src/main.rs` and run it directly.
 It prints `native workflow`.
 
 ```console
-$ cargo run -- "$(tmux display-message -p '#{socket_path}')"
+$ cargo run
 ```
 
 The [standalone example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/native_workflow.rs) runs the same program

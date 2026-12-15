@@ -519,3 +519,149 @@ async fn scoped_cancellation_stops_only_the_private_server()
     borrowed.shutdown().await?;
     Ok(())
 }
+
+#[cfg(all(feature = "blocking", feature = "tokio"))]
+fn run_concurrent_blocking_worker(root: &Path) -> Result<(), String> {
+    use std::time::Duration;
+
+    use libtmux::{NewSession, PaneWait, Server as BlockingServer, SessionOutcome};
+
+    let guard = BlockingServer::temporary_in(root).map_err(|e| e.to_string())?;
+    let server = guard.server();
+    let pid = server.cmd(pid_command()).map_err(|e| e.to_string())?;
+    let dir = check_directory(root, server.socket_path()).map_err(|e| e.to_string())?;
+    let first = server
+        .find_or_create_session(
+            NewSession::new("work")
+                .size(40, 1)
+                .command("printf 'blocking-concurrent'; exec cat"),
+        )
+        .map_err(|e| e.to_string())?;
+    let receipt = match first {
+        SessionOutcome::Created(receipt) => receipt,
+        SessionOutcome::Reused(_) => {
+            return Err("expected Created on first blocking call".into());
+        }
+    };
+    let second = server
+        .find_or_create_session(NewSession::new("work"))
+        .map_err(|e| e.to_string())?;
+    match second {
+        SessionOutcome::Reused(key) if key == receipt.session_key() => {}
+        other => return Err(format!("expected Reused matching session, got {other:?}")),
+    }
+    let pane = server
+        .pane_by_key(receipt.pane())
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "missing blocking pane".to_owned())?;
+    let waited = pane
+        .wait_for_text("blocking-concurrent", Duration::from_secs(5))
+        .map_err(|e| e.to_string())?;
+    if waited != PaneWait::Arrived {
+        return Err(format!("blocking pane wait returned {waited:?}"));
+    }
+    let output = server.capture(receipt.pane()).map_err(|e| e.to_string())?;
+    if !String::from_utf8_lossy(&output).contains("blocking-concurrent") {
+        return Err(format!("unexpected blocking output: {output:?}"));
+    }
+    guard.shutdown().map_err(|e| e.to_string())?;
+    assert_stopped(&dir, pid.stdout()).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(all(feature = "blocking", feature = "tokio"))]
+async fn run_concurrent_mixed_worker(root: PathBuf) -> Result<(), String> {
+    use std::time::Duration;
+
+    use libtmux::{
+        NewSession, PaneWait, ServerConfig, SessionOutcome, tokio::Server as TokioServer,
+    };
+
+    let guard = TokioServer::temporary_in(&root)
+        .await
+        .map_err(|e| e.to_string())?;
+    let server = guard.server();
+    let pid = server.cmd(pid_command()).await.map_err(|e| e.to_string())?;
+    let dir = check_directory(&root, server.socket_path()).map_err(|e| e.to_string())?;
+    let mixed = ServerConfig::at(server.socket_path())
+        .blocking()
+        .map_err(|e| e.to_string())?;
+    let first = mixed
+        .find_or_create_session(
+            NewSession::new("work")
+                .size(40, 1)
+                .command("printf 'mixed-concurrent'; exec cat"),
+        )
+        .map_err(|e| e.to_string())?;
+    let receipt = match first {
+        SessionOutcome::Created(receipt) => receipt,
+        SessionOutcome::Reused(_) => return Err("expected Created on first mixed call".into()),
+    };
+    let second = server
+        .find_or_create_session(NewSession::new("work"))
+        .await
+        .map_err(|e| e.to_string())?;
+    match second {
+        SessionOutcome::Reused(key) if key == receipt.session_key() => {}
+        other => return Err(format!("expected Reused matching session, got {other:?}")),
+    }
+    let pane = server
+        .pane_by_key(receipt.pane())
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "missing mixed pane".to_owned())?;
+    let waited = pane
+        .wait_for_text("mixed-concurrent", Duration::from_secs(5))
+        .await
+        .map_err(|e| e.to_string())?;
+    if waited != PaneWait::Arrived {
+        return Err(format!("mixed pane wait returned {waited:?}"));
+    }
+    let output = server
+        .capture(receipt.pane())
+        .await
+        .map_err(|e| e.to_string())?;
+    if !String::from_utf8_lossy(&output).contains("mixed-concurrent") {
+        return Err(format!("unexpected mixed output: {output:?}"));
+    }
+    guard.shutdown().await.map_err(|e| e.to_string())?;
+    assert_stopped(&dir, pid.stdout()).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(all(feature = "blocking", feature = "tokio"))]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_workflows_preserve_borrowed_server_and_files()
+-> Result<(), Box<dyn std::error::Error>> {
+    let parent = crate::fixture::directory()?;
+    let root = parent.path().canonicalize()?;
+    let sentinel = root.join("caller-sentinel.txt");
+    fs::write(&sentinel, b"borrowed-state")?;
+
+    let borrowed = libtmux::Server::temporary_in(&root)?;
+    let borrowed_socket = borrowed.server().socket_path().to_owned();
+    let borrowed_session = borrowed.server().new_session("borrowed")?;
+    let borrowed_pid = borrowed.server().cmd(pid_command())?.stdout().to_vec();
+
+    let blocking_root = root.clone();
+    let blocking_task =
+        tokio::task::spawn_blocking(move || run_concurrent_blocking_worker(&blocking_root));
+    let tokio_task = tokio::spawn(run_concurrent_mixed_worker(root));
+
+    blocking_task.await??;
+    tokio_task.await??;
+
+    // Verify borrowed server, session, socket, and caller file remained intact.
+    assert_eq!(fs::read(&sentinel)?, b"borrowed-state");
+    assert!(borrowed_socket.exists());
+    assert_eq!(borrowed.server().cmd(pid_command())?.stdout(), borrowed_pid);
+    let sessions = borrowed.server().sessions()?;
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].name(), "borrowed");
+    assert_eq!(sessions[0].id(), &borrowed_session.session());
+
+    let borrowed_dir = borrowed_socket.parent().ok_or("missing borrowed dir")?;
+    borrowed.shutdown()?;
+    assert_stopped(borrowed_dir, &borrowed_pid)?;
+    Ok(())
+}

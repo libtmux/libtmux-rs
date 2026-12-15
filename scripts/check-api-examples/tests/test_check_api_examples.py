@@ -81,9 +81,7 @@ def root(tmp_path):
             "libtmux::tokio::Server::capture",
         ],
     )
-    facade = make_manifest(tmp_path, CHECK.MIXED, [mixed])
-    facade["runCommand"] = json.loads((CHECKOUT / CHECK.MANIFEST).read_text())["runCommand"]
-    write(tmp_path, str(CHECK.MANIFEST), json.dumps(facade) + "\n")
+    make_manifest(tmp_path, CHECK.MIXED, [mixed])
     write(tmp_path, CHECK.MIXED_RECIPE, (CHECKOUT / CHECK.MIXED_RECIPE).read_text())
     write(tmp_path, mixed["sourceFile"], "fn main() {}\n")
     return tmp_path
@@ -213,24 +211,11 @@ def test_checked_in_mixed_recipe_and_programs_pass():
     )
 
 
-@pytest.mark.parametrize("damage", ["default", "cleanup", "endpoint", "cargo", "extra"])
-def test_checked_in_mixed_recipe_rejects_a_changed_run(damage):
+@pytest.mark.parametrize(
+    "command", ["cargo run --quiet -p libtmux", 'cargo run --quiet -- "$socket"', "cargo run\ntrue"]
+)
+def test_mixed_program_rejects_a_changed_run(command):
     manifest = json.loads((CHECKOUT / CHECK.MANIFEST).read_text())
-    command = manifest["runCommand"]
-    if damage == "default":
-        command = "cargo run --quiet"
-    elif damage == "cleanup":
-        command = command.replace("trap ", "# skip cleanup: ")
-    elif damage == "endpoint":
-        command = command.replace('socket="$directory/socket"', 'socket="/nonexistent/other"')
-    elif damage == "cargo":
-        command = command.replace(
-            "cargo run --quiet",
-            "cargo run --quiet -p libtmux",
-        )
-    else:
-        command += "\ntrue"
-    assert command != manifest["runCommand"]
     manifest["runCommand"] = command
     with pytest.raises(ValueError, match="unexpected Rust example setup"):
         CHECK.validate(CHECKOUT, manifest, directory=CHECK.MIXED)
@@ -240,18 +225,18 @@ def test_checked_in_mixed_recipe_rejects_a_changed_run(damage):
 def test_checked_in_guide_requires_one_recognised_mixed_recipe(tmp_path, damage):
     guide = (CHECKOUT / CHECK.MIXED_RECIPE).read_text()
     if damage == "missing":
-        guide = guide.replace("```sh\n", "```text\n")
+        guide = guide.replace("```console\n", "```text\n")
     elif damage == "duplicate":
         guide += guide
     else:
         guide = guide.replace("--features tokio", "--features test-support")
     write(tmp_path, CHECK.MIXED_RECIPE, guide)
-    with pytest.raises(ValueError, match="one mixed-reader shell recipe"):
+    with pytest.raises(ValueError, match="one mixed-reader command"):
         CHECK.expected_run_command(tmp_path, directory=CHECK.MIXED)
 
 
 def test_tokio_recipe_keeps_its_default_run(root, tokio_manifest):
-    tokio_manifest["runCommand"] = json.loads((CHECKOUT / CHECK.MANIFEST).read_text())["runCommand"]
+    tokio_manifest["runCommand"] = "tmux new-session -d && cargo run --quiet"
     tokio_path(root).write_text(json.dumps(tokio_manifest) + "\n")
     with pytest.raises(ValueError, match="unexpected Rust example setup"):
         CHECK.validate_workspace(root)
@@ -282,3 +267,42 @@ def test_duplicate_targets_across_manifests_are_refused(root):
     file.write_text(json.dumps(manifest) + "\n")
     with pytest.raises(ValueError, match="duplicate native target"):
         CHECK.validate_workspace(root)
+
+
+@pytest.mark.parametrize(
+    ("path", "setup"),
+    [
+        ("README.md", "$ cargo run -- \"$(tmux display-message -p '#{socket_path}')\""),
+        ("crates/libtmux/README.md", '$ cargo run -- "$socket"'),
+        ("crates/libtmux/docs/new.md", "directory=$(mktemp -d)"),
+        ("crates/tmux-mcp/docs/setup.md", "trap cleanup EXIT"),
+        ("crates/libtmux/examples/api/README.md", "tmux -L demo new-session -d"),
+        ("crates/tmux-workspace/README.md", "tmux kill-server"),
+        ("crates/libtmux/src/tokio/new.rs", '$ TMUX_TMPDIR="$dir" cargo run'),
+        ("crates/libtmux-core/src/lib.rs", 'while [ -S "$path" ]; do sleep 1; done'),
+    ],
+)
+def test_rejects_example_shell_setup(root, path, setup):
+    block = f"~~~console\n{setup}\n~~~\n"
+    if path.endswith(".rs"):
+        block = "".join(f"//! {line}\n" for line in block.splitlines())
+    write(root, path, block)
+    with pytest.raises(ValueError, match=path):
+        CHECK.validate_workspace(root)
+
+
+def test_rejects_a_tmux_launcher_in_a_shipped_example(root):
+    path = "crates/libtmux/examples/private.rs"
+    write(root, path, 'fn main() { std::process::Command::new("tmux").arg("new-session"); }\n')
+    with pytest.raises(ValueError, match=path):
+        CHECK.validate_workspace(root)
+
+
+def test_accepts_shell_text_sent_to_a_pane(root):
+    write(
+        root,
+        "README.md",
+        '```rust\npane.send_line("tmux wait-for -S built")?;\n```\n'
+        "```console\n$ cargo add libtmux\n$ cargo run\n```\n",
+    )
+    CHECK.validate_workspace(root)

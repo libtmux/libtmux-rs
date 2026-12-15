@@ -21,9 +21,6 @@ import re
 from pathlib import Path, PurePosixPath
 
 PACKAGE = "libtmux"
-# The mixed reader borrows a socket and runs through the guide recipe; the
-# Tokio guide programs each run with `cargo run`. Both sit in the one package
-# and its one inventory, in the directories named here.
 MIXED = "api"
 TOKIO = "api-tokio"
 MIXED_RECIPE = f"crates/{PACKAGE}/docs/tokio.md"
@@ -63,20 +60,57 @@ def native_inventory(root: Path, package: str) -> tuple[dict[str, str], set[str]
     return inventory, native
 
 
+FENCE = re.compile(
+    r"^[ \t]*(`{3,}|~{3,})([^\n]*)\n(.*?)^[ \t]*\1[ \t]*$",
+    re.MULTILINE | re.DOTALL,
+)
+SHELL_LIFECYCLE = re.compile(
+    r"\b(?:mktemp|trap)\s|\bTMUX_TMPDIR=|\$\{?socket\b|\[\s+-S\s"
+    r"|\bmkdir\s+.*libtmux-rs-(?:dev|test)"
+    r"|\btmux\s+(?:-[SLN]|new-session|start-server|kill-server|display-message|list-sessions)"
+)
+TMUX_PROCESS = re.compile(r'\bCommand::new\(\s*"(?:[^"]*/)?tmux"\s*\)')
+
+
+def check_launchers(root: Path) -> None:
+    """Keep shell lifecycle steps out of examples and the commands that run them."""
+    paths = (
+        "README.md",
+        "crates/*/*.md",
+        "crates/*/docs/**/*.md",
+        "crates/*/examples/**/*.md",
+        "crates/*/examples/**/*.rs",
+        "crates/*/src/**/*.rs",
+    )
+    failures = []
+    for pattern in paths:
+        for path in sorted(root.glob(pattern)):
+            relative = path.relative_to(root)
+            code = path.read_text()
+            if path.suffix == ".rs":
+                if "examples" in relative.parts and TMUX_PROCESS.search(code):
+                    failures.append(f"{relative} starts tmux directly")
+                code = re.sub(r"^[ \t]*//[/!] ?", "", code, flags=re.MULTILINE)
+            for block in FENCE.finditer(code):
+                if block[2].strip() not in {"", "console", "sh", "bash", "shell", "zsh"}:
+                    continue
+                if match := SHELL_LIFECYCLE.search(block[3]):
+                    line = code.count("\n", 0, block.start(3) + match.start()) + 1
+                    failures.append(f"{relative}:{line} needs shell setup")
+    if failures:
+        raise ValueError("Use the Rust server API in examples:\n" + "\n".join(failures))
+
+
 def expected_run_command(root: Path, *, directory: str) -> str:
-    """Keep the mixed reader's standalone run aligned with its checkout recipe."""
-    if directory != MIXED:
-        return "cargo run --quiet"
-    guide = source_file(root, MIXED_RECIPE)["code"]
-    selector = f" -p {PACKAGE} --example api_mixed --features tokio"
-    recipes = [
-        block
-        for block in re.findall(r"^```sh\n(.*?)\n```$", guide, re.DOTALL | re.MULTILINE)
-        if selector in block
-    ]
-    if len(recipes) != 1 or recipes[0].count(selector) != 1:
-        raise ValueError(f"expected one mixed-reader shell recipe in {MIXED_RECIPE}")
-    return recipes[0].replace(selector, "")
+    """Use one Cargo command for every standalone example."""
+    run = "cargo run --quiet"
+    if directory == MIXED:
+        guide = source_file(root, MIXED_RECIPE)["code"]
+        checkout = f"$ {run} -p {PACKAGE} --example api_mixed --features tokio"
+        commands = [block[3].strip() for block in FENCE.finditer(guide) if block[2] == "console"]
+        if commands.count(checkout) != 1:
+            raise ValueError(f"expected one mixed-reader command in {MIXED_RECIPE}")
+    return run
 
 
 def validate(
@@ -184,6 +218,7 @@ def validate(
 
 def validate_workspace(root: Path) -> dict:
     """Validate both manifests, and that together they own every program on disk."""
+    check_launchers(root)
     inventories = {package: native_inventory(root, package) for package in PACKAGES}
     examples = []
     for directory in MANIFESTS:
