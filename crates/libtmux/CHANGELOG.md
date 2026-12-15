@@ -16,6 +16,16 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Fixed
+
+- `ControlMode::attach` preserves the resolved launcher `argv[0]` when
+  executing pinned binaries via `/proc/self/fd/N` (`libtmux::tokio`) or copied
+  `client` files (`libtmux::blocking`), so multi-call launchers such as `mise`
+  shims dispatch cleanly to `tmux`. (#431)
+- `TestServer` resolves `mise` shims to the underlying executable before
+  environment sanitisation clears `HOME` and `MISE_*` for isolated test
+  daemons. (#431)
+
 ## 0.3.0 - 2026-12-14
 
 ### Fixed

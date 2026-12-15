@@ -109,6 +109,10 @@ refs) on Linux or macOS, use
 $ mise use vfox:libtmux/mise-tmux@3.8
 ```
 
+When running the suite with `mise` shims on `PATH`, `LIBTMUX_TEST_TMUX` can
+point directly at the resolved binary (for example, `$(mise which tmux)`) to
+skip shim startup overhead in tight test deadlines.
+
 Fixture deadlines bound a tmux that starts with a core to spare. On a machine
 running several times its cores in work -- a shared runner, or a laptop with
 another suite on it -- five seconds stops bounding startup and starts deciding
