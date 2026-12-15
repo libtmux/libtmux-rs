@@ -1,8 +1,8 @@
-# Tokio client contracts
+# Client contracts
 
-The Tokio client checks daemon versions, supervises subprocesses and owns
-control connections. This guide describes its futures, cancellation and
-test fixtures.
+Both native clients check daemon versions, supervise subprocesses and support
+test fixtures. This guide describes the shared command and control guarantees
+alongside the Tokio driver's futures, cancellation and shutdown behaviour.
 
 The [Tokio guide](tokio.md) shows how to connect. The
 [design guide](design.md) explains ownership, and the [tmux findings](findings.md)

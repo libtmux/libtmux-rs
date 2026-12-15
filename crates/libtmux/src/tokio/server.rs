@@ -55,8 +55,9 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// methods. They fall into a few groups:
 ///
 /// **Connecting.** Reach the server tmux picks, one that `LIBTMUX_SOCKET_PATH`
-/// or `LIBTMUX_SOCKET` names, one you name, or the server this process is
-/// already inside, from `TMUX` or from a value you pass; ask whether anything
+/// or `LIBTMUX_SOCKET` names, a direct socket path, one you build, the server
+/// this process is already inside (from `TMUX` or from a value you pass), or a
+/// private temporary server managed for a guard or callback; ask whether anything
 /// is listening. A socket path does not identify a daemon, so
 /// `generation` captures the one answering, and `require_generation` fails once
 /// a different one has taken the endpoint. With the `control-mode` feature,
@@ -64,7 +65,8 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// connection. Shutting down stops accepting clients and waits for the active
 /// ones; it never stops the daemon.
 ///
-/// [`new`], [`builder`], [`from_env`], [`from_env_value`], [`is_alive`],
+/// [`new`], [`at`], [`builder`], [`from_env`], [`from_env_value`],
+/// [`temporary`], [`temporary_in`], [`with_temporary`], [`is_alive`],
 /// [`check_alive`], [`generation`], [`require_generation`],
 /// [`over_control_mode`], [`owns_control_client`], [`shutdown`]
 ///
@@ -83,12 +85,12 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 ///
 /// [`capabilities`], [`daemon_version`], [`resolved_tmux_executable`]
 ///
-/// **Finding one thing.** Look up a session or client by name, or a session,
-/// window or pane by tmux ID. Each reports `Ok(None)` when tmux does not have
-/// it.
+/// **Finding and reading.** Look up a session or client by name, or a session,
+/// window or pane by key or tmux ID, and capture a pane by key. Lookups report
+/// `Ok(None)` when tmux does not have the target.
 ///
-/// [`session`], [`client`], [`session_by_id`], [`window_by_id`],
-/// [`pane_by_id`]
+/// [`session`], [`client`], [`session_by_key`], [`pane_by_key`],
+/// [`session_by_id`], [`window_by_id`], [`pane_by_id`], [`capture`]
 ///
 /// **Listing everything.** List every session, window, pane or client; each
 /// keeps the reason it failed, so an outage does not read as an empty server.
@@ -114,15 +116,17 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 ///   [`Session::active_window`], [`Window::active_pane`]
 /// - Up: [`Pane::window`], [`Pane::session`], [`Window::session`]
 ///
-/// **Changing things.** Create a session, kill the server, lock every client,
-/// or start a server without creating a session. A body can also run in a
+/// **Changing things.** Create a session or find and reuse an existing one,
+/// kill the server, lock every client, or start a server without creating a
+/// session. A body can also run in a
 /// session that is killed afterwards: a failure to create it, to run the body
 /// or to kill it comes back as a `ScopeError`, and a cleanup failure carries
 /// [`Error::AfterEffect`]. If the future is dropped, the session is still
 /// killed while the Tokio runtime is alive. Shutdown waits for the scope's
 /// cleanup.
 ///
-/// [`new_session`], [`kill`], [`lock_all`], [`start`], [`with_session`]
+/// [`new_session`], [`find_or_create_session`], [`kill`], [`lock_all`],
+/// [`start`], [`with_session`]
 ///
 /// **Options and hooks.** Read the options set on the server itself, as names
 /// or decoded by their declared kind, or read one by name; the session and
@@ -182,8 +186,12 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// cannot say which one failed.
 ///
 /// [`new`]: Server::new
+/// [`at`]: Server::at
 /// [`builder`]: Server::builder
 /// [`from_env`]: Server::from_env
+/// [`temporary`]: Server::temporary
+/// [`temporary_in`]: Server::temporary_in
+/// [`with_temporary`]: Server::with_temporary
 /// [`is_alive`]: Server::is_alive
 /// [`check_alive`]: Server::check_alive
 /// [`generation`]: Server::generation
@@ -204,9 +212,12 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// [`daemon_version`]: Server::daemon_version
 /// [`session`]: Server::session
 /// [`client`]: Server::client
+/// [`session_by_key`]: Server::session_by_key
+/// [`pane_by_key`]: Server::pane_by_key
 /// [`session_by_id`]: Server::session_by_id
 /// [`window_by_id`]: Server::window_by_id
 /// [`pane_by_id`]: Server::pane_by_id
+/// [`capture`]: Server::capture
 /// [`sessions`]: Server::sessions
 /// [`windows`]: Server::windows
 /// [`panes`]: Server::panes
@@ -230,6 +241,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// [`Session::active_window`]: crate::tokio::Session::active_window
 /// [`Window::active_pane`]: crate::tokio::Window::active_pane
 /// [`new_session`]: Server::new_session
+/// [`find_or_create_session`]: Server::find_or_create_session
 /// [`kill`]: Server::kill
 /// [`lock_all`]: Server::lock_all
 /// [`with_session`]: Server::with_session

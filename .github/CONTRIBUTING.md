@@ -829,13 +829,13 @@ Settings:
 | Workflow filename | `release.yml` |
 | Environment | `release` |
 
-For `0.2.0-alpha.1`, a crate owner uploads all seven packages from a clean
-checkout of the verified release commit. Run `cargo publish --locked -p <crate>`
-in the dependency order above. Once each exact version
-appears in the Cargo index, push its tag at that same commit. The workflow
-compares the registry checksum with its archive before attesting and
-attaching it to the GitHub release. A new crate can register the trusted
-publisher above after its first upload.
+When a crate is published for the first time before trusted publishing can be
+configured, a crate owner uploads it once from a clean checkout of the verified
+release commit (`cargo publish --locked -p <crate>` in dependency order). Once
+each exact version appears in the Cargo index, register the trusted publisher
+above and push the release tag at that same commit. The workflow compares the
+registry checksum with its archive before attesting and attaching it to the
+GitHub release.
 
 ## Compatibility
 

@@ -315,6 +315,17 @@ impl ActiveRequest {
 /// runtime is constructed or required. Creation, observation and capture use
 /// ordinary subprocesses; these methods never acquire a control client implicitly.
 ///
+/// # What is on here
+///
+/// - **Connecting:** [`Self::new`], [`Self::at`], [`Self::builder`],
+///   [`Self::from_env`], [`Self::temporary`], [`Self::temporary_in`],
+///   [`Self::with_temporary`], [`Self::close_ordinary`]
+/// - **Finding and listing:** [`Self::session`], [`Self::session_by_key`],
+///   [`Self::pane_by_key`], [`Self::sessions`], [`Self::windows`],
+///   [`Self::panes`], [`Self::capture`]
+/// - **Changing things:** [`Self::new_session`], [`Self::find_or_create_session`],
+///   [`Self::with_session`], [`Self::kill`]
+///
 /// # Examples
 ///
 /// ```
