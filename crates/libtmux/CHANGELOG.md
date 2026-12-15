@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-14
+
 ### Fixed
 
 - `owned_socket::socket_closed` opens its nonblocking Unix probe socket

@@ -40,7 +40,7 @@ typed fields.
 ## Create and clean a session
 
 ```console
-$ cargo add libtmux@=0.3.0-alpha.1
+$ cargo add libtmux
 ```
 
 ### Start a private server
@@ -345,7 +345,7 @@ and runs a marked plan. The temporary scope retires its session and server after
 a failed operation or an unwinding body.
 
 ```console
-$ cargo add libtmux@=0.3.0-alpha.1 --features plan
+$ cargo add libtmux --features plan
 ```
 
 <!-- native-workflow-example -->
@@ -429,7 +429,7 @@ private socket and configuration. The fixture sets `default-shell` and
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "=0.3.0-alpha.1", features = ["test-support"] }
+libtmux = { version = "0.3.0", features = ["test-support"] }
 ```
 
 ```rust,ignore

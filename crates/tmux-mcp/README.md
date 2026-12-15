@@ -53,14 +53,14 @@ For inspection tools alone, [set `LIBTMUX_TOOLSETS=inspect`](#passing-options-a-
 You need tmux 3.3a or newer on `PATH`, and Rust 1.88 to build.
 
 ```console
-$ cargo install tmux-mcp --version 0.3.0-alpha.1 --locked
+$ cargo install tmux-mcp --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a
 prebuilt binary for Linux or macOS instead, when the release carries one:
 
 ```console
-$ cargo binstall tmux-mcp --version 0.3.0-alpha.1
+$ cargo binstall tmux-mcp
 ```
 
 Either puts a `tmux-mcp` binary on your path. A client starts it as a

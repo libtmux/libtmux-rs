@@ -26,6 +26,18 @@ Pin an exact version to avoid one.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-14
+
+All five crates graduate to `0.3.0`: `libtmux-macros`, `libtmux-core`,
+`libtmux`, `tmux-workspace`, and `tmux-mcp`, and `cargo add libtmux` resolves it
+without naming a prerelease.
+
+Folds `libtmux-blocking` and `libtmux-tokio` into `libtmux`, adds private
+server lifecycles (`Server::temporary`, `Server::temporary_in`,
+`Server::with_temporary`), receipt-backed `find_or_create_session`, shell-free
+Rust examples, byte-preserving buffer names, and generation-checked lookups,
+together with the fix below.
+
 ### Fixed
 
 - `owned_socket::socket_closed` opens its nonblocking Unix probe socket

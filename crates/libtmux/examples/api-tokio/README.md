@@ -22,7 +22,7 @@ $ cargo new tmux-example && cd tmux-example
 Add the published client and the dependencies shared by the examples.
 
 ```console
-$ cargo add libtmux@=0.3.0-alpha.1 --no-default-features --features tokio,query tempfile@3.20 &&
+$ cargo add libtmux --no-default-features --features tokio,query tempfile@3.20 &&
   cargo add tokio@1.40 --features macros,rt,time
 ```
 

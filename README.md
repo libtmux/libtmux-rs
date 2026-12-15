@@ -58,7 +58,7 @@ Add `libtmux` to your project to use the default blocking client. It needs no
 async runtime.
 
 ```console
-$ cargo add libtmux@=0.3.0-alpha.1
+$ cargo add libtmux
 ```
 
 Save this as `src/main.rs` to list the sessions on your current tmux server.
@@ -123,7 +123,7 @@ On Windows, run tmux and your Rust program inside WSL.
 Enable both clients and the optional features used by the examples below.
 
 ```console
-$ cargo add libtmux@=0.3.0-alpha.1 --no-default-features --features blocking,tokio,plan,query,control-mode
+$ cargo add libtmux --no-default-features --features blocking,tokio,plan,query,control-mode
 ```
 
 ```console
@@ -494,7 +494,7 @@ the Rust program as `src/main.rs`.
 
 ```toml
 [dependencies]
-libtmux = { version = "=0.3.0-alpha.1", default-features = false, features = ["blocking", "tokio"] }
+libtmux = { version = "0.3.0", default-features = false, features = ["blocking", "tokio"] }
 tokio = { version = "1.40", features = ["rt", "time"] }
 ```
 
@@ -602,7 +602,7 @@ uses the pane key from a creation receipt and runs on an isolated socket.
 [imports][workspace-cli-import] tmuxinator and teamocil projects.
 
 ```console
-$ cargo install tmux-workspace --version 0.3.0-alpha.1 --locked
+$ cargo install tmux-workspace --locked
 ```
 
 ```console
@@ -620,7 +620,7 @@ an agent can read panes, arrange windows, send keys and run shell commands.
 Use a tmux socket you intend the agent to control.
 
 ```console
-$ cargo install tmux-mcp --version 0.3.0-alpha.1 --locked
+$ cargo install tmux-mcp --locked
 ```
 
 The default is `LIBTMUX_TOOLSETS=inspect,manage,execute`.
@@ -664,7 +664,7 @@ objects. `libtmux` re-exports it behind its `derive` feature.
 [Guide][macros-guide]
 
 ```console
-$ cargo add libtmux@=0.3.0-alpha.1 --features derive
+$ cargo add libtmux --features derive
 ```
 
 [Its README][macros-guide] filters a list of `Job` structs with the expressions
