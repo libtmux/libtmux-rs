@@ -331,6 +331,15 @@ def test_binaries_workflow_skips_dependabot_pull_requests() -> None:
     assert "pull_request" in condition
 
 
+def test_binaries_workflow_runs_on_workspace_crate_changes() -> None:
+    binaries = yaml.safe_load((WORKFLOWS / "binaries.yml").read_text(encoding="utf-8"))
+    # PyYAML parses the YAML `on:` key as boolean True.
+    triggers = binaries.get("on", binaries.get(True, {}))
+    paths = set(triggers["pull_request"]["paths"])
+    assert "crates/**" in paths
+    assert "Cargo.toml" in paths
+
+
 def test_binaries_upload_filters_artifacts_by_package_and_version() -> None:
     binaries = yaml.safe_load((WORKFLOWS / "binaries.yml").read_text(encoding="utf-8"))
     download = binaries["jobs"]["upload"]["steps"][0]

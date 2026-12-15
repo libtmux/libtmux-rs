@@ -299,10 +299,37 @@ impl PrivateDirectory {
     }
 }
 
+pub(crate) fn open_unix_socket(nonblocking: bool) -> rustix::io::Result<OwnedFd> {
+    use rustix::net::{AddressFamily, SocketType};
+
+    #[cfg(not(any(target_vendor = "apple", target_os = "aix", target_os = "haiku")))]
+    {
+        use rustix::net::{SocketFlags, socket_with};
+
+        let flags = if nonblocking {
+            SocketFlags::NONBLOCK | SocketFlags::CLOEXEC
+        } else {
+            SocketFlags::CLOEXEC
+        };
+        socket_with(AddressFamily::UNIX, SocketType::STREAM, flags, None)
+    }
+
+    #[cfg(any(target_vendor = "apple", target_os = "aix", target_os = "haiku"))]
+    {
+        use rustix::io::{FdFlags, fcntl_setfd, ioctl_fionbio};
+        use rustix::net::socket;
+
+        let client = socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+        fcntl_setfd(&client, FdFlags::CLOEXEC)?;
+        if nonblocking {
+            ioctl_fionbio(&client, true)?;
+        }
+        Ok(client)
+    }
+}
+
 pub(crate) fn socket_closed(path: &Path) -> bool {
-    use rustix::net::{
-        AddressFamily, SocketAddrUnix, SocketFlags, SocketType, connect, socket_with,
-    };
+    use rustix::net::{SocketAddrUnix, connect};
 
     match fs::metadata(path) {
         Ok(metadata) if !metadata.file_type().is_socket() => return true,
@@ -310,12 +337,7 @@ pub(crate) fn socket_closed(path: &Path) -> bool {
         Err(_) => return false,
         Ok(_) => {}
     }
-    let Ok(client) = socket_with(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
-        None,
-    ) else {
+    let Ok(client) = open_unix_socket(true) else {
         return false;
     };
     let Ok(address) = SocketAddrUnix::new(path) else {

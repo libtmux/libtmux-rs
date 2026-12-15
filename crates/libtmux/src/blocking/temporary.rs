@@ -770,7 +770,7 @@ fn group_signal_result(result: rustix::io::Result<()>) -> bool {
     }
     #[cfg(not(target_os = "linux"))]
     {
-        matches!(result, Ok(()) | Err(Errno::SRCH) | Err(Errno::PERM))
+        matches!(result, Ok(()) | Err(Errno::SRCH | Errno::PERM))
     }
 }
 
