@@ -26,6 +26,13 @@ Pin an exact version to avoid one.
 
 ## Unreleased
 
+### Fixed
+
+- `owned_socket::socket_closed` opens its nonblocking Unix probe socket
+  with `FD_CLOEXEC` and `FIONBIO` on Apple, AIX, and Haiku targets where
+  `SOCK_NONBLOCK` and `SOCK_CLOEXEC` do not exist, and the binary workflow
+  now runs on pull requests touching workspace crates. (#429)
+
 ## 0.3.0-alpha.1 - 2026-12-14
 
 Five crates ship at `0.3.0-alpha.1`: `libtmux-macros`, `libtmux-core`,

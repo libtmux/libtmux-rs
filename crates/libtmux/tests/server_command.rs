@@ -1726,11 +1726,11 @@ static UMASK_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(feature = "test-support")]
 impl Umask {
-    fn set(mode: u32) -> Self {
+    fn set(mode: u16) -> Self {
         let held = UMASK_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let previous = rustix::process::umask(rustix::fs::Mode::from_bits_retain(mode));
+        let previous = rustix::process::umask(rustix::fs::Mode::from_bits_retain(mode.into()));
         Self {
             previous,
             _held: held,

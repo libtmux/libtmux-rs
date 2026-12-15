@@ -618,7 +618,7 @@ fn reaper_listener_fixture() -> (tempfile::TempDir, PathBuf, std::os::unix::net:
 
 #[test]
 fn abandoned_socket_probe_distinguishes_live_and_stale_paths() {
-    use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType, bind, socket_with};
+    use rustix::net::{SocketAddrUnix, bind};
 
     let (root, socket, _listener) = reaper_listener_fixture();
     assert!(!crate::owned_socket::socket_closed(&socket));
@@ -626,13 +626,7 @@ fn abandoned_socket_probe_distinguishes_live_and_stale_paths() {
     // A forked child can retain a listener until exec, so the stale fixture
     // must never listen.
     let stale = root.path().join("stale");
-    let bound = socket_with(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        SocketFlags::CLOEXEC,
-        None,
-    )
-    .unwrap();
+    let bound = crate::owned_socket::open_unix_socket(false).unwrap();
     bind(&bound, &SocketAddrUnix::new(&stale).unwrap()).unwrap();
     drop(bound);
     assert!(crate::owned_socket::socket_closed(&stale));

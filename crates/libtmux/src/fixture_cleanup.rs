@@ -5,6 +5,7 @@ use std::process::Command;
 use std::time::Duration;
 
 // Yield the CPU while waiting for a child to handle its shutdown signal.
+#[cfg(target_os = "linux")]
 pub(super) const CLEANUP_POLL_INTERVAL: Duration = Duration::from_millis(1);
 
 #[cfg(target_os = "linux")]
