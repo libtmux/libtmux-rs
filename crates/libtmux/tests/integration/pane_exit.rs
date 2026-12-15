@@ -3,16 +3,45 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use libtmux::{ErrorKind, NewSession, PaneExit, PaneWait, Respawn};
+use libtmux::{
+    Command, ErrorKind, NewSession, PaneExit, PaneWait, ReleaseSuffix, ReleaseVersion, Respawn,
+};
 use rustix::process::{Pid, test_kill_process};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+macro_rules! wait_exit_nudged {
+    ($pane:expr, $server:expr, $within:expr, $prompt:expr $(, .$wait:ident)?) => {{
+        let outcome = $pane.wait_for_exit($within)$(.$wait)??;
+        if outcome == PaneExit::TimedOut && !$prompt {
+            let alive = format!("{}:0", $pane.id());
+            let still_running = match $pane.format("#{pane_id}:#{pane_dead}")$(.$wait)? {
+                Ok(observed) => observed.as_bytes() == alive.as_bytes(),
+                Err(error) if error.is_object_gone() => false,
+                Err(error) => return Err(error.into()),
+            };
+            if !still_running {
+                // Older libutempter builds can swallow SIGCHLD until another server child exits.
+                let _ = $server.cmd(Command::new("run-shell").arg("true"))$(.$wait)??;
+                $pane.wait_for_exit($within)$(.$wait)??
+            } else {
+                outcome
+            }
+        } else {
+            outcome
+        }
+    }};
+}
 
 macro_rules! exit_evidence {
     ($client:ident $(.$wait:ident)?) => {{
         use libtmux::$client::test::{TestServer, scaled};
 
+        const PROMPT_UTEMPTER_REAP: ReleaseVersion = ReleaseVersion::new(3, 6, ReleaseSuffix::FINAL);
+
         let fixture = TestServer::new()$(.$wait)??;
+        let version = fixture.server().daemon_version()$(.$wait)??;
+        let has_prompt_utempter_reap = version.has_behavior(&PROMPT_UTEMPTER_REAP);
         let keeper_session = fixture.session("keeper")$(.$wait)??;
         let request = NewSession::new("report").command("printf 'ready\\n'; read -r line; exit 37");
         let session = fixture.session(request)$(.$wait)??;
@@ -23,7 +52,10 @@ macro_rules! exit_evidence {
         fixture.server().set_hook("after-list-panes", "set-option -g @polled yes")$(.$wait)??;
         assert_eq!(pane.wait_for_exit(Duration::ZERO)$(.$wait)??, PaneExit::TimedOut);
         pane.send_line("finish")$(.$wait)??;
-        assert_eq!(pane.wait_for_exit(within)$(.$wait)??, PaneExit::Exited(37));
+        assert_eq!(
+            wait_exit_nudged!(pane, fixture.server(), within, has_prompt_utempter_reap $(, .$wait)?),
+            PaneExit::Exited(37)
+        );
         assert_eq!(pane.wait_for_exit(Duration::ZERO)$(.$wait)??, PaneExit::Exited(37));
         assert!(!pane.is_dead(), "the wait must leave the held snapshot alone");
 
@@ -48,11 +80,15 @@ macro_rules! exit_evidence {
         assert_eq!(previous.wait_for_exit(Duration::ZERO)$(.$wait)??, PaneExit::TimedOut);
         for (command, code) in [("exit 0", 0), ("sh -c 'kill -TERM $$'; exit $?", 143)] {
             pane.respawn(Some(command), Respawn::Replacing)$(.$wait)??;
-            assert_eq!(previous.wait_for_exit(within)$(.$wait)??, PaneExit::Exited(code), "{command}");
+            assert_eq!(
+                wait_exit_nudged!(previous, fixture.server(), within, has_prompt_utempter_reap $(, .$wait)?),
+                PaneExit::Exited(code),
+                "{command}"
+            );
         }
         for command in ["kill -TERM $$", "kill -KILL $$"] {
             pane.respawn(Some(command), Respawn::Replacing)$(.$wait)??;
-            let exit = previous.wait_for_exit(within)$(.$wait)??;
+            let exit = wait_exit_nudged!(previous, fixture.server(), within, has_prompt_utempter_reap $(, .$wait)?);
             let signal = pane.format("#{pane_dead_signal}")$(.$wait)??;
             assert!(!signal.as_bytes().is_empty(), "{command}");
             assert_eq!(exit, PaneExit::Signalled(signal), "{command}");
@@ -63,7 +99,10 @@ macro_rules! exit_evidence {
         pane.set_option("remain-on-exit", "off")$(.$wait)??;
         assert_eq!(pane.wait_for_text("running", within)$(.$wait)??, PaneWait::Arrived);
         pane.send_line("finish")$(.$wait)??;
-        assert_eq!(previous.wait_for_exit(within)$(.$wait)??, PaneExit::Gone);
+        assert_eq!(
+            wait_exit_nudged!(previous, fixture.server(), within, has_prompt_utempter_reap $(, .$wait)?),
+            PaneExit::Gone
+        );
         let client = libtmux::$client::Server::builder().socket_path(fixture.socket_path()).build()?;
         let keeper = client.pane_by_id(keeper_session.panes()$(.$wait)??[0].id())$(.$wait)??.ok_or("missing keeper")?;
         fixture.shutdown()$(.$wait)??;

@@ -295,9 +295,10 @@ const INHERITED_ENVIRONMENT: &[&str] = &[
 ];
 
 fn default_executable(configured: Option<OsString>) -> OsString {
-    configured
+    let configured = configured
         .filter(|value| value.to_str().is_none_or(|text| !text.trim().is_empty()))
-        .unwrap_or_else(|| OsString::from("tmux"))
+        .unwrap_or_else(|| OsString::from("tmux"));
+    crate::fixture_cleanup::resolve_tmux_past_shims(&configured)
 }
 
 impl fmt::Debug for TestServerBuilder {
