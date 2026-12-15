@@ -49,6 +49,9 @@ The native blocking and Tokio clients are modules of `libtmux`.
   This preserves names that contain invalid UTF-8. (#384)
 - The README’s split-pane example prints `42` on its own line even when
   the first command reaches the shell before its prompt appears. (#340)
+- Rust examples, guides, and READMEs manage servers directly with
+  `Server::temporary`, `Server::temporary_in`, and `Server::from_env`,
+  removing shell socket setup and cleanup scripts. (#427)
 - The weekly compatibility check runs `refresh-client -l` on tmux 3.6a,
   the first release on which libtmux sends the clipboard query. (#424)
 - **Breaking.** `libtmux-blocking` and `libtmux-tokio` are retired, and 0.2.0
