@@ -45,7 +45,7 @@ Install the command. It needs tmux 3.3a or newer on `PATH`, and Rust 1.85 to
 build:
 
 ```console
-$ cargo install tmux-workspace --locked
+$ cargo install tmux-workspace --version 0.3.0-alpha.1 --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a
@@ -53,7 +53,7 @@ prebuilt binary for Linux or macOS when the release carries one, and builds
 from source when it does not:
 
 ```console
-$ cargo binstall tmux-workspace
+$ cargo binstall tmux-workspace --version 0.3.0-alpha.1
 ```
 
 Describe a session in `dev.yaml`:
@@ -296,8 +296,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.2.0", default-features = false }
-libtmux = { version = "0.2.0", default-features = false, features = ["tokio"] }
+tmux-workspace = { version = "=0.3.0-alpha.1", default-features = false }
+libtmux = { version = "=0.3.0-alpha.1", default-features = false, features = ["tokio"] }
 ```
 
 `default-features = false` leaves the command and its dependencies out.

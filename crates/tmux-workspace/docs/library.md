@@ -2,7 +2,7 @@ Build tmux workspaces from [tmuxp](https://tmuxp.git-pull.com/)-style YAML,
 using [libtmux](https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux).
 
 The package also ships the `tmux-workspace` command, a native tmuxp.
-Run `cargo install tmux-workspace --locked`. See its
+Run `cargo install tmux-workspace --version 0.3.0-alpha.1 --locked`. See its
 [README](https://crates.io/crates/tmux-workspace) and [reference](crate::command).
 
 The library reads tmuxp's own example files and, by default, records rather
@@ -222,8 +222,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.2.0", default-features = false }
-libtmux = { version = "0.2.0", default-features = false, features = ["tokio"] }
+tmux-workspace = { version = "=0.3.0-alpha.1", default-features = false }
+libtmux = { version = "=0.3.0-alpha.1", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 

@@ -65,7 +65,7 @@ with the `tokio` feature and without its default blocking client, then add a
 Tokio runtime.
 
 ```console
-$ cargo add libtmux --no-default-features --features tokio
+$ cargo add libtmux@=0.3.0-alpha.1 --no-default-features --features tokio
 ```
 
 ```console
@@ -122,7 +122,7 @@ Add these dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-libtmux = { version = "=0.2.0", default-features = false, features = ["tokio"] }
+libtmux = { version = "=0.3.0-alpha.1", default-features = false, features = ["tokio"] }
 tokio = { version = "1.40", features = ["macros", "rt"] }
 ```
 
@@ -862,7 +862,7 @@ crate's own suite uses. Enable the feature in your development dependencies.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.2.0", default-features = false, features = ["tokio", "test-support"] }
+libtmux = { version = "=0.3.0-alpha.1", default-features = false, features = ["tokio", "test-support"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
@@ -988,7 +988,7 @@ running sessions back into them, and imports tmuxinator and teamocil projects.
 [docs.rs][workspace-docsrs] · [Guide][workspace-guide]
 
 ```console
-$ cargo install tmux-workspace --locked
+$ cargo install tmux-workspace --version 0.3.0-alpha.1 --locked
 ```
 
 Build the session a workspace file describes, and attach to it:
@@ -1013,7 +1013,7 @@ send input and run commands. The default is
 [Connect a client][mcp-connect] · [Guide][mcp-guide]
 
 ```console
-$ cargo install tmux-mcp --locked
+$ cargo install tmux-mcp --version 0.3.0-alpha.1 --locked
 ```
 
 Register the default tools with Claude Code. [The guide][mcp-guide] covers

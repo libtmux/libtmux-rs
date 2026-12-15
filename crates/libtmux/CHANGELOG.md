@@ -4,7 +4,7 @@ Notable changes to `libtmux`. The format follows [Keep a
 Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Releases are numbered `0.2.N`, and each release increments `N`. Any release
+Releases are numbered `0.3.N`, and each release increments `N`. Any release
 may change or remove exported identifiers. The changelog marks each break.
 Pin an exact version to avoid one.
 
@@ -15,6 +15,8 @@ changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md),
 which a published crate cannot link by a relative path.
 
 ## Unreleased
+
+## 0.3.0-alpha.1 - 2026-12-14
 
 ### Added
 

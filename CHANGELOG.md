@@ -20,15 +20,22 @@ because its dependencies need a newer compiler than the libraries do.
 with their directories. Read their history at the final 0.2.0 tags:
 [`libtmux-blocking`][blocking-tag] and [`libtmux-tokio`][tokio-tag].
 
-Releases are numbered `0.2.N`, and each release increments `N`. Any release
+Releases are numbered `0.3.N`, and each release increments `N`. Any release
 may change or remove exported identifiers. The changelog marks each break.
 Pin an exact version to avoid one.
 
 ## Unreleased
 
-Five crates are published from this release, down from seven:
-`libtmux-macros`, `libtmux-core`, `libtmux`, `tmux-workspace` and `tmux-mcp`.
-The native blocking and Tokio clients are modules of `libtmux`.
+## 0.3.0-alpha.1 - 2026-12-14
+
+Five crates ship at `0.3.0-alpha.1`: `libtmux-macros`, `libtmux-core`,
+`libtmux`, `tmux-workspace`, and `tmux-mcp`. The native blocking and Tokio
+clients are modules of `libtmux`.
+
+Folds `libtmux-blocking` and `libtmux-tokio` into `libtmux`, adds private
+server lifecycles (`Server::temporary`, `Server::temporary_in`,
+`Server::with_temporary`), receipt-backed `find_or_create_session`, shell-free
+Rust examples, byte-preserving buffer names, and generation-checked lookups.
 
 ### Added
 

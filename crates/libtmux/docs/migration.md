@@ -33,7 +33,7 @@ $ cargo remove libtmux-tokio
 ```
 
 ```console
-$ cargo add libtmux --no-default-features --features tokio,query
+$ cargo add libtmux@=0.3.0-alpha.1 --no-default-features --features tokio,query
 ```
 
 ### Update the imports

@@ -36,7 +36,7 @@ or decoding tmux output offline.
 Add `libtmux` to use the default blocking client. It needs no async runtime.
 
 ```console
-$ cargo add libtmux
+$ cargo add libtmux@=0.3.0-alpha.1
 ```
 
 Save this as `src/main.rs` to list the sessions on your current tmux server.
@@ -191,7 +191,7 @@ the Rust program as `src/main.rs`.
 
 ```toml
 [dependencies]
-libtmux = { version = "=0.2.0", default-features = false, features = ["blocking", "tokio"] }
+libtmux = { version = "=0.3.0-alpha.1", default-features = false, features = ["blocking", "tokio"] }
 tokio = { version = "1.40", features = ["rt", "time"] }
 ```
 
@@ -297,7 +297,7 @@ daemon for each fixture.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.2.0", features = ["test-support"] }
+libtmux = { version = "=0.3.0-alpha.1", features = ["test-support"] }
 ```
 
 Save this program as `examples/isolated.rs` and run `cargo run --example isolated`.

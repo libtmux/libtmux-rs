@@ -4,6 +4,8 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+## 0.3.0-alpha.1 - 2026-12-14
+
 ### Changed
 
 - `PaneWait` warns when discarded after a successful wait. Check for
