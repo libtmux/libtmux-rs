@@ -26,6 +26,13 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.4 - 2026-12-16
+
+Patch release across all five crates simplifying the scoped examples (`scratch`,
+`recover`, `shared_window`, `scoped_control`), expanding `blocking::Server`
+method groups, and aligning `TmuxText::display_lossy`, contents navigation, and
+release wording across READMEs and guides.
+
 ### Changed
 
 - `README.md`, `crates/libtmux/README.md`, `crates/libtmux/docs/tokio.md`, and

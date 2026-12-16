@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.4 - 2026-12-16
+
 ### Changed
 
 - `blocking::Server` docs, `README.md`, `docs/tokio.md`, and scoped examples

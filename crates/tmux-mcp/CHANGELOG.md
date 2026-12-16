@@ -20,6 +20,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.4 - 2026-12-16
+
 ### Changed
 
 - `README.md` replaces `"earlier alpha"` migration wording with
