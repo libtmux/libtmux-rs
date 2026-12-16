@@ -61,6 +61,7 @@ async fn every_listing_reports_a_server_that_is_gone() {
     assert_reports_failure!("Server::sessions", server.sessions());
     assert_reports_failure!("Server::windows", server.windows());
     assert_reports_failure!("Server::panes", server.panes());
+    assert_reports_failure!("Server::unique_panes", server.unique_panes());
     assert_reports_failure!("Server::clients", server.clients());
     assert_reports_failure!("Server::attached_sessions", server.attached_sessions());
     assert_reports_failure!("Session::windows", session.windows());

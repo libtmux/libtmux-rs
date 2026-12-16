@@ -383,6 +383,7 @@ function libtmux::blocking::Server::typed_global_window_option: fn(&self, name: 
 function libtmux::blocking::Server::typed_key_bindings: fn(&self, table: Option<&str>) -> Result<Vec<libtmux::blocking::KeyBinding>, libtmux::Error>
 function libtmux::blocking::Server::typed_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::blocking::Server::unbind_key: fn(&self, table: &str, key: &str) -> Result<(), libtmux::Error>
+function libtmux::blocking::Server::unique_panes: fn(&self) -> Result<Vec<libtmux::blocking::Pane>, libtmux::Error>
 function libtmux::blocking::Server::unlink_window: fn(&self, link: &libtmux::WindowLinkSnapshot) -> Result<(), libtmux::OperationError>
 function libtmux::blocking::Server::unlock_channel: fn(&self, channel: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::unset_array_option: fn(&self, name: &str, index: u32) -> Result<(), libtmux::Error>
@@ -827,6 +828,7 @@ function libtmux::tokio::Server::typed_global_window_option: async fn(&self, nam
 function libtmux::tokio::Server::typed_key_bindings: async fn(&self, table: Option<&str>) -> Result<Vec<libtmux::tokio::KeyBinding>, libtmux::Error>
 function libtmux::tokio::Server::typed_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::tokio::Server::unbind_key: async fn(&self, table: &str, key: &str) -> Result<(), libtmux::Error>
+function libtmux::tokio::Server::unique_panes: async fn(&self) -> Result<Vec<libtmux::tokio::Pane>, libtmux::Error>
 function libtmux::tokio::Server::unlock_channel: async fn(&self, channel: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::unset_array_option: async fn(&self, name: &str, index: u32) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::unset_environment: async fn(&self, name: &str) -> Result<(), libtmux::Error>

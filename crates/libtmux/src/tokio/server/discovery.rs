@@ -80,7 +80,8 @@ impl Server {
     ///
     /// A pane appears once per link to its window, in tmux's order. Those
     /// observations share a [`Pane::key`] and carry their respective session
-    /// and window index.
+    /// and window index. Use [`Server::unique_panes`] when driving each physical
+    /// pane once across linked windows.
     ///
     /// # Errors
     ///
@@ -94,6 +95,23 @@ impl Server {
             .into_iter()
             .map(|projection| Pane::new(Arc::clone(&server.core), projection))
             .collect()
+    }
+
+    /// List each underlying physical pane once, including panes in linked windows.
+    ///
+    /// Preserves tmux's first-seen ordering while deduplicating by [`Pane::key`],
+    /// matching [`Server::windows`]. Use [`Server::panes`] when each link
+    /// placement matters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the list command cannot run, or when its output
+    /// cannot be decoded into snapshots.
+    pub async fn unique_panes(&self) -> Result<Vec<Pane>, Error> {
+        let mut panes = self.panes().await?;
+        let mut seen = HashSet::new();
+        panes.retain(|pane| seen.insert(pane.key().clone()));
+        Ok(panes)
     }
 
     /// List every client attached to the server, preserving any failure.

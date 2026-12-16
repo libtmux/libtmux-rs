@@ -97,7 +97,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// Or gather the tree with one generation probe and three listings, regardless
 /// of how many objects it contains.
 ///
-/// [`sessions`], [`windows`], [`panes`], [`clients`], [`hierarchy`]
+/// [`sessions`], [`windows`], [`panes`], [`unique_panes`], [`clients`], [`hierarchy`]
 ///
 /// **Querying things and getting around.** Ask whether a session exists and
 /// which ones a client is attached to. Narrow a listing with `.iter()` and a
@@ -221,6 +221,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// [`sessions`]: Server::sessions
 /// [`windows`]: Server::windows
 /// [`panes`]: Server::panes
+/// [`unique_panes`]: Server::unique_panes
 /// [`clients`]: Server::clients
 /// [`hierarchy`]: Server::hierarchy
 /// [`has_session`]: Server::has_session

@@ -183,14 +183,12 @@ impl Pane {
     pub async fn capture_with(&self, options: CaptureOptions) -> Result<Vec<TmuxText>, Error> {
         let deadline = self.core.operation_deadline();
         let version = self.capture_version_until(deadline).await?;
-        let needs_wrap_trim = options.needs_wrap_trim();
+        let pending = options.is_pending_escape();
         let (_, bytes) = self.capture_until(options, &version, deadline).await?;
-        let lines = split_lines(&bytes);
-        Ok(if needs_wrap_trim {
-            lines.into_iter().map(trim_wrap_padding).collect()
-        } else {
-            lines
-        })
+        if pending && (bytes.is_empty() || bytes == b"\n") {
+            return Ok(Vec::new());
+        }
+        Ok(split_lines(&bytes))
     }
 
     async fn capture_version_until(&self, deadline: Option<Instant>) -> Result<TmuxVersion, Error> {
@@ -318,7 +316,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-capture-lines-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// let pane = session.panes().await?.remove(0);
     ///
     /// if server.daemon_version().await?.has_behavior(&libtmux::tokio::since::CAPTURE_LINE_FLAGS) {
@@ -357,9 +355,13 @@ impl Pane {
     ///
     /// Looks are 120ms apart, keeping a wait under ten looks a second. Each
     /// includes one capture and may include metadata or qualification reads.
-    /// The first look comes before the first sleep, so
-    /// text already there when the wait begins is answered at once, and
-    /// a positive `within` shorter than one interval allows at most one look.
+    /// The first look runs before the first sleep, so any matching text already
+    /// in scrollback or on the visible screen — including an interactive shell
+    /// echoing the command just sent — satisfies the wait at once. Wait on text
+    /// computed or assembled at runtime when confirming fresh output rather
+    /// than echoed command lines; use [`Pane::wait_until`] for structured line
+    /// predicates and [`Pane::wait_for_exit`] for process completion.
+    /// A positive `within` shorter than one interval allows at most one look.
     /// A zero duration checks the current screen once.
     ///
     /// Each look reads the scrollback rather than the visible screen, and
@@ -404,11 +406,12 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-for-text-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// # let pane = session.panes().await?.remove(0);
-    /// pane.send_line("printf 'ready\\n'").await?;
+    /// // Compute the waited text so shell command echo cannot satisfy the wait.
+    /// pane.send_line("printf '%s\\n' $((20 + 22))").await?;
     ///
-    /// let seen = pane.wait_for_text("ready", Duration::from_secs(10)).await?;
+    /// let seen = pane.wait_for_text("42", Duration::from_secs(10)).await?;
     /// assert_eq!(seen, PaneWait::Arrived);
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
     /// # }).await?;
@@ -536,7 +539,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-for-quiet-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// let settled = pane
     ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
@@ -612,7 +615,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-until-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// // The leading `echo` starts the output on a row of its own: keys sent
     /// // before the shell's first prompt would otherwise print `$ tick`.
@@ -638,14 +641,8 @@ impl Pane {
         within: Duration,
         mut settled: impl FnMut(&[TmuxText]) -> bool,
     ) -> Result<PaneWait, Error> {
-        // The loop's own capture is `history().join_wrapped()` with no
-        // `trailing_spaces`, so a joined line always needs this trim -- see
-        // `trim_wrap_padding`.
         self.look_until(within, |text, _| {
-            let lines: Vec<TmuxText> = split_lines(text)
-                .into_iter()
-                .map(trim_wrap_padding)
-                .collect();
+            let lines = split_lines(text);
             settled(&lines)
         })
         .await
@@ -888,13 +885,14 @@ fn capture_pair_qualified(client: &TmuxVersion, daemon: &TmuxVersion) -> bool {
 
 /// Split `capture-pane` output into lines.
 ///
-/// tmux terminates every line, including the last, so a trailing empty element
-/// after the final newline is framing rather than content.
+/// Check emptiness before stripping tmux's terminating newline so an empty
+/// byte slice produces no lines while a single blank row (`b"\n"`) retains
+/// cardinality 1 (`[""]`).
 fn split_lines(stdout: &[u8]) -> Vec<TmuxText> {
-    let stdout = stdout.strip_suffix(b"\n").unwrap_or(stdout);
     if stdout.is_empty() {
         return Vec::new();
     }
+    let stdout = stdout.strip_suffix(b"\n").unwrap_or(stdout);
 
     stdout
         .split(|byte| *byte == b'\n')
@@ -902,34 +900,25 @@ fn split_lines(stdout: &[u8]) -> Vec<TmuxText> {
         .collect()
 }
 
-/// Drop the blank-cell padding `-J` leaves on a wrapped line's last row.
-///
-/// `-J` joins a wrapped line back into one and is documented to preserve
-/// trailing spaces, which is right for what a program printed -- tmux
-/// already trims a row's genuinely unwritten cells everywhere else. tmux
-/// 3.2a's join carries those unwritten cells past the printed text too:
-/// printing 300 bytes into an 80-column pane and joining the wrap back
-/// returns 320 bytes there, the last 20 of them cells nothing wrote. Every
-/// later release already drops them unasked -- confirmed by building 3.3,
-/// 3.3a, 3.4, 3.5, and 3.5a and running this same join against each, well
-/// before `capture-pane -T` gives 3.4 and newer a flag for it. Trimming here
-/// matches what every one of those already returns, instead of adding a
-/// version gate for one release, so a caller comparing a joined line for
-/// equality is not reading a pane's width instead of what ran in it.
-fn trim_wrap_padding(line: TmuxText) -> TmuxText {
-    let bytes = line.as_bytes();
-    let content_len = bytes.len() - bytes.iter().rev().take_while(|&&byte| byte == b' ').count();
-    if content_len == bytes.len() {
-        line
-    } else {
-        TmuxText::from(bytes[..content_len].to_vec())
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_lines_preserves_blank_row_cardinality() {
+        assert!(split_lines(b"").is_empty());
+        assert_eq!(split_lines(b"\n"), vec![TmuxText::from("")]);
+        assert_eq!(
+            split_lines(b"\n\n"),
+            vec![TmuxText::from(""), TmuxText::from("")]
+        );
+        assert_eq!(split_lines(b"abc\n"), vec![TmuxText::from("abc")]);
+        assert_eq!(
+            split_lines(b"abc\n\n"),
+            vec![TmuxText::from("abc"), TmuxText::from("")]
+        );
+    }
 
     #[test]
     fn missing_objects_do_not_hide_nested_cleanup_evidence() {

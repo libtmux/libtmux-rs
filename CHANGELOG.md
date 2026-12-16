@@ -26,8 +26,18 @@ Pin an exact version to avoid one.
 
 ## Unreleased
 
+### Added
+
+- `Server::unique_panes` in `libtmux::blocking` and `libtmux::tokio`
+  deduplicates physical panes across linked windows for bulk operations. (#433)
+
 ### Fixed
 
+- `Pane::capture_with` and `CaptureOptions::needs_wrap_trim` now preserve
+  single blank rows (`[""]`), keep printed trailing spaces under
+  `join_wrapped()`, return `Vec::new()` for quiescent `-P` probes, and add
+  multi-version real-tmux tests alongside computed `Pane::wait_for_text`
+  examples. (#433)
 - `ControlMode::attach` now preserves the resolved launcher `argv[0]` across
   blocking and Tokio clients, `TestServer` and `socket_selection` resolve
   `mise` shims before sanitising isolated environments, `capture_isolation`

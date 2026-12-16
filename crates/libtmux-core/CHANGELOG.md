@@ -4,6 +4,12 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+### Fixed
+
+- `CaptureOptions::needs_wrap_trim` now returns `false` across all supported
+  `tmux >= 3.3a` releases, stopping an obsolete `3.2a` workaround that
+  stripped printed trailing spaces from `-J` captures. (#433)
+
 ## 0.3.0 - 2026-12-14
 
 No entries for `libtmux-core`.

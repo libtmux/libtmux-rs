@@ -101,9 +101,14 @@ client for control; this does not raise the 3.3a subprocess baseline.
 ## Pane capture and polling waits
 
 A viewport capture returns the grid bytes and their native trailing newline.
-`Pane::capture_with` splits the selected range into lines. A text wait matches
-those lines. A message printed by an `after-capture-pane` hook cannot satisfy
-the wait. The hook can still change tmux state.
+`Pane::capture_with` splits the selected range into lines while preserving a
+single blank row (`[""]`), returns an empty vector when `-P` has no pending
+escape sequence, and preserves printed trailing spaces on `-J` captures without
+adding unwritten blank-cell padding on tmux 3.3a and newer. Text waits inspect
+scrollback and visible screen lines, so pre-existing scrollback or echoed shell
+commands satisfy a wait unless distinct output is computed at runtime. A
+message printed by an `after-capture-pane` hook cannot satisfy the wait. The
+hook can still change tmux state.
 
 For a fixed row range, the ordinary client checks the pane identity and
 extent in the same queue as the capture. If a resize or a change to scrollback
