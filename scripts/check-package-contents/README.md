@@ -100,7 +100,7 @@ includes source, archive, program, recorder and installed-binary hashes. The
 external fixture uses the native blocking TestServer in a Tokio-free feature
 graph. Its manifest, lockfile, source and dependency/feature records are
 retained beside the proof. The blocking workflow exercises typed window
-creation, waits, marked plans and guarded cleanup. The blocking guide's
+creation, waits, folded plans and guarded cleanup. The blocking guide's
 query example runs with default features. Its output must identify one active
 pane out of two and find the session containing the named window. The archive
 gate also copies each fixture example and its dev-dependencies from the facade

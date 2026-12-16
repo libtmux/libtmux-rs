@@ -23,9 +23,9 @@ Derive it on a struct, then [filter a list of that struct](#quick-start) with
 the expressions `libtmux` uses for panes. A comparison that has no meaning for
 a field does not compile.
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 **Contents** — [Quick start](#quick-start) · [Relations](#relations) ·
 [Attributes](#attributes) · [Packages](#packages) ·

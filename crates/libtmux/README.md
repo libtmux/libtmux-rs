@@ -51,7 +51,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
 
     for session in sessions {
-        println!("{}", session.name().to_string_lossy());
+        println!("{}", session.name().display_lossy());
     }
     Ok(())
 }
@@ -118,14 +118,14 @@ Both clients accept either result's `session_key()` in `Server::session_by_key`.
 [Migration guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) ·
 [Versioned Rust guide](https://libtmux.org/en/rs/)
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 ## Create windows, wait and run a plan
 
 The [blocking guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md#create-windows-wait-and-run-a-plan)
-uses typed window names and pane receipts to run a marked plan and clean up
+uses typed window names and pane receipts to run a folded plan and clean up
 the session. It shows the dependencies and a complete program.
 
 ## Preview a session palette
@@ -159,11 +159,13 @@ apply to its running daemon.
 ```rust
 use libtmux::{CapabilityDefinition, CapabilitySupport, TmuxVersion};
 
-let release = TmuxVersion::parse_output(b"tmux 3.3a\n")?;
-let feature = CapabilityDefinition::find("buffer-delete-named")
-    .ok_or("unknown feature")?;
-assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let release = TmuxVersion::parse_output(b"tmux 3.3a\n")?;
+    let feature = CapabilityDefinition::find("buffer-delete-named")
+        .ok_or("unknown feature")?;
+    assert_eq!(feature.support(&release), CapabilitySupport::Unavailable);
+    Ok(())
+}
 ```
 
 ## Share a build pane between sessions

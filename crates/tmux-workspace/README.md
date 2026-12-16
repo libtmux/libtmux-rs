@@ -25,9 +25,9 @@ back into one, [import][cli-import] a tmuxinator or teamocil project, and
 [search][cli-search] the workspaces you have. The same package is a
 [library](#using-it-from-rust).
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 **Contents** — [Quick start](#quick-start) ·
 [Load sessions](#load-sessions) ·

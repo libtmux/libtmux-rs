@@ -41,9 +41,9 @@ to tmux. Its values and checks need no server connection or async runtime.
 $ cargo add libtmux-core
 ```
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 ## Recognise the tmux objects
 
