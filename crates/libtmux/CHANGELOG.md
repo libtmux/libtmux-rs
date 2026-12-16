@@ -16,6 +16,13 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `blocking::Server` docs, `README.md`, `docs/tokio.md`, and scoped examples
+  (`scratch`, `recover`, `shared_window`, `scoped_control`) adopt
+  `Server::with_temporary`, `Server::try_with_temporary`, and
+  `TmuxText::display_lossy` while expanding server method groups. (#450)
+
 ## 0.4.3 - 2026-12-15
 
 ### Changed

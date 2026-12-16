@@ -460,7 +460,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if let Event::SubscriptionChanged { name, value, .. } = event? {
                         assert_eq!(name.as_bytes(), b"windows");
                         assert_eq!(value.as_bytes(), b"1");
-                        println!("{} = {}", name.to_string_lossy(), value.to_string_lossy());
+                        println!("{} = {}", name.display_lossy(), value.display_lossy());
                         observed = true;
                         break;
                     }

@@ -31,6 +31,17 @@ pane contents. For async applications, enable `tokio` and use
 `libtmux::tokio::Server`. Use `libtmux-core` directly when recording requests
 or decoding tmux output offline.
 
+**Contents** — [Inspect a running server](#inspect-a-running-server) ·
+[Choose a client](#choose-a-client) ·
+[Control client](#run-commands-over-one-attached-client) ·
+[Describe a session](#describe-a-session) ·
+[Windows, waits, and plans](#create-windows-wait-and-run-a-plan) ·
+[Preview a palette](#preview-a-session-palette) ·
+[Feature versions](#find-a-features-tmux-version) ·
+[Share a build pane](#share-a-build-pane-between-sessions) ·
+[Use both clients](#use-both-clients) ·
+[Isolate a native test](#isolate-a-native-test)
+
 ## Inspect a running server
 
 Add `libtmux` to use the default blocking client. It needs no async runtime.

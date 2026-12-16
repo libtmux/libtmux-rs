@@ -801,6 +801,7 @@ let text = TmuxText::from("editor");
 assert_eq!(text.as_bytes(), b"editor");
 assert_eq!(text.as_str(), Ok("editor"));
 assert_eq!(text.to_string_lossy(), "editor");
+assert_eq!(format!("{}", text.display_lossy()), "editor");
 ```
 
 ## Testing against real tmux

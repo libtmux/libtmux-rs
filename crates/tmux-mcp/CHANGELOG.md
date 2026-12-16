@@ -20,6 +20,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `README.md` replaces `"earlier alpha"` migration wording with
+  `"earlier release"`. (#450)
+
 ## 0.4.3 - 2026-12-15
 
 No entries for `tmux-mcp`.
