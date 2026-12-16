@@ -35,9 +35,9 @@ Start with a [blocking script](#quick-start), build a
 [Tokio service](crates/libtmux/docs/tokio.md#quick-start), or
 [connect an agent](#drive-tmux-from-an-agent).
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 **Contents** — [Quick start](#quick-start) ·
 [Is this for you?](#is-this-for-you) ·
@@ -73,7 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let sessions = Error::after_cleanup(server.sessions(), server.shutdown())?;
 
     for session in sessions {
-        println!("{}", session.name().to_string_lossy());
+        println!("{}", session.name().display_lossy());
     }
     Ok(())
 }

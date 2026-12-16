@@ -20,14 +20,22 @@ because its dependencies need a newer compiler than the libraries do.
 with their directories. Read their history at the final 0.2.0 tags:
 [`libtmux-blocking`][blocking-tag] and [`libtmux-tokio`][tokio-tag].
 
-Releases are numbered `0.3.N`, and each release increments `N`. Any release
-may change or remove exported identifiers. The changelog marks each break.
-Pin an exact version to avoid one.
+Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+patch releases (`0.x.N`) stay backwards-compatible within the same minor
+series. The changelog marks each break.
 
 ## Unreleased
 
 ### Changed
 
+- `Server::with_temporary`, `Server::with_session`,
+  `crates/libtmux/examples/first_script.rs`,
+  `crates/libtmux/examples/first_service.rs`, `docs/blocking.md`,
+  `docs/tokio.md`, `crates/libtmux/README.md`, `crates/tmux-mcp/README.md`,
+  `crates/libtmux-core/CHANGELOG.md`, and `.github/WRITING.md` simplify
+  introductory examples, remove hidden `# ` doctest lines, add
+  task-oriented MCP tool routing, and adopt `0.x` SemVer wording
+  (`0.x.0` minor breaking releases; `0.x.N` patches). (#442)
 - Workspace Clippy lints enable `result_large_err = "warn"` alongside
   compile-time assertions enforcing `<= 64`-byte footprints on `libtmux::Error`
   and `libtmux_core::Error`. (#435)

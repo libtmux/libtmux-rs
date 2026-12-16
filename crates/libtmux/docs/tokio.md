@@ -38,9 +38,9 @@ makes them.
 It suits tools that drive a terminal program, test suites that need a real
 tmux, and agents that share a terminal.
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 **Contents** — [Quick start](#quick-start) ·
 [Mixed-client checkout example](#run-the-mixed-example-on-an-isolated-socket) ·
@@ -113,8 +113,8 @@ shows which files the guard owns.
 ### Create a session
 
 Save this service as `src/main.rs` and run `cargo run`. It starts a private
-server, ensures a session via `find_or_create_session`, waits for its pane to
-print `ready`, captures the screen, and shuts down cleanly.
+server, runs a scoped session, waits for its pane to print `ready`, captures
+the screen, and shuts down cleanly.
 
 Add these dependencies to `Cargo.toml`.
 
@@ -127,68 +127,35 @@ tokio = { version = "1.40", features = ["macros", "rt"] }
 ```
 
 ```rust,no_run
-//! Start a private server, create a session with cleanup and read its pane on Tokio.
+//! Start a private server, run a scoped session, wait for its output, and capture it on Tokio.
+//! For stale-handle recovery see `examples/recover.rs`, and for `find_or_create_session` see `README.md`.
 
 use std::error::Error;
 use std::time::Duration;
 
-use libtmux::tokio::{Server, SessionOutcome};
-use libtmux::{NewSession, PaneWait, TmuxText};
-
-enum PaneOutput {
-    Lines(Vec<TmuxText>),
-    Missing,
-    NotReady(PaneWait),
-}
+use libtmux::NewSession;
+use libtmux::tokio::{PaneWait, Server};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn Error>> {
-    let guard = Server::temporary().await?;
-    let server = guard.server();
-
-    let request = NewSession::new("first-service").command("printf 'ready\\n'; exec cat");
-    let output = match server.find_or_create_session(request).await? {
-        SessionOutcome::Created(receipt) => {
-            let outcome = async {
-                let Some(pane) = server.pane_by_key(receipt.pane()).await? else {
-                    return Ok(PaneOutput::Missing);
+    let lines = Server::with_temporary(async |server| {
+        let request = NewSession::new("first-service").command("printf 'ready\\n'; exec cat");
+        server
+            .with_session(request, async |session| {
+                let Some(pane) = session.panes().await?.pop() else {
+                    return Ok(Vec::new());
                 };
-                let seen = pane.wait_for_text("ready", Duration::from_secs(5)).await?;
-                if seen != PaneWait::Arrived {
-                    return Ok(PaneOutput::NotReady(seen));
+                if pane.wait_for_text("ready", Duration::from_secs(5)).await? != PaneWait::Arrived {
+                    return Ok(Vec::new());
                 }
-                Ok(PaneOutput::Lines(pane.capture().await?))
-            }
-            .await;
-            libtmux::Error::after_cleanup(outcome, server.kill_created_session(&receipt).await)?
-        }
-        SessionOutcome::Reused(session_key) => {
-            let Some(session) = server.session_by_key(&session_key).await? else {
-                return Err("the reused session is gone".into());
-            };
-            let pane = session
-                .panes()
-                .await?
-                .pop()
-                .ok_or("the session has no pane")?;
-            let seen = pane.wait_for_text("ready", Duration::from_secs(5)).await?;
-            if seen != PaneWait::Arrived {
-                return Err(format!("waiting for output returned {seen:?}").into());
-            }
-            PaneOutput::Lines(pane.capture().await?)
-        }
-    };
+                pane.capture().await
+            })
+            .await
+    })
+    .await?;
 
-    let lines = match output {
-        PaneOutput::Lines(lines) => lines,
-        PaneOutput::Missing => return Err("the pane is gone".into()),
-        PaneOutput::NotReady(seen) => {
-            return Err(format!("waiting for output returned {seen:?}").into());
-        }
-    };
-    let first = lines.first().ok_or("the pane printed nothing")?;
-    println!("pane printed: {}", first.to_string_lossy());
-    guard.shutdown().await?;
+    let first = lines.first().ok_or("the pane did not print 'ready'")?;
+    println!("pane printed: {}", first.display_lossy());
     Ok(())
 }
 ```
@@ -423,14 +390,10 @@ With `control-mode`, a subscription costs one connection rather than a process
 per tick. tmux evaluates a format and reports it when its value changes. It
 suits "how many windows are there now", not "did this line appear":
 
-```rust
-# #[cfg(feature = "control-mode")]
+```rust,ignore
 use libtmux::tokio::control::{ControlMode, Event, Subscription};
 use libtmux::tokio::{NewSession, Server};
 
-# #[cfg(not(feature = "control-mode"))]
-# fn main() {}
-# #[cfg(feature = "control-mode")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-watch-{}", std::process::id());
@@ -490,13 +453,9 @@ name or value, so a comparison that has no meaning for a field does not
 compile:
 
 ```rust
-# #[cfg(feature = "query")]
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{NewSession, Pane, Server};
 
-# #[cfg(not(feature = "query"))]
-# fn main() {}
-# #[cfg(feature = "query")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-query-{}", std::process::id());
@@ -526,13 +485,9 @@ A question about what a session *contains* needs the shape that holds its
 windows, so [`SessionTree`] and [`WindowTree`] carry relations:
 
 ```rust
-# #[cfg(feature = "query")]
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{NewSession, Server, SessionTree, WindowTree};
 
-# #[cfg(not(feature = "query"))]
-# fn main() {}
-# #[cfg(feature = "query")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-relations-{}", std::process::id());
@@ -677,14 +632,10 @@ The handle selects a transport before it submits a command. Numeric
 projections and input commands can share the control client. Reading pane
 contents or waiting on a channel uses an ordinary client on the same daemon.
 
-```rust
-# #[cfg(feature = "control-mode")]
+```rust,ignore
 use libtmux::tokio::control::ControlMode;
 use libtmux::tokio::{NewSession, Server};
 
-# #[cfg(not(feature = "control-mode"))]
-# fn main() {}
-# #[cfg(feature = "control-mode")]
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-routed-{}", std::process::id());
@@ -952,11 +903,7 @@ objects. The `derive` feature re-exports it.
 
 [API reference][macros-docsrs] · [Guide][macros-guide]
 
-```rust
-# // `derive` is an optional feature, so the example is compiled only when it
-# // is on.
-# #[cfg(feature = "derive")]
-# {
+```rust,ignore
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 
 #[derive(libtmux::tokio::Filterable)]
@@ -966,16 +913,17 @@ struct Job {
     attempts: u32,
 }
 
-let jobs = [
-    Job { name: "build".into(), attempts: 3 },
-    Job { name: "deploy".into(), attempts: 1 },
-];
+fn main() {
+    let jobs = [
+        Job { name: "build".into(), attempts: 3 },
+        Job { name: "deploy".into(), attempts: 1 },
+    ];
 
-let fields = Job::filter_fields();
-let retried = fields.name.starts_with("bui").and(fields.attempts.gt(2));
+    let fields = Job::filter_fields();
+    let retried = fields.name.starts_with("bui").and(fields.attempts.gt(2));
 
-assert_eq!(jobs.iter().matching(&retried).count(), 1);
-# }
+    assert_eq!(jobs.iter().matching(&retried).count(), 1);
+}
 ```
 
 ### [`tmux-workspace`](https://github.com/libtmux/libtmux-rs/tree/master/crates/tmux-workspace)

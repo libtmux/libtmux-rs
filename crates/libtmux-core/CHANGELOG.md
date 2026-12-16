@@ -1,6 +1,12 @@
 # Changelog
 
-Notable changes to `libtmux-core`.
+Notable changes to `libtmux-core`. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+patch releases (`0.x.N`) stay backwards-compatible within the same minor
+series. The changelog marks each break.
 
 ## Unreleased
 

@@ -24,9 +24,9 @@ An agent can [find a pane][search_panes], [run a command][run_shell_command]
 and read its exit status, or [wait for text][wait_for_text] from a running
 program. For a single `tmux send-keys`, shelling out is shorter.
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 **Contents** — [Quick start](#quick-start) ·
 [Connect another client](#connect-another-client) ·
@@ -402,6 +402,16 @@ Tools belong to toolsets, and an operator grants or withholds a toolset as a
 whole. The [generated tool reference](TOOLS.md) lists every tool's routes and
 capabilities, and the [tool pages][tools] publish it.
 
+| Need | Start with |
+|---|---|
+| Inventory sessions, windows, or panes | [`list_sessions`][list_sessions], [`list_windows`][list_windows], [`list_panes`][list_panes] |
+| Read terminal content or cursor and mode state | [`capture_pane`][capture_pane], [`snapshot_pane`][snapshot_pane] |
+| Tail new output or wait for text | [`capture_since`][capture_since], [`wait_for_text`][wait_for_text], [`search_panes`][search_panes] |
+| Batch multiple read queries in one MCP call | [`call_read_tools_batch`][call_read_tools_batch] |
+| Run a command and read its exit status | [`run_shell_command`][run_shell_command] |
+| Send interactive keystrokes or multi-line text | [`send_keys`][send_keys], [`paste_text`][paste_text] |
+| Create or tear down sessions | [`create_session`][create_session], [`kill_session`][kill_session] |
+
 | Toolset | Intent | Tools |
 |---|---|---|
 | [`inspect`][toolset-inspect] (19) | Read bounded tmux state and terminal output | [`call_read_tools_batch`][call_read_tools_batch], [`capture_pane`][capture_pane], [`capture_since`][capture_since], [`find_pane_by_position`][find_pane_by_position], [`get_pane_info`][get_pane_info], [`get_server_info`][get_server_info], [`get_session_info`][get_session_info], [`get_tmux_capabilities`][get_tmux_capabilities], [`get_tmux_variables`][get_tmux_variables], [`get_window_info`][get_window_info], [`list_panes`][list_panes], [`list_sessions`][list_sessions], [`list_windows`][list_windows], [`search_panes`][search_panes], [`show_environment`][show_environment], [`show_hooks`][show_hooks], [`show_option`][show_option], [`snapshot_pane`][snapshot_pane], [`wait_for_text`][wait_for_text] |
@@ -716,7 +726,9 @@ README][workspace-agent] has the two commands.
 
 ## Support and status
 
-- **Versions.** Releases before `1.0.0` may change the tool surface.
+- **Versions.** Before `1.0.0`, breaking changes land on minor releases
+  (`0.x.0`); patch releases (`0.x.N`) stay backwards-compatible within the same
+  minor series.
 - **tmux 3.3a or newer**, on `PATH`.
 - **Rust 1.88 to build.** The libraries under it build on 1.85.
 - **Linux, including WSL.** macOS is best-effort.

@@ -4,9 +4,9 @@ Notable changes to `libtmux`. The format follows [Keep a
 Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Releases are numbered `0.3.N`, and each release increments `N`. Any release
-may change or remove exported identifiers. The changelog marks each break.
-Pin an exact version to avoid one.
+Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+patch releases (`0.x.N`) stay backwards-compatible within the same minor
+series. The changelog marks each break.
 
 The crates are released together, so every release has a section here. Changes
 that span crates, such as documentation, CI and release tooling, are in the
@@ -35,6 +35,11 @@ which a published crate cannot link by a relative path.
 
 ### Changed
 
+- `examples/first_script.rs`, `examples/first_service.rs`,
+  `docs/blocking.md`, `docs/tokio.md`, and `README.md` adopt
+  `Server::with_temporary`, `Server::with_session`,
+  `TmuxText::display_lossy`, `0.x` SemVer wording, and copy-pasteable
+  doc blocks without hidden `# ` lines. (#442)
 - **Breaking.** `Server::with_temporary`, `Server::with_session`,
   `Server::with_routed_control`, `Server::with_channel_lock`,
   `Session::with_window`, and `Window::with_pane` (both blocking and `tokio`)

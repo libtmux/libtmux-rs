@@ -4,9 +4,9 @@ Notable changes to `tmux-mcp`. The format follows [Keep a
 Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Releases are numbered `0.3.N`, and each release increments `N`. Any release
-may change or remove exported identifiers. The changelog marks each break.
-Pin an exact version to avoid one.
+Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+patch releases (`0.x.N`) stay backwards-compatible within the same minor
+series. The changelog marks each break.
 
 The crates are released together, so every release has a section here.
 `tmux-mcp` moves at its own pace, so the version in a heading is not always its
@@ -19,6 +19,11 @@ changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md),
 which a published crate cannot link by a relative path.
 
 ## Unreleased
+
+### Changed
+
+- `README.md` adopts `0.x` SemVer wording and adds a task-oriented tool
+  routing summary table. (#442)
 
 ## 0.3.1 - 2026-12-15
 

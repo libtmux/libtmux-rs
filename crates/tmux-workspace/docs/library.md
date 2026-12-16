@@ -10,9 +10,9 @@ than acts on a handful of tmuxp's keys;
 [Reading a tmuxp file](#reading-a-tmuxp-file) names them and says where it
 still departs from tmuxp.
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 Describe the workspace:
 

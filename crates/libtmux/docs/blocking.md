@@ -33,9 +33,9 @@ is the same type as `libtmux::blocking::Server`. The default `query` feature
 lets you [filter panes and session trees](#filter-panes-and-session-trees) with
 typed fields.
 
-> Before `1.0.0`, any release may change or remove exported identifiers.
-> The changelog marks each break. Pin an exact version to keep using the
-> release you tested.
+> Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
+> patch releases (`0.x.N`) stay backwards-compatible within the same minor
+> series. The changelog marks each break.
 
 ## Create and clean a session
 
@@ -86,16 +86,16 @@ a server that should outlive your program.)
 use libtmux::blocking::{NewSession, Server};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = Server::temporary()?;
-    guard.server().with_session(
-        NewSession::new("readme").command("exec sleep 30"),
-        |session| {
-            assert_eq!(session.name().as_bytes(), b"readme");
-            assert_eq!(session.panes()?.len(), 1);
-            Ok(())
-        },
-    )?;
-    guard.shutdown()?;
+    Server::with_temporary(|server| {
+        server.with_session(
+            NewSession::new("readme").command("exec sleep 30"),
+            |session| {
+                assert_eq!(session.name().as_bytes(), b"readme");
+                assert_eq!(session.panes()?.len(), 1);
+                Ok(())
+            },
+        )
+    })?;
     println!("created and cleaned one session");
     Ok(())
 }
@@ -110,7 +110,12 @@ $ cargo run
 ```
 
 It prints `created and cleaned one session`. The scope kills its session and
-private daemon even if reading the panes fails.
+private daemon even if reading the panes fails. When attaching to a shared
+server where the session may already exist or creation receipts need manual
+recovery, use [`Server::find_or_create_session`] (shown in
+[the crate README](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md));
+for stale IDs, gone objects, and linked-window recovery, see
+[the recover example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/recover.rs).
 
 The [first script](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/first_script.rs) also waits for its pane to
 print `ready` and captures the screen. Run it directly from a checkout.
@@ -203,49 +208,42 @@ result. The temporary scope stops the server and cleans up both panes.
 
 <!-- blocking-query-example -->
 
-```rust,no_run
-# #[cfg(feature = "query")]
-# mod example {
+```rust,no_run,ignore
 use libtmux::blocking::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::blocking::{NewSession, Pane, Server, SessionTree, SplitDirection, WindowTree};
-use libtmux::Error;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = Server::temporary()?;
-    let server = guard.server();
-    server.with_session(
-        NewSession::new("readme-query")
-            .window_name("build")
-            .size(120, 40),
-        |session| -> Result<(), Error> {
-            let window = session
-                .active_window()?
-                .expect("the new session has a window");
-            window.split(SplitDirection::Below)?;
+    Server::with_temporary(|server| {
+        server.with_session(
+            NewSession::new("readme-query")
+                .window_name("build")
+                .size(120, 40),
+            |session| {
+                if let Some(window) = session.active_window()? {
+                    window.split(SplitDirection::Below)?;
+                }
 
-            let panes = session.panes()?;
-            let fields = Pane::filter_fields();
-            let wide_active = fields.pane_active.eq(true).and(fields.pane_width.gte(80));
-            let count = panes.iter().matching(&wide_active).count();
-            println!("wide active panes: {count} of {}", panes.len());
+                let panes = session.panes()?;
+                let fields = Pane::filter_fields();
+                let wide_active = fields.pane_active.eq(true).and(fields.pane_width.gte(80));
+                let count = panes.iter().matching(&wide_active).count();
+                println!("wide active panes: {count} of {}", panes.len());
 
-            let tree = server.hierarchy()?;
-            let sessions = SessionTree::filter_fields();
-            let windows = WindowTree::filter_fields();
-            let has_build = sessions.windows.any(windows.window.window_name.eq("build"));
-            let found = tree
-                .iter()
-                .matching(&has_build)
-                .any(|row| row.session.id() == session.id());
-            println!("session contains build: {found}");
-            Ok(())
-        },
-    )?;
-    guard.shutdown()?;
+                let tree = server.hierarchy()?;
+                let sessions = SessionTree::filter_fields();
+                let windows = WindowTree::filter_fields();
+                let has_build = sessions.windows.any(windows.window.window_name.eq("build"));
+                let found = tree
+                    .iter()
+                    .matching(&has_build)
+                    .any(|row| row.session.id() == session.id());
+                println!("session contains build: {found}");
+                Ok(())
+            },
+        )
+    })?;
     Ok(())
 }
-# }
-# fn main() {}
 ```
 
 <!-- /blocking-query-example -->
@@ -266,9 +264,7 @@ selects builds that needed another attempt. It runs without a tmux server.
 
 <!-- blocking-derive-example -->
 
-```rust
-# #[cfg(feature = "derive")]
-# {
+```rust,ignore
 use libtmux::blocking::query::{Filterable as _, QueryIteratorExt as _};
 
 #[derive(libtmux::blocking::Filterable)]
@@ -278,15 +274,16 @@ struct Build {
     attempts: u32,
 }
 
-let builds = [
-    Build { branch: "main".into(), attempts: 1 },
-    Build { branch: "release".into(), attempts: 3 },
-];
-let fields = Build::filter_fields();
-let retried = builds.iter().matching(fields.attempts.gt(1)).exactly_one()?;
-assert_eq!(retried.branch, "release");
-# }
-# Ok::<(), Box<dyn std::error::Error>>(())
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let builds = [
+        Build { branch: "main".into(), attempts: 1 },
+        Build { branch: "release".into(), attempts: 3 },
+    ];
+    let fields = Build::filter_fields();
+    let retried = builds.iter().matching(fields.attempts.gt(1)).exactly_one()?;
+    assert_eq!(retried.branch, "release");
+    Ok(())
+}
 ```
 
 <!-- /blocking-derive-example -->
