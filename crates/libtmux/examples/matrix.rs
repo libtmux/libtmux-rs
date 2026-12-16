@@ -15,7 +15,7 @@
 //! Pass `-- --baseline` to compare only the subprocess modes on every
 //! supported tmux release. Control rows otherwise require tmux 3.7.
 
-#![expect(clippy::expect_used, clippy::print_stdout, reason = "an example")]
+#![expect(clippy::print_stdout, reason = "an example")]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;
@@ -49,26 +49,23 @@ struct Witness {
 }
 
 impl Witness {
-    fn new() -> Self {
+    fn new() -> Result<Self, ExampleError> {
         let root = std::path::Path::new("/tmp/libtmux-rs-dev");
-        std::fs::create_dir_all(root).expect("example directory");
+        std::fs::create_dir_all(root)?;
         let directory = tempfile::Builder::new()
             .prefix("matrix-")
             .permissions(std::fs::Permissions::from_mode(0o700))
-            .tempdir_in(root)
-            .expect("private socket directory");
+            .tempdir_in(root)?;
         std::fs::write(
             directory.path().join("owner"),
             std::process::id().to_string(),
-        )
-        .expect("the example owns its directory");
+        )?;
         let witness = Self { directory };
         let script = b"#!/bin/sh\nprintf 'start\\n' >> \"${0%/*}/started.log\"\nexec tmux \"$@\"\n";
-        std::fs::write(witness.executable(), script).expect("the wrapper is written");
-        std::fs::set_permissions(witness.executable(), std::fs::Permissions::from_mode(0o755))
-            .expect("the wrapper is executable");
-        std::fs::write(witness.log(), "").expect("the log starts empty");
-        witness
+        std::fs::write(witness.executable(), script)?;
+        std::fs::set_permissions(witness.executable(), std::fs::Permissions::from_mode(0o755))?;
+        std::fs::write(witness.log(), "")?;
+        Ok(witness)
     }
 
     fn executable(&self) -> PathBuf {
@@ -340,7 +337,7 @@ async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError>
 /// verdict that happened to be good news. This runs the same two operations
 /// with a target tmux will refuse, so the difference is visible.
 async fn what_a_fold_costs_when_something_fails(server: &Server) -> Result<(), ExampleError> {
-    let absent: libtmux::tokio::PaneId = "%999".parse().expect("a pane id");
+    let absent: libtmux::tokio::PaneId = "%999".parse()?;
 
     println!("the same failure, dispatched two ways:");
     for planner in [Planner::Sequential, Planner::Folding] {
@@ -368,7 +365,7 @@ async fn what_a_fold_costs_when_something_fails(server: &Server) -> Result<(), E
 
 #[tokio::main]
 async fn main() -> Result<(), ExampleError> {
-    let witness = Witness::new();
+    let witness = Witness::new()?;
     let server = witness.server()?;
     let comparison = compare(&witness, &server).await;
     let killed = server.kill().await;

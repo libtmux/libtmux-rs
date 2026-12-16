@@ -23,12 +23,14 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
     }
     pane.send_keys("printf '\\nC-c is text\\n'").await?;
     pane.send_key_names(["Enter"]).await?;
-    loop {
-        let lines = pane.capture().await?;
-        if lines.iter().any(|line| line.as_bytes() == b"C-c is text") {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    if pane
+        .wait_until(Duration::from_secs(5), |lines| {
+            lines.iter().any(|line| line.as_bytes() == b"C-c is text")
+        })
+        .await?
+        != PaneWait::Arrived
+    {
+        return Err("submitted line did not appear".into());
     }
     println!("input: C-c is text");
     Ok(())

@@ -23,14 +23,21 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
     }
     pane.send_line("printf '\\nfirst line\\nsecond line\\n'")
         .await?;
-    loop {
-        let lines = pane.capture().await?;
-        if lines.iter().any(|line| line.as_bytes() == b"first line")
-            && lines.iter().any(|line| line.as_bytes() == b"second line")
-        {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+    if pane
+        .wait_until(Duration::from_secs(5), |lines| {
+            lines.iter().any(|line| line.as_bytes() == b"first line")
+                && lines.iter().any(|line| line.as_bytes() == b"second line")
+        })
+        .await?
+        != PaneWait::Arrived
+    {
+        return Err("captured lines did not appear".into());
+    }
+    let lines = pane.capture().await?;
+    if !lines.iter().any(|line| line.as_bytes() == b"first line")
+        || !lines.iter().any(|line| line.as_bytes() == b"second line")
+    {
+        return Err("capture omitted expected lines".into());
     }
     println!("capture: first line, second line");
     Ok(())

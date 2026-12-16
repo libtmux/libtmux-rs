@@ -26,6 +26,13 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `crates/libtmux/docs/tokio-migration.md`, `blocking::Server` rustdoc,
+  and `examples/{api_input,api_capture,matrix}.rs` add `0.4.0` migration
+  notes, expand server method groups, and replace polling/expect helpers
+  with `wait_until` and `?`. (#454)
+
 ## 0.4.5 - 2026-12-16
 
 Patch release across all five crates finishing scoped example migration,
