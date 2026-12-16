@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-15
+
 ### Added
 
 - `Server::unique_panes` lists each underlying physical pane once in stable

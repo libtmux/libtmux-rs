@@ -494,7 +494,7 @@ the Rust program as `src/main.rs`.
 
 ```toml
 [dependencies]
-libtmux = { version = "0.3.0", default-features = false, features = ["blocking", "tokio"] }
+libtmux = { version = "0.3.1", default-features = false, features = ["blocking", "tokio"] }
 tokio = { version = "1.40", features = ["rt", "time"] }
 ```
 

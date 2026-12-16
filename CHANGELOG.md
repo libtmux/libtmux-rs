@@ -26,6 +26,13 @@ Pin an exact version to avoid one.
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-15
+
+Patch release across all five crates preserving pinned control-mode launcher
+`argv[0]`, single blank-row capture cardinality, printed trailing spaces on
+joined captures, and deduplicated physical pane discovery via
+`Server::unique_panes`.
+
 ### Added
 
 - `Server::unique_panes` in `libtmux::blocking` and `libtmux::tokio`

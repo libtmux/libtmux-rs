@@ -4,6 +4,8 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-15
+
 ### Fixed
 
 - `CaptureOptions::needs_wrap_trim` now returns `false` across all supported
