@@ -20,6 +20,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `docs/migration.md` updates its heading from `"earlier alpha"` to
+  `"earlier release"`. (#452)
+
 ## 0.4.4 - 2026-12-16
 
 ### Changed

@@ -800,6 +800,8 @@ impl CleanupOutcome {
 
 impl Drop for Lifecycle {
     fn drop(&mut self) {
+        // Un-awaited drops (including scope interruption or post-runtime
+        // cleanup) must reap the daemon and remove its socket directory inline.
         if self.cleanup_pending {
             self.force_cleanup();
         }

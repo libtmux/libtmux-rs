@@ -56,12 +56,11 @@ async fn find(server: &Server) -> Result<(), Error> {
         let mut commands: Vec<_> = panes
             .iter()
             .filter_map(|pane| pane.current_command())
-            .map(|command| command.to_string_lossy().into_owned())
             .collect();
         commands.sort();
         commands.dedup();
         for command in &commands {
-            println!("  {command}");
+            println!("  {}", command.display_lossy());
         }
         if !commands.is_empty() {
             println!("\nRun find again with one of these command names.");

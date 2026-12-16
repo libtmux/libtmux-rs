@@ -66,9 +66,18 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// ones; it never stops the daemon.
 ///
 /// [`new`], [`at`], [`builder`], [`from_env`], [`from_env_value`],
-/// [`temporary`], [`temporary_in`], [`with_temporary`], [`is_alive`],
-/// [`check_alive`], [`generation`], [`require_generation`],
-/// [`over_control_mode`], [`owns_control_client`], [`shutdown`]
+/// [`temporary`], [`temporary_in`], [`with_temporary`], [`try_with_temporary`],
+/// [`is_alive`], [`check_alive`], [`generation`], [`require_generation`],
+/// [`over_control_mode`],
+#[cfg_attr(
+    feature = "control-mode",
+    doc = "[`Server::with_routed_control`], [`Server::try_with_routed_control`],"
+)]
+#[cfg_attr(
+    not(feature = "control-mode"),
+    doc = "`with_routed_control`, `try_with_routed_control`,"
+)]
+/// [`owns_control_client`], [`shutdown`]
 ///
 /// **Reading how a handle was built.** Read back the endpoint identity, the
 /// socket by path and by name, the config file, the color mode, the tmux
@@ -169,7 +178,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// - Formats and config: [`format`], [`source_file`], [`validate_layouts`]
 /// - Shell: [`run_shell`], [`spawn_shell`]
 /// - Channels: [`lock_channel`], [`unlock_channel`], [`signal_channel`],
-///   [`wait_for_channel`], [`with_channel_lock`]
+///   [`wait_for_channel`], [`with_channel_lock`], [`try_with_channel_lock`]
 /// - Prompts: [`prompt_history`], [`clear_prompt_history`]
 /// - Access: [`access_rules`], [`grant_access`], [`revoke_access`]
 ///
@@ -193,6 +202,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// [`temporary`]: Server::temporary
 /// [`temporary_in`]: Server::temporary_in
 /// [`with_temporary`]: Server::with_temporary
+/// [`try_with_temporary`]: Server::try_with_temporary
 /// [`is_alive`]: Server::is_alive
 /// [`check_alive`]: Server::check_alive
 /// [`generation`]: Server::generation
@@ -299,6 +309,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// [`signal_channel`]: Server::signal_channel
 /// [`wait_for_channel`]: Server::wait_for_channel
 /// [`with_channel_lock`]: Server::with_channel_lock
+/// [`try_with_channel_lock`]: Server::try_with_channel_lock
 /// [`prompt_history`]: Server::prompt_history
 /// [`clear_prompt_history`]: Server::clear_prompt_history
 /// [`access_rules`]: Server::access_rules

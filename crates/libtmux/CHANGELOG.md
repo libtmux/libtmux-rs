@@ -16,6 +16,16 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `tokio::Server`, `blocking::Server`, and `Session` rustdoc summaries list
+  `try_with_temporary`, `try_with_channel_lock`, `with_routed_control`,
+  `try_with_routed_control`, and `Session::unique_panes`. (#452)
+- `examples/{orchestrate,native_workflow,api_*,inspect,find}.rs` and
+  `docs/blocking.md` adopt `Server::with_temporary`,
+  `Server::try_with_temporary`, and `TmuxText::display_lossy`, while `plan.rs`
+  pause test accounts for timer-wheel jitter. (#452)
+
 ## 0.4.4 - 2026-12-16
 
 ### Changed

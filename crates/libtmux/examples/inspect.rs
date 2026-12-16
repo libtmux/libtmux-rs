@@ -12,18 +12,22 @@
 //! $ target/debug/examples/inspect
 //! ```
 
+use std::fmt;
+
 use libtmux::tokio::{Error, ErrorKind, Server, TmuxText};
 
 #[path = "common/arena.rs"]
 mod arena;
 
-fn show(value: &TmuxText) -> String {
-    value.to_string_lossy().into_owned()
-}
+struct OptionalText<'a>(Option<&'a TmuxText>);
 
-/// The same, for a field tmux may genuinely not report.
-fn show_optional(value: Option<&TmuxText>) -> String {
-    value.map_or_else(|| "-".to_owned(), show)
+impl fmt::Display for OptionalText<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(value) => value.display_lossy().fmt(formatter),
+            None => formatter.write_str("-"),
+        }
+    }
 }
 
 #[tokio::main]
@@ -50,7 +54,7 @@ async fn inspect(server: &Server) -> Result<(), Error> {
         let session = &branch.session;
         println!(
             "{session} {} ({} windows{})",
-            show(session.name()),
+            session.name().display_lossy(),
             session.window_count(),
             if session.is_attached() {
                 ", attached"
@@ -63,15 +67,15 @@ async fn inspect(server: &Server) -> Result<(), Error> {
             let window = &built.window;
             println!(
                 "  {window} {}{}",
-                show(window.name()),
+                window.name().display_lossy(),
                 if window.is_active() { " *" } else { "" },
             );
 
             for pane in &built.panes {
                 println!(
                     "    {pane} {} in {}",
-                    show_optional(pane.current_command()),
-                    show_optional(pane.current_path()),
+                    OptionalText(pane.current_command()),
+                    OptionalText(pane.current_path()),
                 );
             }
         }

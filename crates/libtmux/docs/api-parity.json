@@ -1009,7 +1009,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "7b2d043cd76f270d00365e688b8858f17019963c7fa11d3a3450bf195656e5a4"
+    "sha256": "0a9a9e9491ccf78078820545ce313a187b597c5a7934dfc821966df2e24bd824"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1631,6 +1631,16 @@
         {
           "attribute": "#[cfg(feature = \"test-support\")]",
           "following": "pub mod test;",
+          "source": "crates/libtmux/src/blocking/mod.rs"
+        },
+        {
+          "attribute": "#[cfg_attr( feature = \"control-mode\", doc = \"- **Control routing (`control-mode`):** [`Self::with_routed_control`], [`Self::try_with_routed_control`]\" )]",
+          "following": "#[cfg_attr(",
+          "source": "crates/libtmux/src/blocking/mod.rs"
+        },
+        {
+          "attribute": "#[cfg_attr( not(feature = \"control-mode\"), doc = \"- **Control routing (`control-mode`):** `with_routed_control`, `try_with_routed_control`\" )]",
+          "following": "#[derive(Clone)]",
           "source": "crates/libtmux/src/blocking/mod.rs"
         },
         {
@@ -3581,6 +3591,16 @@
         {
           "attribute": "#[cfg(feature = \"query\")]",
           "following": "pub use discovery::{SessionTreeFields, WindowTreeFields};",
+          "source": "crates/libtmux/src/tokio/server.rs"
+        },
+        {
+          "attribute": "#[cfg_attr( feature = \"control-mode\", doc = \"[`Server::with_routed_control`], [`Server::try_with_routed_control`],\" )]",
+          "following": "#[cfg_attr(",
+          "source": "crates/libtmux/src/tokio/server.rs"
+        },
+        {
+          "attribute": "#[cfg_attr( not(feature = \"control-mode\"), doc = \"`with_routed_control`, `try_with_routed_control`,\" )]",
+          "following": "#[derive(Clone)]",
           "source": "crates/libtmux/src/tokio/server.rs"
         },
         {

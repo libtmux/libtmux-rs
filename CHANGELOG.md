@@ -26,6 +26,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `crates/libtmux-core/README.md` adds a `**Contents**` navigation bar, and
+  `crates/tmux-mcp/docs/migration.md` replaces `"earlier alpha"` wording
+  with `"earlier release"`. (#452)
+
 ## 0.4.4 - 2026-12-16
 
 Patch release across all five crates simplifying the scoped examples (`scratch`,
