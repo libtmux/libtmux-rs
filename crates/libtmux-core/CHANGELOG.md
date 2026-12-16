@@ -10,6 +10,11 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `Step::is_marked` and `StepReason::MarkedFold` are marked `#[deprecated]`
+  since `0.4.1` ahead of removal in `0.5.0`. (#444)
+
 ## 0.4.0 - 2026-12-15
 
 ### Added

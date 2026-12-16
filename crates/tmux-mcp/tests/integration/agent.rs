@@ -3429,6 +3429,78 @@ async fn search_snapshot_and_configuration_reads_are_structured() {
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
 
+#[tokio::test]
+async fn search_panes_and_list_panes_deduplicate_linked_windows() {
+    let (guard, tools, pane) = typing_fixture("inspect-primary").await;
+    let window_id = guard
+        .server()
+        .pane_by_id(&pane.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap()
+        .window_id()
+        .to_string();
+    let _linked_session = guard
+        .server()
+        .new_session("inspect-secondary")
+        .await
+        .expect("secondary session creates");
+    guard
+        .server()
+        .cmd(
+            Command::new("link-window")
+                .arg("-s")
+                .arg(&window_id)
+                .arg("-t")
+                .arg("inspect-secondary:9"),
+        )
+        .await
+        .expect("window links into second session");
+
+    tools
+        .send_keys(args(serde_json::json!({
+            "pane": pane,
+            "text": "printf 'LINKED_%s\\n' $((400 + 41))",
+            "enter": true
+        })))
+        .await
+        .expect("marker script runs");
+    let target = guard
+        .server()
+        .pane_by_id(&pane.parse().unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        target
+            .wait_for_text("LINKED_441", Duration::from_secs(5))
+            .await
+            .expect("marker appears"),
+        libtmux::tokio::PaneWait::Arrived
+    );
+
+    let listed = json(tools.list_panes().await.expect("list_panes succeeds"));
+    let listed_panes = listed["panes"].as_array().unwrap();
+    assert_eq!(listed_panes.len(), 2, "{listed}");
+    assert_eq!(
+        listed_panes.iter().filter(|row| row["id"] == pane).count(),
+        1,
+        "{listed}"
+    );
+
+    let found = json(
+        tools
+            .search_panes(args(serde_json::json!({"pattern": "LINKED_441"})))
+            .await
+            .expect("search_panes succeeds"),
+    );
+    assert_eq!(found["panes_searched"], 2, "{found}");
+    assert_eq!(found["matches"].as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(found["matches"][0]["pane"], pane, "{found}");
+
+    guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
 const PLANTED_SECRET: &str = "planted-secret-9c41";
 
 /// Plant a server secret, a session secret, an allowed value, and a removal.

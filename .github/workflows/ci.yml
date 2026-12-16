@@ -173,9 +173,9 @@ jobs:
 
   # A semver gate applies from 0.1.0 on, and none runs here yet. Through the
   # alphas `cargo-semver-checks` skipped every lint on a prerelease-to-
-  # prerelease step and then reported success. A 0.1.N release may break the
-  # API, so this does not judge whether a change is allowed, it says one
-  # happened, which is what review needs.
+  # prerelease step and then reported success. Breaking changes land on 0.x.0
+  # minor releases rather than 0.x.N patches, so this makes surface changes
+  # visible for review rather than judging semver compliance itself.
   api:
     needs: plan
     if: ${{ !contains(fromJSON(needs.plan.outputs.skip), 'api') }}

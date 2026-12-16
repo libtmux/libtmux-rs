@@ -16,6 +16,13 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `examples/orchestrate.rs` and `examples/native_workflow.rs` replace a
+  leftover `try_with_session` turbofish and a discarded `server.capture`
+  result with `Server::with_session` and an assertion on returned lines.
+  (#444)
+
 ## 0.4.0 - 2026-12-15
 
 ### Added

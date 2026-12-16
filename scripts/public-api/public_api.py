@@ -18,8 +18,8 @@ difference and exits 1 when they differ:
     public_api.py --check crates/libtmux/docs/public-api.txt target/doc/libtmux.json
 
 It is not a semver oracle. It says what moved, which is what
-`cargo-semver-checks` could not say through the alphas, when it skipped every
-lint, and what a `0.1.N` release is still allowed to change.
+`cargo-semver-checks` could not say through the alphas when it skipped every
+lint; breaking changes land on `0.x.0` minor releases, not `0.x.N` patches.
 """
 
 from __future__ import annotations
