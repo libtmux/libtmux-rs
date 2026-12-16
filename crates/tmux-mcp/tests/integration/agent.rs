@@ -3498,6 +3498,35 @@ async fn search_panes_and_list_panes_deduplicate_linked_windows() {
     assert_eq!(found["matches"].as_array().unwrap().len(), 1, "{found}");
     assert_eq!(found["matches"][0]["pane"], pane, "{found}");
 
+    guard
+        .server()
+        .cmd(
+            Command::new("link-window")
+                .arg("-s")
+                .arg(&window_id)
+                .arg("-t")
+                .arg("inspect-secondary:10"),
+        )
+        .await
+        .expect("window links a second time into the same session");
+
+    let session_found = json(
+        tools
+            .search_panes(args(serde_json::json!({
+                "pattern": "LINKED_441",
+                "session": "inspect-secondary"
+            })))
+            .await
+            .expect("session-scoped search_panes succeeds"),
+    );
+    assert_eq!(session_found["panes_searched"], 2, "{session_found}");
+    assert_eq!(
+        session_found["matches"].as_array().unwrap().len(),
+        1,
+        "{session_found}"
+    );
+    assert_eq!(session_found["matches"][0]["pane"], pane, "{session_found}");
+
     guard.shutdown().await.expect("tmux fixture shuts down");
 }
 

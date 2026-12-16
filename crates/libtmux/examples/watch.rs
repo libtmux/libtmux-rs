@@ -50,7 +50,7 @@ async fn watch(
             match event? {
                 Event::WindowAdded { window } => println!("  <- window {window} appeared"),
                 Event::WindowRenamed { window, name } => {
-                    println!("  <- window {window} is now {}", name.to_string_lossy());
+                    println!("  <- window {window} is now {}", name.display_lossy());
                 }
                 Event::Exit { .. } => break,
                 _ => continue,

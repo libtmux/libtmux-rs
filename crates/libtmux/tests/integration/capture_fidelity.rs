@@ -101,6 +101,23 @@ macro_rules! check_unique_panes {
         let unique_keys: Vec<_> = unique.iter().map(|pane| pane.key().clone()).collect();
         assert_eq!(unique_keys, expected_order);
 
+        shared.link_to(&right, Some(9))$(.$wait)??;
+        let session_all = right.panes()$(.$wait)??;
+        let session_unique = right.unique_panes()$(.$wait)??;
+        assert_eq!(session_all.len(), session_unique.len() + 1);
+        let mut session_expected = Vec::new();
+        let mut session_seen = HashSet::new();
+        for pane in &session_all {
+            if session_seen.insert(pane.key().clone()) {
+                session_expected.push(pane.key().clone());
+            }
+        }
+        let session_keys: Vec<_> = session_unique
+            .iter()
+            .map(|pane| pane.key().clone())
+            .collect();
+        assert_eq!(session_keys, session_expected);
+
         fixture.shutdown()$(.$wait)??;
         Ok(())
     }};

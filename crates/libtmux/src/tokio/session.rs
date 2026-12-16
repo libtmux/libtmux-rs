@@ -4,6 +4,7 @@ pub use libtmux_core::EnvironmentEntry;
 
 mod settings;
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::hash::{Hash, Hasher};
@@ -553,6 +554,9 @@ impl Session {
 
     /// List every pane in this session, preserving any failure.
     ///
+    /// Returns one observation per window link in this session. Use
+    /// [`Session::unique_panes`] when physical pane deduplication matters.
+    ///
     /// # Errors
     ///
     /// Returns an error when the list command cannot run, or when its output
@@ -566,6 +570,23 @@ impl Session {
             .into_iter()
             .map(|projection| Pane::new(Arc::clone(&self.core), projection))
             .collect()
+    }
+
+    /// List each underlying physical pane in this session once, including panes in linked windows.
+    ///
+    /// Preserves tmux's first-seen ordering while deduplicating by [`Pane::key`],
+    /// matching [`super::Server::unique_panes`]. Use [`Session::panes`] when
+    /// each link placement matters.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the list command cannot run, or when its output
+    /// cannot be decoded into snapshots.
+    pub async fn unique_panes(&self) -> Result<Vec<Pane>, Error> {
+        let mut panes = self.panes().await?;
+        let mut seen = HashSet::new();
+        panes.retain(|pane| seen.insert(pane.key().clone()));
+        Ok(panes)
     }
     /// Replace this handle's snapshot with the session's current state.
     ///
