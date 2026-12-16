@@ -44,12 +44,13 @@ impl Server {
     /// Refuses an endpoint mismatch, daemon replacement, reassigned index
     /// or removal of a window's last link. A failed hook can follow an
     /// applied mutation, so a failed submission must not be replayed blindly.
-    pub fn unlink_window(&self, link: &WindowLinkSnapshot) -> Result<(), Error> {
+    pub fn unlink_window(&self, link: &WindowLinkSnapshot) -> Result<(), crate::blocking::Error> {
         self.mutate(
             link.window().server_identity(),
             link.unlink_command(),
             CommandKind::UnlinkWindow,
         )
+        .map_err(Into::into)
     }
 
     fn mutate(

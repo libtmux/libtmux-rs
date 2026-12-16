@@ -329,6 +329,7 @@ enum libtmux_core::SessionNameError
 enum libtmux_core::SessionOutcome
 enum libtmux_core::SessionTarget
 enum libtmux_core::SplitDirection
+enum libtmux_core::TemporaryServerErrorKind
 enum libtmux_core::VersionError
 enum libtmux_core::WindowPlacement
 enum libtmux_core::WindowTarget
@@ -438,9 +439,9 @@ function libtmux_core::CommandChain::command_count: fn(&self) -> usize
 function libtmux_core::CommandChain::new: fn(command: libtmux_core::Command) -> Self
 function libtmux_core::CommandChain::summary: fn(&self) -> libtmux_core::CommandSummary
 function libtmux_core::CommandChain::then: fn(self, command: libtmux_core::Command) -> Self
-function libtmux_core::CommandSummary::argument_count: const fn(&self) -> usize
-function libtmux_core::CommandSummary::public_argument_count: const fn(&self) -> usize
-function libtmux_core::CommandSummary::sensitive_argument_count: const fn(&self) -> usize
+function libtmux_core::CommandSummary::argument_count: fn(&self) -> usize
+function libtmux_core::CommandSummary::public_argument_count: fn(&self) -> usize
+function libtmux_core::CommandSummary::sensitive_argument_count: fn(&self) -> usize
 function libtmux_core::ControlClientLimits::acquire_timeout: const fn(self, timeout: Option<Duration>) -> Self
 function libtmux_core::ControlClientLimits::admission_timeout: const fn(self) -> Option<Duration>
 function libtmux_core::ControlClientLimits::clients: const fn(self) -> usize
@@ -698,6 +699,9 @@ function libtmux_core::SplitPane::select: const fn(self) -> Self
 function libtmux_core::SplitPane::size: const fn(self, size: libtmux_core::PaneSize) -> Self
 function libtmux_core::SplitPane::start_directory: fn(self, directory: impl Into<libtmux_core::TmuxArg>) -> Self
 function libtmux_core::SplitPane::zoom: const fn(self) -> Self
+function libtmux_core::TemporaryServerError::kind: const fn(&self) -> libtmux_core::TemporaryServerErrorKind
+function libtmux_core::TemporaryServerError::retained_directory: fn(&self) -> Option<&Path>
+function libtmux_core::TemporaryServerError::stage: fn(&self) -> Option<&str>
 function libtmux_core::TmuxArg::as_os_str: fn(&self) -> &OsStr
 function libtmux_core::TmuxArg::format: fn(template: impl Into<OsString>) -> Self
 function libtmux_core::TmuxArg::literal: fn(text: impl AsRef<OsStr>) -> Self
@@ -806,8 +810,8 @@ function libtmux_core::driver::Error::kind: fn(&self) -> libtmux_core::driver::E
 function libtmux_core::driver::Error::minimum_version: fn(&self) -> Option<&libtmux_core::ReleaseVersion>
 function libtmux_core::driver::Error::operation_effect: fn(&self) -> Option<libtmux_core::Effect>
 function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libtmux_core::Error>
-function libtmux_core::driver::ListingDecodeError::field_name: const fn(&self) -> Option<&'static str>
-function libtmux_core::driver::ListingDecodeError::row: const fn(&self) -> Option<usize>
+function libtmux_core::driver::ListingDecodeError::field_name: fn(&self) -> Option<&'static str>
+function libtmux_core::driver::ListingDecodeError::row: fn(&self) -> Option<usize>
 function libtmux_core::driver::ScopeError::after_cleanup: fn(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self>
 function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>
 function libtmux_core::driver::ScopeError::into_value: fn(self) -> Option<T>
@@ -1099,6 +1103,7 @@ impl Clone for libtmux_core::SessionSnapshot
 impl Clone for libtmux_core::SessionTarget
 impl Clone for libtmux_core::SplitDirection
 impl Clone for libtmux_core::SplitPane
+impl Clone for libtmux_core::TemporaryServerErrorKind
 impl Clone for libtmux_core::TmuxArg
 impl Clone for libtmux_core::TmuxText
 impl Clone for libtmux_core::TmuxVersion
@@ -1221,6 +1226,7 @@ impl Copy for libtmux_core::Rotation
 impl Copy for libtmux_core::ServerGeneration
 impl Copy for libtmux_core::SessionNameError
 impl Copy for libtmux_core::SplitDirection
+impl Copy for libtmux_core::TemporaryServerErrorKind
 impl Copy for libtmux_core::WindowPlacement
 impl Copy for libtmux_core::WorkaroundDefinition
 impl Copy for libtmux_core::WorkaroundStatus
@@ -1231,7 +1237,6 @@ impl Copy for libtmux_core::control::FrameHeader
 impl Copy for libtmux_core::control::PaneOutputEnd
 impl Copy for libtmux_core::driver::ControlModeErrorKind
 impl Copy for libtmux_core::driver::ErrorKind
-impl Copy for libtmux_core::driver::ListingDecodeError
 impl Copy for libtmux_core::driver::ObjectKind
 impl Copy for libtmux_core::driver::OptionErrorKind
 impl Copy for libtmux_core::driver::ServerConfigurationErrorKind
@@ -1335,6 +1340,8 @@ impl Debug for libtmux_core::SessionSnapshot
 impl Debug for libtmux_core::SessionTarget
 impl Debug for libtmux_core::SplitDirection
 impl Debug for libtmux_core::SplitPane
+impl Debug for libtmux_core::TemporaryServerError
+impl Debug for libtmux_core::TemporaryServerErrorKind
 impl Debug for libtmux_core::TmuxArg
 impl Debug for libtmux_core::TmuxText
 impl Debug for libtmux_core::TmuxVersion
@@ -1449,6 +1456,7 @@ impl Display for libtmux_core::ServerGeneration
 impl Display for libtmux_core::SessionId
 impl Display for libtmux_core::SessionName
 impl Display for libtmux_core::SessionNameError
+impl Display for libtmux_core::TemporaryServerError
 impl Display for libtmux_core::TmuxVersion
 impl Display for libtmux_core::VersionError
 impl Display for libtmux_core::WindowId
@@ -1524,6 +1532,7 @@ impl Eq for libtmux_core::SessionSnapshot
 impl Eq for libtmux_core::SessionTarget
 impl Eq for libtmux_core::SplitDirection
 impl Eq for libtmux_core::SplitPane
+impl Eq for libtmux_core::TemporaryServerErrorKind
 impl Eq for libtmux_core::TmuxArg
 impl Eq for libtmux_core::TmuxText
 impl Eq for libtmux_core::TmuxVersion
@@ -1599,6 +1608,7 @@ impl Error for libtmux_core::Error
 impl Error for libtmux_core::FormatCodecError
 impl Error for libtmux_core::IdParseError
 impl Error for libtmux_core::SessionNameError
+impl Error for libtmux_core::TemporaryServerError
 impl Error for libtmux_core::VersionError
 impl Error for libtmux_core::control::ControlCommandRefusal
 impl Error for libtmux_core::control::ControlFault
@@ -1648,6 +1658,7 @@ impl From<libtmux_core::PaneId> for libtmux_core::plan::PaneTarget
 impl From<libtmux_core::SessionId> for libtmux_core::SessionTarget
 impl From<libtmux_core::SessionId> for libtmux_core::plan::SessionTarget
 impl From<libtmux_core::SplitDirection> for libtmux_core::SplitPane
+impl From<libtmux_core::TemporaryServerError> for libtmux_core::driver::Error
 impl From<libtmux_core::TmuxText> for libtmux_core::options::OptionValue
 impl From<libtmux_core::VersionError> for libtmux_core::Error
 impl From<libtmux_core::VersionError> for libtmux_core::driver::Error
@@ -1801,6 +1812,7 @@ impl PartialEq for libtmux_core::SessionSnapshot
 impl PartialEq for libtmux_core::SessionTarget
 impl PartialEq for libtmux_core::SplitDirection
 impl PartialEq for libtmux_core::SplitPane
+impl PartialEq for libtmux_core::TemporaryServerErrorKind
 impl PartialEq for libtmux_core::TmuxArg
 impl PartialEq for libtmux_core::TmuxText
 impl PartialEq for libtmux_core::TmuxVersion
@@ -1955,6 +1967,7 @@ impl TrivialClone for libtmux_core::Rotation
 impl TrivialClone for libtmux_core::ServerGeneration
 impl TrivialClone for libtmux_core::SessionNameError
 impl TrivialClone for libtmux_core::SplitDirection
+impl TrivialClone for libtmux_core::TemporaryServerErrorKind
 impl TrivialClone for libtmux_core::WindowPlacement
 impl TrivialClone for libtmux_core::WorkaroundDefinition
 impl TrivialClone for libtmux_core::WorkaroundStatus
@@ -1965,7 +1978,6 @@ impl TrivialClone for libtmux_core::control::FrameHeader
 impl TrivialClone for libtmux_core::control::PaneOutputEnd
 impl TrivialClone for libtmux_core::driver::ControlModeErrorKind
 impl TrivialClone for libtmux_core::driver::ErrorKind
-impl TrivialClone for libtmux_core::driver::ListingDecodeError
 impl TrivialClone for libtmux_core::driver::ObjectKind
 impl TrivialClone for libtmux_core::driver::OptionErrorKind
 impl TrivialClone for libtmux_core::driver::ServerConfigurationErrorKind
@@ -2217,6 +2229,7 @@ struct libtmux_core::SessionSnapshot
 struct libtmux_core::SnapshotList<S>
 struct libtmux_core::SparseValues<T>
 struct libtmux_core::SplitPane
+struct libtmux_core::TemporaryServerError
 struct libtmux_core::TmuxArg
 struct libtmux_core::TmuxText
 struct libtmux_core::TmuxVersion
@@ -2595,6 +2608,7 @@ struct_field libtmux_core::driver::Error::Spawn::request_id: u64
 struct_field libtmux_core::driver::Error::Spawn::source: io::Error
 struct_field libtmux_core::driver::Error::SupervisorLost::command: libtmux_core::CommandSummary
 struct_field libtmux_core::driver::Error::SupervisorLost::request_id: u64
+struct_field libtmux_core::driver::Error::TemporaryServer::source: libtmux_core::TemporaryServerError
 struct_field libtmux_core::driver::Error::Timeout::before_dispatch: bool
 struct_field libtmux_core::driver::Error::Timeout::command: libtmux_core::CommandSummary
 struct_field libtmux_core::driver::Error::Timeout::request_id: u64
@@ -2807,6 +2821,16 @@ variant libtmux_core::SplitDirection::Above
 variant libtmux_core::SplitDirection::Below
 variant libtmux_core::SplitDirection::Left
 variant libtmux_core::SplitDirection::Right
+variant libtmux_core::TemporaryServerErrorKind::CleanupFailed
+variant libtmux_core::TemporaryServerErrorKind::DaemonExited
+variant libtmux_core::TemporaryServerErrorKind::DaemonPidMismatch
+variant libtmux_core::TemporaryServerErrorKind::DaemonSpawnFailed
+variant libtmux_core::TemporaryServerErrorKind::ExecutableNotFound
+variant libtmux_core::TemporaryServerErrorKind::FilesystemSetupFailed
+variant libtmux_core::TemporaryServerErrorKind::ReadinessProbeFailed
+variant libtmux_core::TemporaryServerErrorKind::ShutdownFailed
+variant libtmux_core::TemporaryServerErrorKind::SocketPathTooLong
+variant libtmux_core::TemporaryServerErrorKind::StartupTimedOut
 variant libtmux_core::VersionError::InvalidVersionOutput
 variant libtmux_core::VersionError::UnrecognizedTmuxVersion
 variant libtmux_core::VersionError::UnsupportedCapability
@@ -2924,6 +2948,7 @@ variant libtmux_core::driver::Error::SessionExists
 variant libtmux_core::driver::Error::ShutdownPending
 variant libtmux_core::driver::Error::Spawn
 variant libtmux_core::driver::Error::SupervisorLost
+variant libtmux_core::driver::Error::TemporaryServer
 variant libtmux_core::driver::Error::Timeout
 variant libtmux_core::driver::Error::UnreadableAccessRule
 variant libtmux_core::driver::Error::UnreadableFormatValue

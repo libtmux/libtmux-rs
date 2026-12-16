@@ -995,7 +995,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "b7c7babed8df8fd356743f3ba51a19a4ce96c55634647b0c3286e4598c12d7ff"
+    "sha256": "d54528c91e6ff078a36fd677f7f3210dd7cb4a7605aed66fe8d9bdd340c43f85"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1004,10 +1004,10 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 151,
-    "libtmux-core": 3145,
-    "libtmux::blocking": 756,
-    "libtmux::tokio": 675
+    "libtmux": 129,
+    "libtmux-core": 3170,
+    "libtmux::blocking": 757,
+    "libtmux::tokio": 676
   },
   "declared_function_counts": {
     "matching": 144,
@@ -1134,7 +1134,8 @@
       "libtmux::blocking::option_names": "libtmux_core::options::generated::names",
       "libtmux::blocking::option_schema": "libtmux_core::options::option_schema",
       "libtmux::blocking::query::ReadField": "libtmux_core::snapshot::ReadField",
-      "libtmux::blocking::since": "libtmux_core::version::since"
+      "libtmux::blocking::since": "libtmux_core::version::since",
+      "libtmux::blocking::test::TestServerErrorKind": "libtmux_core::temporary_error::TemporaryServerErrorKind"
     },
     "tokio": {
       "libtmux::tokio::AccessMode": "libtmux_core::server_types::AccessMode",
@@ -1247,11 +1248,12 @@
       "libtmux::tokio::option_names": "libtmux_core::options::generated::names",
       "libtmux::tokio::option_schema": "libtmux_core::options::option_schema",
       "libtmux::tokio::query::ReadField": "libtmux_core::snapshot::ReadField",
-      "libtmux::tokio::since": "libtmux_core::version::since"
+      "libtmux::tokio::since": "libtmux_core::version::since",
+      "libtmux::tokio::test::TestServerErrorKind": "libtmux_core::temporary_error::TemporaryServerErrorKind"
     }
   },
   "driver_status_counts": {
-    "matching": 395,
+    "matching": 396,
     "native-addition": 83,
     "runtime-async-only": 271,
     "verified-adapter": 9
@@ -2095,17 +2097,7 @@
         },
         {
           "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
-          "following": "mod temporary_error;",
-          "source": "crates/libtmux/src/lib.rs"
-        },
-        {
-          "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
           "following": "pub use config::ServerConfig;",
-          "source": "crates/libtmux/src/lib.rs"
-        },
-        {
-          "attribute": "#[cfg(any(feature = \"blocking\", feature = \"tokio\"))]",
-          "following": "pub use temporary_error::{TemporaryServerError, TemporaryServerErrorKind};",
           "source": "crates/libtmux/src/lib.rs"
         },
         {
@@ -5843,8 +5835,8 @@
           "tokio_output": "libtmux::tokio::ServerBuilder"
         },
         {
-          "blocking": "function libtmux::blocking::Server::close_ordinary: fn(&self) -> Result<(), libtmux::OperationError>",
-          "blocking_output": "Result<(), libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::close_ordinary: fn(&self) -> Result<(), libtmux::Error>",
+          "blocking_output": "Result<(), libtmux::Error>",
           "key": "function Server::close_ordinary",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -9505,42 +9497,21 @@
         "enum libtmux::ScopeError = libtmux_core::driver::scoped::ScopeError",
         "enum libtmux::ServerConfigurationErrorKind = libtmux_core::driver::ServerConfigurationErrorKind",
         "enum libtmux::SessionNameError = libtmux_core::target::SessionNameError",
-        "enum libtmux::TemporaryServerErrorKind",
+        "enum libtmux::TemporaryServerErrorKind = libtmux_core::temporary_error::TemporaryServerErrorKind",
         "enum libtmux::VersionError = libtmux_core::version::VersionError",
-        "function libtmux::TemporaryServerError::kind: const fn(&self) -> libtmux::TemporaryServerErrorKind",
-        "function libtmux::TemporaryServerError::retained_directory: fn(&self) -> Option<&Path>",
-        "function libtmux::TemporaryServerError::stage: fn(&self) -> Option<&str>",
-        "impl Clone for libtmux::TemporaryServerErrorKind",
-        "impl Copy for libtmux::TemporaryServerErrorKind",
-        "impl Debug for libtmux::TemporaryServerError",
-        "impl Debug for libtmux::TemporaryServerErrorKind",
-        "impl Display for libtmux::TemporaryServerError",
-        "impl Eq for libtmux::TemporaryServerErrorKind",
-        "impl Error for libtmux::TemporaryServerError",
-        "impl PartialEq for libtmux::TemporaryServerErrorKind",
-        "impl TrivialClone for libtmux::TemporaryServerErrorKind",
         "struct libtmux::CommandResult = libtmux_core::driver::result::CommandResult",
         "struct libtmux::CreatedSession = libtmux_core::receipt::CreatedSession",
         "struct libtmux::FormatCodecError = libtmux_core::formats::row::FormatCodecError",
         "struct libtmux::IdParseError = libtmux_core::target::IdParseError",
         "struct libtmux::ListingDecodeError = libtmux_core::driver::ListingDecodeError",
-        "struct libtmux::TemporaryServerError",
-        "variant libtmux::TemporaryServerErrorKind::CleanupFailed",
-        "variant libtmux::TemporaryServerErrorKind::DaemonExited",
-        "variant libtmux::TemporaryServerErrorKind::DaemonPidMismatch",
-        "variant libtmux::TemporaryServerErrorKind::DaemonSpawnFailed",
-        "variant libtmux::TemporaryServerErrorKind::ExecutableNotFound",
-        "variant libtmux::TemporaryServerErrorKind::FilesystemSetupFailed",
-        "variant libtmux::TemporaryServerErrorKind::ReadinessProbeFailed",
-        "variant libtmux::TemporaryServerErrorKind::ShutdownFailed",
-        "variant libtmux::TemporaryServerErrorKind::SocketPathTooLong",
-        "variant libtmux::TemporaryServerErrorKind::StartupTimedOut"
+        "struct libtmux::TemporaryServerError = libtmux_core::temporary_error::TemporaryServerError"
       ],
       "shared_core": [
         "enum libtmux_core::Effect",
         "enum libtmux_core::Error",
         "enum libtmux_core::PaneWait",
         "enum libtmux_core::SessionNameError",
+        "enum libtmux_core::TemporaryServerErrorKind",
         "enum libtmux_core::VersionError",
         "enum libtmux_core::driver::Error",
         "enum libtmux_core::driver::ErrorKind",
@@ -9574,6 +9545,9 @@
         "function libtmux_core::FormatCodecError::typed: const fn(kind: libtmux_core::formats::row::FormatCodecErrorKind, slot: &libtmux_core::formats::row::ParsedSlot<'_>) -> Self",
         "function libtmux_core::FormatCodecError::uncatalogued: const fn(kind: libtmux_core::formats::row::FormatCodecErrorKind, phase: libtmux_core::formats::row::FormatCodecPhase, row: usize, field: usize, field_name: &'static str, offset: Option<usize>) -> Self",
         "function libtmux_core::IdParseError::expected_sigil: const fn(self) -> char",
+        "function libtmux_core::TemporaryServerError::kind: const fn(&self) -> libtmux_core::TemporaryServerErrorKind",
+        "function libtmux_core::TemporaryServerError::retained_directory: fn(&self) -> Option<&Path>",
+        "function libtmux_core::TemporaryServerError::stage: fn(&self) -> Option<&str>",
         "function libtmux_core::VersionError::found_version: const fn(&self) -> Option<&libtmux_core::TmuxVersion>",
         "function libtmux_core::VersionError::invalid_version_output_len: const fn(&self) -> Option<usize>",
         "function libtmux_core::VersionError::minimum_version: const fn(&self) -> Option<&libtmux_core::ReleaseVersion>",
@@ -9605,8 +9579,8 @@
         "function libtmux_core::driver::Error::minimum_version: fn(&self) -> Option<&libtmux_core::ReleaseVersion>",
         "function libtmux_core::driver::Error::operation_effect: fn(&self) -> Option<libtmux_core::Effect>",
         "function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libtmux_core::Error>",
-        "function libtmux_core::driver::ListingDecodeError::field_name: const fn(&self) -> Option<&'static str>",
-        "function libtmux_core::driver::ListingDecodeError::row: const fn(&self) -> Option<usize>",
+        "function libtmux_core::driver::ListingDecodeError::field_name: fn(&self) -> Option<&'static str>",
+        "function libtmux_core::driver::ListingDecodeError::row: fn(&self) -> Option<usize>",
         "function libtmux_core::driver::ScopeError::after_cleanup: fn(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self>",
         "function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>",
         "function libtmux_core::driver::ScopeError::into_value: fn(self) -> Option<T>",
@@ -9618,6 +9592,7 @@
         "impl Clone for libtmux_core::IdParseError",
         "impl Clone for libtmux_core::PaneWait",
         "impl Clone for libtmux_core::SessionNameError",
+        "impl Clone for libtmux_core::TemporaryServerErrorKind",
         "impl Clone for libtmux_core::VersionError",
         "impl Clone for libtmux_core::driver::ErrorKind",
         "impl Clone for libtmux_core::driver::ListingDecodeError",
@@ -9629,8 +9604,8 @@
         "impl Copy for libtmux_core::IdParseError",
         "impl Copy for libtmux_core::PaneWait",
         "impl Copy for libtmux_core::SessionNameError",
+        "impl Copy for libtmux_core::TemporaryServerErrorKind",
         "impl Copy for libtmux_core::driver::ErrorKind",
-        "impl Copy for libtmux_core::driver::ListingDecodeError",
         "impl Copy for libtmux_core::driver::OptionErrorKind",
         "impl Copy for libtmux_core::driver::ServerConfigurationErrorKind",
         "impl Copy for libtmux_core::formats::row::FormatCodecErrorKind",
@@ -9641,6 +9616,8 @@
         "impl Debug for libtmux_core::IdParseError",
         "impl Debug for libtmux_core::PaneWait",
         "impl Debug for libtmux_core::SessionNameError",
+        "impl Debug for libtmux_core::TemporaryServerError",
+        "impl Debug for libtmux_core::TemporaryServerErrorKind",
         "impl Debug for libtmux_core::VersionError",
         "impl Debug for libtmux_core::driver::CommandResult",
         "impl Debug for libtmux_core::driver::Error",
@@ -9654,6 +9631,7 @@
         "impl Display for libtmux_core::FormatCodecError",
         "impl Display for libtmux_core::IdParseError",
         "impl Display for libtmux_core::SessionNameError",
+        "impl Display for libtmux_core::TemporaryServerError",
         "impl Display for libtmux_core::VersionError",
         "impl Display for libtmux_core::driver::Error",
         "impl Display for libtmux_core::driver::ListingDecodeError",
@@ -9665,6 +9643,7 @@
         "impl Eq for libtmux_core::IdParseError",
         "impl Eq for libtmux_core::PaneWait",
         "impl Eq for libtmux_core::SessionNameError",
+        "impl Eq for libtmux_core::TemporaryServerErrorKind",
         "impl Eq for libtmux_core::VersionError",
         "impl Eq for libtmux_core::driver::ErrorKind",
         "impl Eq for libtmux_core::driver::ListingDecodeError",
@@ -9675,6 +9654,7 @@
         "impl Error for libtmux_core::FormatCodecError",
         "impl Error for libtmux_core::IdParseError",
         "impl Error for libtmux_core::SessionNameError",
+        "impl Error for libtmux_core::TemporaryServerError",
         "impl Error for libtmux_core::VersionError",
         "impl Error for libtmux_core::driver::Error",
         "impl Error for libtmux_core::driver::ListingDecodeError",
@@ -9682,6 +9662,7 @@
         "impl From<RequirementError> for libtmux_core::driver::Error",
         "impl From<libtmux_core::Error> for libtmux_core::driver::Error",
         "impl From<libtmux_core::FormatCodecError> for libtmux_core::Error",
+        "impl From<libtmux_core::TemporaryServerError> for libtmux_core::driver::Error",
         "impl From<libtmux_core::VersionError> for libtmux_core::Error",
         "impl From<libtmux_core::VersionError> for libtmux_core::driver::Error",
         "impl Hash for libtmux_core::IdParseError",
@@ -9693,6 +9674,7 @@
         "impl PartialEq for libtmux_core::IdParseError",
         "impl PartialEq for libtmux_core::PaneWait",
         "impl PartialEq for libtmux_core::SessionNameError",
+        "impl PartialEq for libtmux_core::TemporaryServerErrorKind",
         "impl PartialEq for libtmux_core::VersionError",
         "impl PartialEq for libtmux_core::driver::ErrorKind",
         "impl PartialEq for libtmux_core::driver::ListingDecodeError",
@@ -9704,8 +9686,8 @@
         "impl TrivialClone for libtmux_core::IdParseError",
         "impl TrivialClone for libtmux_core::PaneWait",
         "impl TrivialClone for libtmux_core::SessionNameError",
+        "impl TrivialClone for libtmux_core::TemporaryServerErrorKind",
         "impl TrivialClone for libtmux_core::driver::ErrorKind",
-        "impl TrivialClone for libtmux_core::driver::ListingDecodeError",
         "impl TrivialClone for libtmux_core::driver::OptionErrorKind",
         "impl TrivialClone for libtmux_core::driver::ServerConfigurationErrorKind",
         "impl TrivialClone for libtmux_core::formats::row::FormatCodecErrorKind",
@@ -9715,6 +9697,7 @@
         "struct libtmux_core::CreatedSession",
         "struct libtmux_core::FormatCodecError",
         "struct libtmux_core::IdParseError",
+        "struct libtmux_core::TemporaryServerError",
         "struct libtmux_core::driver::CommandResult",
         "struct libtmux_core::driver::ListingDecodeError",
         "struct libtmux_core::supervision::CleanupErrors",
@@ -9837,6 +9820,7 @@
         "struct_field libtmux_core::driver::Error::Spawn::source: io::Error",
         "struct_field libtmux_core::driver::Error::SupervisorLost::command: libtmux_core::CommandSummary",
         "struct_field libtmux_core::driver::Error::SupervisorLost::request_id: u64",
+        "struct_field libtmux_core::driver::Error::TemporaryServer::source: libtmux_core::TemporaryServerError",
         "struct_field libtmux_core::driver::Error::Timeout::before_dispatch: bool",
         "struct_field libtmux_core::driver::Error::Timeout::command: libtmux_core::CommandSummary",
         "struct_field libtmux_core::driver::Error::Timeout::request_id: u64",
@@ -9917,6 +9901,16 @@
         "variant libtmux_core::PaneWait::TimedOut",
         "variant libtmux_core::SessionNameError::Empty",
         "variant libtmux_core::SessionNameError::Separator",
+        "variant libtmux_core::TemporaryServerErrorKind::CleanupFailed",
+        "variant libtmux_core::TemporaryServerErrorKind::DaemonExited",
+        "variant libtmux_core::TemporaryServerErrorKind::DaemonPidMismatch",
+        "variant libtmux_core::TemporaryServerErrorKind::DaemonSpawnFailed",
+        "variant libtmux_core::TemporaryServerErrorKind::ExecutableNotFound",
+        "variant libtmux_core::TemporaryServerErrorKind::FilesystemSetupFailed",
+        "variant libtmux_core::TemporaryServerErrorKind::ReadinessProbeFailed",
+        "variant libtmux_core::TemporaryServerErrorKind::ShutdownFailed",
+        "variant libtmux_core::TemporaryServerErrorKind::SocketPathTooLong",
+        "variant libtmux_core::TemporaryServerErrorKind::StartupTimedOut",
         "variant libtmux_core::VersionError::InvalidVersionOutput",
         "variant libtmux_core::VersionError::UnrecognizedTmuxVersion",
         "variant libtmux_core::VersionError::UnsupportedCapability",
@@ -9961,6 +9955,7 @@
         "variant libtmux_core::driver::Error::ShutdownPending",
         "variant libtmux_core::driver::Error::Spawn",
         "variant libtmux_core::driver::Error::SupervisorLost",
+        "variant libtmux_core::driver::Error::TemporaryServer",
         "variant libtmux_core::driver::Error::Timeout",
         "variant libtmux_core::driver::Error::UnreadableAccessRule",
         "variant libtmux_core::driver::Error::UnreadableFormatValue",
@@ -11239,8 +11234,8 @@
           "tokio_output": "Result<Vec<u8>, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::capture_with: fn(&self, pane: &libtmux::PaneKey, options: libtmux::blocking::RequestOptions) -> Result<Vec<u8>, libtmux::OperationError>",
-          "blocking_output": "Result<Vec<u8>, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::capture_with: fn(&self, pane: &libtmux::PaneKey, options: libtmux::blocking::RequestOptions) -> Result<Vec<u8>, libtmux::Error>",
+          "blocking_output": "Result<Vec<u8>, libtmux::Error>",
           "key": "function Server::capture_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -11428,8 +11423,8 @@
           "tokio_output": "Result<libtmux::SessionOutcome, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::find_or_create_session_with: fn(&self, request: libtmux::NewSession, options: libtmux::blocking::RequestOptions) -> Result<libtmux::SessionOutcome, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::SessionOutcome, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::find_or_create_session_with: fn(&self, request: impl Into<libtmux::NewSession>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::SessionOutcome, libtmux::Error>",
+          "blocking_output": "Result<libtmux::SessionOutcome, libtmux::Error>",
           "key": "function Server::find_or_create_session_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -11482,8 +11477,8 @@
           "tokio_output": "Result<libtmux::ServerGeneration, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::generation_with: fn(&self, options: libtmux::blocking::RequestOptions) -> Result<libtmux::ServerGeneration, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::ServerGeneration, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::generation_with: fn(&self, options: libtmux::blocking::RequestOptions) -> Result<libtmux::ServerGeneration, libtmux::Error>",
+          "blocking_output": "Result<libtmux::ServerGeneration, libtmux::Error>",
           "key": "function Server::generation_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -11671,8 +11666,8 @@
           "tokio_output": "Result<libtmux::CreatedSession, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::new_session_with: fn(&self, request: libtmux::NewSession, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedSession, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::CreatedSession, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::new_session_with: fn(&self, request: impl Into<libtmux::NewSession>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedSession, libtmux::Error>",
+          "blocking_output": "Result<libtmux::CreatedSession, libtmux::Error>",
           "key": "function Server::new_session_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -11689,8 +11684,8 @@
           "tokio_output": "Result<libtmux::CreatedWindow, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::new_window_with: fn(&self, session: &libtmux::SessionKey, request: impl Into<libtmux::NewWindow>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedWindow, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::CreatedWindow, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::new_window_with: fn(&self, session: &libtmux::SessionKey, request: impl Into<libtmux::NewWindow>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedWindow, libtmux::Error>",
+          "blocking_output": "Result<libtmux::CreatedWindow, libtmux::Error>",
           "key": "function Server::new_window_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -11707,8 +11702,8 @@
           "tokio_output": "Result<libtmux::PaneKey, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::observe_pane_with: fn(&self, pane: libtmux::PaneId, options: libtmux::blocking::RequestOptions) -> Result<libtmux::PaneKey, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::PaneKey, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::observe_pane_with: fn(&self, pane: libtmux::PaneId, options: libtmux::blocking::RequestOptions) -> Result<libtmux::PaneKey, libtmux::Error>",
+          "blocking_output": "Result<libtmux::PaneKey, libtmux::Error>",
           "key": "function Server::observe_pane_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -11986,8 +11981,8 @@
           "tokio_output": "Result<Vec<S>, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::snapshots_with: fn<S: libtmux::Snapshot>(&self, options: libtmux::blocking::RequestOptions) -> Result<Vec<S>, libtmux::OperationError>",
-          "blocking_output": "Result<Vec<S>, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::snapshots_with: fn<S: libtmux::Snapshot>(&self, options: libtmux::blocking::RequestOptions) -> Result<Vec<S>, libtmux::Error>",
+          "blocking_output": "Result<Vec<S>, libtmux::Error>",
           "key": "function Server::snapshots_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -12040,8 +12035,8 @@
           "tokio_output": "Result<libtmux::CreatedPane, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::split_pane_with: fn(&self, pane: &libtmux::PaneKey, request: impl Into<libtmux::SplitPane>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedPane, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::CreatedPane, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::split_pane_with: fn(&self, pane: &libtmux::PaneKey, request: impl Into<libtmux::SplitPane>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedPane, libtmux::Error>",
+          "blocking_output": "Result<libtmux::CreatedPane, libtmux::Error>",
           "key": "function Server::split_pane_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -12058,8 +12053,8 @@
           "tokio_output": "Result<libtmux::CreatedPane, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::split_window_with: fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedPane, libtmux::OperationError>",
-          "blocking_output": "Result<libtmux::CreatedPane, libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::split_window_with: fn(&self, window: &libtmux::WindowKey, request: impl Into<libtmux::SplitPane>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedPane, libtmux::Error>",
+          "blocking_output": "Result<libtmux::CreatedPane, libtmux::Error>",
           "key": "function Server::split_window_with",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -12157,8 +12152,8 @@
           "tokio_output": "Result<Vec<libtmux::tokio::Pane>, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::unlink_window: fn(&self, link: &libtmux::WindowLinkSnapshot) -> Result<(), libtmux::OperationError>",
-          "blocking_output": "Result<(), libtmux::OperationError>",
+          "blocking": "function libtmux::blocking::Server::unlink_window: fn(&self, link: &libtmux::WindowLinkSnapshot) -> Result<(), libtmux::Error>",
+          "blocking_output": "Result<(), libtmux::Error>",
           "key": "function Server::unlink_window",
           "raw_surface_status": "missing-tokio",
           "status": "native-addition",
@@ -13656,9 +13651,9 @@
         "function libtmux_core::CommandChain::new: fn(command: libtmux_core::Command) -> Self",
         "function libtmux_core::CommandChain::summary: fn(&self) -> libtmux_core::CommandSummary",
         "function libtmux_core::CommandChain::then: fn(self, command: libtmux_core::Command) -> Self",
-        "function libtmux_core::CommandSummary::argument_count: const fn(&self) -> usize",
-        "function libtmux_core::CommandSummary::public_argument_count: const fn(&self) -> usize",
-        "function libtmux_core::CommandSummary::sensitive_argument_count: const fn(&self) -> usize",
+        "function libtmux_core::CommandSummary::argument_count: fn(&self) -> usize",
+        "function libtmux_core::CommandSummary::public_argument_count: fn(&self) -> usize",
+        "function libtmux_core::CommandSummary::sensitive_argument_count: fn(&self) -> usize",
         "function libtmux_core::CreatedPane::generation: const fn(&self) -> libtmux_core::ServerGeneration",
         "function libtmux_core::CreatedPane::kill_pane_command: fn(&self) -> libtmux_core::CommandChain",
         "function libtmux_core::CreatedPane::pane: const fn(&self) -> &libtmux_core::PaneKey",
@@ -14853,6 +14848,13 @@
           "tokio": "enum libtmux::tokio::test::DaemonState"
         },
         {
+          "blocking": "enum libtmux::blocking::test::TestServerErrorKind = libtmux_core::temporary_error::TemporaryServerErrorKind",
+          "key": "enum test::TestServerErrorKind",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "enum libtmux::tokio::test::TestServerErrorKind = libtmux_core::temporary_error::TemporaryServerErrorKind"
+        },
+        {
           "blocking": "function libtmux::blocking::test::DaemonState::is_running: const fn(self) -> bool",
           "blocking_output": "bool",
           "key": "function test::DaemonState::is_running",
@@ -15293,13 +15295,13 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1582,
-      "sha256": "4c2e7d8eda28c42527f9a07961590b97a59f730f92af8ba9b52b9a78e695ca96"
+      "records": 1562,
+      "sha256": "2f46572dff72b429a653a517ddec339a2e2d8a9b746bdd0e22b1265ed41ed1c3"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3145,
-      "sha256": "b094bf434269dd3ad021910d3ba5780f71a6a939eacf1ce97f883fe626dab4e9"
+      "records": 3170,
+      "sha256": "0c17aa25a2922e139b9f5ee71539a2ed09d13f646d3e6e9de6c912f10849139b"
     }
   },
   "mapping_policy": {
@@ -15310,10 +15312,10 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 756,
+      "blocking_records": 757,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 675,
+      "tokio_records": 676,
       "uncovered": []
     },
     {
@@ -15398,10 +15400,10 @@
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 601,
+      "blocking_records": 602,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 562,
+      "tokio_records": 563,
       "uncovered": []
     },
     {
@@ -15423,7 +15425,7 @@
   ],
   "raw_driver_record_counts": {
     "declaration-difference": 7,
-    "matching": 395,
+    "matching": 396,
     "missing-blocking": 2,
     "missing-tokio": 83,
     "runtime-async-only": 271
@@ -15485,6 +15487,7 @@
     "SparseValues": 8,
     "SplitDirection": 3,
     "SplitPane": 12,
+    "TemporaryServerError": 3,
     "TmuxArg": 4,
     "TmuxText": 6,
     "TmuxVersion": 9,
@@ -15555,9 +15558,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 675,
+    "covered_records": 676,
     "native_additions": 83,
-    "source_records": 675,
+    "source_records": 676,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

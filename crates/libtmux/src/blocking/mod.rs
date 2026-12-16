@@ -187,14 +187,14 @@ pub enum RequestTimeout {
 ///
 /// ```
 /// use libtmux::Effect;
-/// use libtmux::blocking::{CancellationToken, NewSession, RequestOptions, Server};
+/// use libtmux::blocking::{CancellationToken, RequestOptions, Server};
 ///
 /// let server = Server::at("/tmp/libtmux-rs-dev/cancelled/socket")?;
 /// let cancellation = CancellationToken::default();
 /// let request = RequestOptions::default().cancellation(cancellation.clone());
 /// cancellation.cancel();
-/// let result = server.new_session_with(NewSession::new("cancelled"), request);
-/// assert!(matches!(result, Err(error) if error.effect() == Effect::NotSubmitted));
+/// let result = server.new_session_with("cancelled", request);
+/// assert!(matches!(result, Err(error) if error.operation_effect() == Some(Effect::NotSubmitted)));
 /// # Ok::<(), libtmux::blocking::Error>(())
 /// ```
 #[derive(Clone, Debug, Default)]
@@ -364,25 +364,29 @@ impl Server {
     ///
     /// # Errors
     ///
-    /// Returns [`OperationError::CleanupPending`] while an admitted worker still owns its
+    /// Wraps [`OperationError::CleanupPending`] while an admitted worker still owns its
     /// reservation, or [`OperationError::Shutdown`] after reaping if cleanup failed or a
-    /// worker panicked. Further ordinary requests return [`OperationError::Closed`].
+    /// worker panicked. Further ordinary requests wrap [`OperationError::Closed`].
+    /// Inspect the underlying cause via [`Error::operation_error`].
     ///
     /// # Examples
     ///
     /// ```
     /// use libtmux::blocking::Server;
-    /// use libtmux_core::Error;
+    /// use libtmux_core::Error as OperationError;
     ///
     /// let server = Server::at("/tmp/libtmux-rs-dev/closed/socket")?;
     /// let clone = server.clone();
     /// server.close_ordinary()?;
-    /// assert!(matches!(clone.generation().unwrap_err().operation_error(), Some(Error::Closed)));
+    /// assert!(matches!(
+    ///     clone.generation().unwrap_err().operation_error(),
+    ///     Some(OperationError::Closed)
+    /// ));
     /// clone.close_ordinary()?;
     /// # Ok::<_, Box<dyn std::error::Error>>(())
     /// ```
-    pub fn close_ordinary(&self) -> Result<(), OperationError> {
-        self.core.children.close_ordinary()
+    pub fn close_ordinary(&self) -> Result<(), Error> {
+        self.core.children.close_ordinary().map_err(Into::into)
     }
 
     /// Create a detached session and retain its generated object identities.
@@ -428,8 +432,7 @@ impl Server {
         &self,
         request: impl Into<NewSession>,
     ) -> Result<SessionOutcome, Error> {
-        self.find_or_create_session_with(request.into(), RequestOptions::default())
-            .map_err(Into::into)
+        self.find_or_create_session_with(request, RequestOptions::default())
     }
 
     /// Find or create a detached session with a deadline or cancellation token.
@@ -438,8 +441,17 @@ impl Server {
     ///
     /// Returns the failures of [`Self::find_or_create_session`]. A cancellation
     /// before dispatch leaves the session list unchanged. After dispatch,
-    /// check [`OperationError::creation_receipt`] before trying again.
+    /// check [`Error::creation_receipt`] before trying again.
     pub fn find_or_create_session_with(
+        &self,
+        request: impl Into<NewSession>,
+        options: RequestOptions,
+    ) -> Result<SessionOutcome, Error> {
+        self.find_or_create_session_request(request.into(), options)
+            .map_err(Into::into)
+    }
+
+    fn find_or_create_session_request(
         &self,
         request: NewSession,
         options: RequestOptions,
@@ -461,10 +473,11 @@ impl Server {
     /// cancellation before spawn and complete receipts collected before interruption.
     pub fn new_session_with(
         &self,
-        request: NewSession,
+        request: impl Into<NewSession>,
         options: RequestOptions,
-    ) -> Result<CreatedSession, OperationError> {
-        self.new_session_request(request, options)
+    ) -> Result<CreatedSession, Error> {
+        self.new_session_request(request.into(), options)
+            .map_err(Into::into)
     }
 
     fn new_session_request(
@@ -541,11 +554,8 @@ impl Server {
     /// # Errors
     ///
     /// Reports the same failures as [`Self::generation`], and cancellation.
-    pub fn generation_with(
-        &self,
-        options: RequestOptions,
-    ) -> Result<ServerGeneration, OperationError> {
-        self.generation_request(options)
+    pub fn generation_with(&self, options: RequestOptions) -> Result<ServerGeneration, Error> {
+        self.generation_request(options).map_err(Into::into)
     }
 
     fn generation_request(
@@ -587,8 +597,8 @@ impl Server {
     pub fn snapshots_with<S: libtmux_core::Snapshot>(
         &self,
         options: RequestOptions,
-    ) -> Result<Vec<S>, OperationError> {
-        self.snapshots_request(options)
+    ) -> Result<Vec<S>, Error> {
+        self.snapshots_request(options).map_err(Into::into)
     }
 
     fn snapshots_request<S: libtmux_core::Snapshot>(
@@ -634,10 +644,11 @@ impl Server {
         &self,
         pane: PaneId,
         options: RequestOptions,
-    ) -> Result<PaneKey, OperationError> {
+    ) -> Result<PaneKey, Error> {
         self.core
-            .probe_pane(pane, self.request_options(options)?)
+            .probe_pane(pane, self.request_options(options).map_err(Error::from)?)
             .map(|observed| observed.key().clone())
+            .map_err(Into::into)
     }
 
     /// Capture bytes only while the pane's socket and generation still match.
@@ -678,12 +689,8 @@ impl Server {
     /// # Errors
     ///
     /// Returns the same classified failures as [`Self::capture`].
-    pub fn capture_with(
-        &self,
-        pane: &PaneKey,
-        options: RequestOptions,
-    ) -> Result<Vec<u8>, OperationError> {
-        self.capture_request(pane, options)
+    pub fn capture_with(&self, pane: &PaneKey, options: RequestOptions) -> Result<Vec<u8>, Error> {
+        self.capture_request(pane, options).map_err(Into::into)
     }
 
     fn capture_request(
@@ -915,9 +922,78 @@ mod tests {
         cancellation.cancel();
         let options = RequestOptions::default().cancellation(cancellation);
         let error = server
-            .new_session_with(NewSession::new("refused"), options)
+            .new_session_with("refused", options)
             .expect_err("request was cancelled before spawn");
-        assert!(matches!(error, OperationError::CancelledBeforeSpawn));
-        assert_eq!(error.effect(), libtmux_core::Effect::NotSubmitted);
+        assert!(matches!(
+            error.operation_error(),
+            Some(OperationError::CancelledBeforeSpawn)
+        ));
+        assert_eq!(
+            error.operation_effect(),
+            Some(libtmux_core::Effect::NotSubmitted)
+        );
+    }
+
+    #[test]
+    fn blocking_with_methods_accept_string_slices_and_propagate_unified_error() {
+        fn accepts_unified<A, T>(_call: fn(&Server, A, &RequestOptions) -> Result<T, Error>) {}
+
+        let server =
+            Server::at("/tmp/libtmux-rs-test/unqualified/socket").expect("absolute socket");
+        let cancellation = CancellationToken::default();
+        cancellation.cancel();
+        let options = RequestOptions::default().cancellation(cancellation);
+
+        let call_new = || -> Result<CreatedSession, Error> {
+            server.new_session_with("new-slice", options.clone())
+        };
+        let call_find = || -> Result<SessionOutcome, Error> {
+            server.find_or_create_session_with("find-slice", options.clone())
+        };
+
+        assert!(matches!(
+            call_new().unwrap_err().operation_error(),
+            Some(OperationError::CancelledBeforeSpawn)
+        ));
+        assert!(matches!(
+            call_find().unwrap_err().operation_error(),
+            Some(OperationError::CancelledBeforeSpawn)
+        ));
+
+        accepts_unified::<(), _>(|s, (), _| s.close_ordinary());
+        accepts_unified(|s, (), o| s.generation_with(o.clone()));
+        accepts_unified(|s, (), o| s.snapshots_with::<SessionSnapshot>(o.clone()));
+        accepts_unified(|s, id: PaneId, o| s.observe_pane_with(id, o.clone()));
+        accepts_unified(|s, p: &PaneKey, o| s.capture_with(p, o.clone()));
+        accepts_unified(|s, k: &SessionKey, o| s.new_window_with(k, "w", o.clone()));
+        accepts_unified(|s, k: &WindowKey, o| {
+            s.split_window_with(k, SplitDirection::Below, o.clone())
+        });
+        accepts_unified(|s, k: &PaneKey, o| s.split_pane_with(k, SplitDirection::Below, o.clone()));
+        accepts_unified::<&WindowLinkSnapshot, _>(|s, link, _| s.unlink_window(link));
+
+        let pane_id: PaneId = "%0".parse().expect("valid pane id");
+        assert!(server.close_ordinary().is_ok());
+        assert!(matches!(
+            server
+                .generation_with(RequestOptions::default())
+                .unwrap_err()
+                .operation_error(),
+            Some(OperationError::Closed)
+        ));
+        assert!(matches!(
+            server
+                .snapshots_with::<SessionSnapshot>(RequestOptions::default())
+                .unwrap_err()
+                .operation_error(),
+            Some(OperationError::Closed)
+        ));
+        assert!(matches!(
+            server
+                .observe_pane_with(pane_id, RequestOptions::default())
+                .unwrap_err()
+                .operation_error(),
+            Some(OperationError::Closed)
+        ));
     }
 }

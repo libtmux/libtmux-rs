@@ -245,6 +245,20 @@ fn format_codec_round_trips_every_byte_through_the_vis_dialect() {
     }
 }
 
+#[test]
+fn format_codec_error_bitmask_distinguishes_zero_from_none() {
+    let absent = FormatCodecError::row_mismatch(0, None, None, None);
+    let zero_coords = FormatCodecError::row_mismatch(0, Some(0), None, Some(0));
+
+    assert_ne!(absent, zero_coords);
+    assert_eq!(absent.row(), Some(0));
+    assert_eq!(absent.field(), None);
+    assert_eq!(absent.offset(), None);
+    assert_eq!(zero_coords.row(), Some(0));
+    assert_eq!(zero_coords.field(), Some(0));
+    assert_eq!(zero_coords.offset(), Some(0));
+}
+
 fn rows(plan: &FormatPlan, stdout: &[u8]) -> Vec<ParsedRow> {
     plan.parse_rows(stdout)
         .ok()

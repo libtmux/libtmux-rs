@@ -43,6 +43,7 @@ mod split_pane;
 #[doc(hidden)]
 pub mod supervision;
 mod target;
+mod temporary_error;
 mod text;
 mod version;
 mod window_link;
@@ -101,6 +102,7 @@ pub use target::{
     IdParseError, PaneId, PaneTarget, ServerGeneration, ServerIdentity, SessionId, SessionName,
     SessionNameError, SessionTarget, TmuxArg, WindowId, WindowTarget, escape_format,
 };
+pub use temporary_error::{TemporaryServerError, TemporaryServerErrorKind};
 pub use text::TmuxText;
 pub use version::{
     OrdinaryVersionProbe, ReleaseSuffix, ReleaseVersion, TmuxVersion, VersionError, since,

@@ -298,10 +298,10 @@ clone and waits up to one second per call. Admitted requests keep their
 existing deadlines and cancellation tokens. A successful close confirms that
 their children have been reaped; it does not kill the tmux daemon.
 
-After [`OperationError::CleanupPending`], call it again to check completion.
-The first cleanup failure is retained in a bounded
-[`OperationError::Shutdown`] summary, including after the original request
-has returned. New ordinary requests return [`OperationError::Closed`].
+After [`OperationError::CleanupPending`] (exposed via `Error::operation_error`),
+call it again to check completion. The first cleanup failure is retained in a
+bounded [`OperationError::Shutdown`] summary, including after the original
+request has returned. New ordinary requests wrap [`OperationError::Closed`].
 
 ## Watch pane bytes
 

@@ -350,4 +350,90 @@ mod tests {
         assert!(matches!(*primary, Error::CoreOperation { .. }));
         assert!(matches!(*cleanup, Error::ShutdownPending));
     }
+
+    #[test]
+    fn error_footprints_stay_within_64_bytes() {
+        assert!(size_of::<crate::Error>() <= 64);
+        assert!(size_of::<Result<(), crate::Error>>() <= 64);
+    }
+
+    #[test]
+    fn temporary_server_errors_convert_via_question_mark_and_redact_paths() {
+        use crate::{TemporaryServerError, TemporaryServerErrorKind};
+        use std::error::Error as StdError;
+
+        fn propagate(error: TemporaryServerError) -> Result<(), Error> {
+            Err(error)?;
+            Ok(())
+        }
+
+        let cases = [
+            (
+                TemporaryServerErrorKind::FilesystemSetupFailed,
+                ErrorKind::Transport,
+            ),
+            (
+                TemporaryServerErrorKind::SocketPathTooLong,
+                ErrorKind::InvalidInput,
+            ),
+            (
+                TemporaryServerErrorKind::ExecutableNotFound,
+                ErrorKind::Unreachable,
+            ),
+            (
+                TemporaryServerErrorKind::DaemonSpawnFailed,
+                ErrorKind::Transport,
+            ),
+            (
+                TemporaryServerErrorKind::DaemonExited,
+                ErrorKind::ServerGone,
+            ),
+            (
+                TemporaryServerErrorKind::ReadinessProbeFailed,
+                ErrorKind::Transport,
+            ),
+            (
+                TemporaryServerErrorKind::DaemonPidMismatch,
+                ErrorKind::Transport,
+            ),
+            (
+                TemporaryServerErrorKind::StartupTimedOut,
+                ErrorKind::Timeout,
+            ),
+            (
+                TemporaryServerErrorKind::ShutdownFailed,
+                ErrorKind::Transport,
+            ),
+            (
+                TemporaryServerErrorKind::CleanupFailed,
+                ErrorKind::Transport,
+            ),
+        ];
+
+        assert!(size_of::<TemporaryServerError>() <= 16);
+        assert!(size_of::<Error>() <= 64);
+        assert!(size_of::<Result<(), Error>>() <= 64);
+
+        let socket = Path::new("/tmp/libtmux-rs-test/sentinel-private-dir/socket");
+        for (temp_kind, expected_kind) in cases {
+            let inner = TemporaryServerError::at(temp_kind, "sentinel-stage").retained_at(socket);
+            let outer = propagate(inner).unwrap_err();
+            assert_eq!(outer.kind(), expected_kind);
+            assert!(!outer.is_transient());
+            assert!(!outer.is_object_gone());
+
+            let source = StdError::source(&outer)
+                .and_then(|source| source.downcast_ref::<TemporaryServerError>())
+                .expect("driver::Error exposes TemporaryServerError via source()");
+            assert_eq!(source.kind(), temp_kind);
+            assert_eq!(source.stage(), Some("sentinel-stage"));
+            assert_eq!(
+                source.retained_directory(),
+                Some(Path::new("/tmp/libtmux-rs-test/sentinel-private-dir"))
+            );
+            for rendered in [outer.to_string(), format!("{outer:?}")] {
+                assert!(!rendered.contains("sentinel-private-dir"), "{rendered}");
+            }
+        }
+    }
 }

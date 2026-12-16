@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 /// # Examples
 ///
 /// ```
-/// use libtmux::TemporaryServerErrorKind;
+/// use libtmux_core::TemporaryServerErrorKind;
 ///
 /// let kind = TemporaryServerErrorKind::SocketPathTooLong;
 /// assert_ne!(kind, TemporaryServerErrorKind::DaemonExited);
@@ -37,6 +37,12 @@ pub enum TemporaryServerErrorKind {
     CleanupFailed,
 }
 
+struct TemporaryServerErrorDetail {
+    stage: Option<String>,
+    source: Option<Box<TemporaryServerError>>,
+    retained: Option<PathBuf>,
+}
+
 /// An error from starting or stopping a private tmux server.
 ///
 /// Formatting omits paths. Use [`Self::retained_directory`] to inspect
@@ -48,7 +54,7 @@ pub enum TemporaryServerErrorKind {
 /// # Examples
 ///
 /// ```no_run
-/// use libtmux::{TemporaryServerError, TemporaryServerErrorKind};
+/// use libtmux_core::{TemporaryServerError, TemporaryServerErrorKind};
 ///
 /// fn shorten_path(error: &TemporaryServerError) -> bool {
 ///     error.kind() == TemporaryServerErrorKind::SocketPathTooLong
@@ -56,44 +62,59 @@ pub enum TemporaryServerErrorKind {
 /// ```
 pub struct TemporaryServerError {
     kind: TemporaryServerErrorKind,
-    stage: Option<String>,
-    source: Option<Box<Self>>,
-    retained: Option<PathBuf>,
+    detail: Option<Box<TemporaryServerErrorDetail>>,
 }
 
 impl TemporaryServerError {
-    pub(crate) fn configuration(error: &crate::Error) -> Self {
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn configuration(error: &crate::driver::Error) -> Self {
         match error {
-            crate::Error::InvalidServerConfiguration {
-                kind: crate::ServerConfigurationErrorKind::SocketPathTooLong { .. },
+            crate::driver::Error::InvalidServerConfiguration {
+                kind: crate::driver::ServerConfigurationErrorKind::SocketPathTooLong { .. },
                 ..
             } => Self::new(TemporaryServerErrorKind::SocketPathTooLong),
             _ => Self::new(TemporaryServerErrorKind::FilesystemSetupFailed),
         }
     }
 
-    pub(crate) const fn new(kind: TemporaryServerErrorKind) -> Self {
-        Self {
-            kind,
-            stage: None,
-            source: None,
-            retained: None,
-        }
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn new(kind: TemporaryServerErrorKind) -> Self {
+        Self { kind, detail: None }
     }
 
     /// Record which step failed, where the kind alone is ambiguous.
-    pub(crate) fn at(kind: TemporaryServerErrorKind, stage: impl Into<String>) -> Self {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn at(kind: TemporaryServerErrorKind, stage: impl Into<String>) -> Self {
         Self {
             kind,
-            stage: Some(stage.into()),
-            source: None,
-            retained: None,
+            detail: Some(Box::new(TemporaryServerErrorDetail {
+                stage: Some(stage.into()),
+                source: None,
+                retained: None,
+            })),
         }
     }
 
-    pub(crate) fn retained_at(mut self, socket: &Path) -> Self {
-        self.retained = socket.parent().map(Path::to_owned);
+    #[doc(hidden)]
+    #[must_use]
+    pub fn retained_at(mut self, socket: &Path) -> Self {
+        if let Some(retained) = socket.parent().map(Path::to_owned) {
+            self.detail_mut().retained = Some(retained);
+        }
         self
+    }
+
+    fn detail_mut(&mut self) -> &mut TemporaryServerErrorDetail {
+        self.detail.get_or_insert_with(|| {
+            Box::new(TemporaryServerErrorDetail {
+                stage: None,
+                source: None,
+                retained: None,
+            })
+        })
     }
 
     /// Original private directory if cleanup could not confirm its removal.
@@ -102,14 +123,16 @@ impl TemporaryServerError {
     /// Check its contents before removing anything.
     #[must_use]
     pub fn retained_directory(&self) -> Option<&Path> {
-        self.retained.as_deref()
+        self.detail.as_deref()?.retained.as_deref()
     }
 
-    pub(crate) fn after_cleanup(self, cleanup: Result<(), Self>) -> Self {
+    #[doc(hidden)]
+    #[must_use]
+    pub fn after_cleanup(self, cleanup: Result<(), Self>) -> Self {
         match cleanup {
             Ok(()) => self,
             Err(mut error) => {
-                error.source = Some(Box::new(self));
+                error.detail_mut().source = Some(Box::new(self));
                 error
             }
         }
@@ -118,7 +141,7 @@ impl TemporaryServerError {
     /// Which step produced this, when the kind alone does not say.
     #[must_use]
     pub fn stage(&self) -> Option<&str> {
-        self.stage.as_deref()
+        self.detail.as_deref()?.stage.as_deref()
     }
 
     /// Return the stable category for this failure.
@@ -133,8 +156,14 @@ impl fmt::Debug for TemporaryServerError {
         formatter
             .debug_struct("TemporaryServerError")
             .field("kind", &self.kind)
-            .field("stage", &self.stage)
-            .field("source", &self.source)
+            .field("stage", &self.stage())
+            .field(
+                "source",
+                &self
+                    .detail
+                    .as_deref()
+                    .and_then(|detail| detail.source.as_ref()),
+            )
             .finish_non_exhaustive()
     }
 }
@@ -170,7 +199,9 @@ impl fmt::Display for TemporaryServerError {
 
 impl std::error::Error for TemporaryServerError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.source
+        self.detail
+            .as_deref()?
+            .source
             .as_deref()
             .map(|source| source as &dyn std::error::Error)
     }

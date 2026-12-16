@@ -550,6 +550,9 @@ impl From<crate::VersionError> for Error {
     }
 }
 
+const _: () = assert!(size_of::<Error>() <= 64);
+const _: () = assert!(size_of::<Result<(), Error>>() <= 64);
+
 #[cfg(test)]
 mod tests {
     use super::*;
