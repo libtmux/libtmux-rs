@@ -58,3 +58,4 @@ unwrap_used = "deny"
 # Deadlock shapes, in a crate whose whole surface is async.
 await_holding_invalid_type = "deny"
 await_holding_lock = "deny"
+result_large_err = "warn"

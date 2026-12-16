@@ -16,6 +16,31 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `TemporaryServerError` converts directly into `libtmux::Error`
+  (`Error::TemporaryServer`) via `?`, and `TemporaryServerError` /
+  `TemporaryServerErrorKind` remain exported when both client features are
+  disabled. (#435)
+
+### Changed
+
+- **Breaking.** `blocking::Server::{close_ordinary, find_or_create_session_with,
+  new_session_with, new_window_with, split_window_with, split_pane_with,
+  generation_with, snapshots_with, observe_pane_with, capture_with,
+  unlink_window}` return `Result<_, Error>` rather than `OperationError`
+  directly, and `find_or_create_session_with` / `new_session_with` accept
+  `impl Into<NewSession>`: inspect the shared failure with
+  `Error::operation_error()` and its effect boundary with
+  `Error::operation_effect()`. (#435)
+- **Breaking.** `libtmux::Error` (down from 104 bytes) and `OperationError`
+  (down from 72 bytes) stay at or below 64 bytes: `ListingDecodeError` drops
+  `Copy` and `const` on `{row, field_name}`, and
+  `CommandSummary::{argument_count, public_argument_count,
+  sensitive_argument_count}` drop `const`. Call `.clone()` instead of copying
+  `ListingDecodeError`, and call those accessors at runtime rather than in
+  `const` items. (#435)
+
 ## 0.3.1 - 2026-12-15
 
 ### Added

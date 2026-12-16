@@ -386,6 +386,10 @@ pub enum FormatCodecPhase {
     Decode,
 }
 
+const HAS_ROW: u8 = 1 << 0;
+const HAS_FIELD: u8 = 1 << 1;
+const HAS_OFFSET: u8 = 1 << 2;
+
 /// Coordinates of a field or row that failed to decode.
 ///
 /// The diagnostic reports zero-based rows, fields and byte offsets when
@@ -404,22 +408,24 @@ pub enum FormatCodecPhase {
 /// assert!(!detail.to_string().contains("unrelated output"));
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 pub struct FormatCodecError {
     /// Stable error category.
     kind: FormatCodecErrorKind,
     /// State in which the error was detected.
     phase: FormatCodecPhase,
-    /// Zero-based row coordinate when available.
-    row: Option<usize>,
-    /// Zero-based field coordinate when available.
-    field: Option<usize>,
+    /// Presence bitmask for scalar `row`, `field`, and `offset` coordinates.
+    present: u8,
+    /// Zero-based row coordinate when `HAS_ROW` is set (`0` otherwise).
+    row: usize,
+    /// Zero-based field coordinate when `HAS_FIELD` is set (`0` otherwise).
+    field: usize,
     /// Trusted static descriptor name when available.
     field_name: Option<&'static str>,
     /// Expected primitive decoder for decode errors only.
     expected: Option<DecoderKind>,
-    /// Absolute raw stdout offset when available.
-    offset: Option<usize>,
+    /// Absolute raw stdout offset when `HAS_OFFSET` is set (`0` otherwise).
+    offset: usize,
     /// List profile for plan-level failures when available.
     profile: Option<ListProfile>,
 }
@@ -431,11 +437,12 @@ impl FormatCodecError {
         Self {
             kind: FormatCodecErrorKind::EmptyPlan,
             phase: FormatCodecPhase::Plan,
-            row: None,
-            field: None,
+            present: 0,
+            row: 0,
+            field: 0,
             field_name: None,
             expected: None,
-            offset: None,
+            offset: 0,
             profile: None,
         }
     }
@@ -449,11 +456,12 @@ impl FormatCodecError {
         Self {
             kind,
             phase: FormatCodecPhase::Plan,
-            row: None,
-            field: None,
+            present: 0,
+            row: 0,
+            field: 0,
             field_name: Some(descriptor.name),
             expected: None,
-            offset: None,
+            offset: 0,
             profile: Some(profile),
         }
     }
@@ -470,11 +478,12 @@ impl FormatCodecError {
         Self {
             kind,
             phase,
-            row: Some(row),
-            field: Some(field),
+            present: HAS_ROW | HAS_FIELD | HAS_OFFSET,
+            row,
+            field,
             field_name: Some(descriptor.name),
             expected: None,
-            offset: Some(offset),
+            offset,
             profile: None,
         }
     }
@@ -489,14 +498,19 @@ impl FormatCodecError {
         field_name: &'static str,
         offset: Option<usize>,
     ) -> Self {
+        let (has_offset, offset_value) = match offset {
+            Some(value) => (HAS_OFFSET, value),
+            None => (0, 0),
+        };
         Self {
             kind,
             phase,
-            row: Some(row),
-            field: Some(field),
+            present: HAS_ROW | HAS_FIELD | has_offset,
+            row,
+            field,
             field_name: Some(field_name),
             expected: None,
-            offset,
+            offset: offset_value,
             profile: None,
         }
     }
@@ -507,11 +521,12 @@ impl FormatCodecError {
         Self {
             kind: FormatCodecErrorKind::NonAscii,
             phase: FormatCodecPhase::Decode,
-            row: Some(slot.row),
-            field: Some(slot.field),
+            present: HAS_ROW | HAS_FIELD | HAS_OFFSET,
+            row: slot.row,
+            field: slot.field,
             field_name: Some(slot.descriptor.name),
             expected: Some(DecoderKind::Ascii),
-            offset: Some(slot.raw_start),
+            offset: slot.raw_start,
             profile: None,
         }
     }
@@ -522,11 +537,12 @@ impl FormatCodecError {
         Self {
             kind,
             phase: FormatCodecPhase::Decode,
-            row: Some(slot.row),
-            field: Some(slot.field),
+            present: HAS_ROW | HAS_FIELD | HAS_OFFSET,
+            row: slot.row,
+            field: slot.field,
             field_name: Some(slot.descriptor.name),
             expected: Some(slot.descriptor.decoder),
-            offset: Some(slot.raw_start),
+            offset: slot.raw_start,
             profile: None,
         }
     }
@@ -539,14 +555,23 @@ impl FormatCodecError {
         field_name: Option<&'static str>,
         offset: Option<usize>,
     ) -> Self {
+        let (has_field, field_value) = match field {
+            Some(value) => (HAS_FIELD, value),
+            None => (0, 0),
+        };
+        let (has_offset, offset_value) = match offset {
+            Some(value) => (HAS_OFFSET, value),
+            None => (0, 0),
+        };
         Self {
             kind: FormatCodecErrorKind::PlanRowMismatch,
             phase: FormatCodecPhase::Decode,
-            row: Some(row),
-            field,
+            present: HAS_ROW | has_field | has_offset,
+            row,
+            field: field_value,
             field_name,
             expected: None,
-            offset,
+            offset: offset_value,
             profile: None,
         }
     }
@@ -557,11 +582,12 @@ impl FormatCodecError {
         Self {
             kind: FormatCodecErrorKind::PlanRowMismatch,
             phase: FormatCodecPhase::Decode,
-            row: Some(row),
-            field: None,
+            present: HAS_ROW,
+            row,
+            field: 0,
             field_name: None,
             expected: None,
-            offset: None,
+            offset: 0,
             profile: Some(profile),
         }
     }
@@ -581,13 +607,21 @@ impl FormatCodecError {
     /// Return the zero-based row coordinate.
     #[must_use]
     pub const fn row(&self) -> Option<usize> {
-        self.row
+        if self.present & HAS_ROW != 0 {
+            Some(self.row)
+        } else {
+            None
+        }
     }
 
     /// Return the zero-based field coordinate.
     #[must_use]
     pub const fn field(&self) -> Option<usize> {
-        self.field
+        if self.present & HAS_FIELD != 0 {
+            Some(self.field)
+        } else {
+            None
+        }
     }
 
     /// Return the trusted static field name.
@@ -605,13 +639,33 @@ impl FormatCodecError {
     /// Return the absolute raw stdout offset.
     #[must_use]
     pub const fn offset(&self) -> Option<usize> {
-        self.offset
+        if self.present & HAS_OFFSET != 0 {
+            Some(self.offset)
+        } else {
+            None
+        }
     }
 
     /// Return the implicated list profile.
     #[must_use]
     pub const fn profile(&self) -> Option<ListProfile> {
         self.profile
+    }
+}
+
+impl fmt::Debug for FormatCodecError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("FormatCodecError")
+            .field("kind", &self.kind)
+            .field("phase", &self.phase)
+            .field("row", &self.row())
+            .field("field", &self.field())
+            .field("field_name", &self.field_name)
+            .field("expected", &self.expected)
+            .field("offset", &self.offset())
+            .field("profile", &self.profile)
+            .finish_non_exhaustive()
     }
 }
 
@@ -633,16 +687,16 @@ impl fmt::Display for FormatCodecError {
             FormatCodecErrorKind::PlanRowMismatch => "plan row mismatch",
         };
         formatter.write_str(kind)?;
-        if let Some(row) = self.row {
+        if let Some(row) = self.row() {
             write!(formatter, " at row {row}")?;
         }
-        if let Some(field) = self.field {
+        if let Some(field) = self.field() {
             write!(formatter, ", field {field}")?;
         }
         if let Some(name) = self.field_name {
             write!(formatter, " ({name})")?;
         }
-        if let Some(offset) = self.offset {
+        if let Some(offset) = self.offset() {
             write!(formatter, ", byte {offset}")?;
         }
         Ok(())

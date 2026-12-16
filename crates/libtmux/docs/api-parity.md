@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 675/675 (100%). Full declared coverage
+All-feature Tokio declarations covered: 676/676 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,15 +21,15 @@ need individual positive mappings.
 
 | Inventory scope | Public records |
 | --- | ---: |
-| `libtmux-core` | 3145 |
-| `libtmux` | 151 |
-| `libtmux::blocking` | 756 |
-| `libtmux::tokio` | 675 |
+| `libtmux-core` | 3170 |
+| `libtmux` | 129 |
+| `libtmux::blocking` | 757 |
+| `libtmux::tokio` | 676 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
 | declaration-difference | 7 |
-| matching | 395 |
+| matching | 396 |
 | missing-blocking | 2 |
 | missing-tokio | 83 |
 | runtime-async-only | 271 |
@@ -40,7 +40,7 @@ and status in the JSON; no namespace is exempted.
 
 | Reviewed comparison | Records | Declared callable records |
 | --- | ---: | ---: |
-| matching | 395 | 144 |
+| matching | 396 | 144 |
 | native-addition | 83 | 34 |
 | runtime-async-only | 271 | 271 |
 | verified-adapter | 9 | 7 |
@@ -82,7 +82,7 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 2 | 0 | 27 | 0 |
 | control-and-streams | 288 | 4 | 0 | 43 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 474 | 39 | 0 | 3 | 0 |
+| output-and-errors | 499 | 17 | 0 | 3 | 0 |
 | plans | 484 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 1 | 0 | 10 | 0 |
@@ -149,7 +149,7 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 675 | 756 | 0 | 0 |
+| `all` | 676 | 757 | 0 | 0 |
 | `control-mode` | 561 | 642 | 0 | 0 |
 | `control-plan` | 583 | 664 | 0 | 0 |
 | `default` | 546 | 585 | 0 | 0 |
@@ -160,7 +160,7 @@ combination or runtime behaviour.
 | `query` | 546 | 585 | 0 | 0 |
 | `schema` | 509 | 548 | 0 | 0 |
 | `serde` | 509 | 548 | 0 | 0 |
-| `test-support` | 562 | 601 | 0 | 0 |
+| `test-support` | 563 | 602 | 0 | 0 |
 | `tracing` | 509 | 548 | 0 | 0 |
 | `unstable-fuzzing` | 598 | 679 | 0 | 0 |
 

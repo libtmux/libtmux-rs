@@ -4,6 +4,25 @@ Notable changes to `libtmux-core`.
 
 ## Unreleased
 
+### Added
+
+- `TemporaryServerError` and `TemporaryServerErrorKind` live in
+  `libtmux-core` with `From<TemporaryServerError>` on `driver::Error`
+  (`Error::TemporaryServer`), allowing `?` propagation while preserving
+  `Error::kind()`, `std::error::Error::source()`, `retained_directory()`,
+  and path-free formatting. (#435)
+
+### Changed
+
+- **Breaking.** `driver::Error` (down from 104 bytes) and `libtmux_core::Error`
+  (down from 72 bytes) stay at or below 64 bytes (`CommandSummary` moved behind
+  `Arc`, `ListingDecodeError` boxed, and `FormatCodecError` coordinate presence
+  packed into a bitmask). `ListingDecodeError` drops `Copy` and `const` on
+  `{row, field_name}`, and `CommandSummary::{argument_count,
+  public_argument_count, sensitive_argument_count}` drop `const`: call
+  `.clone()` instead of copying `ListingDecodeError`, and call those accessors
+  at runtime rather than in `const` items. (#435)
+
 ## 0.3.1 - 2026-12-15
 
 ### Fixed

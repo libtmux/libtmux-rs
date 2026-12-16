@@ -31,8 +31,9 @@ impl Server {
         session: &SessionKey,
         request: impl Into<NewWindow>,
         options: RequestOptions,
-    ) -> Result<CreatedWindow, Error> {
+    ) -> Result<CreatedWindow, crate::blocking::Error> {
         self.new_window_request(session, &request.into(), options)
+            .map_err(Into::into)
     }
 
     fn new_window_request(
@@ -78,8 +79,9 @@ impl Server {
         window: &WindowKey,
         request: impl Into<SplitPane>,
         options: RequestOptions,
-    ) -> Result<CreatedPane, Error> {
+    ) -> Result<CreatedPane, crate::blocking::Error> {
         self.split_window_request(window, &request.into(), options)
+            .map_err(Into::into)
     }
 
     fn split_window_request(
@@ -125,8 +127,9 @@ impl Server {
         pane: &PaneKey,
         request: impl Into<SplitPane>,
         options: RequestOptions,
-    ) -> Result<CreatedPane, Error> {
+    ) -> Result<CreatedPane, crate::blocking::Error> {
         self.split_pane_request(pane, &request.into(), options)
+            .map_err(Into::into)
     }
 
     fn split_pane_request(

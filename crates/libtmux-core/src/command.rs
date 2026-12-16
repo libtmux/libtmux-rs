@@ -821,6 +821,11 @@ fn opens_a_condition(text: &str) -> bool {
 /// ```
 #[derive(Clone, Eq, PartialEq)]
 pub struct CommandSummary {
+    inner: std::sync::Arc<CommandSummaryInner>,
+}
+
+#[derive(Clone, Eq, PartialEq)]
+struct CommandSummaryInner {
     subcommand: String,
     arguments: Vec<SummaryArgument>,
     public_argument_count: usize,
@@ -843,10 +848,12 @@ impl CommandSummary {
         }
 
         Self {
-            subcommand,
-            arguments,
-            public_argument_count,
-            sensitive_argument_count,
+            inner: std::sync::Arc::new(CommandSummaryInner {
+                subcommand,
+                arguments,
+                public_argument_count,
+                sensitive_argument_count,
+            }),
         }
     }
 
@@ -861,8 +868,8 @@ impl CommandSummary {
     /// assert_eq!(summary.argument_count(), 2);
     /// ```
     #[must_use]
-    pub const fn argument_count(&self) -> usize {
-        self.public_argument_count + self.sensitive_argument_count
+    pub fn argument_count(&self) -> usize {
+        self.inner.public_argument_count + self.inner.sensitive_argument_count
     }
 
     /// Return the number of public logical arguments.
@@ -876,8 +883,8 @@ impl CommandSummary {
     /// assert_eq!(summary.public_argument_count(), 1);
     /// ```
     #[must_use]
-    pub const fn public_argument_count(&self) -> usize {
-        self.public_argument_count
+    pub fn public_argument_count(&self) -> usize {
+        self.inner.public_argument_count
     }
 
     /// Return the number of sensitive logical arguments.
@@ -891,22 +898,22 @@ impl CommandSummary {
     /// assert_eq!(summary.sensitive_argument_count(), 1);
     /// ```
     #[must_use]
-    pub const fn sensitive_argument_count(&self) -> usize {
-        self.sensitive_argument_count
+    pub fn sensitive_argument_count(&self) -> usize {
+        self.inner.sensitive_argument_count
     }
 
     /// The escaped subcommand, which is never a sensitive argument.
     #[doc(hidden)]
     #[must_use]
     pub fn subcommand(&self) -> &str {
-        &self.subcommand
+        &self.inner.subcommand
     }
 }
 
 impl fmt::Display for CommandSummary {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "\"{}\"", self.subcommand)?;
-        for argument in &self.arguments {
+        write!(formatter, "\"{}\"", self.inner.subcommand)?;
+        for argument in &self.inner.arguments {
             match argument {
                 SummaryArgument::Public(value) => write!(formatter, " \"{value}\"")?,
                 SummaryArgument::Sensitive => write!(formatter, " {REDACTED_ARGUMENT}")?,
@@ -925,8 +932,11 @@ impl fmt::Debug for CommandSummary {
             .debug_struct("CommandSummary")
             .field("diagnostic", &self.to_string())
             .field("argument_count", &self.argument_count())
-            .field("public_argument_count", &self.public_argument_count)
-            .field("sensitive_argument_count", &self.sensitive_argument_count)
+            .field("public_argument_count", &self.inner.public_argument_count)
+            .field(
+                "sensitive_argument_count",
+                &self.inner.sensitive_argument_count,
+            )
             .finish_non_exhaustive()
     }
 }

@@ -324,10 +324,14 @@ fn capture_options_inherit_the_server_stdout_limit() {
         fixture.server.capture_with(pane, options.clone()).unwrap(),
         expected
     );
+    let overflow = fixture
+        .server
+        .capture_with(pane, options.max_stdout_bytes(1024 * 1024))
+        .unwrap_err();
     assert!(matches!(
-        fixture.server.capture_with(pane, options.max_stdout_bytes(1024 * 1024)),
-        Err(Error::ObservationFailed { source, .. }) if matches!(
-            *source,
+        overflow.operation_error(),
+        Some(Error::ObservationFailed { source, .. }) if matches!(
+            **source,
             Error::OutputLimit { stream: "stdout", limit: 1_048_576 }
         )
     ));
@@ -349,12 +353,14 @@ fn generation_options_inherit_stderr_and_an_unbounded_server_timeout() {
         None
     );
     let ordinary = server.generation().unwrap_err();
+    let limited = server.generation_with(options.clone()).unwrap_err();
+    let bounded = server
+        .generation_with(options.clone().max_stdout_bytes(128))
+        .unwrap_err();
     for error in [
         ordinary.operation_error().unwrap(),
-        &server.generation_with(options.clone()).unwrap_err(),
-        &server
-            .generation_with(options.clone().max_stdout_bytes(128))
-            .unwrap_err(),
+        limited.operation_error().unwrap(),
+        bounded.operation_error().unwrap(),
     ] {
         assert!(
             matches!(
@@ -437,7 +443,10 @@ fn absolute_deadline_and_pre_cancelled_creation_leave_no_session() {
         NewSession::new("cancelled-lookup"),
         RequestOptions::default().cancellation(cancellation.clone()),
     );
-    assert!(matches!(lookup, Err(Error::CancelledBeforeSpawn)));
+    assert!(matches!(
+        lookup.unwrap_err().operation_error(),
+        Some(Error::CancelledBeforeSpawn)
+    ));
     let cancelled = server.new_session_with(
         NewSession::new("cancelled"),
         RequestOptions::default().cancellation(cancellation),
@@ -445,17 +454,35 @@ fn absolute_deadline_and_pre_cancelled_creation_leave_no_session() {
 
     assert!(finished >= deadline);
     let expired = expired.unwrap_err();
-    assert!(matches!(expired, Error::BeforeSpawn), "{expired:?}");
-    assert_eq!(expired.effect(), libtmux_core::Effect::NotSubmitted);
+    assert!(
+        matches!(expired.operation_error(), Some(Error::BeforeSpawn)),
+        "{expired:?}"
+    );
+    assert_eq!(
+        expired.operation_effect(),
+        Some(libtmux_core::Effect::NotSubmitted)
+    );
     let busy = busy.unwrap_err();
-    assert!(matches!(busy, Error::Busy { limit: 1 }), "{busy:?}");
-    assert_eq!(busy.effect(), libtmux_core::Effect::NotSubmitted);
+    assert!(
+        matches!(busy.operation_error(), Some(Error::Busy { limit: 1 })),
+        "{busy:?}"
+    );
+    assert_eq!(
+        busy.operation_effect(),
+        Some(libtmux_core::Effect::NotSubmitted)
+    );
     let cancelled = cancelled.unwrap_err();
     assert!(
-        matches!(cancelled, Error::CancelledBeforeSpawn),
+        matches!(
+            cancelled.operation_error(),
+            Some(Error::CancelledBeforeSpawn)
+        ),
         "{cancelled:?}"
     );
-    assert_eq!(cancelled.effect(), libtmux_core::Effect::NotSubmitted);
+    assert_eq!(
+        cancelled.operation_effect(),
+        Some(libtmux_core::Effect::NotSubmitted)
+    );
     assert_eq!(
         fixture
             .checked(["list-sessions", "-F", "#{session_name}"])
@@ -734,11 +761,14 @@ fn a_parked_creation_hook_preserves_the_real_ordinary_receipt() {
     );
     fixture.checked(["wait-for", "-S", "ordinary-receipt-gate"]);
     let error = result.unwrap_err();
-    assert_eq!(error.effect(), libtmux_core::Effect::Created);
-    let Error::CreationInterrupted { receipt, source } = error else {
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
+    let Some(Error::CreationInterrupted { receipt, source }) = error.operation_error() else {
         panic!("{error}")
     };
-    assert!(matches!(*source, Error::Deadline));
+    assert!(matches!(**source, Error::Deadline));
     assert_eq!(
         fixture.server.observe_pane(receipt.pane().id()).unwrap(),
         *receipt.pane()
@@ -1110,7 +1140,10 @@ fn cancelling_after_native_window_output_retains_the_receipt() {
         )
         .unwrap_err();
     cancel.join().unwrap();
-    assert_eq!(error.effect(), libtmux_core::Effect::Created);
+    assert_eq!(
+        error.operation_effect(),
+        Some(libtmux_core::Effect::Created)
+    );
     let window = error.created_window().unwrap();
     assert_eq!(
         fixture.server.observe_pane(window.pane().id()).unwrap(),

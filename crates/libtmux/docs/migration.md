@@ -226,7 +226,7 @@ imports can pass a `libtmux::PaneKey` between them. Offline tools can depend on
 Use `libtmux::Error` as the return error when calling either live client with `?`.
 The blocking and Tokio namespaces re-export that same Rust type. For low-level
 operation failures, such as an unfinished cleanup from `close_ordinary()`,
-use `libtmux::OperationError`.
+inspect the nested `libtmux::OperationError` via `error.operation_error()`.
 
 Use the pane key on the receipt for a capture. To read session metadata,
 pass the receipt to either client's `inspect_session`. If session creation

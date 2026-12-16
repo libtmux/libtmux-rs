@@ -1085,6 +1085,15 @@ pub enum Error {
         detail: ListingDecodeError,
     },
 
+    /// A temporary tmux server failed during setup, startup, or cleanup.
+    #[error("{source}")]
+    TemporaryServer {
+        /// The stage-bearing failure without filesystem paths in `Display` or `Debug`.
+        #[from]
+        #[source]
+        source: crate::TemporaryServerError,
+    },
+
     /// A `server-access -l` line matched neither grammar tmux is known to
     /// print.
     ///
@@ -1166,16 +1175,18 @@ impl fmt::Display for ObjectKind {
 ///
 /// assert_eq!(failed_column(&Error::ShutdownPending), None);
 /// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ListingDecodeError {
-    inner: crate::formats::FormatCodecError,
+    inner: Box<crate::formats::FormatCodecError>,
 }
 
 impl ListingDecodeError {
     #[doc(hidden)]
     #[must_use]
-    pub const fn new(inner: crate::formats::FormatCodecError) -> Self {
-        Self { inner }
+    pub fn new(inner: crate::formats::FormatCodecError) -> Self {
+        Self {
+            inner: Box::new(inner),
+        }
     }
 
     /// Return the zero-based row that failed, when the failure reached a row.
@@ -1183,13 +1194,13 @@ impl ListingDecodeError {
     /// Plan-construction failures happen before any row is read and report
     /// `None`.
     #[must_use]
-    pub const fn row(&self) -> Option<usize> {
+    pub fn row(&self) -> Option<usize> {
         self.inner.row()
     }
 
     /// Return the stable tmux format name that failed, when one is known.
     #[must_use]
-    pub const fn field_name(&self) -> Option<&'static str> {
+    pub fn field_name(&self) -> Option<&'static str> {
         self.inner.field_name()
     }
 }
@@ -1932,6 +1943,10 @@ impl fmt::Debug for Error {
                 .field("list_command", list_command)
                 .field("detail", detail)
                 .finish(),
+            Self::TemporaryServer { source } => formatter
+                .debug_struct("TemporaryServer")
+                .field("source", source)
+                .finish(),
             Self::UnreadableAccessRule { marker } => formatter
                 .debug_struct("UnreadableAccessRule")
                 .field("marker", marker)
@@ -2048,3 +2063,6 @@ impl Error {
         Self::AmbiguousLayout { input, candidates }
     }
 }
+
+const _: () = assert!(size_of::<Error>() <= 64);
+const _: () = assert!(size_of::<Result<(), Error>>() <= 64);

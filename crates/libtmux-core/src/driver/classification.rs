@@ -78,6 +78,18 @@ impl Error {
             Self::ExecutableNotFound { .. } | Self::InvalidServerConfiguration { .. } => {
                 ErrorKind::Unreachable
             }
+            Self::TemporaryServer { source } => match source.kind() {
+                crate::TemporaryServerErrorKind::SocketPathTooLong => ErrorKind::InvalidInput,
+                crate::TemporaryServerErrorKind::ExecutableNotFound => ErrorKind::Unreachable,
+                crate::TemporaryServerErrorKind::DaemonExited => ErrorKind::ServerGone,
+                crate::TemporaryServerErrorKind::StartupTimedOut => ErrorKind::Timeout,
+                crate::TemporaryServerErrorKind::FilesystemSetupFailed
+                | crate::TemporaryServerErrorKind::DaemonSpawnFailed
+                | crate::TemporaryServerErrorKind::ReadinessProbeFailed
+                | crate::TemporaryServerErrorKind::DaemonPidMismatch
+                | crate::TemporaryServerErrorKind::ShutdownFailed
+                | crate::TemporaryServerErrorKind::CleanupFailed => ErrorKind::Transport,
+            },
             Self::UnrecognizedLayout | Self::AmbiguousLayout { .. } => ErrorKind::InvalidInput,
             Self::UnsupportedTmuxVersion { .. }
             | Self::UnrecognizedTmuxVersion { .. }
@@ -230,7 +242,9 @@ impl Error {
                 kind: ControlModeErrorKind::DispatchTimedOut,
                 ..
             } => true,
-            Self::ControlModeFrameTooLarge { .. } | Self::ControlMode { .. } => false,
+            Self::ControlModeFrameTooLarge { .. }
+            | Self::ControlMode { .. }
+            | Self::TemporaryServer { .. } => false,
         }
     }
 }

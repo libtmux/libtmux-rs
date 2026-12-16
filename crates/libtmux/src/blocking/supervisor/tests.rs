@@ -587,10 +587,18 @@ fn ordinary_close_confirms_delayed_cleanup_across_clones() {
     let started = Instant::now();
     let pending = server.close_ordinary();
     assert!(
-        matches!(pending, Err(Error::CleanupPending(_))),
+        matches!(
+            pending
+                .as_ref()
+                .map_err(libtmux_core::driver::Error::operation_error),
+            Err(Some(Error::CleanupPending(_)))
+        ),
         "{pending:?}"
     );
-    assert_eq!(pending.unwrap_err().effect(), Effect::Unknown);
+    assert_eq!(
+        pending.unwrap_err().operation_effect(),
+        Some(Effect::Unknown)
+    );
     assert!(started.elapsed() < Duration::from_secs(3));
     let pid = std::fs::read_to_string(fixture.path("pid")).unwrap();
     assert!(std::path::Path::new("/proc").join(pid.trim()).exists());
@@ -605,12 +613,21 @@ fn ordinary_close_confirms_delayed_cleanup_across_clones() {
     let closer = std::thread::spawn(move || clone.close_ordinary());
     let repeated = server.close_ordinary();
     assert!(
-        matches!(repeated, Err(Error::CleanupPending(_))),
+        matches!(
+            repeated
+                .as_ref()
+                .map_err(libtmux_core::driver::Error::operation_error),
+            Err(Some(Error::CleanupPending(_)))
+        ),
         "{repeated:?}"
     );
     assert!(matches!(
-        closer.join().unwrap(),
-        Err(Error::CleanupPending(_))
+        closer
+            .join()
+            .unwrap()
+            .as_ref()
+            .map_err(libtmux_core::driver::Error::operation_error),
+        Err(Some(Error::CleanupPending(_)))
     ));
     drop(release);
     server.close_ordinary().expect("real child is reaped");
@@ -645,15 +662,18 @@ fn ordinary_close_retains_cleanup_failure_after_the_caller_returns() {
         Err(Error::CleanupPending(_))
     ));
     assert!(matches!(
-        server.close_ordinary(),
-        Err(Error::CleanupPending(_))
+        server
+            .close_ordinary()
+            .as_ref()
+            .map_err(libtmux_core::driver::Error::operation_error),
+        Err(Some(Error::CleanupPending(_)))
     ));
     drop(release);
     for holder in [&server, &server.clone()] {
         let error = holder
             .close_ordinary()
             .expect_err("late cleanup failure survives its caller");
-        let Error::Shutdown(summary) = error else {
+        let Some(Error::Shutdown(summary)) = error.operation_error() else {
             panic!("{error}")
         };
         assert!(
@@ -692,8 +712,11 @@ fn ordinary_close_retains_ownership_and_failure_when_the_worker_panics() {
         Err(Error::CleanupPending(_))
     ));
     assert!(matches!(
-        server.close_ordinary(),
-        Err(Error::CleanupPending(_))
+        server
+            .close_ordinary()
+            .as_ref()
+            .map_err(libtmux_core::driver::Error::operation_error),
+        Err(Some(Error::CleanupPending(_)))
     ));
     drop(release);
     for holder in [&server, &server.clone()] {
@@ -701,7 +724,10 @@ fn ordinary_close_retains_ownership_and_failure_when_the_worker_panics() {
             .close_ordinary()
             .expect_err("worker unwind is retained after reaping");
         assert!(
-            matches!(error, Error::Shutdown(ref cause) if cause == "subprocess supervisor panicked"),
+            matches!(
+                error.operation_error(),
+                Some(Error::Shutdown(cause)) if cause == "subprocess supervisor panicked"
+            ),
             "{error}"
         );
     }
@@ -1222,7 +1248,7 @@ fn combined_creation_failure_raw_cancellation() {
     let request = libtmux_core::NewSession::new("raw-combined").command("exec sleep 30");
     let error = server.new_session_with(request, options).unwrap_err();
     assert!(cancelled.is_cancelled());
-    check_combined_creation_error(&fixture, &error, true);
+    check_combined_creation_error(&fixture, error.operation_error().unwrap(), true);
 }
 
 #[test]

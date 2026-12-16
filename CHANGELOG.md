@@ -26,6 +26,12 @@ Pin an exact version to avoid one.
 
 ## Unreleased
 
+### Changed
+
+- Workspace Clippy lints enable `result_large_err = "warn"` alongside
+  compile-time assertions enforcing `<= 64`-byte footprints on `libtmux::Error`
+  and `libtmux_core::Error`. (#435)
+
 ## 0.3.1 - 2026-12-15
 
 Patch release across all five crates preserving pinned control-mode launcher
