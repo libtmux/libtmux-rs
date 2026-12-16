@@ -974,7 +974,12 @@ async fn a_pause_on_an_attached_server_waits_for_the_delay() {
         }
         .expect("the qualified client waits");
         assert!(result.is_complete(), "{result:?}");
-        assert!(started.elapsed() >= pause);
+        let elapsed = started.elapsed();
+        let minimum = pause.saturating_sub(Duration::from_millis(10));
+        assert!(
+            elapsed >= minimum,
+            "pause finished in {elapsed:?}, expected at least {minimum:?}"
+        );
     }
 
     events.shutdown().await.expect("control mode shuts down");

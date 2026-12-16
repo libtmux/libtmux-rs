@@ -40,6 +40,8 @@ pub(super) async fn generation(
         .map_err(|_| TemporaryServerErrorKind::ReadinessProbeFailed)
 }
 
+// Awaited teardown (`shutdown` / `with_temporary`) runs blocking reap and
+// directory cleanup on `spawn_blocking` so runtime worker threads stay free.
 pub(super) async fn finish(
     lifecycle: Lifecycle,
     timeout: Duration,

@@ -68,7 +68,7 @@ use crate::tokio::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// became active, and `Ok(None)` where there is none, which is not a failure;
 /// `search_windows` needs the `query` feature, which is on by default.
 ///
-/// - List: [`windows`], [`panes`]
+/// - List: [`windows`], [`panes`], [`unique_panes`]
 /// - Find one: [`window`], [`window_at`], [`active_window`]
 #[cfg_attr(feature = "query", doc = "- Narrow: [`Session::search_windows`]")]
 /// - Move: [`next_window`], [`previous_window`], [`last_window`]
@@ -139,6 +139,7 @@ use crate::tokio::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// [`refreshed`]: Session::refreshed
 /// [`windows`]: Session::windows
 /// [`panes`]: Session::panes
+/// [`unique_panes`]: Session::unique_panes
 /// [`window`]: Session::window
 /// [`window_at`]: Session::window_at
 /// [`active_window`]: Session::active_window

@@ -45,6 +45,13 @@ $ cargo add libtmux-core
 > patch releases (`0.x.N`) stay backwards-compatible within the same minor
 > series. The changelog marks each break.
 
+**Contents** — [Recognise objects](#recognise-the-tmux-objects) ·
+[Keep data](#keep-data-from-tmux) ·
+[Prepare a session](#prepare-a-session) ·
+[Creation receipts](#keep-the-ids-of-what-you-created) ·
+[Check options offline](#check-an-option-offline) ·
+[Hooks and formats](#keep-hook-commands-and-format-values)
+
 ## Recognise the tmux objects
 
 The blocking and Tokio clients give you a handle for each tmux object.

@@ -327,8 +327,16 @@ impl ActiveRequest {
 ///   [`Self::clients`], [`Self::hierarchy`], [`Self::capture`]
 /// - **Changing things:** [`Self::new_session`], [`Self::find_or_create_session`],
 ///   [`Self::with_session`], [`Self::try_with_session`],
-///   [`Self::with_channel_lock`], `with_routed_control`,
-///   `try_with_routed_control`, [`Self::cmd`], [`Self::chain`], [`Self::kill`]
+///   [`Self::with_channel_lock`], [`Self::try_with_channel_lock`],
+///   [`Self::cmd`], [`Self::chain`], [`Self::kill`]
+#[cfg_attr(
+    feature = "control-mode",
+    doc = "- **Control routing (`control-mode`):** [`Self::with_routed_control`], [`Self::try_with_routed_control`]"
+)]
+#[cfg_attr(
+    not(feature = "control-mode"),
+    doc = "- **Control routing (`control-mode`):** `with_routed_control`, `try_with_routed_control`"
+)]
 ///
 /// # Examples
 ///

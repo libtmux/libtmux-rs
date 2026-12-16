@@ -1,4 +1,4 @@
-# Moving from an earlier alpha
+# Moving from an earlier release
 
 Retired names have no hidden aliases. No prompts are registered; their recipes
 now run in the client. Update existing client calls with this mapping. The
