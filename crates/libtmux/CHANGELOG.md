@@ -16,6 +16,14 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `libtmux::blocking::control` now pins Linux ELF tmux binaries via
+  `/proc/self/fd` while retaining `argv[0]` and private-copy fallback for
+  scripts and non-Linux targets, matching `libtmux::tokio`, and
+  `docs/blocking.md` / `docs/tokio.md` resolve missing `[Server::*]`
+  reference links. (#448)
+
 ## 0.4.2 - 2026-12-15
 
 ### Added

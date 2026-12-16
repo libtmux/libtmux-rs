@@ -1052,6 +1052,7 @@ or [MIT license](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmu
 [`Server::new`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-new/
 [`Server::with_session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-with_session/
 [`Server::session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-session/
+[`Server::from_env`]: https://docs.rs/libtmux/latest/libtmux/tokio/struct.Server.html#method.from_env
 [`Server::sessions`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-sessions/
 [`Pane::from_env`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-from_env/
 [`Session::new_window`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-new_window/

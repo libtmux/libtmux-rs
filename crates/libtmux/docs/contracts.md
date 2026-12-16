@@ -77,15 +77,14 @@ below it and refuse. Eligibility comes from the checked daemon and assumes a
 natively compatible client/daemon pair.
 
 If your tmux executable is a wrapper script or a compiled launcher, give its
-helper an absolute path. Before opening a control connection, `libtmux::tokio`
-pins ELF binaries on Linux via `/proc/self/fd` and pins scripts and non-Linux
-targets via a private copy, whereas `libtmux::blocking` always pins via a
-private copy (`client`). Both clients pass the resolved launcher path as
-`argv[0]` so multi-call shims such as `mise` identify the tool. A `#!` script
-whose helper is found relative to `$0`, or a compiled launcher that inspects
-`/proc/self/exe` rather than `argv[0]` when executing from a private copy (all
-`libtmux::blocking` targets, and non-Linux `libtmux::tokio` targets), can work
-for ordinary commands and lose its helper when pinned.
+helper an absolute path. Before opening a control connection, both
+`libtmux::tokio` and `libtmux::blocking` pin ELF binaries on Linux via
+`/proc/self/fd` and pin scripts and non-Linux targets via a private copy
+(`client`). Both clients pass the resolved launcher path as `argv[0]` so
+multi-call shims such as `mise` identify the tool. A `#!` script whose helper is
+found relative to `$0`, or a compiled launcher on non-Linux targets that
+inspects `/proc/self/exe` rather than `argv[0]` when executing from a private
+copy, can work for ordinary commands and lose its helper when pinned.
 `Error::ControlWrapperFailed` names the original `#!` script and retains the
 underlying error.
 

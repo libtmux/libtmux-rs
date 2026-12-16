@@ -147,11 +147,21 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let fixture = Fixture::new();
-    let endpoint = pin::PinnedEndpoint::new(
-        fixture.server.socket_path(),
-        &fixture.server.core.config.launch,
-    )
-    .unwrap();
+    let dir = crate::fixture::directory().unwrap();
+    let real_tmux = fixture
+        .server
+        .core
+        .config
+        .launch
+        .resolved_executable()
+        .unwrap();
+    let wrapper = dir.path().join("tmux");
+    let quoted = real_tmux.to_string_lossy().replace('\'', "'\\''");
+    std::fs::write(&wrapper, format!("#!/bin/sh\nexec '{quoted}' \"$@\"\n")).unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let launch = crate::blocking::internal::launch::LaunchContext::new(&wrapper)
+        .with_current_dir(dir.path());
+    let endpoint = pin::PinnedEndpoint::new(fixture.server.socket_path(), &launch).unwrap();
     std::fs::set_permissions(
         endpoint.executable(),
         std::fs::Permissions::from_mode(0o700),
