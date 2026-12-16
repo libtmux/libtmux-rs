@@ -317,15 +317,18 @@ impl ActiveRequest {
 ///
 /// # What is on here
 ///
-/// - **Connecting:** [`Self::new`], [`Self::at`], [`Self::builder`],
+/// - **Connecting and stopping:** [`Self::new`], [`Self::at`], [`Self::builder`],
 ///   [`Self::from_env`], [`Self::temporary`], [`Self::temporary_in`],
 ///   [`Self::with_temporary`], [`Self::try_with_temporary`],
-///   [`Self::close_ordinary`]
+///   [`Self::close_ordinary`], [`Self::shutdown`]
 /// - **Finding and listing:** [`Self::session`], [`Self::session_by_key`],
 ///   [`Self::pane_by_key`], [`Self::sessions`], [`Self::windows`],
-///   [`Self::panes`], [`Self::capture`]
+///   [`Self::window_links`], [`Self::panes`], [`Self::unique_panes`],
+///   [`Self::clients`], [`Self::hierarchy`], [`Self::capture`]
 /// - **Changing things:** [`Self::new_session`], [`Self::find_or_create_session`],
-///   [`Self::with_session`], [`Self::try_with_session`], [`Self::kill`]
+///   [`Self::with_session`], [`Self::try_with_session`],
+///   [`Self::with_channel_lock`], `with_routed_control`,
+///   `try_with_routed_control`, [`Self::cmd`], [`Self::chain`], [`Self::kill`]
 ///
 /// # Examples
 ///

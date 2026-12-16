@@ -26,6 +26,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `README.md`, `crates/libtmux/README.md`, `crates/libtmux/docs/tokio.md`, and
+  `crates/tmux-mcp/README.md` align `TmuxText::display_lossy` snippets, add
+  navigation links, and replace stale `"earlier alpha"` wording. (#450)
+
 ## 0.4.3 - 2026-12-15
 
 Patch release across all five crates bringing `libtmux::blocking` into
