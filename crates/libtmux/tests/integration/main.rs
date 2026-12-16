@@ -2,6 +2,8 @@
 
 #[cfg(all(feature = "control-mode", feature = "test-support"))]
 mod capability_routes;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod capture_fidelity;
 mod client_errors;
 #[cfg(all(
     feature = "control-mode",
