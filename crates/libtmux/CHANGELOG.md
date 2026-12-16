@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.2 - 2026-12-15
+
 ### Added
 
 - `Session::unique_panes` in `libtmux::blocking` and `libtmux::tokio`

@@ -26,6 +26,14 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.2 - 2026-12-15
+
+Patch release across all five crates adding `Session::unique_panes` across
+both `libtmux::blocking` and `libtmux::tokio`, replacing the remaining
+single-session `HashSet` workaround in `tmux-mcp` `search_panes`, adding a
+`**Contents**` navigation bar to `docs/blocking.md`, and updating remaining
+doc and example snippets to `display_lossy()` and `bytes` naming.
+
 ### Changed
 
 - `crates/libtmux/docs/blocking.md`, `crates/libtmux/docs/tokio.md`,

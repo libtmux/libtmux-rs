@@ -122,7 +122,7 @@ Add these dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-libtmux = { version = "0.4.1", default-features = false, features = ["tokio"] }
+libtmux = { version = "0.4.2", default-features = false, features = ["tokio"] }
 tokio = { version = "1.40", features = ["macros", "rt"] }
 ```
 
@@ -812,7 +812,7 @@ crate's own suite uses. Enable the feature in your development dependencies.
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.4.1", default-features = false, features = ["tokio", "test-support"] }
+libtmux = { version = "0.4.2", default-features = false, features = ["tokio", "test-support"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
