@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-15
+
 ### Changed
 
 - `examples/orchestrate.rs` and `examples/native_workflow.rs` replace a

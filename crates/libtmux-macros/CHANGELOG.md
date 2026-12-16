@@ -16,6 +16,10 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-15
+
+No entries for `libtmux-macros`.
+
 ## 0.4.0 - 2026-12-15
 
 No entries for `libtmux-macros`.

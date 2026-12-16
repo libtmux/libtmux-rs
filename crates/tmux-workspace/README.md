@@ -296,8 +296,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.4.0", default-features = false }
-libtmux = { version = "0.4.0", default-features = false, features = ["tokio"] }
+tmux-workspace = { version = "0.4.1", default-features = false }
+libtmux = { version = "0.4.1", default-features = false, features = ["tokio"] }
 ```
 
 `default-features = false` leaves the command and its dependencies out.

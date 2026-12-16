@@ -4,7 +4,7 @@
 //!
 //! ```toml
 //! [dev-dependencies]
-//! libtmux = { version = "0.4.0", default-features = false, features = ["blocking", "test-support"] }
+//! libtmux = { version = "0.4.1", default-features = false, features = ["blocking", "test-support"] }
 //! ```
 //!
 //! ```no_run

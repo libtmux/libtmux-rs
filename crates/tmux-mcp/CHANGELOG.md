@@ -20,6 +20,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-15
+
 ### Fixed
 
 - `search_panes` and `list_panes` use `Server::unique_panes` (and per-pane

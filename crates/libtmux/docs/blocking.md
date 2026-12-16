@@ -427,7 +427,7 @@ private socket and configuration. The fixture sets `default-shell` and
 
 ```toml
 [dev-dependencies]
-libtmux = { version = "0.4.0", features = ["test-support"] }
+libtmux = { version = "0.4.1", features = ["test-support"] }
 ```
 
 ```rust,ignore

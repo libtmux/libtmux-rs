@@ -26,6 +26,13 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-15
+
+Patch release across all five crates deduplicating linked-window panes in
+`tmux-mcp` `search_panes` and `list_panes`, marking retired `Planner::Marked`
+compatibility stubs deprecated, cleaning up example calls, and aligning CI
+SemVer comments with `0.x.0` / `0.x.N`.
+
 ### Changed
 
 - `crates/libtmux/examples/orchestrate.rs`,
