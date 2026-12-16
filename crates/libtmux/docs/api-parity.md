@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 684/684 (100%). Full declared coverage
+All-feature Tokio declarations covered: 685/685 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -23,8 +23,8 @@ need individual positive mappings.
 | --- | ---: |
 | `libtmux-core` | 3190 |
 | `libtmux` | 131 |
-| `libtmux::blocking` | 765 |
-| `libtmux::tokio` | 684 |
+| `libtmux::blocking` | 766 |
+| `libtmux::tokio` | 685 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
@@ -32,7 +32,7 @@ need individual positive mappings.
 | matching | 398 |
 | missing-blocking | 2 |
 | missing-tokio | 83 |
-| runtime-async-only | 271 |
+| runtime-async-only | 272 |
 
 Raw missing paths can represent different runtime interfaces or additional
 native entry points. The reviewed comparison below retains every raw declaration
@@ -42,7 +42,7 @@ and status in the JSON; no namespace is exempted.
 | --- | ---: | ---: |
 | matching | 398 | 144 |
 | native-addition | 83 | 34 |
-| runtime-async-only | 271 | 271 |
+| runtime-async-only | 272 | 272 |
 | verified-adapter | 15 | 13 |
 
 ## Object and workflow methods
@@ -56,7 +56,7 @@ obligations.
 | Owner | Blocking calls | Tokio calls | Same names | Shared core calls |
 | --- | ---: | ---: | ---: | ---: |
 | `Server` | 137 | 125 | 125 | 0 |
-| `Session` | 52 | 52 | 52 | 0 |
+| `Session` | 53 | 53 | 53 | 0 |
 | `Window` | 60 | 60 | 60 | 0 |
 | `Pane` | 78 | 78 | 78 | 0 |
 | `Client` | 22 | 22 | 22 | 0 |
@@ -179,20 +179,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 684 | 765 | 0 | 0 |
-| `control-mode` | 569 | 650 | 0 | 0 |
-| `control-plan` | 591 | 672 | 0 | 0 |
-| `default` | 553 | 592 | 0 | 0 |
-| `derive` | 554 | 593 | 0 | 0 |
-| `full` | 629 | 710 | 0 | 0 |
-| `no-default` | 516 | 555 | 0 | 0 |
-| `plan` | 537 | 576 | 0 | 0 |
-| `query` | 553 | 592 | 0 | 0 |
-| `schema` | 516 | 555 | 0 | 0 |
-| `serde` | 516 | 555 | 0 | 0 |
-| `test-support` | 570 | 609 | 0 | 0 |
-| `tracing` | 516 | 555 | 0 | 0 |
-| `unstable-fuzzing` | 606 | 687 | 0 | 0 |
+| `all` | 685 | 766 | 0 | 0 |
+| `control-mode` | 570 | 651 | 0 | 0 |
+| `control-plan` | 592 | 673 | 0 | 0 |
+| `default` | 554 | 593 | 0 | 0 |
+| `derive` | 555 | 594 | 0 | 0 |
+| `full` | 630 | 711 | 0 | 0 |
+| `no-default` | 517 | 556 | 0 | 0 |
+| `plan` | 538 | 577 | 0 | 0 |
+| `query` | 554 | 593 | 0 | 0 |
+| `schema` | 517 | 556 | 0 | 0 |
+| `serde` | 517 | 556 | 0 | 0 |
+| `test-support` | 571 | 610 | 0 | 0 |
+| `tracing` | 517 | 556 | 0 | 0 |
+| `unstable-fuzzing` | 607 | 688 | 0 | 0 |
 
 ## Feature routing and proof limits
 

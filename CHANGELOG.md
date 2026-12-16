@@ -26,6 +26,14 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `crates/libtmux/docs/blocking.md`, `crates/libtmux/docs/tokio.md`,
+  `crates/libtmux/examples/watch.rs`, and
+  `crates/libtmux/examples/native_workflow.rs` add a `**Contents**` navigation
+  bar, adopt `TmuxText::display_lossy`, and rename captured bytes cleanly.
+  (#446)
+
 ## 0.4.1 - 2026-12-15
 
 Patch release across all five crates deduplicating linked-window panes in

@@ -457,6 +457,7 @@ function libtmux::blocking::Session::set_typed_option: fn(&self, name: &str, val
 function libtmux::blocking::Session::snapshot: const fn(&self) -> &libtmux::SessionSnapshot
 function libtmux::blocking::Session::try_with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Session::typed_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
+function libtmux::blocking::Session::unique_panes: fn(&self) -> Result<Vec<libtmux::blocking::Pane>, libtmux::Error>
 function libtmux::blocking::Session::unset_environment: fn(&self, name: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::unset_hook: fn(&self, name: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::unset_option: fn(&self, name: &str) -> Result<(), libtmux::Error>
@@ -906,6 +907,7 @@ function libtmux::tokio::Session::set_typed_option: async fn(&self, name: &str, 
 function libtmux::tokio::Session::snapshot: const fn(&self) -> &libtmux::SessionSnapshot
 function libtmux::tokio::Session::try_with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Session::typed_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
+function libtmux::tokio::Session::unique_panes: async fn(&self) -> Result<Vec<libtmux::tokio::Pane>, libtmux::Error>
 function libtmux::tokio::Session::unset_environment: async fn(&self, name: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::unset_hook: async fn(&self, name: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::unset_option: async fn(&self, name: &str) -> Result<(), libtmux::Error>

@@ -37,6 +37,15 @@ typed fields.
 > patch releases (`0.x.N`) stay backwards-compatible within the same minor
 > series. The changelog marks each break.
 
+**Contents** — [Create and clean a session](#create-and-clean-a-session) ·
+[Test an interactive CLI](#test-an-interactive-cli) ·
+[Filter panes and session trees](#filter-panes-and-session-trees) ·
+[Subprocess cleanup](#confirm-ordinary-subprocess-cleanup) ·
+[Watch pane bytes](#watch-pane-bytes) ·
+[Read bytes or share a key](#read-pane-bytes-or-share-its-key) ·
+[Windows, waits, and plans](#create-windows-wait-and-run-a-plan) ·
+[Isolate a native test](#isolate-a-native-test)
+
 ## Create and clean a session
 
 ```console
@@ -393,8 +402,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let receipt = result.operations()[0].value();
             assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));
             if let Some(OperationValue::CreatedPane(receipt)) = receipt {
-                let lines = server.capture(receipt.pane())?;
-                assert!(!lines.is_empty());
+                let bytes = server.capture(receipt.pane())?;
+                assert!(!bytes.is_empty());
                 server.kill_created_pane(receipt)?;
             }
             Ok(())

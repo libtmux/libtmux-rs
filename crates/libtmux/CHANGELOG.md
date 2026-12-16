@@ -16,6 +16,18 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `Session::unique_panes` in `libtmux::blocking` and `libtmux::tokio`
+  deduplicates physical panes across linked windows within one session.
+  (#446)
+
+### Changed
+
+- `docs/blocking.md`, `docs/tokio.md`, `examples/watch.rs`, and
+  `examples/native_workflow.rs` add a `**Contents**` navigation bar, use
+  `TmuxText::display_lossy`, and clarify raw capture byte bindings. (#446)
+
 ## 0.4.1 - 2026-12-15
 
 ### Changed

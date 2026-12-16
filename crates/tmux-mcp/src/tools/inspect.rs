@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
 use libtmux::tokio::{CaptureOptions, Command, TmuxText};
@@ -414,16 +413,12 @@ impl TmuxTools {
 
         // Narrowed with tmux's own scoping first, so searching one window does
         // not read every pane on the server.
-        let mut panes = match (session.as_deref(), window.as_deref()) {
+        let panes = match (session.as_deref(), window.as_deref()) {
             (_, Some(window)) => self.find_window(window).await?.panes().await,
-            (Some(session), None) => self.find_session(session).await?.panes().await,
+            (Some(session), None) => self.find_session(session).await?.unique_panes().await,
             (None, None) => self.server.unique_panes().await,
         }
         .map_err(|e| tmux_error(&e))?;
-        if session.is_some() && window.is_none() {
-            let mut seen = HashSet::new();
-            panes.retain(|pane| seen.insert(pane.key().clone()));
-        }
 
         let options = if history {
             CaptureOptions::history()

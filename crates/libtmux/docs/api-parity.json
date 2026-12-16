@@ -324,6 +324,7 @@
         "snapshot",
         "try_with_window",
         "typed_option",
+        "unique_panes",
         "unset_environment",
         "unset_hook",
         "unset_option",
@@ -816,6 +817,7 @@
         "snapshot",
         "try_with_window",
         "typed_option",
+        "unique_panes",
         "unset_environment",
         "unset_hook",
         "unset_option",
@@ -1007,7 +1009,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "f65ae28629b1ccb731594cdb21b87d636a55720e50d2c086ad520e20c8f3389b"
+    "sha256": "116ac02e3f43cfff3c563e80bd615242b0530a3cd81685500f6a31680bfaa869"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1018,13 +1020,13 @@
   "coverage": {
     "libtmux": 131,
     "libtmux-core": 3190,
-    "libtmux::blocking": 765,
-    "libtmux::tokio": 684
+    "libtmux::blocking": 766,
+    "libtmux::tokio": 685
   },
   "declared_function_counts": {
     "matching": 144,
     "native-addition": 34,
-    "runtime-async-only": 271,
+    "runtime-async-only": 272,
     "verified-adapter": 13
   },
   "driver_aliases": {
@@ -1271,7 +1273,7 @@
   "driver_status_counts": {
     "matching": 398,
     "native-addition": 83,
-    "runtime-async-only": 271,
+    "runtime-async-only": 272,
     "verified-adapter": 15
   },
   "features": {
@@ -8417,6 +8419,15 @@
           "tokio_output": "Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>"
         },
         {
+          "blocking": "function libtmux::blocking::Session::unique_panes: fn(&self) -> Result<Vec<libtmux::blocking::Pane>, libtmux::Error>",
+          "blocking_output": "Result<Vec<libtmux::blocking::Pane>, libtmux::Error>",
+          "key": "function Session::unique_panes",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Session::unique_panes: async fn(&self) -> Result<Vec<libtmux::tokio::Pane>, libtmux::Error>",
+          "tokio_output": "Result<Vec<libtmux::tokio::Pane>, libtmux::Error>"
+        },
+        {
           "blocking": "function libtmux::blocking::Session::unset_environment: fn(&self, name: &str) -> Result<(), libtmux::Error>",
           "blocking_output": "Result<(), libtmux::Error>",
           "key": "function Session::unset_environment",
@@ -15495,8 +15506,8 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1580,
-      "sha256": "d5c656a3011a31c1074df6ff7aec7e86ed10f99957d768096cd466ab025d2994"
+      "records": 1582,
+      "sha256": "3a47c2062cfe1341cb5629db8b47ea16da3e36c2ddd6fb1e3586b3e2223a4e8a"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
@@ -15512,114 +15523,114 @@
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 765,
+      "blocking_records": 766,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 684,
+      "tokio_records": 685,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 650,
+      "blocking_records": 651,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 569,
+      "tokio_records": 570,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 672,
+      "blocking_records": 673,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 591,
-      "uncovered": []
-    },
-    {
-      "associated_type_differences": [],
-      "blocking_records": 592,
-      "platform": "linux",
-      "profile": "default",
-      "tokio_records": 553,
+      "tokio_records": 592,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
       "blocking_records": 593,
       "platform": "linux",
-      "profile": "derive",
+      "profile": "default",
       "tokio_records": 554,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 710,
+      "blocking_records": 594,
+      "platform": "linux",
+      "profile": "derive",
+      "tokio_records": 555,
+      "uncovered": []
+    },
+    {
+      "associated_type_differences": [],
+      "blocking_records": 711,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 629,
+      "tokio_records": 630,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 555,
+      "blocking_records": 556,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 516,
+      "tokio_records": 517,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 576,
+      "blocking_records": 577,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 537,
+      "tokio_records": 538,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 592,
+      "blocking_records": 593,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 553,
+      "tokio_records": 554,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 555,
+      "blocking_records": 556,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 516,
+      "tokio_records": 517,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 555,
+      "blocking_records": 556,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 516,
+      "tokio_records": 517,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 609,
+      "blocking_records": 610,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 570,
+      "tokio_records": 571,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 555,
+      "blocking_records": 556,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 516,
+      "tokio_records": 517,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 687,
+      "blocking_records": 688,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 606,
+      "tokio_records": 607,
       "uncovered": []
     }
   ],
@@ -15628,7 +15639,7 @@
     "matching": 398,
     "missing-blocking": 2,
     "missing-tokio": 83,
-    "runtime-async-only": 271
+    "runtime-async-only": 272
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
   "schema_version": 3,
@@ -15758,9 +15769,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 684,
+    "covered_records": 685,
     "native_additions": 83,
-    "source_records": 684,
+    "source_records": 685,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

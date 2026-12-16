@@ -20,6 +20,12 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `search_panes` replaces its local `HashSet` deduplication in single-session
+  queries with `Session::unique_panes` and verifies multi-link session
+  searches. (#446)
+
 ## 0.4.1 - 2026-12-15
 
 ### Fixed
