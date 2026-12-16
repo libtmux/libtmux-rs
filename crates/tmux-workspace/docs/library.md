@@ -222,8 +222,8 @@ Add the library dependencies to `Cargo.toml`.
 
 ```toml
 [dependencies]
-tmux-workspace = { version = "0.4.2", default-features = false }
-libtmux = { version = "0.4.2", default-features = false, features = ["tokio"] }
+tmux-workspace = { version = "0.4.3", default-features = false }
+libtmux = { version = "0.4.3", default-features = false, features = ["tokio"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 

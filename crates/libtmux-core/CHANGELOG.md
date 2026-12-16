@@ -10,6 +10,10 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-15
+
+No entries for `libtmux-core`.
+
 ## 0.4.2 - 2026-12-15
 
 No entries for `libtmux-core`.

@@ -39,7 +39,7 @@ the wait.
 
 ```toml
 [dependencies]
-libtmux = { version = "0.4.2", default-features = false, features = ["blocking", "control-mode"] }
+libtmux = { version = "0.4.3", default-features = false, features = ["blocking", "control-mode"] }
 ```
 
 ```rust,no_run
@@ -140,7 +140,7 @@ prints nothing times out after five seconds.
 
 ```toml
 [dependencies]
-libtmux = { version = "0.4.2", default-features = false, features = ["tokio", "control-mode"] }
+libtmux = { version = "0.4.3", default-features = false, features = ["tokio", "control-mode"] }
 tokio = { version = "1.40", features = ["macros", "rt", "time"] }
 tokio-stream = "0.1.19"
 ```

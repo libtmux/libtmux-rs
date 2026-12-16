@@ -26,6 +26,13 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-15
+
+Patch release across all five crates bringing `libtmux::blocking` into
+Linux `/proc/self/fd` ELF pinning parity with `libtmux::tokio` and resolving
+the remaining `[Server::*]` Markdown reference definitions across
+`docs/blocking.md` and `docs/tokio.md`.
+
 ### Changed
 
 - `crates/libtmux/docs/blocking.md`, `crates/libtmux/docs/tokio.md`, and

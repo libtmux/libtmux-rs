@@ -20,6 +20,10 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-15
+
+No entries for `tmux-mcp`.
+
 ## 0.4.2 - 2026-12-15
 
 ### Changed

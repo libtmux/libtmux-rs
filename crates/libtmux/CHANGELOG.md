@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-15
+
 ### Changed
 
 - `libtmux::blocking::control` now pins Linux ELF tmux binaries via
