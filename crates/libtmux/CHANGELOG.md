@@ -16,8 +16,19 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `Server::unique_panes` lists each underlying physical pane once in stable
+  order across linked windows, matching `Server::windows` for callers driving
+  bulk pane operations. (#433)
+
 ### Fixed
 
+- `Pane::capture_with` preserves single blank-row cardinality (`[""]` for
+  `b"\n"`), returns `Vec::new()` when `-P` reports no pending escape sequence,
+  and preserves printed trailing spaces on joined (`join_wrapped`) captures;
+  `Pane::wait_for_text` documents scrollback and echoed-command behaviour with
+  a computed wait example. (#433)
 - `ControlMode::attach` preserves the resolved launcher `argv[0]` when
   executing pinned binaries via `/proc/self/fd/N` (`libtmux::tokio`) or copied
   `client` files (`libtmux::blocking`), so multi-call launchers such as `mise`
