@@ -674,7 +674,7 @@ impl Core {
                 .configuration
                 .launch
                 .clone()
-                .with_executable(executable.path());
+                .with_pinned_executable(executable.path(), executable.arg0());
             let pinned_native =
                 SubprocessExecutor::new(executable.path(), self.driver.configuration.timeout)
                     .with_launch_context(launch.clone())

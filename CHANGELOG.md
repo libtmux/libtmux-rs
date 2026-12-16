@@ -26,6 +26,17 @@ Pin an exact version to avoid one.
 
 ## Unreleased
 
+### Fixed
+
+- `ControlMode::attach` now preserves the resolved launcher `argv[0]` across
+  blocking and Tokio clients, `TestServer` and `socket_selection` resolve
+  `mise` shims before sanitising isolated environments, `capture_isolation`
+  widens joined-capture wait deadlines for shim latency, `pane_exit` nudges
+  reaping on `tmux` builds older than 3.6 where `libutempter` delays
+  `pane_dead_status`/`pane_dead_signal` updates, and
+  [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md) documents
+  `LIBTMUX_TEST_TMUX=$(mise which tmux)`. (#431)
+
 ## 0.3.0 - 2026-12-14
 
 All five crates graduate to `0.3.0`: `libtmux-macros`, `libtmux-core`,

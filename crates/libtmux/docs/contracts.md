@@ -76,11 +76,18 @@ including `3.8` and `next-3.8`; `next-3.7` and 3.7 release candidates rank
 below it and refuse. Eligibility comes from the checked daemon and assumes a
 natively compatible client/daemon pair.
 
-If your tmux executable is a wrapper script, give its helper an absolute
-path. Both clients copy the script into a private directory before opening
-a control connection. A helper found relative to `$0` can work for ordinary
-commands and disappear from view in that copy. `Error::ControlWrapperFailed`
-names the original script and retains the underlying error.
+If your tmux executable is a wrapper script or a compiled launcher, give its
+helper an absolute path. Before opening a control connection, `libtmux::tokio`
+pins ELF binaries on Linux via `/proc/self/fd` and pins scripts and non-Linux
+targets via a private copy, whereas `libtmux::blocking` always pins via a
+private copy (`client`). Both clients pass the resolved launcher path as
+`argv[0]` so multi-call shims such as `mise` identify the tool. A `#!` script
+whose helper is found relative to `$0`, or a compiled launcher that inspects
+`/proc/self/exe` rather than `argv[0]` when executing from a private copy (all
+`libtmux::blocking` targets, and non-Linux `libtmux::tokio` targets), can work
+for ordinary commands and lose its helper when pinned.
+`Error::ControlWrapperFailed` names the original `#!` script and retains the
+underlying error.
 
 Direct literal argv commands and flat batches are checked before dispatch.
 `Command::requires_tmux` carries a managed staging requirement across the whole

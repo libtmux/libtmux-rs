@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 #[derive(Clone)]
 pub(in crate::tokio) struct LaunchContext {
     pub(in crate::tokio) executable: OsString,
+    pub(in crate::tokio) arg0: Option<OsString>,
     pub(in crate::tokio) current_dir: Option<PathBuf>,
     pub(in crate::tokio) environment: Vec<(OsString, Option<OsString>)>,
 }
@@ -17,6 +18,7 @@ impl LaunchContext {
     pub(in crate::tokio) fn new(executable: impl Into<OsString>) -> Self {
         Self {
             executable: executable.into(),
+            arg0: None,
             current_dir: None,
             environment: Vec::new(),
         }
@@ -28,8 +30,13 @@ impl LaunchContext {
     }
 
     #[cfg(feature = "control-mode")]
-    pub(in crate::tokio) fn with_executable(mut self, executable: impl Into<OsString>) -> Self {
+    pub(in crate::tokio) fn with_pinned_executable(
+        mut self,
+        executable: impl Into<OsString>,
+        arg0: impl Into<OsString>,
+    ) -> Self {
         self.executable = executable.into();
+        self.arg0 = Some(arg0.into());
         self
     }
 
@@ -49,6 +56,9 @@ impl LaunchContext {
 
     pub(in crate::tokio) fn command(&self, arguments: &[OsString]) -> std::process::Command {
         let mut command = std::process::Command::new(&self.executable);
+        if let Some(arg0) = &self.arg0 {
+            command.arg0(arg0);
+        }
         command.args(arguments).process_group(0);
         if let Some(current_dir) = &self.current_dir {
             command.current_dir(current_dir);

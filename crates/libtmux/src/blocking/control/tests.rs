@@ -149,7 +149,7 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
     let fixture = Fixture::new();
     let endpoint = pin::PinnedEndpoint::new(
         fixture.server.socket_path(),
-        fixture.server.tmux_executable(),
+        &fixture.server.core.config.launch,
     )
     .unwrap();
     std::fs::set_permissions(
@@ -166,12 +166,11 @@ fn pinned_client_qualification_retries_pre_exec_busy_until_the_deadline() {
         std::fs::Permissions::from_mode(0o500),
     )
     .unwrap();
-    let pinned = Server::from_core(Arc::new(
-        fixture
-            .server
-            .core
-            .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
-    ));
+    let pinned = Server::from_core(Arc::new(fixture.server.core.pinned(
+        endpoint.socket(),
+        endpoint.executable().as_os_str(),
+        endpoint.arg0(),
+    )));
     let options = pinned
         .request_options(
             RequestOptions::default().timeout(RequestTimeout::After(Duration::from_millis(30))),

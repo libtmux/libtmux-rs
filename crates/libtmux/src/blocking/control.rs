@@ -150,13 +150,13 @@ impl ControlMode {
             .core
             .bind_generation(generation)
             .map_err(|expected| ControlError::generation_changed(expected, generation))?;
-        let endpoint = pin::PinnedEndpoint::new(server.socket_path(), server.tmux_executable())
+        let endpoint = pin::PinnedEndpoint::new(server.socket_path(), &server.core.config.launch)
             .map_err(|error| ControlError::native(error, false))?;
-        let pinned = Server::from_core(Arc::new(
-            server
-                .core
-                .pinned(endpoint.socket(), endpoint.executable().as_os_str()),
-        ));
+        let pinned = Server::from_core(Arc::new(server.core.pinned(
+            endpoint.socket(),
+            endpoint.executable().as_os_str(),
+            endpoint.arg0(),
+        )));
         qualify_client(&pinned, options, endpoint.wrapper())?;
         let identity = probe(&pinned, session.clone(), options, endpoint.wrapper())?;
         if identity != initial {

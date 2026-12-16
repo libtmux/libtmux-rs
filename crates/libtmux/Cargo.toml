@@ -236,6 +236,12 @@ path = "tests/command_budget.rs"
 required-features = ["tokio"]
 
 [[test]]
+name = "control_argv0"
+path = "tests/control_argv0.rs"
+harness = false
+required-features = ["control-mode", "test-support"]
+
+[[test]]
 name = "daemon_version_check"
 path = "tests/daemon_version_check.rs"
 required-features = ["tokio"]

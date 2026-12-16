@@ -70,10 +70,14 @@ impl Core {
         &self,
         socket: PathBuf,
         executable: &std::ffi::OsStr,
+        arg0: &std::ffi::OsStr,
     ) -> Self {
         let mut pinned = self.clone();
         pinned.config.pin(socket);
-        pinned.config.launch = pinned.config.launch.with_executable(executable);
+        pinned.config.launch = pinned
+            .config
+            .launch
+            .with_pinned_executable(executable, arg0);
         pinned.capabilities = Arc::default();
         pinned
     }

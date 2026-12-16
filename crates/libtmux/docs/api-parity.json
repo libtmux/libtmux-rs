@@ -993,7 +993,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "33e5a8a68eb5e3a54b83f8342541ccacf886311e4106aed7fa3a17a5913ffc9b"
+    "sha256": "1de53d14cfd9d1ba6f710ca1eda257457e50aca976fc8cb1e35aeccfb8f859b5"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1318,7 +1318,7 @@
         ]
       },
       "manifest": "crates/libtmux/Cargo.toml",
-      "manifest_sha256": "b533f5d630680ee8298934c447c6fa1e71556962d9e05ac83604c308f12585bc",
+      "manifest_sha256": "b6941267d863688fbeae800a264d0f841f6bc850f7108f9023019f81dc350074",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -1533,7 +1533,7 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub(in crate::blocking) fn with_executable(mut self, executable: impl Into<OsString>) -> Self {",
+          "following": "pub(in crate::blocking) fn with_pinned_executable(",
           "source": "crates/libtmux/src/blocking/internal/launch.rs"
         },
         {
@@ -2803,7 +2803,7 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub(in crate::tokio) fn with_executable(mut self, executable: impl Into<OsString>) -> Self {",
+          "following": "pub(in crate::tokio) fn with_pinned_executable(",
           "source": "crates/libtmux/src/tokio/internal/launch.rs"
         },
         {

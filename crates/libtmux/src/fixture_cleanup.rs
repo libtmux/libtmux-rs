@@ -1,8 +1,13 @@
-use std::ffi::OsStr;
-#[cfg(target_os = "linux")]
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::process::Command;
 use std::time::Duration;
+
+#[path = "test_tmux.rs"]
+mod test_tmux;
+
+pub(crate) fn resolve_tmux_past_shims(configured: &OsStr) -> OsString {
+    test_tmux::resolve_tmux_past_shims(configured)
+}
 
 // Yield the CPU while waiting for a child to handle its shutdown signal.
 #[cfg(target_os = "linux")]

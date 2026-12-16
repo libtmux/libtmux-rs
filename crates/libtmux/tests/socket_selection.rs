@@ -10,6 +10,9 @@
 
 #[path = "support/fixture.rs"]
 mod fixture;
+mod test_tmux {
+    include!("../src/test_tmux.rs");
+}
 
 use std::ffi::OsString;
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
@@ -378,9 +381,7 @@ impl Private {
     }
 
     fn tmux() -> OsString {
-        std::env::var_os("LIBTMUX_TEST_TMUX")
-            .filter(|value| !value.to_string_lossy().trim().is_empty())
-            .unwrap_or_else(|| "tmux".into())
+        real_tmux().into_os_string()
     }
 
     /// A tmux client that reads nothing from the developer's environment.
@@ -489,12 +490,10 @@ fn real_case(case: &str, environment: &[(&str, &OsString)]) -> Private {
         .env("PATH", std::env::var_os("PATH").unwrap_or_default())
         .env(CHILD, private.directory.path())
         .env("TMUX_TMPDIR", private.root())
-        .env("LIBTMUX_TEST_SANDBOX", private.root());
+        .env("LIBTMUX_TEST_SANDBOX", private.root())
+        .env("LIBTMUX_TEST_TMUX", Private::tmux());
     for (name, value) in environment {
         command.env(name, value);
-    }
-    if let Some(tmux) = std::env::var_os("LIBTMUX_TEST_TMUX") {
-        command.env("LIBTMUX_TEST_TMUX", tmux);
     }
     let output = directory_output(&mut command);
     assert!(
@@ -569,10 +568,8 @@ fn the_socket_path_variable_starts_the_server_a_bare_dash_s_finds() {
         .env(CHILD, private.directory.path())
         .env("TMUX_TMPDIR", private.root())
         .env("LIBTMUX_TEST_SANDBOX", private.root())
+        .env("LIBTMUX_TEST_TMUX", Private::tmux())
         .env(SOCKET_PATH, &socket);
-    if let Some(tmux) = std::env::var_os("LIBTMUX_TEST_TMUX") {
-        command.env("LIBTMUX_TEST_TMUX", tmux);
-    }
     let output = directory_output(&mut command);
     assert!(
         output.status.success(),
@@ -596,16 +593,25 @@ fn the_socket_path_variable_starts_the_server_a_bare_dash_s_finds() {
 }
 
 /// The tmux the cases run, as an absolute path a script can `exec`.
-#[cfg(feature = "control-mode")]
 fn real_tmux() -> PathBuf {
-    let tmux = Private::tmux();
+    let is_runnable = |path: &Path| {
+        std::fs::metadata(path)
+            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+    };
+
+    let configured = std::env::var_os("LIBTMUX_TEST_TMUX")
+        .filter(|value| !value.to_string_lossy().trim().is_empty())
+        .unwrap_or_else(|| "tmux".into());
+    let tmux = test_tmux::resolve_tmux_past_shims(&configured);
     let path = PathBuf::from(&tmux);
     if path.is_absolute() {
         return path;
     }
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+
+    let path_env = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path_env)
         .map(|directory| directory.join(&tmux))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| is_runnable(candidate))
         .expect("tmux is on PATH")
 }
 

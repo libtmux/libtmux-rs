@@ -289,7 +289,7 @@ async fn joined_capture_checks_hooks_for_an_unqualified_client_pair() {
     .await;
     let captured = pane.capture_with(options).await;
     let waited = pane
-        .wait_for_text("private-mixed-hook", scaled(Duration::from_millis(100)))
+        .wait_for_text("private-mixed-hook", scaled(Duration::from_secs(2)))
         .await;
     hook(native, "after-capture-pane", None).await;
     for error in [
