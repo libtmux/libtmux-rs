@@ -42,7 +42,7 @@ use crate::tokio::{Command, Error, ObjectKind};
 ///             println!("{} on {}", client.name().to_string_lossy(), client.tty().to_string_lossy());
 ///         }
 ///         assert_eq!(session.attached_client_count(), 0);
-///         Ok::<_, Box<dyn std::error::Error>>(())
+///         Ok(())
 ///     },
 /// ).await?;
 /// server.shutdown().await?;
@@ -305,7 +305,7 @@ impl Client {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-client-attached-session-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// // A control-mode connection is a client, so the server has one to find.
     /// # #[cfg(feature = "control-mode")]

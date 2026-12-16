@@ -9,7 +9,7 @@ use std::process::{Child, Command as ProcessCommand, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::owned_socket::{CONFIG_NAME, SOCKET_NAME, SocketFiles};
-use crate::tokio::{Server, ServerBuilder};
+use crate::tokio::{Error, Server, ServerBuilder};
 use crate::{ScopeError, TemporaryServerError, TemporaryServerErrorKind};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, getpgid, kill_process, kill_process_group};
@@ -150,6 +150,50 @@ impl Server {
     ///
     /// # Errors
     ///
+    /// Flattens startup, operation, and shutdown errors into [`Error`]. Use
+    /// [`Self::try_with_temporary`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    /// [`TemporaryServerError::retained_directory`] locates leftover files via
+    /// [`std::error::Error::source`] on startup or shutdown failure, or on the
+    /// cleanup half of [`Error::OperationAndCleanup`] when both operation and
+    /// cleanup fail.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future triggers the guard's fallback cleanup. Shutdown
+    /// errors are available only when the operation runs to completion.
+    pub async fn with_temporary<T>(
+        operation: impl AsyncFnOnce(&Server) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        Self::try_with_temporary(operation)
+            .await
+            .map_err(ScopeError::into_error)
+    }
+
+    /// Run an operation with a custom error type on a private server.
+    ///
+    /// [`ScopeError`] preserves `E` without converting into [`Error`], retains
+    /// `T` when cleanup fails after a successful operation, and separates
+    /// startup, operation, and cleanup failures.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::tokio::Server;
+    ///
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// let count = Server::try_with_temporary(async |server| {
+    ///     Ok::<_, &'static str>(server.sessions().await.map_err(|_| "list failed")?.len())
+    /// }).await?;
+    /// assert_eq!(count, 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
     /// [`ScopeError`] preserves the operation result if cleanup fails. Use
     /// [`TemporaryServerError::retained_directory`] to locate leftover files.
     ///
@@ -157,7 +201,7 @@ impl Server {
     ///
     /// Dropping the future triggers the guard's fallback cleanup. Shutdown
     /// errors are available only when the operation runs to completion.
-    pub async fn with_temporary<T, E>(
+    pub async fn try_with_temporary<T, E>(
         operation: impl AsyncFnOnce(&Server) -> Result<T, E>,
     ) -> Result<T, ScopeError<T, E, TemporaryServerError>> {
         let guard = Self::temporary().await.map_err(ScopeError::Creation)?;

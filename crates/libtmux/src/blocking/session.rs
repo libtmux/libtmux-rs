@@ -75,15 +75,18 @@ use crate::blocking::{Command, CommandResult, ObjectError as Error, ObjectKind, 
 /// - Move: [`next_window`], [`previous_window`], [`last_window`]
 ///
 /// **Changing things.** Create a window from [`NewWindowOptions`] or a bare
-/// name, or run an operation in a window that is killed afterwards. A failure
-/// to create it, to run the operation or to kill it comes back as a
-/// `ScopeError`, and a cleanup failure carries [`Error::AfterEffect`]. See [`with_window`] for cleanup after interruption. Renaming updates this handle and killing consumes it, so every other
+/// name, or run an operation in a window that is killed afterwards.
+/// [`with_window`] flattens creation, operation and cleanup errors into
+/// [`Error`], while [`try_with_window`] preserves separate causes and custom
+/// error types in a `ScopeError`, and a cleanup failure carries
+/// [`Error::AfterEffect`]. See [`try_with_window`] for cleanup after
+/// interruption. Renaming updates this handle and killing consumes it, so every other
 /// handle to the session goes stale; locking and detaching act on the attached
 /// clients, and detaching succeeds when none is attached. A name is sent as
 /// text, and only a [`TmuxArg::format`] value is expanded: see
 /// [the crate documentation][crate#a-name-reaches-tmux-as-text].
 ///
-/// - Windows: [`new_window`], [`with_window`]
+/// - Windows: [`new_window`], [`with_window`], [`try_with_window`]
 /// - Session: [`rename`], [`kill`]
 /// - Clients: [`lock`], [`detach_clients`]
 ///
@@ -145,6 +148,7 @@ use crate::blocking::{Command, CommandResult, ObjectError as Error, ObjectKind, 
 /// [`last_window`]: Session::last_window
 /// [`new_window`]: Session::new_window
 /// [`with_window`]: Session::with_window
+/// [`try_with_window`]: Session::try_with_window
 /// [`rename`]: Session::rename
 /// [`kill`]: Session::kill
 /// [`lock`]: Session::lock
@@ -193,7 +197,7 @@ use crate::blocking::{Command, CommandResult, ObjectError as Error, ObjectKind, 
 ///         // The name reads the stored snapshot; listing windows contacts tmux.
 ///         assert!(session.name().as_bytes().starts_with(b"rustdoc-session-"));
 ///         assert_eq!(session.windows()?.len(), 1);
-///         Ok::<_, Box<dyn std::error::Error>>(())
+///         Ok(())
 ///     },
 /// )?;
 /// server.shutdown()?;
@@ -246,7 +250,7 @@ impl Session {
     /// # let name = format!("libtmux-locating-session-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder()
     /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::{Pane, Session};
     ///
     /// let pane = session.panes()?.remove(0);
@@ -295,7 +299,7 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-session-id-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// assert!(session.id().to_string().starts_with('$'));
     ///
@@ -405,7 +409,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-search-windows-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// session.new_window("build")?;
     ///
     /// let fields = libtmux::blocking::Window::filter_fields();
@@ -446,7 +450,7 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-session-next-window-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// // One window, so there is nowhere to go and nothing broke.
     /// assert!(session.next_window()?.is_none());
@@ -655,7 +659,7 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-session-cmd-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let result = session
     ///     .cmd(libtmux::blocking::Command::new("display-message").arg("-p").arg("#{session_name}"))
@@ -688,7 +692,7 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-session-format-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let expanded = session.format("#{session_name}")?;
     /// assert_eq!(expanded.to_string_lossy(), session.name().to_string_lossy());
@@ -765,7 +769,7 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-session-lock-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// // Locking a session nobody is attached to is accepted and does nothing.
     /// session.lock()?;
@@ -805,7 +809,7 @@ impl Session {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-session-detach-clients-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// // The new session is detached, so this succeeds with no clients to detach.
     /// session.detach_clients()?;
@@ -841,6 +845,24 @@ impl Session {
 
     /// Create a window, run an operation with it, then kill it.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when creation, the operation, or cleanup fails.
+    /// Cleanup errors carry [`Error::AfterEffect`] because creation succeeded.
+    /// Use [`Self::try_with_window`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    ///
+    pub fn with_window<T>(
+        &self,
+        options: impl Into<NewWindowOptions>,
+        operation: impl FnOnce(&Window) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_window(options, operation)
+            .map_err(crate::blocking::ScopeError::into_error)
+    }
+
+    /// Create a window, run a custom-error operation with it, then kill it.
+    ///
     /// [`crate::blocking::ScopeError`] retains creation, operation and cleanup failures
     /// separately. If operation and cleanup both fail, both original errors
     /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
@@ -857,7 +879,7 @@ impl Session {
     /// An interrupted creation without a receipt may have an unknown effect
     /// and leave an unidentified window; no cleanup by ID is attempted.
     ///
-    pub fn with_window<T, E>(
+    pub fn try_with_window<T, E>(
         &self,
         options: impl Into<NewWindowOptions>,
         operation: impl FnOnce(&Window) -> Result<T, E>,
@@ -980,7 +1002,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-get-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let fields = Session::filter_fields();
     ///
     /// // Nobody is attached, so nobody is attached twice.

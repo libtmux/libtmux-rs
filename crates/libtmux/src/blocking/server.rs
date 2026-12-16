@@ -213,7 +213,7 @@ impl Server {
     /// # let server = Server::builder().config_file("/dev/null")
     /// #     .socket_name(name.as_str()).build()?;
     /// # let session = NewSession::new("discovery").command("cat");
-    /// # let result = server.with_session(session, |_| {
+    /// # let result = server.try_with_session(session, |_| {
     /// let report = server.daemon_capabilities()?.ok_or("absent daemon")?;
     /// let feature = report.feature("buffer-delete-named")
     ///     .ok_or("missing feature")?;

@@ -86,15 +86,16 @@ mod settings;
 /// **Adding and arranging panes.** `split` returns the new pane, takes a
 /// [`SplitOptions`] or a bare [`SplitDirection`], and leaves focus where it was
 /// unless asked. `with_pane` creates a pane, runs an operation with it, and
-/// kills the pane afterwards: a failure to create it, to run the operation or
-/// to kill it comes back as a `ScopeError`, and a cleanup failure carries
-/// [`Error::AfterEffect`]. See [`with_pane`] for cleanup after interruption. A layout is a [`Layout`] by name, or a
+/// kills the pane afterwards with creation, operation and cleanup failures
+/// flattened into [`Error`]; `try_with_pane` preserves separate causes and
+/// custom error types in a `ScopeError`, and a cleanup failure carries
+/// [`Error::AfterEffect`]. See [`try_with_pane`] for cleanup after interruption. A layout is a [`Layout`] by name, or a
 /// saved string from [`Window::layout`] that restores pane sizes exactly; the
 /// mirrored layouts need tmux 3.5, and a saved string that tmux 3.8 produced
 /// is refused by an older tmux. `rotate` moves the panes round one position and
 /// keeps the layout.
 ///
-/// - Add: [`split`], [`with_pane`]
+/// - Add: [`split`], [`with_pane`], [`try_with_pane`]
 /// - Layout: [`select_layout`], [`next_layout`], [`previous_layout`]
 /// - Order: [`rotate`]
 ///
@@ -173,6 +174,7 @@ mod settings;
 /// [`linked_sessions`]: Window::linked_sessions
 /// [`split`]: Window::split
 /// [`with_pane`]: Window::with_pane
+/// [`try_with_pane`]: Window::try_with_pane
 /// [`select_layout`]: Window::select_layout
 /// [`next_layout`]: Window::next_layout
 /// [`previous_layout`]: Window::previous_layout
@@ -220,7 +222,7 @@ mod settings;
 /// # runtime.block_on(async {
 /// let name = format!("rustdoc-window-{}", std::process::id());
 /// let server = Server::builder().socket_name(name.as_str()).build()?;
-/// server.with_session(
+/// server.try_with_session(
 ///     NewSession::new(name)
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
@@ -324,7 +326,7 @@ impl Window {
     /// # let name = format!("libtmux-locating-window-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder()
     /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux::tokio::Window;
     ///
     /// let pane = session.panes().await?.remove(0);
@@ -464,7 +466,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-last-activity-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// // A window that has just been made has already produced output.
@@ -595,7 +597,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-select-layout-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.active_window().await?.expect("a window");
     ///
     /// window.select_layout(Layout::Tiled).await?;
@@ -826,7 +828,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-rotate-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.active_window().await?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below)).await?;
     ///
@@ -900,7 +902,7 @@ impl Window {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-window-cmd-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let result = window
@@ -940,7 +942,7 @@ impl Window {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-window-format-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let expanded = window.format("#{window_id}").await?;
@@ -1011,6 +1013,30 @@ impl Window {
 
     /// Create a pane, run an operation with it, then kill it.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when creation, the operation, or cleanup fails.
+    /// Cleanup errors carry [`Error::AfterEffect`] because creation succeeded.
+    /// Use [`Self::try_with_pane`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts cleanup for an
+    /// acknowledged pane even when the caller drops the future or panics.
+    /// The `tracing` feature records cleanup failures when the caller is gone.
+    pub async fn with_pane<T>(
+        &self,
+        options: impl Into<SplitOptions>,
+        operation: impl AsyncFnOnce(&Pane) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_pane(options, operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Create a pane, run a custom-error operation with it, then kill it.
+    ///
     /// [`crate::tokio::ScopeError`] retains creation, operation and cleanup failures
     /// separately. If operation and cleanup both fail, both original errors
     /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
@@ -1032,7 +1058,7 @@ impl Window {
     /// While the runtime is alive, a supervisor attempts cleanup for an
     /// acknowledged pane even when the caller drops the future or panics.
     /// The `tracing` feature records cleanup failures when the caller is gone.
-    pub async fn with_pane<T, E>(
+    pub async fn try_with_pane<T, E>(
         &self,
         options: impl Into<SplitOptions>,
         operation: impl AsyncFnOnce(&Pane) -> Result<T, E>,
@@ -1081,7 +1107,7 @@ impl Window {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-window-resize-by-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux::tokio::ResizeDirection;
     ///
     /// let mut window = session.windows().await?.remove(0);
@@ -1144,9 +1170,9 @@ impl Window {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-linking-from-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |source| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |source| {
     /// # let name = format!("libtmux-linking-to-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |target| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |target| {
     /// let window = source.windows().await?.remove(0);
     ///
     /// window.link_to(target, None).await?;
@@ -1243,7 +1269,7 @@ impl Window {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-window-resize-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let mut window = session.windows().await?.remove(0);
     ///
     /// window.resize(100, 40).await?;
@@ -1305,9 +1331,9 @@ impl Hash for Window {
 /// #     .config_file("/dev/null")
 /// #     .build()?;
 /// # let name = format!("libtmux-link-source-{}", std::process::id());
-/// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |source| {
+/// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |source| {
 /// # let name = format!("libtmux-link-target-{}", std::process::id());
-/// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |target| {
+/// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |target| {
 /// let window = source.active_window().await?.ok_or("missing window")?;
 /// window.link_to(target, Some(9)).await?;
 /// let mut link = target.windows().await?.into_iter()
@@ -1378,7 +1404,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-get-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a session has a window");
     /// let fields = Window::filter_fields();
     ///

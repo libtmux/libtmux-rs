@@ -39,7 +39,7 @@ const TEMPLATE: &str =
 /// #     .config_file("/dev/null")
 /// #     .build()?;
 /// # let name = format!("libtmux-typed-key-bindings-{}", std::process::id());
-/// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+/// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
 /// server.bind_key("prefix", "Y", "display-message hello")?;
 ///
 /// let version = server.daemon_version()?;

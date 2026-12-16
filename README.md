@@ -144,7 +144,7 @@ use std::time::Duration;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
-        .with_session(
+        .try_with_session(
             NewSession::new(format!("libtmux-panes-{}", std::process::id()))
                 .size(120, 40)
                 .command("exec /bin/sh"),
@@ -257,7 +257,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
                 let panes = session.panes().await?;
                 assert_eq!(panes.iter().matching(&active).count(), 1);
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -300,11 +300,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .collect();
                             assert!(matched.contains(session.id()));
                             assert!(!matched.contains(idle.id()));
-                            Ok::<_, libtmux::tokio::Error>(())
+                            Ok(())
                         },
                     )
                     .await?;
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -350,7 +350,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 editor.refresh().await?;
                 assert_eq!(editor.name().as_bytes(), b"build");
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -372,8 +372,6 @@ planner how it would group them before anything runs:
 - [`Planner::Sequential`] is one tmux process per command, and names the one
   that failed.
 - [`Planner::Folding`] shares a process between neighbours that need no answer.
-- [`Planner::Marked`] uses the same groups as [`Planner::Folding`]. A new pane
-  supplies its ID before any input targets it.
 
 ```rust
 use libtmux::tokio::plan::{NewWindow, Plan, Planner, SendKeys, SplitWindow, StepReason};
@@ -395,7 +393,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 plan.add(SendKeys::new(pane).text("echo two").enter());
 
                 assert_eq!(Planner::Sequential.steps(&plan).len(), 4);
-                assert_eq!(Planner::Marked.steps(&plan).len(), 3);
+                assert_eq!(Planner::Folding.steps(&plan).len(), 3);
                 let reasons: Vec<StepReason> = Planner::Folding
                     .explain(&plan)
                     .into_iter()
@@ -410,10 +408,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ]
                 );
 
-                let result = server.run_plan(&plan, Planner::Marked).await?;
+                let result = server.run_plan(&plan, Planner::Folding).await?;
                 assert!(result.is_complete());
-                assert_eq!(result.dispatches(), Planner::Marked.steps(&plan).len());
-                Ok::<_, Box<dyn std::error::Error>>(())
+                assert_eq!(result.dispatches(), Planner::Folding.steps(&plan).len());
+                Ok(())
             },
         )
         .await?;
@@ -471,7 +469,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 assert!(observed, "the subscription ended before its first report");
                 commands.unsubscribe("windows").await?;
                 events.shutdown().await?;
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -785,7 +783,6 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [`Planner::explain`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-explain/
 [`Planner::Sequential`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-sequential/
 [`Planner::Folding`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-folding/
-[`Planner::Marked`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-marked/
 [`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlmode-attach/
 [`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlsender-subscribe/
 [`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-over_control_mode/

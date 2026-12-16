@@ -56,7 +56,7 @@ async fn failed_acquisition(resource: Resource, fail_cleanup: bool) {
     let result = match resource {
         Resource::Window => {
             session
-                .with_window(
+                .try_with_window(
                     NewWindow::new("scoped").command("exec sleep 30"),
                     async |_| {
                         called.set(true);
@@ -67,7 +67,7 @@ async fn failed_acquisition(resource: Resource, fail_cleanup: bool) {
         }
         Resource::Pane => {
             window
-                .with_pane(
+                .try_with_pane(
                     SplitPane::new(SplitDirection::Below).command("exec sleep 30"),
                     async |_| {
                         called.set(true);
@@ -151,7 +151,7 @@ async fn dropped_acquisition(resource: Resource) {
         match resource {
             Resource::Window => {
                 owner
-                    .with_window(
+                    .try_with_window(
                         NewWindow::new("scoped").command("exec sleep 30"),
                         async |_| {
                             observed.store(true, Ordering::Release);
@@ -162,7 +162,7 @@ async fn dropped_acquisition(resource: Resource) {
             }
             Resource::Pane => {
                 parent
-                    .with_pane(
+                    .try_with_pane(
                         SplitPane::new(SplitDirection::Below).command("exec sleep 30"),
                         async |_| {
                             observed.store(true, Ordering::Release);

@@ -76,7 +76,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-options-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// server.set_option("buffer-limit", "42").await?;
     /// let options = server.options().await?;
@@ -204,7 +204,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-typed-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // `mouse` is a flag, so it is written and read back as one.
     /// server.set_typed_global_option("mouse", true).await?;
@@ -283,7 +283,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-separate-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// server.set_environment("EDITOR", "hx").await?;
     /// assert!(matches!(
@@ -392,7 +392,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-array-option-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // Written far apart on purpose: nothing renumbers, so the gap stays.
     /// server.set_array_option("command-alias", 30, "thirty=display -p 30").await?;
@@ -580,7 +580,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-set-hooks-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let mut entries = BTreeMap::new();
     /// entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
@@ -639,7 +639,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-hooks-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// server.set_hook("alert-bell", "display-message rang").await?;
     /// let hooks = server.hooks().await?;
@@ -674,7 +674,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-hook-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// assert!(server.hook("alert-bell").await?.is_none());
     /// server.set_hook("alert-bell", "display-message rang").await?;

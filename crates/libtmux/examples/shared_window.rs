@@ -16,8 +16,8 @@ fn share_at(window: &Window, session: &Session, index: i32) -> Result<(), Box<dy
 fn main() -> Result<(), Box<dyn Error>> {
     let guard = Server::temporary()?;
     let server = guard.server();
-    let sharing = server.with_session(NewSession::new("work"), |work| {
-        server.with_session(
+    let sharing = server.try_with_session(NewSession::new("work"), |work| {
+        server.try_with_session(
             NewSession::new("review"),
             |review| -> Result<(), Box<dyn Error>> {
                 let current = review

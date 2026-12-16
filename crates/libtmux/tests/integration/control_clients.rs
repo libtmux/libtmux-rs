@@ -70,7 +70,7 @@ fn a_routed_scope_refuses_foreign_anchors_and_detaches_when_the_body_unwinds() {
         .socket_path(guard.socket_path().with_extension("other"))
         .build()
         .unwrap();
-    let result = foreign.with_routed_control(anchor.key(), |_| Ok::<(), ()>(()));
+    let result = foreign.try_with_routed_control(anchor.key(), |_| Ok::<(), ()>(()));
     assert!(matches!(
         result,
         Err(client::ScopeError::Creation(
@@ -84,7 +84,7 @@ fn a_routed_scope_refuses_foreign_anchors_and_detaches_when_the_body_unwinds() {
     {
         let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let _: Result<(), client::ScopeError<(), ()>> =
-                server.with_routed_control(anchor.key(), |routed| {
+                server.try_with_routed_control(anchor.key(), |routed| {
                     assert!(
                         routed
                             .clients()

@@ -46,6 +46,11 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     (
         "src/tokio/server/channels.rs",
         "Server",
+        "try_with_channel_lock",
+    ),
+    (
+        "src/tokio/server/channels.rs",
+        "Server",
         "with_channel_lock",
     ),
     ("src/tokio/server/settings.rs", "Server", "set_hooks"),
@@ -53,16 +58,29 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     (
         "src/tokio/server/operations.rs",
         "Server",
+        "try_with_routed_control",
+    ),
+    (
+        "src/tokio/server/operations.rs",
+        "Server",
         "with_routed_control",
     ),
+    (
+        "src/tokio/server/operations.rs",
+        "Server",
+        "try_with_session",
+    ),
     ("src/tokio/server/operations.rs", "Server", "with_session"),
+    ("src/tokio/session.rs", "Session", "try_with_window"),
     ("src/tokio/session.rs", "Session", "with_window"),
     ("src/tokio/session/settings.rs", "Session", "set_hooks"),
     ("src/tokio/temporary.rs", "Server", "temporary_in"),
+    ("src/tokio/temporary.rs", "Server", "try_with_temporary"),
     ("src/tokio/temporary.rs", "Server", "with_temporary"),
     ("src/tokio/temporary.rs", "TemporaryServer", "shutdown"),
     ("src/tokio/test.rs", "TestServer", "shutdown"),
     ("src/tokio/test.rs", "TestServerBuilder", "start"),
+    ("src/tokio/window.rs", "Window", "try_with_pane"),
     ("src/tokio/window.rs", "Window", "with_pane"),
     ("src/tokio/window/settings.rs", "Window", "set_hooks"),
 ];

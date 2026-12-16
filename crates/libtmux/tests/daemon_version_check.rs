@@ -1930,7 +1930,7 @@ async fn reused_ids_on_a_restarted_daemon_make_distinct_handles() {
         .managed_control_eligible(true)
     {
         let result = server
-            .with_routed_control(&first.session_key(), async |_| Ok::<(), ()>(()))
+            .try_with_routed_control(&first.session_key(), async |_| Ok::<(), ()>(()))
             .await;
         assert!(
             matches!(
@@ -1971,7 +1971,7 @@ async fn releasing_a_channel_scope_leaves_the_replacement_daemons_lock_held() {
     let socket = guard.socket_path();
     let result = guard
         .server()
-        .with_channel_lock("deploy", async |_| {
+        .try_with_channel_lock("deploy", async |_| {
             assert!(
                 native(&binary, socket, &[OsStr::new("kill-server")])
                     .status

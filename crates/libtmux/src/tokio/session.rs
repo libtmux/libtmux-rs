@@ -73,15 +73,18 @@ use crate::tokio::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// - Move: [`next_window`], [`previous_window`], [`last_window`]
 ///
 /// **Changing things.** Create a window from [`NewWindowOptions`] or a bare
-/// name, or run an operation in a window that is killed afterwards. A failure
-/// to create it, to run the operation or to kill it comes back as a
-/// `ScopeError`, and a cleanup failure carries [`Error::AfterEffect`]. See [`with_window`] for cleanup after interruption. Renaming updates this handle and killing consumes it, so every other
+/// name, or run an operation in a window that is killed afterwards.
+/// [`with_window`] flattens creation, operation and cleanup errors into
+/// [`Error`], while [`try_with_window`] preserves separate causes and custom
+/// error types in a `ScopeError`, and a cleanup failure carries
+/// [`Error::AfterEffect`]. See [`try_with_window`] for cleanup after
+/// interruption. Renaming updates this handle and killing consumes it, so every other
 /// handle to the session goes stale; locking and detaching act on the attached
 /// clients, and detaching succeeds when none is attached. A name is sent as
 /// text, and only a [`TmuxArg::format`] value is expanded: see
 /// [the crate documentation][crate#a-name-reaches-tmux-as-text].
 ///
-/// - Windows: [`new_window`], [`with_window`]
+/// - Windows: [`new_window`], [`with_window`], [`try_with_window`]
 /// - Session: [`rename`], [`kill`]
 /// - Clients: [`lock`], [`detach_clients`]
 ///
@@ -143,6 +146,7 @@ use crate::tokio::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// [`last_window`]: Session::last_window
 /// [`new_window`]: Session::new_window
 /// [`with_window`]: Session::with_window
+/// [`try_with_window`]: Session::try_with_window
 /// [`rename`]: Session::rename
 /// [`kill`]: Session::kill
 /// [`lock`]: Session::lock
@@ -193,7 +197,7 @@ use crate::tokio::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 ///         // The name reads the stored snapshot; listing windows contacts tmux.
 ///         assert!(session.name().as_bytes().starts_with(b"rustdoc-session-"));
 ///         assert_eq!(session.windows().await?.len(), 1);
-///         Ok::<_, Box<dyn std::error::Error>>(())
+///         Ok(())
 ///     },
 /// ).await?;
 /// server.shutdown().await?;
@@ -250,7 +254,7 @@ impl Session {
     /// # let name = format!("libtmux-locating-session-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder()
     /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// use libtmux::tokio::{Pane, Session};
     ///
     /// let pane = session.panes().await?.remove(0);
@@ -304,7 +308,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-id-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// assert!(session.id().to_string().starts_with('$'));
     ///
@@ -419,7 +423,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-search-windows-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// session.new_window("build").await?;
     ///
     /// let fields = libtmux::tokio::Window::filter_fields();
@@ -464,7 +468,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-next-window-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// // One window, so there is nowhere to go and nothing broke.
     /// assert!(session.next_window().await?.is_none());
@@ -684,7 +688,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-cmd-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// let result = session
     ///     .cmd(libtmux::tokio::Command::new("display-message").arg("-p").arg("#{session_name}"))
@@ -723,7 +727,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-format-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// let expanded = session.format("#{session_name}").await?;
     /// assert_eq!(expanded.to_string_lossy(), session.name().to_string_lossy());
@@ -808,7 +812,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-lock-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// // Locking a session nobody is attached to is accepted and does nothing.
     /// session.lock().await?;
@@ -853,7 +857,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-detach-clients-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// // The new session is detached, so this succeeds with no clients to detach.
     /// session.detach_clients().await?;
@@ -892,6 +896,30 @@ impl Session {
 
     /// Create a window, run an operation with it, then kill it.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when creation, the operation, or cleanup fails.
+    /// Cleanup errors carry [`Error::AfterEffect`] because creation succeeded.
+    /// Use [`Self::try_with_window`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts cleanup for an
+    /// acknowledged window even when the caller drops the future or panics.
+    /// The `tracing` feature records cleanup failures when the caller is gone.
+    pub async fn with_window<T>(
+        &self,
+        options: impl Into<NewWindowOptions>,
+        operation: impl AsyncFnOnce(&Window) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_window(options, operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Create a window, run a custom-error operation with it, then kill it.
+    ///
     /// [`crate::tokio::ScopeError`] retains creation, operation and cleanup failures
     /// separately. If operation and cleanup both fail, both original errors
     /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
@@ -913,7 +941,7 @@ impl Session {
     /// While the runtime is alive, a supervisor attempts cleanup for an
     /// acknowledged window even when the caller drops the future or panics.
     /// The `tracing` feature records cleanup failures when the caller is gone.
-    pub async fn with_window<T, E>(
+    pub async fn try_with_window<T, E>(
         &self,
         options: impl Into<NewWindowOptions>,
         operation: impl AsyncFnOnce(&Window) -> Result<T, E>,
@@ -1041,7 +1069,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-get-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let fields = Session::filter_fields();
     ///
     /// // Nobody is attached, so nobody is attached twice.

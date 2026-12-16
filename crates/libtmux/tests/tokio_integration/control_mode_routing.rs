@@ -66,13 +66,13 @@ async fn routed_attachments_share_the_control_client_limit() {
                 Err(Error::Overloaded { in_flight: 1, .. })
             ));
             let nested = routed
-                .with_routed_control(session.key(), async |_| Ok::<_, Error>(()))
+                .try_with_routed_control(session.key(), async |_| Ok::<_, Error>(()))
                 .await;
             assert!(matches!(
                 nested,
                 Err(ScopeError::Creation(Error::Overloaded { in_flight: 1, .. }))
             ));
-            Ok::<_, Error>(())
+            Ok(())
         })
         .await
         .unwrap();
@@ -112,7 +112,7 @@ async fn routed_scope_closes_on_return_and_preserves_callback_errors() {
                 before,
                 "the command stayed on the attached connection"
             );
-            Ok::<_, libtmux::tokio::Error>(routed.clone())
+            Ok(routed.clone())
         })
         .await
         .unwrap();
@@ -131,7 +131,7 @@ async fn routed_scope_closes_on_return_and_preserves_callback_errors() {
             .is_err()
     );
     let refusal = server
-        .with_routed_control(anchor.key(), async |_| Err::<(), _>("build failed"))
+        .try_with_routed_control(anchor.key(), async |_| Err::<(), _>("build failed"))
         .await
         .unwrap_err();
     assert_eq!(refusal.into_operation(), Some("build failed"));

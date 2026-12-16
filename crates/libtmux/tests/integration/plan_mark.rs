@@ -31,7 +31,7 @@ macro_rules! preserve_mark {
                 plan.add(KillPane::new(pane));
                 plan.add(SendKeys::new(pane).text("unexpected input"));
             }
-            let result = server.run_plan(&plan, Planner::Marked)$(.$wait)?.unwrap();
+            let result = server.run_plan(&plan, Planner::Folding)$(.$wait)?.unwrap();
             assert_eq!(result.is_complete(), expect_success);
             let id = result.created(pane.step()).unwrap();
             if expect_success {
@@ -120,7 +120,7 @@ fn blocking_plan_preserves_a_mark_set_during_execution() {
     let plan = focused_plan();
 
     std::thread::scope(|scope| {
-        let run = scope.spawn(|| server.run_plan(&plan, Planner::Marked));
+        let run = scope.spawn(|| server.run_plan(&plan, Planner::Folding));
         let ready = server.wait_for_channel(SPLIT_READY, std::time::Duration::from_secs(5));
         assert_eq!(ready.unwrap(), libtmux::blocking::ChannelWait::Signalled);
         assert!(server.cmd(mark_pane(later.id())).unwrap().success());
@@ -152,7 +152,7 @@ async fn tokio_plan_preserves_a_mark_set_during_execution() {
         assert!(server.cmd(mark_pane(later.id())).await.unwrap().success());
         server.signal_channel(CONTINUE_PLAN).await.unwrap();
     };
-    let (run, ()) = tokio::join!(server.run_plan(&plan, Planner::Marked), operator);
+    let (run, ()) = tokio::join!(server.run_plan(&plan, Planner::Folding), operator);
     assert!(run.unwrap().is_complete());
     assert_eq!(
         server

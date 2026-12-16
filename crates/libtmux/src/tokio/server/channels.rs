@@ -56,9 +56,9 @@ impl Server {
     ///
     /// # Errors
     ///
-    /// [`crate::tokio::ScopeError::Creation`] when tmux refuses the lock or the lock
-    /// runs out of time, `Operation` when the body fails, and `Cleanup` when
-    /// the unlock fails after the body succeeded.
+    /// Returns [`Error`] when locking, the callback, or unlocking fails. Use
+    /// [`Self::try_with_channel_lock`] when returning a custom error type `E`
+    /// or recovering `T` after an unlock failure.
     ///
     /// # Cancel safety
     ///
@@ -77,11 +77,11 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-with-channel-lock-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let count = server
     ///     .with_channel_lock("deploy", async |server| {
-    ///         Ok::<_, libtmux::tokio::Error>(server.sessions().await?.len())
+    ///         Ok(server.sessions().await?.len())
     ///     })
     ///     .await?;
     ///
@@ -97,7 +97,34 @@ impl Server {
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn with_channel_lock<T, E>(
+    pub async fn with_channel_lock<T>(
+        &self,
+        channel: &str,
+        operation: impl AsyncFnOnce(&Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_channel_lock(channel, operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Hold a `wait-for` channel around a custom-error operation.
+    ///
+    /// [`Self::lock_channel`] and [`Self::unlock_channel`] as a pair, so a
+    /// locker that returns early, fails, or panics still releases the
+    /// channel: a lock left held wedges every later locker on the server.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::tokio::ScopeError::Creation`] when tmux refuses the lock or the lock
+    /// runs out of time, `Operation` when the body fails, and `Cleanup` when
+    /// the unlock fails after the body succeeded.
+    ///
+    /// # Cancel safety
+    ///
+    /// Nothing is left held by a drop. The lock is taken and released in tasks
+    /// of their own, so a scope dropped while its lock is still queued unlocks
+    /// once tmux grants it, as [`Self::lock_channel`] describes.
+    pub async fn try_with_channel_lock<T, E>(
         &self,
         channel: &str,
         operation: impl AsyncFnOnce(&Self) -> Result<T, E>,
@@ -238,7 +265,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-wait-for-channel-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     /// // Signalling first is safe: the channel keeps it.
     /// server.signal_channel("ready").await?;
     /// let outcome = server.wait_for_channel("ready", Duration::from_secs(5)).await?;

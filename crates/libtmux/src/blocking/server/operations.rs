@@ -407,7 +407,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-prompt-history-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // A fresh server has answered no prompts.
     /// assert!(server.prompt_history(PromptKind::Command)?.is_empty());
@@ -478,7 +478,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-access-rules-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // A new daemon grants write access to its owner. When root owns it,
     /// // tmux returns an empty list.
@@ -563,6 +563,26 @@ impl Server {
 
     /// Create a session, run an operation with it, then kill it.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when creation, the operation, or cleanup fails.
+    /// When operation and cleanup both fail, [`Error::OperationAndCleanup`]
+    /// retains both errors. Cleanup errors carry [`Error::AfterEffect`]
+    /// because creation succeeded. Use [`Self::try_with_session`] when
+    /// returning a custom error type `E` or recovering `T` after a cleanup
+    /// failure.
+    ///
+    pub fn with_session<T>(
+        &self,
+        options: impl Into<NewSession>,
+        operation: impl FnOnce(&Session) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_session(options, operation)
+            .map_err(crate::blocking::ScopeError::into_error)
+    }
+
+    /// Create a session, run a custom-error operation with it, then kill it.
+    ///
     /// [`crate::blocking::ScopeError`] retains creation, operation and cleanup failures
     /// separately. If operation and cleanup both fail, both original errors
     /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
@@ -573,7 +593,7 @@ impl Server {
     /// Returns [`crate::blocking::ScopeError`] when creation, the operation, or cleanup
     /// fails. The operation's error needs no conversion into [`Error`].
     ///
-    pub fn with_session<T, E>(
+    pub fn try_with_session<T, E>(
         &self,
         options: impl Into<NewSession>,
         operation: impl FnOnce(&Session) -> Result<T, E>,
@@ -618,12 +638,38 @@ impl Server {
     /// # Errors
     ///
     /// Refuses a different endpoint, a replacement daemon, or a release that
+    /// cannot attach in control mode. Scope cleanup detaches only this
+    /// connection. Calling `shutdown` on the routed server also closes the
+    /// shared executor. Use [`Self::try_with_routed_control`] to keep a custom
+    /// callback error type `E`.
+    ///
+    #[cfg(feature = "control-mode")]
+    pub fn with_routed_control<T>(
+        &self,
+        anchor: &crate::blocking::SessionKey,
+        operation: impl FnOnce(&Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_routed_control(anchor, operation)
+            .map_err(crate::blocking::ScopeError::into_error)
+    }
+
+    /// Run commands with a custom error type over an attached control connection.
+    ///
+    /// Use a session's key or the key returned by session creation. The callback
+    /// borrows a routed server. Commands that require a separate tmux client
+    /// keep their usual route. Leaving the scope closes the attached connection
+    /// even if a clone of the routed server escaped the callback. Such a clone
+    /// can still run ordinary commands while the original executor is open.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a different endpoint, a replacement daemon, or a release that
     /// cannot attach in control mode. [`crate::blocking::ScopeError`] preserves callback
     /// and shutdown failures. Scope cleanup detaches only this connection.
     /// Calling `shutdown` on the routed server also closes the shared executor.
     ///
     #[cfg(feature = "control-mode")]
-    pub fn with_routed_control<T, E>(
+    pub fn try_with_routed_control<T, E>(
         &self,
         anchor: &crate::blocking::SessionKey,
         operation: impl FnOnce(&Self) -> Result<T, E>,

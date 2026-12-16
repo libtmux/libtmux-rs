@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("server on {}", server.socket_path().display());
 
     let result = server
-        .with_session("scratch", async |session| {
+        .try_with_session("scratch", async |session| {
             println!("  session {} created", session.id());
 
             let window = session

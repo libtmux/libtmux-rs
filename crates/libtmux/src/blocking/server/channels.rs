@@ -262,8 +262,24 @@ impl Server {
     ///
     /// # Errors
     ///
+    /// Returns [`ObjectError`] when acquisition, the closure, or release fails. Use
+    /// [`Self::try_with_channel_lock`] to keep a custom closure error type `E`
+    /// or recover `T` after a release failure.
+    pub fn with_channel_lock<T>(
+        &self,
+        channel: &str,
+        operation: impl FnOnce(&Self) -> Result<T, ObjectError>,
+    ) -> Result<T, ObjectError> {
+        self.try_with_channel_lock(channel, operation)
+            .map_err(ScopeError::into_error)
+    }
+
+    /// Hold a named lock around a custom-error closure and release it on return or unwind.
+    ///
+    /// # Errors
+    ///
     /// Reports acquisition, closure and release failures through [`ScopeError`].
-    pub fn with_channel_lock<T, E>(
+    pub fn try_with_channel_lock<T, E>(
         &self,
         channel: &str,
         operation: impl FnOnce(&Self) -> Result<T, E>,

@@ -1,10 +1,10 @@
-//! Start a private server, create windows, wait for pane text and run a marked plan.
+//! Start a private server, create windows, wait for pane text and run a folded plan.
 
 use std::time::Duration;
 
 use libtmux::blocking::{PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{CreatedPane, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = Server::temporary()?;
@@ -13,7 +13,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         NewSession::new("native-workflow")
             .size(120, 40)
             .command("exec sleep 30"),
-        |session| -> Result<(), Error> {
+        |session| {
             let window = session
                 .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
             assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
@@ -38,7 +38,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .command("exec sleep 30"),
             );
             plan.add(SendKeys::new(planned).text("literal#{pane_id}"));
-            let result = server.run_plan(&plan, Planner::Marked)?;
+            let result = server.run_plan(&plan, Planner::Folding)?;
             assert!(result.is_complete());
             let receipt = result.operations()[0].value();
             assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));

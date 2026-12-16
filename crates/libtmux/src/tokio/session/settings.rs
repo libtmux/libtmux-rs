@@ -55,7 +55,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-options-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_option("status-left-length", "30").await?;
     /// let options = session.options().await?;
@@ -126,7 +126,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-set-typed-option-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_typed_option("history-limit", 5000).await?;
     /// assert_eq!(
@@ -259,7 +259,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-set-hooks-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// let mut entries = BTreeMap::new();
     /// entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
@@ -316,7 +316,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-hooks-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_hook("alert-bell", "display-message rang").await?;
     /// let hooks = session.hooks().await?;
@@ -349,7 +349,7 @@ impl Session {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-session-hook-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// assert!(session.hook("alert-bell").await?.is_none());
     /// session.set_hook("alert-bell", "display-message rang").await?;
@@ -416,7 +416,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-environment-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// assert_eq!(session.environment("EDITOR").await?, None);
     ///
@@ -480,7 +480,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-environment-all-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.set_environment("EDITOR", "vi").await?;
     /// session.hide_environment("PAGER").await?;
@@ -526,7 +526,7 @@ impl Session {
     ///
     /// # let name = format!("doc-session-hide-environment-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// session.hide_environment("PAGER").await?;
     /// assert_eq!(

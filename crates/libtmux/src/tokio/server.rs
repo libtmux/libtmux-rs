@@ -119,14 +119,15 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// **Changing things.** Create a session or find and reuse an existing one,
 /// kill the server, lock every client, or start a server without creating a
 /// session. A body can also run in a
-/// session that is killed afterwards: a failure to create it, to run the body
-/// or to kill it comes back as a `ScopeError`, and a cleanup failure carries
-/// [`Error::AfterEffect`]. If the future is dropped, the session is still
-/// killed while the Tokio runtime is alive. Shutdown waits for the scope's
-/// cleanup.
+/// session that is killed afterwards: [`with_session`] flattens creation, body
+/// and cleanup errors into [`Error`], while [`try_with_session`] preserves
+/// separate causes and custom error types in a `ScopeError`, and a cleanup
+/// failure carries [`Error::AfterEffect`]. If the future is dropped, the
+/// session is still killed while the Tokio runtime is alive. Shutdown waits for
+/// the scope's cleanup.
 ///
 /// [`new_session`], [`find_or_create_session`], [`kill`], [`lock_all`],
-/// [`start`], [`with_session`]
+/// [`start`], [`with_session`], [`try_with_session`]
 ///
 /// **Options and hooks.** Read the options set on the server itself, as names
 /// or decoded by their declared kind, or read one by name; the session and
@@ -246,8 +247,11 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// [`kill`]: Server::kill
 /// [`lock_all`]: Server::lock_all
 /// [`with_session`]: Server::with_session
+/// [`try_with_session`]: Server::try_with_session
 /// [`start`]: Server::start
+/// [`Error`]: crate::tokio::Error
 /// [`Error::AfterEffect`]: crate::tokio::Error::AfterEffect
+/// [`ScopeError`]: crate::tokio::ScopeError
 /// [`option_names`]: Server::option_names
 /// [`options`]: Server::options
 /// [`unset_option`]: Server::unset_option
@@ -326,7 +330,7 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 ///     async |session| {
 ///         let sessions = server.sessions().await?;
 ///         assert!(sessions.iter().any(|found| found.id() == session.id()));
-///         Ok::<_, Box<dyn std::error::Error>>(())
+///         Ok(())
 ///     },
 /// ).await?;
 /// server.shutdown().await?;
@@ -577,7 +581,7 @@ impl Server {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-server-daemon-version-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     /// let version = server.daemon_version().await?;
     /// assert!(version.meets(&libtmux::tokio::TmuxVersion::MIN_SUPPORTED));
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -625,7 +629,7 @@ impl Server {
     /// # let server = Server::builder().config_file("/dev/null")
     /// #     .socket_name(name.as_str()).build()?;
     /// # let session = NewSession::new("discovery").command("cat");
-    /// # let result = server.with_session(session, async |_| {
+    /// # let result = server.try_with_session(session, async |_| {
     /// let report = server.daemon_capabilities().await?
     ///     .ok_or("absent daemon")?;
     /// let feature = report.feature("buffer-delete-named")
@@ -1104,7 +1108,7 @@ impl Server {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-server-generation-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// let generation = server.generation().await?;
     /// // Unchanged while the daemon is the same one.
@@ -1226,7 +1230,7 @@ impl Server {
     ///
     /// # let name = format!("doc-server-over-control-mode-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// # let version = server.daemon_version().await?;
     /// # let eligible = version.has_behavior(&libtmux::tokio::since::CONTROL_ACQUISITION);
     /// # if !eligible {

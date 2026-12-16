@@ -813,6 +813,7 @@ function libtmux_core::driver::Error::operation_error: fn(&self) -> Option<&libt
 function libtmux_core::driver::ListingDecodeError::field_name: fn(&self) -> Option<&'static str>
 function libtmux_core::driver::ListingDecodeError::row: fn(&self) -> Option<usize>
 function libtmux_core::driver::ScopeError::after_cleanup: fn(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self>
+function libtmux_core::driver::ScopeError::into_error: fn(self) -> libtmux_core::driver::Error
 function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>
 function libtmux_core::driver::ScopeError::into_value: fn(self) -> Option<T>
 function libtmux_core::driver::ScopeError::tmux_error: const fn(&self) -> Option<&C>
@@ -3126,7 +3127,6 @@ variant libtmux_core::plan::PlanValidationErrorKind::SourceOutputMissing
 variant libtmux_core::plan::PlanValidationErrorKind::SourceProvenanceMismatch
 variant libtmux_core::plan::PlanValidationErrorKind::SourceScopeMismatch
 variant libtmux_core::plan::Planner::Folding
-variant libtmux_core::plan::Planner::Marked
 variant libtmux_core::plan::Planner::Sequential
 variant libtmux_core::plan::Safety::Destructive
 variant libtmux_core::plan::Safety::Mutating

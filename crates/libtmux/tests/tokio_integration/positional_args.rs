@@ -181,7 +181,7 @@ async fn real_tmux_compat_dash_plan_commands_are_not_flags() {
         .expect("tmux answers");
     assert!(retained.success());
 
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         let mut plan = Plan::new();
         let window = plan.add(NewWindow::new(session.id().clone()).command("-d").focus());
         plan.add(SplitWindow::new(window).command("-d").focus());

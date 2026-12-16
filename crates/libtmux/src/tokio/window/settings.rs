@@ -52,7 +52,7 @@ impl Window {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-window-options-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.new_window("w").await?;
     ///
     /// window.set_option("main-pane-width", "99").await?;
@@ -237,7 +237,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-set-hooks-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.active_window().await?.expect("a window");
     ///
     /// let mut entries = BTreeMap::new();
@@ -299,7 +299,7 @@ impl Window {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-window-hook-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     /// let window = session.new_window("w").await?;
     ///
     /// assert!(window.hook("pane-died").await?.is_none());

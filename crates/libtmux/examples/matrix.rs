@@ -277,14 +277,6 @@ async fn compare(witness: &Witness, server: &Server) -> Result<(), ExampleError>
             "async-fold",
         )
         .await?,
-        run_subprocess(
-            witness,
-            server,
-            "async/marked-fold",
-            Planner::Marked,
-            "async-marked",
-        )
-        .await?,
     ];
     if !std::env::args_os().any(|argument| argument == "--baseline") {
         if server

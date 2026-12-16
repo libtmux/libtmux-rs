@@ -352,16 +352,14 @@ async fn scoped_operations_clean_up_after_success_and_failure() {
 
     // Success: the session exists inside the scope and not after it.
     let seen = server
-        .with_session("scoped", async |session| {
-            Ok::<_, libtmux::tokio::Error>(session.id().to_string())
-        })
+        .with_session("scoped", async |session| Ok(session.id().to_string()))
         .await
         .expect("the scope runs and the operation succeeds");
     assert!(seen.starts_with('$'));
     assert!(server.sessions().await.expect("sessions").is_empty());
 
     let outcome = server
-        .with_session("failing", async |_session| {
+        .try_with_session("failing", async |_session| {
             Err::<(), Failure>(Failure::Deliberate)
         })
         .await;
@@ -743,11 +741,7 @@ async fn scoped_windows_and_panes_nest() {
                 window
                     .with_pane(
                         SplitOptions::new(SplitDirection::Below).command("sleep 300"),
-                        async |_pane| {
-                            Ok::<_, libtmux::tokio::Error>(
-                                window.panes().await.expect("panes").len(),
-                            )
-                        },
+                        async |_pane| Ok(window.panes().await.expect("panes").len()),
                     )
                     .await
             },

@@ -20,7 +20,7 @@ use super::{Op, Plan};
 /// let mut plan = Plan::new();
 /// let pane = plan.add(SplitWindow::new("@0".parse::<WindowId>()?).focus());
 /// plan.add(SendKeys::new(pane).text("cargo test").enter());
-/// let steps = Planner::Marked.steps(&plan);
+/// let steps = Planner::Sequential.steps(&plan);
 /// assert_eq!(steps.len(), 2);
 /// assert_eq!(steps[0].indices(), &[0]);
 /// assert_eq!(steps[1].indices(), &[1]);
@@ -132,7 +132,6 @@ pub enum StepReason {
 /// // Group the two inputs after the invocation that returns the pane ID.
 /// assert_eq!(Planner::Sequential.steps(&plan).len(), 3);
 /// assert_eq!(Planner::Folding.steps(&plan).len(), 2);
-/// assert_eq!(Planner::Marked.steps(&plan), Planner::Folding.steps(&plan));
 /// # Ok::<(), libtmux_core::IdParseError>(())
 /// ```
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -146,11 +145,6 @@ pub enum Planner {
     Sequential,
     /// Share one invocation between neighbouring operations that can.
     Folding,
-    /// Retain the historical planner name and group commands like [`Self::Folding`].
-    ///
-    /// A creation supplies its pane ID before dependent operations dispatch.
-    /// The operator keeps control of the daemon's pane mark.
-    Marked,
 }
 
 impl Planner {
@@ -188,7 +182,7 @@ impl Planner {
     pub fn steps_bounded(&self, plan: &Plan, boundaries: &BTreeSet<usize>) -> Vec<Step> {
         let grouped = match self {
             Self::Sequential => (0..plan.len()).map(Step::single).collect(),
-            Self::Folding | Self::Marked => fold(plan.steps()),
+            Self::Folding => fold(plan.steps()),
         };
 
         grouped

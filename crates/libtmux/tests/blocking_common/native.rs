@@ -1165,7 +1165,7 @@ fn a_merged_plan_names_creation_without_proving_later_operations() {
     let pane = plan.add(SplitWindow::new(session.window()).focus());
     plan.add(KillPane::new(pane));
     plan.add(SendKeys::new(pane).text("unreachable").enter());
-    let result = fixture.server.run_plan(&plan, Planner::Marked).unwrap();
+    let result = fixture.server.run_plan(&plan, Planner::Folding).unwrap();
     assert_eq!(result.operations().len(), 4);
     assert_eq!(result.operations()[1].outcome(), Outcome::Complete);
     assert!(result.operations()[1].value().is_some());
@@ -1281,9 +1281,9 @@ fn parked_channels_keep_a_signal_and_release_scoped_locks() -> Result<(), Box<dy
         server.wait_for_channel(channel, Duration::from_millis(80))?,
         ChannelWait::TimedOut
     );
-    let value = server.with_channel_lock("build", |_| Ok::<_, std::io::Error>(42))?;
+    let value = server.with_channel_lock("build", |_| Ok(42))?;
     assert_eq!(value, 42);
-    let body = server.with_channel_lock("build", |_| Err::<(), _>("body error"));
+    let body = server.try_with_channel_lock("build", |_| Err::<(), _>("body error"));
     assert!(matches!(
         body,
         Err(crate::blocking::ScopeError::Operation("body error"))
@@ -1345,7 +1345,7 @@ fn parked_limit_counts_a_kept_signal_and_late_lock_grants_are_released()
         unbounded.wait_for_channel("ahead", Duration::MAX)?,
         ChannelWait::Signalled
     );
-    unbounded.with_channel_lock("released", |_| Ok::<_, std::io::Error>(()))?;
+    unbounded.with_channel_lock("released", |_| Ok(()))?;
     unbounded.shutdown()?;
     Ok(())
 }
@@ -1463,12 +1463,12 @@ fn failed_scope_acquisition(window_scope: bool, fail_cleanup: bool) {
         .unwrap();
     let called = Cell::new(false);
     let result = if window_scope {
-        session.with_window(NewWindow::new("scoped").command("exec sleep 30"), |_| {
+        session.try_with_window(NewWindow::new("scoped").command("exec sleep 30"), |_| {
             called.set(true);
             Ok::<(), std::convert::Infallible>(())
         })
     } else {
-        window.with_pane(
+        window.try_with_pane(
             SplitPane::new(SplitDirection::Below).command("exec sleep 30"),
             |_| {
                 called.set(true);
@@ -1559,11 +1559,11 @@ fn failed_scope_acquisition_refuses_a_replacement(window_scope: bool) {
     let (result, replacement, replacement_window) = std::thread::scope(|threads| {
         let worker = threads.spawn(|| {
             if window_scope {
-                session.with_window(NewWindow::new("scoped").command("exec sleep 30"), |_| {
+                session.try_with_window(NewWindow::new("scoped").command("exec sleep 30"), |_| {
                     Ok::<(), std::convert::Infallible>(())
                 })
             } else {
-                window.with_pane(
+                window.try_with_pane(
                     SplitPane::new(SplitDirection::Below).command("exec sleep 30"),
                     |_| Ok::<(), std::convert::Infallible>(()),
                 )

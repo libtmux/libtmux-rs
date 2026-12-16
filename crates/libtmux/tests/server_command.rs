@@ -1250,7 +1250,7 @@ async fn a_channel_lock_is_released_when_the_body_fails() {
     let server = guard.server();
 
     let outcome: Result<(), _> = server
-        .with_channel_lock("deploy", async |_| Err::<(), _>("the body failed"))
+        .try_with_channel_lock("deploy", async |_| Err::<(), _>("the body failed"))
         .await;
     assert!(matches!(
         outcome,
@@ -1540,7 +1540,7 @@ async fn a_lock_scope_that_ran_out_of_time_while_queued_leaves_the_channel_locka
         .expect("the channel locks");
 
     let outcome: Result<(), _> = impatient
-        .with_channel_lock(&channel, async |_| Ok::<(), Error>(()))
+        .try_with_channel_lock(&channel, async |_| Ok::<(), Error>(()))
         .await;
     assert!(
         matches!(
@@ -1634,7 +1634,7 @@ async fn a_lock_scope_dropped_while_queued_leaves_the_channel_lockable() {
         .await
         .expect("the channel locks");
 
-    let scope = server.with_channel_lock(&channel, async |_| Ok::<(), Error>(()));
+    let scope = server.with_channel_lock(&channel, async |_| Ok(()));
     assert!(
         tokio::time::timeout(scaled(Duration::from_millis(400)), scope)
             .await

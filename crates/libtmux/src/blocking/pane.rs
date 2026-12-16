@@ -256,7 +256,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let name = format!("rustdoc-pane-{}", std::process::id());
 /// let server = Server::builder().socket_name(name.as_str()).build()?;
-/// server.with_session(
+/// server.try_with_session(
 ///     NewSession::new(name)
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
@@ -351,7 +351,7 @@ impl Pane {
     /// # let name = format!("libtmux-locating-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder()
     /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::Pane;
     ///
     /// let expected = session.panes()?.remove(0);
@@ -504,7 +504,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-is-at-top-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     ///
     /// // One pane fills the window, so it touches every edge.
@@ -594,7 +594,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-is-piped-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut pane = session.panes()?.remove(0);
     ///
     /// assert!(!pane.is_piped());
@@ -725,7 +725,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-split-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::{PaneSize, SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes()?.remove(0);
@@ -769,7 +769,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-resize-by-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::{ResizeDirection, SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes()?.remove(0);
@@ -821,7 +821,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-toggle-zoom-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::{SplitDirection, SplitOptions};
     ///
     /// let pane = session.panes()?.remove(0);
@@ -1011,7 +1011,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-cmd-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     /// let pane = window.active_pane()?.expect("a pane");
     ///
@@ -1047,7 +1047,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-format-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     /// let pane = window.active_pane()?.expect("a pane");
     ///
@@ -1306,7 +1306,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-break-out-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let pane = session.panes()?.remove(0);
     /// let stays = pane.window_id().clone();
     ///
@@ -1356,7 +1356,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-join-into-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     /// let elsewhere = session.new_window("elsewhere")?;
     ///
@@ -1520,7 +1520,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-get-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut pane = session.panes()?.remove(0);
     /// let fields = Pane::filter_fields();
     ///

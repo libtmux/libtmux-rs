@@ -319,12 +319,13 @@ impl ActiveRequest {
 ///
 /// - **Connecting:** [`Self::new`], [`Self::at`], [`Self::builder`],
 ///   [`Self::from_env`], [`Self::temporary`], [`Self::temporary_in`],
-///   [`Self::with_temporary`], [`Self::close_ordinary`]
+///   [`Self::with_temporary`], [`Self::try_with_temporary`],
+///   [`Self::close_ordinary`]
 /// - **Finding and listing:** [`Self::session`], [`Self::session_by_key`],
 ///   [`Self::pane_by_key`], [`Self::sessions`], [`Self::windows`],
 ///   [`Self::panes`], [`Self::capture`]
 /// - **Changing things:** [`Self::new_session`], [`Self::find_or_create_session`],
-///   [`Self::with_session`], [`Self::kill`]
+///   [`Self::with_session`], [`Self::try_with_session`], [`Self::kill`]
 ///
 /// # Examples
 ///
