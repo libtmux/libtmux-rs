@@ -10,6 +10,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.5 - 2026-12-16
+
+### Changed
+
+- `README.md` adds a `**Contents**` navigation bar. (#452)
+
 ## 0.4.4 - 2026-12-16
 
 No entries for `libtmux-core`.

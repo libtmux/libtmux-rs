@@ -26,6 +26,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.5 - 2026-12-16
+
+Patch release across all five crates finishing scoped example migration,
+aligning `blocking::Server`, `tokio::Server`, and `Session` rustdoc summaries,
+and tightening README navigation, migration wording, and pause timing slack.
+
 ### Changed
 
 - `crates/libtmux-core/README.md` adds a `**Contents**` navigation bar, and

@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.5 - 2026-12-16
+
 ### Changed
 
 - `tokio::Server`, `blocking::Server`, and `Session` rustdoc summaries list
