@@ -26,6 +26,14 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `crates/libtmux/examples/orchestrate.rs`,
+  `crates/libtmux/examples/native_workflow.rs`, `justfile`,
+  `scripts/public-api/public_api.py`, and `.github/workflows/ci.yml` remove
+  a leftover turbofish, replace a discarded capture result, and align CI
+  SemVer comments with `0.x.0` / `0.x.N`. (#444)
+
 ## 0.4.0 - 2026-12-15
 
 Minor release across all five crates shrinking `libtmux::Error` and

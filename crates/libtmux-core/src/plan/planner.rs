@@ -41,6 +41,10 @@ impl Step {
     /// Whether this invocation uses the daemon's pane mark.
     ///
     /// Current planners address created panes by their receipts and return `false`.
+    #[deprecated(
+        since = "0.4.1",
+        note = "Planner::Folding handles all merged operations; Step::is_marked always returns false"
+    )]
     #[must_use]
     pub const fn is_marked(&self) -> bool {
         false
@@ -103,6 +107,10 @@ impl Step {
 #[non_exhaustive]
 pub enum StepReason {
     /// The historical reason for grouping a creation through the pane mark.
+    #[deprecated(
+        since = "0.4.1",
+        note = "Planner::Folding no longer emits MarkedFold; match StepReason::Folded instead"
+    )]
     MarkedFold,
     /// Several operations sharing one invocation.
     Folded,

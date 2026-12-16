@@ -43,7 +43,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let receipt = result.operations()[0].value();
             assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));
             if let Some(OperationValue::CreatedPane(receipt)) = receipt {
-                let _ = server.capture(receipt.pane())?;
+                let lines = server.capture(receipt.pane())?;
+                assert!(!lines.is_empty());
                 server.kill_created_pane(receipt)?;
             }
             Ok(())

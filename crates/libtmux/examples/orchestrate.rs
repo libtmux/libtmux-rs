@@ -39,7 +39,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("server on {}", server.socket_path().display());
 
     let result = server
-        .try_with_session("jobs", async |session| {
+        .with_session("jobs", async |session| {
             let mut channels = Vec::new();
 
             for (name, work) in JOBS {
@@ -80,7 +80,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
 
-            Ok::<_, libtmux::tokio::Error>(finished)
+            Ok(finished)
         })
         .await;
 

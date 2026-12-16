@@ -20,6 +20,12 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Fixed
+
+- `search_panes` and `list_panes` use `Server::unique_panes` (and per-pane
+  key deduplication on single-session searches) so windows linked across
+  sessions are not searched or listed multiple times. (#444)
+
 ## 0.4.0 - 2026-12-15
 
 ### Changed

@@ -5,7 +5,7 @@ mod inspect;
 mod observe;
 mod pane_input;
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
@@ -274,13 +274,11 @@ impl TmuxTools {
         Duration::from_secs(seconds.unwrap_or(30).clamp(1, 600))
     }
 
-    /// Render the first observation of each pane, identifying the caller.
+    /// Render observed panes, identifying the caller.
     pub(super) fn render_panes(&self, panes: &[libtmux::tokio::Pane]) -> Panes {
         let socket = self.socket();
-        let mut seen = HashSet::new();
         let panes: Vec<_> = panes
             .iter()
-            .filter(|pane| seen.insert(pane.key()))
             .map(|pane| self.pane_view(pane, socket))
             .collect();
 

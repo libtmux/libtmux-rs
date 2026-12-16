@@ -192,9 +192,9 @@ _api-record crate: (_runtime-json crate)
     uv run scripts/public-api/public_api.py "${CARGO_TARGET_DIR:-target}/doc/{{ replace(crate, "-", "_") }}.json" \
         > crates/{{ crate }}/docs/public-api.txt
 
-# No automated semver gate runs yet, and a 0.1.N release may break the API, so
-# this is what makes a change to the surface visible. It does not judge whether
-# a change is allowed; it says one happened.
+# No automated semver gate runs yet. Breaking changes land only on minor
+# (`0.x.0`) releases while patch releases (`0.x.N`) stay compatible, so this
+# makes any public surface change visible without judging whether a bump is allowed.
 #
 # Report any change to the public API surface
 [group: 'release']
