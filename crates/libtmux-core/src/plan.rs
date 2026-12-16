@@ -81,7 +81,7 @@ pub use report::{Attribution, OperationReport, OperationValue, Outcome};
 /// assert_eq!(NewWindow::EFFECTS.creates, Some(Scope::Window));
 /// ```
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "a descriptor whose named fields are the API a caller reads"
 )]
@@ -308,8 +308,8 @@ impl ProducerIdentity {
     }
 
     fn fresh() -> Self {
-        // `try_update` replaces `fetch_update` but postdates the MSRV.
-        #[allow(deprecated)]
+        // `try_update` replaces `fetch_update` after MSRV 1.85.
+        #[allow(deprecated, reason = "AtomicU64::try_update postdates MSRV 1.85")]
         let Ok(id) = NEXT_PRODUCER_ID
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         else {
@@ -317,7 +317,10 @@ impl ProducerIdentity {
             // wrong tmux object rather than a failed one. Zero cannot stand in:
             // it is the unbound identity a deserialized slot carries until it
             // is rebound.
-            #[allow(clippy::disallowed_methods)]
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "exhausted producer IDs must abort rather than alias another plan's slots"
+            )]
             std::process::abort();
         };
         Self(id)

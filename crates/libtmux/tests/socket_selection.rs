@@ -6,7 +6,10 @@
 //! read the arguments run a recording stand-in for tmux; the cases that run a
 //! real tmux give it a private `TMUX_TMPDIR`.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 #[path = "support/fixture.rs"]
 mod fixture;

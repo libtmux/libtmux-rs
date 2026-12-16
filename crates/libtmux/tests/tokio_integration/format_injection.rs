@@ -8,7 +8,10 @@
 //! a marker file checked straight after the call reads absent whether or not
 //! the expansion happened, while the stored value is already final.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::path::Path;
 use std::time::Duration;

@@ -1,4 +1,11 @@
-#![allow(clippy::err_expect, clippy::expect_used, clippy::ok_expect)]
+#![cfg_attr(
+    feature = "test-support",
+    expect(
+        clippy::expect_used,
+        clippy::ok_expect,
+        reason = "snapshot contract test helpers and assertions unwrap Result values directly"
+    )
+)]
 use super::*;
 use crate::tokio::formats::{FormatPlan, ListProfile};
 use crate::tokio::test::TestServer;
@@ -122,7 +129,7 @@ fn projection_uses_post_3_6_semantics(version: &TmuxVersion) -> bool {
 
 #[cfg(feature = "test-support")]
 #[tokio::test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one isolated fixture proves the repeated-winlink scalar shape end to end"
 )]
@@ -344,7 +351,7 @@ async fn real_tmux_compat_projection_repeated_winlinks_preserve_rows_and_raw_agg
 
 #[cfg(feature = "test-support")]
 #[tokio::test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one isolated fixture proves grouped aggregate semantics end to end"
 )]

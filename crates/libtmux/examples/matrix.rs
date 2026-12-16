@@ -15,7 +15,7 @@
 //! Pass `-- --baseline` to compare only the subprocess modes on every
 //! supported tmux release. Control rows otherwise require tmux 3.7.
 
-#![allow(clippy::expect_used, clippy::print_stdout, reason = "an example")]
+#![expect(clippy::expect_used, clippy::print_stdout, reason = "an example")]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::PathBuf;

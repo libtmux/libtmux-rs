@@ -1,4 +1,10 @@
-#![allow(clippy::err_expect, clippy::expect_used, clippy::ok_expect)]
+#![cfg_attr(
+    feature = "test-support",
+    expect(
+        clippy::ok_expect,
+        reason = "format contract tests unwrap Result values directly"
+    )
+)]
 
 #[cfg(feature = "test-support")]
 use super::{DecoderKind, FormatDescriptor, FormatPlan, TransportDialect, decode_text};

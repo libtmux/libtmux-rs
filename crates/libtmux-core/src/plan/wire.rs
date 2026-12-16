@@ -86,7 +86,7 @@ pub(super) fn parse_argument<'de, D: Deserializer<'de>>(
 ///
 /// Takes `&Option<_>` rather than `Option<&_>` because that is the shape
 /// serde's `serialize_with` hands a field of this type.
-#[allow(
+#[expect(
     clippy::ref_option,
     reason = "the signature serde's serialize_with requires"
 )]

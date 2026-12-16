@@ -1,6 +1,9 @@
 //! Window placement across grouped and independent sessions.
 #![cfg(feature = "test-support")]
-#![allow(clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use libtmux::blocking::test::TestServer;
 use libtmux::blocking::{Command, NewWindowOptions, Session, WindowLink};

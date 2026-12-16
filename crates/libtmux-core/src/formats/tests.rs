@@ -1,4 +1,8 @@
-#![allow(clippy::err_expect, clippy::expect_used, clippy::ok_expect)]
+#![expect(
+    clippy::err_expect,
+    clippy::ok_expect,
+    reason = "codec error contract tests unwrap the error or value branch directly"
+)]
 
 use super::{
     CATALOG_BASELINE, CLIENT_INFO_DESCRIPTORS, CLIENT_INFO_SUPPLEMENTS, CLIENT_NAME, DecoderKind,
@@ -518,7 +522,10 @@ fn format_codec_selector_filters_versions_and_deduplicates_baseline_identity() {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "asserts every FormatCodecError field in one helper"
+)]
 fn assert_codec_error(
     error: &FormatCodecError,
     kind: FormatCodecErrorKind,
@@ -1300,7 +1307,7 @@ fn format_catalog_checked_table_is_an_exact_sorted_bijection() {
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "the exhaustive table partition is one checked contract"
 )]
@@ -1532,7 +1539,7 @@ fn format_catalog_profile_plans_are_baseline_first_and_exact_once() {
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "the exhaustive version matrix is one availability contract"
 )]

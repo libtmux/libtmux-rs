@@ -1,6 +1,9 @@
 //! The history extent can change after a capture's metadata probe.
 
-#![allow(clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

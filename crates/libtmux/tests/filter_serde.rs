@@ -434,7 +434,10 @@ mod serde_contract {
 
     use super::{FIXTURE_NAMES, TestResult, compiled_schema, fixture_text};
 
-    #[allow(dead_code)]
+    #[allow(
+        dead_code,
+        reason = "marker type used in static assertions without runtime construction on MSRV 1.85"
+    )]
     struct NotFilterable;
 
     assert_not_impl_any!(FilterExpr<NotFilterable>: serde::Serialize, serde::de::DeserializeOwned);
@@ -2150,7 +2153,10 @@ mod serde_contract {
         Ok(())
     }
 
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+    )]
     struct PermissiveFields {
         name: TextField<PermissiveRecord>,
     }
@@ -2195,7 +2201,10 @@ mod serde_contract {
 
     static FALLBACK_CALLS: AtomicUsize = AtomicUsize::new(0);
 
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+    )]
     struct FallbackFields {
         name: TextField<FallbackRecord>,
     }
@@ -2271,7 +2280,10 @@ mod serde_contract {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+    )]
     struct OrderedFields {
         first: TextField<OrderedRecord>,
         second: TextField<OrderedRecord>,
@@ -2552,7 +2564,10 @@ mod serde_contract {
     static COUNTER_CHILD_VALIDATIONS: AtomicUsize = AtomicUsize::new(0);
     static COUNTER_LEAF_VALIDATIONS: AtomicUsize = AtomicUsize::new(0);
 
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+    )]
     struct CounterLeafFields {
         label: TextField<CounterLeaf>,
     }
@@ -2582,7 +2597,10 @@ mod serde_contract {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+    )]
     struct CounterChildFields {
         label: TextField<CounterChild>,
         active: BoolField<CounterChild>,
@@ -2618,7 +2636,10 @@ mod serde_contract {
         }
     }
 
-    #[allow(dead_code)]
+    #[expect(
+        dead_code,
+        reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+    )]
     struct CounterRootFields {
         name: TextField<CounterRoot>,
         children: ManyRelation<CounterRoot, CounterChild>,

@@ -1,5 +1,8 @@
 //! Human listing structure and machine record preservation.
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::path::Path;
 use std::process::{Command, Stdio};

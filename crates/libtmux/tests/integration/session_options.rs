@@ -8,7 +8,10 @@ use std::process::Command;
 use libtmux::TmuxText;
 use libtmux::options::{OptionValue, ResolvedOption};
 
-#[allow(clippy::expect_used)]
+#[expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 fn tmux(socket: &Path, arguments: &[&OsStr]) -> Vec<u8> {
     let executable = std::env::var_os("LIBTMUX_TEST_TMUX")
         .filter(|s| !s.as_encoded_bytes().trim_ascii().is_empty())

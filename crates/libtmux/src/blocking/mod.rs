@@ -71,7 +71,6 @@ pub use keys::__fuzz_parse_key_bindings;
 pub use keys::KeyBinding;
 #[cfg(feature = "control-mode")]
 pub use libtmux_core::ControlLimits;
-pub use libtmux_core::TmuxText;
 #[cfg(feature = "control-mode")]
 pub use libtmux_core::driver::ControlModeErrorKind;
 pub use libtmux_core::driver::IdParseError;
@@ -89,6 +88,7 @@ pub use libtmux_core::{
     CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,
     DaemonCapabilities, WorkaroundDefinition, WorkaroundStatus,
 };
+pub use libtmux_core::{DebugUnredacted, DisplayLossy, TmuxText};
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
 pub use libtmux_core::{formats::__fuzz_format_rows, layout::__fuzz_layout};

@@ -1,7 +1,10 @@
 //! Public generated-behavior tests for the optional derive feature.
 
 #![cfg(feature = "query")]
-#![allow(dead_code)]
+#![expect(
+    dead_code,
+    reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+)]
 
 use libtmux::tokio::Filterable;
 use libtmux::tokio::query::{FilterEnum, Filterable as _, QueryIteratorExt};

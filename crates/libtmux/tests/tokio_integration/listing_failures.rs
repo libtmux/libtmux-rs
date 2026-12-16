@@ -7,8 +7,6 @@
 //! optional. A caller who would still rather show nothing writes
 //! `.unwrap_or_default()`, where it reads as the choice it is.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 use libtmux::tokio::test::TestServer;
 
 #[tokio::test]

@@ -5,11 +5,13 @@ use std::fmt::{Debug, Display};
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 
-use libtmux::tokio::TmuxText;
+use libtmux::tokio::{DebugUnredacted, DisplayLossy, TmuxText};
 use static_assertions::{assert_impl_all, assert_not_impl_any};
 
 assert_impl_all!(TmuxText: Clone, Debug, Eq, Hash, Ord, Send, Sync);
 assert_not_impl_any!(TmuxText: Display, Deref<Target = str>, AsRef<str>, Into<String>);
+assert_impl_all!(DisplayLossy<'_>: Copy, Debug, Display, Send, Sync);
+assert_impl_all!(DebugUnredacted<'_>: Copy, Debug, Display, Send, Sync);
 
 struct IntoBytes([u8; 2]);
 
@@ -165,4 +167,39 @@ fn debug_omits_payload_bytes_and_lengths() {
     assert!(!long_debug.contains(&long_secret.as_bytes().len().to_string()));
     assert!(!invalid_debug.contains(&invalid_secret.as_bytes().len().to_string()));
     assert!(!empty_debug.contains(&empty.as_bytes().len().to_string()));
+}
+
+#[test]
+fn opt_in_display_lossy_debug_unredacted_len_and_symmetric_equality_preserve_contract() {
+    let sample = TmuxText::from_bytes([b'o', b'k', 0, 0xff]);
+    assert_eq!(sample.len(), 4);
+    assert!(!sample.is_empty());
+    assert!(TmuxText::from("").is_empty());
+
+    let display: DisplayLossy<'_> = sample.display_lossy();
+    assert_eq!(format!("{display}"), "ok\0\u{fffd}");
+    assert_eq!(format!("{display:>6}"), "  ok\0\u{fffd}");
+    assert_eq!(format!("{display:?}"), "DisplayLossy(<redacted>)");
+    assert_eq!(format!("{sample:?}"), "TmuxText(<redacted>)");
+
+    let unredacted: DebugUnredacted<'_> = sample.debug_unredacted();
+    assert_eq!(format!("{unredacted}"), r#""ok\0\xff""#);
+    assert_eq!(format!("{unredacted:?}"), r#""ok\0\xff""#);
+
+    let named = TmuxText::from("main");
+    let owned = String::from("main");
+    let cow: Cow<'_, str> = Cow::Borrowed("main");
+    let bytes: &[u8] = b"main";
+    let owned_bytes = b"main".to_vec();
+    let cow_bytes: Cow<'_, [u8]> = Cow::Borrowed(b"main");
+    assert_eq!(named, owned);
+    assert_eq!(owned, named);
+    assert_eq!(named, cow);
+    assert_eq!(cow, named);
+    assert_eq!(named, bytes);
+    assert_eq!(bytes, named);
+    assert_eq!(named, owned_bytes);
+    assert_eq!(owned_bytes, named);
+    assert_eq!(named, cow_bytes);
+    assert_eq!(cow_bytes, named);
 }

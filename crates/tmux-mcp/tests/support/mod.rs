@@ -1,6 +1,9 @@
 //! Shared adapters for direct tool integration tests.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test support helpers are compiled into multiple integration test binaries"
+)]
 
 use std::time::Duration;
 

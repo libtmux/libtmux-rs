@@ -1,7 +1,5 @@
 //! Option metadata and validation without a runtime.
 
-#![allow(clippy::unwrap_used)]
-
 use libtmux_core::options::{
     OptionKind, OptionScope, OptionValue, OptionValueRefusal, option_schema,
 };

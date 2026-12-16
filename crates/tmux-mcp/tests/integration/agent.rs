@@ -1,6 +1,10 @@
 //! Live checks for the retained MCP tool families.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};
@@ -2565,7 +2569,7 @@ async fn pane_input_rejects_terminal_control_in_the_socket_route() {
 }
 
 #[tokio::test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one pane must retain state across the framing cases"
 )]
@@ -2766,7 +2770,7 @@ async fn run_frame_preserves_inherited_xtrace_without_frame_trace() {
 }
 
 #[tokio::test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "one shell must retain traps and options across every command outcome"
 )]

@@ -511,7 +511,7 @@ impl ControlSender {
         .await
     }
 
-    #[allow(
+    #[expect(
         clippy::too_many_arguments,
         reason = "one request carries admission, drain and typed receipt context"
     )]

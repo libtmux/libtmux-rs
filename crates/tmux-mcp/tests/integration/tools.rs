@@ -1,7 +1,5 @@
 //! Live checks for retained inspect and manage handlers.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 use libtmux::tokio::test::TestServer;
 use libtmux::tokio::{SplitDirection, SplitOptions};
 use rmcp::model::ErrorCode;

@@ -1,7 +1,10 @@
 //! `wait_for_text` contracts that hold on every daemon: the same answers from
 //! the polling path (below tmux 3.7) and the control path (3.7 or newer).
 
-#![allow(clippy::expect_used, clippy::panic)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::time::Duration;
 

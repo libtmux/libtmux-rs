@@ -1511,7 +1511,7 @@ static PANE_PROJECTION_SUFFIX: &[&FormatDescriptor] = &[
     &crate::formats::WINDOW_INDEX,
 ];
 
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "fields match the tmux wire schema"
 )]

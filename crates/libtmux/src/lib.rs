@@ -42,14 +42,15 @@ pub use libtmux_core::driver::{
 pub use libtmux_core::plan;
 pub use libtmux_core::{
     Availability, ClientSnapshot, Command, CommandChain, CommandKind, CommandSummary, CreatedPane,
-    CreatedSession, CreatedWindow, CreationReceipt, Effect, Error as OperationError,
-    FormatCodecError, IdParseError, NewSession, NewWindow, ObjectKey, OptionScope, PaneId, PaneKey,
-    PaneProgram, PaneProgressState, PaneSize, PaneSnapshot, PaneTarget, ReleaseSuffix,
-    ReleaseVersion, ServerGeneration, ServerIdentity, SessionId, SessionKey, SessionName,
-    SessionNameError, SessionOutcome, SessionSnapshot, SessionTarget, Snapshot, SnapshotList,
-    SplitDirection, SplitPane, TemporaryServerError, TemporaryServerErrorKind, TmuxArg, TmuxText,
-    TmuxVersion, VersionError, WindowId, WindowKey, WindowLinkSnapshot, WindowPlacement,
-    WindowSnapshot, WindowTarget, escape_format, options, since,
+    CreatedSession, CreatedWindow, CreationReceipt, DebugUnredacted, DisplayLossy, Effect,
+    Error as OperationError, FormatCodecError, IdParseError, NewSession, NewWindow, ObjectKey,
+    OptionScope, PaneId, PaneKey, PaneProgram, PaneProgressState, PaneSize, PaneSnapshot,
+    PaneTarget, ReleaseSuffix, ReleaseVersion, ServerGeneration, ServerIdentity, SessionId,
+    SessionKey, SessionName, SessionNameError, SessionOutcome, SessionSnapshot, SessionTarget,
+    Snapshot, SnapshotList, SplitDirection, SplitPane, TemporaryServerError,
+    TemporaryServerErrorKind, TmuxArg, TmuxText, TmuxVersion, VersionError, WindowId, WindowKey,
+    WindowLinkSnapshot, WindowPlacement, WindowSnapshot, WindowTarget, escape_format, options,
+    since,
 };
 pub use libtmux_core::{
     CapabilityDefinition, CapabilityHandling, CapabilityStatus, CapabilitySupport,

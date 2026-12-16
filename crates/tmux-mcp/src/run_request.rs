@@ -244,7 +244,7 @@ fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Run one pane command while this request owns the watcher and collector.
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "keeps dispatch and reservation handoff in one path"
 )]
@@ -388,7 +388,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[allow(
+    #[expect(
         clippy::await_holding_invalid_type,
         reason = "the guard serializes the process-wide reservation registry"
     )]
@@ -460,7 +460,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[allow(
+    #[expect(
         clippy::await_holding_invalid_type,
         reason = "the guard serializes the process-wide reservation registry"
     )]
@@ -551,7 +551,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[allow(
+    #[expect(
         clippy::await_holding_invalid_type,
         reason = "the guard serializes the process-wide reservation registry"
     )]

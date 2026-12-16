@@ -66,7 +66,7 @@ pub enum PaneExit {
 /// assert_ne!(history, CaptureOptions::visible());
 /// ```
 #[must_use = "options describe a capture but do not perform one"]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "each field is one independent capture-pane flag, and tmux \
               combines them freely; there is no state to factor out"

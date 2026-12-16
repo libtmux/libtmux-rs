@@ -709,7 +709,11 @@ function libtmux_core::TmuxArg::literal_value: fn(&self) -> Option<&OsStr>
 function libtmux_core::TmuxText::as_bytes: fn(&self) -> &[u8]
 function libtmux_core::TmuxText::as_flag: fn(&self) -> Option<bool>
 function libtmux_core::TmuxText::as_str: fn(&self) -> Result<&str, std::str::Utf8Error>
+function libtmux_core::TmuxText::debug_unredacted: fn(&self) -> libtmux_core::DebugUnredacted<'_>
+function libtmux_core::TmuxText::display_lossy: fn(&self) -> libtmux_core::DisplayLossy<'_>
 function libtmux_core::TmuxText::from_bytes: fn(bytes: impl Into<Vec<u8>>) -> Self
+function libtmux_core::TmuxText::is_empty: fn(&self) -> bool
+function libtmux_core::TmuxText::len: fn(&self) -> usize
 function libtmux_core::TmuxText::parse: fn<T: std::str::FromStr>(&self) -> Option<T>
 function libtmux_core::TmuxText::to_string_lossy: fn(&self) -> Cow<'_, str>
 function libtmux_core::TmuxVersion::ensure_supported: fn(&self) -> Result<(), libtmux_core::VersionError>
@@ -1295,7 +1299,9 @@ impl Debug for libtmux_core::CreatedWindow
 impl Debug for libtmux_core::CreationNonce
 impl Debug for libtmux_core::CreationReceipt
 impl Debug for libtmux_core::DaemonCapabilities
+impl Debug for libtmux_core::DebugUnredacted<'_>
 impl Debug for libtmux_core::DispatchLimits
+impl Debug for libtmux_core::DisplayLossy<'_>
 impl Debug for libtmux_core::Effect
 impl Debug for libtmux_core::EngineCapabilities
 impl Debug for libtmux_core::EnvironmentEntry
@@ -1445,6 +1451,8 @@ impl Default for libtmux_core::plan::Plan
 impl Default for libtmux_core::plan::Planner
 impl Display for libtmux_core::CommandKind
 impl Display for libtmux_core::CommandSummary
+impl Display for libtmux_core::DebugUnredacted<'_>
+impl Display for libtmux_core::DisplayLossy<'_>
 impl Display for libtmux_core::Error
 impl Display for libtmux_core::FormatCodecError
 impl Display for libtmux_core::IdParseError
@@ -1887,6 +1895,10 @@ impl PartialEq for libtmux_core::server_types::Principal
 impl PartialEq for libtmux_core::server_types::PromptKind
 impl PartialEq<&[u8]> for libtmux_core::TmuxText
 impl PartialEq<&str> for libtmux_core::TmuxText
+impl PartialEq<Cow<'_, [u8]>> for libtmux_core::TmuxText
+impl PartialEq<Cow<'_, str>> for libtmux_core::TmuxText
+impl PartialEq<String> for libtmux_core::TmuxText
+impl PartialEq<Vec<u8>> for libtmux_core::TmuxText
 impl PartialEq<[u8]> for libtmux_core::TmuxText
 impl PartialEq<str> for libtmux_core::TmuxText
 impl PartialOrd for libtmux_core::PaneId
@@ -2053,6 +2065,12 @@ impl libtmux_core::query::Filterable for libtmux_core::ClientSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::PaneSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::SessionSnapshot
 impl libtmux_core::query::Filterable for libtmux_core::WindowSnapshot
+impl<'a> Clone for libtmux_core::DebugUnredacted<'a>
+impl<'a> Clone for libtmux_core::DisplayLossy<'a>
+impl<'a> Copy for libtmux_core::DebugUnredacted<'a>
+impl<'a> Copy for libtmux_core::DisplayLossy<'a>
+impl<'a> TrivialClone for libtmux_core::DebugUnredacted<'a>
+impl<'a> TrivialClone for libtmux_core::DisplayLossy<'a>
 impl<'de, T: libtmux_core::query::Filterable> Deserialize<'de> for libtmux_core::query::FilterExpr<T>
 impl<'de, T> Deserialize<'de> for libtmux_core::plan::Slot<T>
 impl<'de> Deserialize<'de> for libtmux_core::CapabilityHandling
@@ -2200,7 +2218,9 @@ struct libtmux_core::CreatedSession
 struct libtmux_core::CreatedWindow
 struct libtmux_core::CreationNonce
 struct libtmux_core::DaemonCapabilities
+struct libtmux_core::DebugUnredacted<'a>
 struct libtmux_core::DispatchLimits
+struct libtmux_core::DisplayLossy<'a>
 struct libtmux_core::EngineCapabilities
 struct libtmux_core::FormatCodecError
 struct libtmux_core::IdParseError

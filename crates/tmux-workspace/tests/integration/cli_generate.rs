@@ -1,5 +1,8 @@
 //! Generated artifacts reflect parser contracts without starting a backend.
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::process::{Command, Output};
 

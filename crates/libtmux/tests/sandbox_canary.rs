@@ -8,7 +8,10 @@
 //! never its value. It ships nowhere: a packaged crate has no
 //! `.cargo/config.toml` to assert.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};

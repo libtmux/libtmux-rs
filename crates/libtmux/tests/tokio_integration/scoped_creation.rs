@@ -30,8 +30,7 @@ impl Resource {
     }
 }
 
-#[allow(
-    clippy::expect_used,
+#[expect(
     clippy::panic,
     clippy::unwrap_used,
     reason = "shared real-tmux assertion helper"
@@ -123,9 +122,8 @@ async fn failed_pane_acquisition_retains_a_cleanup_failure() {
     failed_acquisition(Resource::Pane, true).await;
 }
 
-#[allow(
+#[expect(
     clippy::expect_used,
-    clippy::panic,
     clippy::unwrap_used,
     reason = "shared real-tmux assertion helper"
 )]

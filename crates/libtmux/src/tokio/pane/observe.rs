@@ -901,7 +901,6 @@ fn split_lines(stdout: &[u8]) -> Vec<TmuxText> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

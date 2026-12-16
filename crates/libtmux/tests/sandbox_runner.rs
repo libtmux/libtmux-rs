@@ -2,7 +2,11 @@
 //! run directly around small commands. It ships nowhere: a packaged crate has
 //! no runner to run.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;

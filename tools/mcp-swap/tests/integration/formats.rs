@@ -1,7 +1,5 @@
 //! Format-preserving configuration contract tests.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 use std::collections::BTreeMap;
 use std::path::Path;
 

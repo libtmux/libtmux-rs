@@ -179,7 +179,7 @@ impl CommandRequest {
         Self::with_global_argv(request_id, &[], command)
     }
 
-    #[allow(
+    #[expect(
         clippy::needless_pass_by_value,
         reason = "request construction consumes the command at the dispatch boundary"
     )]

@@ -158,7 +158,10 @@ impl<'de> Visitor<'de> for VersionVisitor {
         self.visit_f64(f64::from(value))
     }
 
-    #[allow(clippy::float_cmp)]
+    #[expect(
+        clippy::float_cmp,
+        reason = "exact IEEE 754 version check against whole integers 1.0 and 0.0"
+    )]
     fn visit_f64<E: de::Error>(self, value: f64) -> Result<Self::Value, E> {
         Ok(if value == 1.0 {
             WireVersion::One

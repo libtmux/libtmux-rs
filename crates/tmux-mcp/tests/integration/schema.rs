@@ -1,7 +1,5 @@
 //! The startup-frozen public surface and its closed wire grammars.
 
-#![allow(clippy::expect_used, clippy::unwrap_used)]
-
 use std::collections::BTreeSet;
 use std::error::Error;
 

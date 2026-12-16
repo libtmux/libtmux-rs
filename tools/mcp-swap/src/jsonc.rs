@@ -544,7 +544,6 @@ fn skip_space(bytes: &[u8], mut offset: usize) -> usize {
     offset
 }
 
-#[allow(dead_code)]
 fn _assert_object(value: &Value) -> Option<&Map<String, Value>> {
     value.as_object()
 }

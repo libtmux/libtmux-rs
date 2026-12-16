@@ -719,7 +719,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "one watcher must span each guarded final transition"
     )]

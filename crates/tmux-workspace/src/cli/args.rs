@@ -706,7 +706,6 @@ fn load(declarations: &mut Declarations) -> Command {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
     use super::*;
 
     /// Split a documented command line the way a POSIX shell would for the

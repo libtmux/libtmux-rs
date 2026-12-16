@@ -100,7 +100,7 @@ pub(crate) enum InputLiteralization {
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "MCP defines four independent annotation hints"
 )]
@@ -134,7 +134,7 @@ impl Annotations {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the capability contract carries independent boolean facts"
 )]
@@ -158,10 +158,6 @@ pub(crate) struct Capability {
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "the public capability contract carries independent boolean facts"
-)]
 pub(crate) struct PublishedCapability {
     pub(crate) toolset: Toolset,
     pub(crate) process_reach: ProcessReach,
@@ -231,7 +227,7 @@ fn controlled_opener(
 }
 
 /// Build the namespaced custom metadata attached to one native tool route.
-#[allow(
+#[expect(
     clippy::expect_used,
     reason = "the closed capability value has no fallible serializer"
 )]
@@ -328,7 +324,7 @@ pub struct CapabilityReport {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the report carries four independent MCP boundary facts"
 )]

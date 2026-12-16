@@ -1,6 +1,9 @@
 //! What a cleared child keeps of the tmux sandbox.
 #![cfg(unix)]
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::{path::Path, process::Command};
 

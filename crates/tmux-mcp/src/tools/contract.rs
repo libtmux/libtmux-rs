@@ -1,4 +1,4 @@
-#![allow(
+#![expect(
     missing_docs,
     reason = "native route descriptions are the protocol documentation"
 )]

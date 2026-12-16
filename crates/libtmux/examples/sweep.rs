@@ -12,7 +12,7 @@
 //! Only this crate's own fixtures are considered, and only those whose owning
 //! process is gone, so it is safe to run while tests are running.
 
-#![allow(clippy::print_stdout, reason = "an example")]
+#![expect(clippy::print_stdout, reason = "an example")]
 
 use std::time::Duration;
 

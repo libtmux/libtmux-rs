@@ -95,7 +95,10 @@ fn resolve_core_path(
 
 // One expansion block keeps the companion and trait implementation on the
 // same generic and where-clause inputs, preventing subtle bound drift.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "keeps companion and trait expansion on shared generic and where-clause inputs"
+)]
 fn generate(
     input: &DeriveInput,
     fields_ident: &Ident,

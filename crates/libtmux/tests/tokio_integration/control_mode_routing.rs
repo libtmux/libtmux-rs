@@ -1,10 +1,9 @@
 //! A recording tmux executable distinguishes control requests from ordinary clients.
 
-#![allow(
+#![expect(
     clippy::expect_used,
-    clippy::panic,
     clippy::too_many_lines,
-    clippy::unwrap_used
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
 )]
 
 use crate::versions;

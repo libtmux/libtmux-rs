@@ -1,5 +1,8 @@
 //! Public capability decisions from a recorded tmux version.
-#![allow(clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "test helper parses fixed version fixtures"
+)]
 
 use libtmux_core::{
     CapabilityDefinition, CapabilitySupport, DaemonCapabilities, TmuxVersion, WorkaroundDefinition,

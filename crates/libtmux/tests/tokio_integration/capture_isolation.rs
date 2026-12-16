@@ -1,6 +1,9 @@
 //! Live pane observations exclude hook output for every supported capture shape.
 
-#![allow(clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::time::Duration;
 

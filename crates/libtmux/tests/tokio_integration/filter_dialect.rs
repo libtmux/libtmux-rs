@@ -18,7 +18,10 @@
 // shape a caller would write.
 // Helpers outside a test function are not covered by clippy.toml's
 // in-test exemptions, and this file has them.
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::panic,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::path::{Path, PathBuf};
 

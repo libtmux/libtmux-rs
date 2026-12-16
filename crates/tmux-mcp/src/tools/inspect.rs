@@ -456,7 +456,7 @@ impl TmuxTools {
                     budget.capped = true;
                     break 'panes;
                 }
-                if !budget.take(line.as_bytes().len()) {
+                if !budget.take(line.len()) {
                     break 'panes;
                 }
                 let match_started = Instant::now();

@@ -1,8 +1,6 @@
-#![allow(
-    clippy::expect_used,
-    clippy::panic,
+#![expect(
     clippy::too_many_lines,
-    clippy::unwrap_used
+    reason = "subprocess containment and cleanup tests group multi-stage process fixtures"
 )]
 
 use std::error::Error as StdError;
@@ -109,11 +107,11 @@ fn nul_validation_distinguishes_global_subcommand_and_argument_positions() {
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::zombie_processes,
     reason = "the process-group test deliberately kills parent and descendant together"
 )]
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "this body runs as the spawned child, so the process it ends is its own"
 )]

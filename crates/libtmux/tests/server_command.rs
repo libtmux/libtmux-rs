@@ -2,7 +2,10 @@
 
 // Helpers outside a test function are not covered by clippy.toml's
 // in-test exemptions, and these files have them.
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 #[path = "support/fixture.rs"]
 mod fixture;
