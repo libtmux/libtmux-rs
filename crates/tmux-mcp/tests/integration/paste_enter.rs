@@ -10,8 +10,6 @@
 //! defect is invisible against it: the same paste that is inert in bash runs
 //! fine there. This case pins the pane to bash for that reason.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 use std::time::Duration;
 
 use libtmux::{PaneWait, tokio::test::TestServer};

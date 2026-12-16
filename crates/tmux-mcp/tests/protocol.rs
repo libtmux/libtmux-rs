@@ -1,6 +1,10 @@
 //! The frozen tool surface as an MCP client reaches it.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 #[path = "support/fixture.rs"]
 mod fixture;

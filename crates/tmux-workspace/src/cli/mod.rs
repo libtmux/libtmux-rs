@@ -363,7 +363,6 @@ fn diagnostic(machine: bool, error: &CliError) {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used, clippy::unwrap_used)]
 mod tests {
     use std::{process::Stdio, time::Duration};
 

@@ -1,7 +1,10 @@
 //! Daemon floor enforcement across native versions and dispatch lifetimes.
 
 #![cfg(feature = "test-support")]
-#![allow(clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 #[path = "support/fixture.rs"]
 mod fixture;

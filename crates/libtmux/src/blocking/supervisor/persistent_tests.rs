@@ -8,7 +8,7 @@ use crate::blocking::{
     CancellationToken, ControlClientLimits, RequestOptions, RequestTimeout, SessionId,
 };
 
-#[allow(
+#[expect(
     clippy::unwrap_used,
     reason = "fixture setup failures must fail these control contract tests"
 )]

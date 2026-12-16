@@ -1,7 +1,5 @@
 //! Plan execution preserves the operator's native pane mark.
 
-#![allow(clippy::unwrap_used)]
-
 use libtmux::Command;
 use libtmux::plan::{KillPane, NewSession, Plan, Planner, SelectPane, SendKeys, SplitWindow};
 

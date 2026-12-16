@@ -103,7 +103,7 @@ pub use target::{
     SessionNameError, SessionTarget, TmuxArg, WindowId, WindowTarget, escape_format,
 };
 pub use temporary_error::{TemporaryServerError, TemporaryServerErrorKind};
-pub use text::TmuxText;
+pub use text::{DebugUnredacted, DisplayLossy, TmuxText};
 pub use version::{
     OrdinaryVersionProbe, ReleaseSuffix, ReleaseVersion, TmuxVersion, VersionError, since,
 };

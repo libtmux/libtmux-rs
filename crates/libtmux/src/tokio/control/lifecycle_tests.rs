@@ -1,8 +1,6 @@
-#![allow(
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unwrap_used,
-    clippy::too_many_lines
+#![expect(
+    clippy::too_many_lines,
+    reason = "control lifecycle contract fixtures span multiple protocol steps"
 )]
 
 use std::ffi::OsString;
@@ -174,7 +172,7 @@ fn block(number: &mut u64, body: &str, succeeded: bool, flags: u8) {
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::disallowed_methods,
     reason = "the helper terminates only its own fixture process"
 )]

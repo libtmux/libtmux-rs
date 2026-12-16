@@ -1,7 +1,5 @@
 //! Product callers retain basic operations below optional feature cutoffs.
 
-#![allow(clippy::expect_used, clippy::panic)]
-
 use libtmux::tokio::NewSession;
 use libtmux::tokio::test::TestServer;
 

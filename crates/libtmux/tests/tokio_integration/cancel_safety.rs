@@ -2,7 +2,10 @@
 
 // Helpers outside a test function are not covered by clippy.toml's in-test
 // exemptions, and this file has them.
-#![allow(clippy::expect_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

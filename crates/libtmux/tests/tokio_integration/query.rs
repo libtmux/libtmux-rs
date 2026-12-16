@@ -20,13 +20,18 @@ assert_impl_all!(MultipleItemsError: Clone, Copy, Debug, Display, Eq, StdError, 
 assert_impl_all!(FilterExpressionErrorKind: Clone, Copy, Debug, Eq, Send, Sync);
 assert_impl_all!(FilterExpressionError: Clone, Copy, Debug, Display, Eq, StdError, Send, Sync);
 
-#[allow(dead_code)]
 struct NoTraits(Rc<()>);
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+)]
 struct RelatedNoTraits(Rc<()>);
 
-#[allow(dead_code)]
+#[expect(
+    dead_code,
+    reason = "fixture types and helpers exercise derive expansion or remain shared across test binaries"
+)]
 struct EnumNoTraits(Rc<()>);
 
 impl FilterEnum for EnumNoTraits {
@@ -1015,7 +1020,10 @@ fn relation_expression_debug_keeps_schema_structure_but_redacts_literals() {
     );
 }
 
-#[allow(clippy::needless_pass_by_value)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper accepts matcher by value at call sites"
+)]
 fn run_relation_matcher<M: Matcher<RelationRoot>>(matcher: M, candidate: &RelationRoot) -> bool {
     matcher.matches(candidate)
 }
@@ -1193,7 +1201,6 @@ fn matching_is_lazy_and_its_adapter_is_send_sync() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn exactly_one_returns_the_only_borrowed_item() {
     let values = [String::from("only")];
     let expected = values.first().expect("fixture contains one item");
@@ -1323,7 +1330,6 @@ fn discrete_scalar_operators_cover_empty_sets_and_integer_extrema() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn text_operators_keep_scalar_and_regex_case_semantics_distinct() {
     let fields = ScalarCandidate::filter_fields();
     let candidate = ScalarCandidate::extrema(false);
@@ -1397,7 +1403,6 @@ fn text_operators_keep_scalar_and_regex_case_semantics_distinct() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn every_text_operator_accepts_generic_string_inputs() {
     let fields = ScalarCandidate::filter_fields();
     let candidate = ScalarCandidate::extrema(false);
@@ -1474,7 +1479,6 @@ fn every_text_operator_accepts_generic_string_inputs() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn invalid_utf8_is_not_decoded_lossily() {
     let fields = ScalarCandidate::filter_fields();
     let mut candidate = ScalarCandidate::extrema(false);
@@ -1507,7 +1511,6 @@ fn invalid_utf8_is_not_decoded_lossily() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn junctions_preserve_order_short_circuit_and_flattening() {
     let fields = ScalarCandidate::filter_fields();
     let candidate = ScalarCandidate::extrema(false);
@@ -1586,7 +1589,10 @@ fn scalar_expression_equality_is_structural() {
     assert_ne!(a.clone().and(b.clone().or(c.clone())), a.and(b).or(c));
 }
 
-#[allow(clippy::needless_pass_by_value)]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "test helper accepts matcher by value at call sites"
+)]
 fn run_scalar_matcher<M: Matcher<ScalarCandidate>>(
     matcher: M,
     candidate: &ScalarCandidate,
@@ -1773,7 +1779,6 @@ fn scalar_expression_debug_omits_literals_and_lengths() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn text_expression_debug_omits_literals_and_lengths() {
     let fields = ScalarCandidate::filter_fields();
     assert_expression_debug_redacted(
@@ -1894,7 +1899,6 @@ fn junction_debug_omits_nested_literals_and_lengths() {
 }
 
 #[test]
-#[allow(clippy::expect_used)]
 fn validation_errors_omit_literals_and_lengths() {
     let fields = ScalarCandidate::filter_fields();
     let short_error = fields.text.regex("[").expect_err("pattern is invalid");

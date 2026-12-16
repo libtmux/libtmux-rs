@@ -1,6 +1,9 @@
 //! Shared helpers for the tests that start the installed command.
 
-#![allow(dead_code)]
+#![allow(
+    dead_code,
+    reason = "shared test support helpers are compiled into multiple integration test binaries"
+)]
 
 use std::ffi::OsString;
 use std::path::Path;

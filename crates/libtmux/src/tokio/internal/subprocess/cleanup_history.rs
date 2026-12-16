@@ -1,5 +1,3 @@
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};

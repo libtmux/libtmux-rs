@@ -858,10 +858,6 @@ impl Execution<'_> {
     ///
     /// The effect can be partial, as for [`Self::run`]: steps already sent
     /// stay done, and the result naming them is lost with the future.
-    #[allow(
-        clippy::too_many_lines,
-        reason = "creation, isolated capture and control replies retain distinct evidence"
-    )]
     async fn run_over_control_mode(&self, sender: &ControlSender) -> Result<PlanResult, Error> {
         self.validate()
             .map_err(|source| Error::InvalidPlan { source })?;

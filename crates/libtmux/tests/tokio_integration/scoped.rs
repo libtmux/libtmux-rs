@@ -32,7 +32,7 @@ async fn cleanup_failure_retains_the_owned_operation_error() {
     assert_eq!(Rc::strong_count(&witness), 1);
 }
 
-#[allow(clippy::panic, reason = "test assertion helper")]
+#[expect(clippy::panic, reason = "test assertion helper")]
 fn assert_combined(error: ScopeError<(), OperationFailure>, witness: &Rc<()>) {
     let ScopeError::OperationAndCleanup { operation, cleanup } = error else {
         panic!("both errors must be preserved");

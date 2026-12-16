@@ -626,7 +626,7 @@ async fn await_result(
     }
 }
 
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "child ownership must cover pipe registration and startup cleanup"
 )]
@@ -963,10 +963,6 @@ struct Reservation {
     _permit: Option<OwnedSemaphorePermit>,
     _parked_permit: Option<Arc<OwnedSemaphorePermit>>,
     // Shutdown observes registry removal after cleanup and permit release.
-    #[allow(
-        dead_code,
-        reason = "RAII removal must run after process and reader cleanup"
-    )]
     registry: RegistryGuard,
 }
 
@@ -1587,7 +1583,6 @@ fn wait_at_barriers(
 }
 
 #[cfg(test)]
-#[allow(clippy::panic)]
 async fn inject_supervisor_failure(hooks: &TestHooks) {
     if let Some(release) = &hooks.supervisor_failure_release {
         if let Some(reached) = &hooks.supervisor_failure_reached {

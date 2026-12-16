@@ -483,7 +483,10 @@ impl std::error::Error for MultipleItemsError {}
 /// let values = [1, 2, 3];
 /// assert_eq!(values.iter().exactly_one(), Err(libtmux_core::query::ExactlyOneError::MultipleItems));
 /// ```
-#[allow(clippy::module_name_repetitions)]
+#[expect(
+    clippy::module_name_repetitions,
+    reason = "re-exported at the client query root without a wrapping query module"
+)]
 pub trait QueryIteratorExt: Iterator + Sized {
     /// Lazily yield candidates accepted by `matcher`.
     ///
@@ -1164,7 +1167,10 @@ impl<T> FilterExpr<T> {
     #[must_use]
     // The named method mirrors the portable grammar; implementing `Not`
     // would add an operator surface outside this contract.
-    #[allow(clippy::should_implement_trait)]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "builder method composes directly with .and() and .or() on typed field expressions"
+    )]
     pub fn not(self) -> Self {
         Self {
             data: ExprData::Not(Box::new(self.data)),

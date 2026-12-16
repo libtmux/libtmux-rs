@@ -610,7 +610,7 @@ impl Core {
     }
 
     #[cfg(feature = "control-mode")]
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "pinning and both identity probes share the attach deadline and reservation"
     )]

@@ -55,7 +55,7 @@ impl PaneInputPlan {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-#[allow(
+#[expect(
     clippy::struct_excessive_bools,
     reason = "the signature preserves four independent tmux safety flags"
 )]

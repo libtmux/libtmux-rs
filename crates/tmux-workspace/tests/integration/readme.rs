@@ -1,7 +1,5 @@
 //! The workspace files the READMEs show are workspaces the library reads.
 
-#![allow(clippy::expect_used, clippy::unwrap_used)]
-
 use std::path::Path;
 
 use tmux_workspace::Workspace;

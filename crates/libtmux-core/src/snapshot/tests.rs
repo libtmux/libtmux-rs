@@ -1,4 +1,8 @@
-#![allow(clippy::err_expect, clippy::expect_used, clippy::ok_expect)]
+#![expect(
+    clippy::err_expect,
+    clippy::ok_expect,
+    reason = "snapshot codec tests assert the Err or Ok branch directly"
+)]
 
 use super::WindowLinkIdentity;
 #[cfg(feature = "query")]
@@ -505,7 +509,7 @@ fn assert_snapshot_traits<T: Clone + std::fmt::Debug + Eq + PartialEq>() {}
 #[cfg(feature = "query")]
 fn assert_progress_traits<T: Clone + Copy + std::fmt::Debug + Eq + PartialEq>() {}
 
-#[allow(
+#[expect(
     clippy::match_same_arms,
     clippy::needless_pass_by_value,
     reason = "owned exhaustive matching locks the closed availability shape"
@@ -520,7 +524,7 @@ fn assert_availability_variants_are_exact<T>(value: Availability<T>) {
     }
 }
 
-#[allow(
+#[expect(
     clippy::match_same_arms,
     reason = "exhaustive matching locks the closed progress-state shape"
 )]
@@ -541,7 +545,7 @@ fn generated_fields<T: Filterable>() -> T::Fields {
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "the generated 110-field schema is one exhaustive shape contract"
 )]
@@ -1392,10 +1396,6 @@ fn a_read_through_a_handle_keeps_the_reason_a_value_is_missing() {
 }
 
 #[test]
-#[allow(
-    clippy::too_many_lines,
-    reason = "typed decoder boundaries are one exhaustive grammar contract"
-)]
 #[cfg(feature = "query")]
 fn snapshot_catalog_typed_decoders_accept_exact_boundaries() {
     for (input, expected) in [(b"0".as_slice(), false), (b"1".as_slice(), true)] {
@@ -1848,7 +1848,7 @@ fn snapshot_catalog_comma_grammars_remain_one_opaque_text_value() {
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     reason = "all unavailable states and scalar operators form one contract"
 )]
@@ -2104,7 +2104,7 @@ fn snapshot_catalog_strict_text_matching_and_debug_keep_bytes_private() {
 }
 
 #[cfg(feature = "serde")]
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "authored field methods produce owned expressions for serialization"
 )]
@@ -2349,7 +2349,7 @@ const fn const_pane_projection_link_identity(projection: &PaneProjection) -> &Wi
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::too_many_lines,
     clippy::type_complexity,
     reason = "one exhaustive contract locks projection values and private function signatures"
@@ -3277,7 +3277,7 @@ fn snapshot_projection_list_hydration_returns_no_partial_value_on_later_error() 
 }
 
 #[test]
-#[allow(
+#[expect(
     clippy::type_complexity,
     reason = "exact private composition signatures are part of this contract"
 )]

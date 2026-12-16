@@ -1,7 +1,5 @@
 //! Named key validation through both native pane handles.
 
-#![allow(clippy::unwrap_used)]
-
 use std::time::Duration;
 
 use libtmux::{Command, NewSession};

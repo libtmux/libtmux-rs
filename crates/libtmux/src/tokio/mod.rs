@@ -311,7 +311,10 @@ gives the caller a command sender and an event subscriber.
         feature = "test-support",
         feature = "tracing"
     )),
-    allow(rustdoc::broken_intra_doc_links)
+    allow(
+        rustdoc::broken_intra_doc_links,
+        reason = "module docs link optional-feature items when all features are enabled"
+    )
 )]
 #[cfg(not(unix))]
 compile_error!("libtmux::tokio requires a Unix target with tmux available");
@@ -363,7 +366,7 @@ pub use error::{
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]
 pub use formats::__fuzz_format_rows;
-pub use formats::TmuxText;
+pub use formats::{DebugUnredacted, DisplayLossy, TmuxText};
 pub use hooks::{IndexedHooks, ReplaceMode, SparseValues};
 #[cfg(feature = "unstable-fuzzing")]
 #[doc(hidden)]

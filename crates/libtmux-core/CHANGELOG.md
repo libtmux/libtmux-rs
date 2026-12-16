@@ -6,6 +6,12 @@ Notable changes to `libtmux-core`.
 
 ### Added
 
+- `DisplayLossy` and `DebugUnredacted` returned by `TmuxText::display_lossy`
+  and `TmuxText::debug_unredacted` provide zero-allocation lossy `Display`
+  (retaining redacted `Debug`) and opt-in escaped byte formatting while keeping
+  `TmuxText`'s own `Debug` redacted, alongside `TmuxText::len`,
+  `TmuxText::is_empty`, and symmetric `PartialEq` for `String`, `Vec<u8>`,
+  `&[u8]`, `Cow<'_, str>`, and `Cow<'_, [u8]>`. (#440)
 - `ScopeError::into_error` flattens `ScopeError<T, Error, C>` into `Error`,
   preserving `Error::OperationAndCleanup` when both operation and cleanup fail.
   (#438)

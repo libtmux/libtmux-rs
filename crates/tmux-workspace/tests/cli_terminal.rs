@@ -1,6 +1,10 @@
 //! Interactive bootstrap children preserve terminal and process ownership.
 #![cfg(all(feature = "cli", target_os = "linux"))]
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 #[path = "support/fixture.rs"]
 mod fixture;

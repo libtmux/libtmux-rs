@@ -438,7 +438,6 @@ impl Predicate {
     /// both signed and unsigned fields in a hand-written expansion.
     // Generated code passes this small ABI discriminator by value; adding
     // public traits to the hidden enum would widen that frozen surface.
-    #[allow(clippy::needless_pass_by_value)]
     pub fn validate_integer(&self, kind: IntegerKind) -> Result<(), FilterExpressionError> {
         match &self.data {
             PredicateData::Signed(predicate) => {

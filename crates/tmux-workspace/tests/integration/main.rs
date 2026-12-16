@@ -1,6 +1,12 @@
 //! Consolidated integration test suite for `tmux-workspace`.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![cfg_attr(
+    feature = "cli",
+    expect(
+        clippy::expect_used,
+        reason = "CLI integration test helpers assert fixture invariants rather than propagate errors"
+    )
+)]
 
 #[cfg(feature = "cli")]
 #[path = "../support/fixture.rs"]

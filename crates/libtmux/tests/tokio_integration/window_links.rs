@@ -1,5 +1,8 @@
 //! Window placements refuse reindexing and daemon replacement before mutation.
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use libtmux::tokio::test::TestServer;
 use libtmux::tokio::{Command, Error, NewWindowOptions, Session, Window, WindowLink};

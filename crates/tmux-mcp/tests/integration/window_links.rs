@@ -1,6 +1,9 @@
 //! Saved placements refuse withdrawal, reindexing and daemon replacement.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use libtmux::tokio::test::TestServer;
 use libtmux::tokio::{Session, SplitDirection, Window};

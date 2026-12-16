@@ -35,7 +35,7 @@ fn is_a_new_window(event: &Event) -> bool {
 /// Control mode reports plenty that a given test did not ask about, and the
 /// exact set differs between tmux releases, so a test names what it wants
 /// rather than asserting on the next event to arrive.
-#[allow(clippy::panic, reason = "test assertion helper")]
+#[expect(clippy::panic, reason = "test assertion helper")]
 async fn wait_for(
     events: &mut ControlEvents,
     mut wanted: impl FnMut(&Event) -> bool,
@@ -60,7 +60,7 @@ async fn wait_for(
 /// acts immediately -- killing the watched pane, or touching another
 /// session -- can race that narrow and have it coincidentally catch the
 /// change anyway, which is not evidence the thing under test does.
-#[allow(clippy::panic, clippy::expect_used, reason = "test assertion helper")]
+#[expect(clippy::panic, clippy::expect_used, reason = "test assertion helper")]
 async fn settle_stream(
     pane: &libtmux::tokio::Pane,
     output: &mut libtmux::tokio::control::PaneOutput,
@@ -1616,7 +1616,7 @@ async fn real_tmux_compat_muting_a_producing_pane_leaves_the_server_up() {
 ///
 /// tmux coalesces reports to at most once a second, so a caller watching for
 /// one is waiting on that interval rather than on the change itself.
-#[allow(clippy::expect_used, reason = "test assertion helper")]
+#[expect(clippy::expect_used, reason = "test assertion helper")]
 async fn next_report(events: &mut ControlEvents, name: &str, within: Duration) -> Option<String> {
     let deadline = tokio::time::Instant::now() + within;
     loop {

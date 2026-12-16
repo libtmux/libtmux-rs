@@ -1,6 +1,10 @@
 //! Native daemon eligibility for positive feature fixtures.
 
-#![allow(dead_code, clippy::expect_used)]
+#![allow(
+    dead_code,
+    clippy::expect_used,
+    reason = "shared test version helper compiled by multiple integration test binaries"
+)]
 
 use libtmux::tokio::test::TestServer;
 use libtmux::tokio::{ReleaseVersion, Server, TmuxVersion};

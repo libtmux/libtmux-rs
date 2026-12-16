@@ -841,10 +841,6 @@ impl Execution<'_> {
     /// Creation consumes its action receipt. Grid capture and client-blocking
     /// operations use ordinary clients on the qualified daemon.
     ///
-    #[allow(
-        clippy::too_many_lines,
-        reason = "creation, isolated capture and control replies retain distinct evidence"
-    )]
     fn run_over_control_mode(&self, sender: &ControlSender) -> Result<PlanResult, Error> {
         self.validate()
             .map_err(|source| Error::InvalidPlan { source })?;

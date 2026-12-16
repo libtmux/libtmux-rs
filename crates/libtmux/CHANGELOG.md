@@ -18,6 +18,11 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
+- `DisplayLossy` and `DebugUnredacted` returned by `TmuxText::display_lossy`
+  and `TmuxText::debug_unredacted` are re-exported across the facade root,
+  `libtmux::blocking`, and `libtmux::tokio`, alongside `TmuxText::len`,
+  `TmuxText::is_empty`, and symmetric `PartialEq` for `String`, `Vec<u8>`,
+  `&[u8]`, `Cow<'_, str>`, and `Cow<'_, [u8]>`. (#440)
 - `Server::try_with_temporary`, `Server::try_with_session`,
   `Server::try_with_routed_control`, `Server::try_with_channel_lock`,
   `Session::try_with_window`, and `Window::try_with_pane` (both blocking and

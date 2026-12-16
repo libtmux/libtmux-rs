@@ -7,7 +7,7 @@
 //! A control connection carries both commands and notifications from tmux.
 //! On a daemon older than tmux 3.7 the example prints the version requirement.
 
-#![allow(clippy::print_stdout, reason = "an example")]
+#![expect(clippy::print_stdout, reason = "an example")]
 
 use std::time::Duration;
 

@@ -40,7 +40,6 @@ pub(super) async fn build(
 mod fixture;
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

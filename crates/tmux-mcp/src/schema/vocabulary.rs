@@ -1,6 +1,6 @@
 //! Closed JSON Schema vocabularies for public string fields.
 
-#![allow(
+#![expect(
     dead_code,
     reason = "schemars reads these types through field attributes"
 )]

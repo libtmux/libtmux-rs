@@ -43,13 +43,12 @@ impl VersionCache {
     }
 }
 
-#[allow(
+#[expect(
     clippy::await_holding_invalid_type,
     reason = "serializes the first probe; executor dispatch never reacquires this guard"
 )]
-#[allow(
+#[expect(
     clippy::too_many_arguments,
-    clippy::too_many_lines,
     reason = "version admission and operation dispatch share one absolute deadline"
 )]
 pub(in crate::tokio) fn dispatch(
@@ -239,7 +238,7 @@ pub(in crate::tokio::internal) async fn within<T>(
     })
 }
 
-#[allow(
+#[expect(
     clippy::await_holding_invalid_type,
     reason = "coalesces the format probe; endpoint probing never reacquires this guard"
 )]

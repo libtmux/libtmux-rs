@@ -453,7 +453,7 @@ impl Builder {
     ///
     /// Panics if native tool metadata violates the capability contract.
     #[must_use]
-    #[allow(
+    #[expect(
         clippy::expect_used,
         reason = "build preserves the existing infallible constructor contract"
     )]

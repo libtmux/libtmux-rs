@@ -1,7 +1,5 @@
 //! Capture line cardinality, joined trailing spaces, and deduplicated physical panes.
 
-#![allow(clippy::expect_used, clippy::unwrap_used)]
-
 use std::collections::HashSet;
 use std::time::Duration;
 

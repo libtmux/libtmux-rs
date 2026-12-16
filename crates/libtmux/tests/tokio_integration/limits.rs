@@ -5,8 +5,6 @@
 //! an unbounded dispatch count lets the caller's fan-out decide how many
 //! processes the machine runs.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 #[cfg(feature = "control-mode")]
 use crate::versions;
 

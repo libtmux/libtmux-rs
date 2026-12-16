@@ -2,7 +2,11 @@
 //! the commands and client configurations the READMEs show are ones the
 //! binary accepts.
 
-#![allow(clippy::expect_used, clippy::unwrap_used)]
+#![expect(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    reason = "integration test helpers assert fixture invariants rather than propagate errors"
+)]
 
 use std::error::Error;
 use std::ffi::OsString;

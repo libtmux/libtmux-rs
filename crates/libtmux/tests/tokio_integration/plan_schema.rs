@@ -1,7 +1,5 @@
 //! The plan operation schema and its public metadata describe one closed set.
 
-#![allow(clippy::expect_used)]
-
 use libtmux::tokio::plan::{Op, OperationKind};
 
 #[test]

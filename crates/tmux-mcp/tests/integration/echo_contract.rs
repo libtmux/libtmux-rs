@@ -6,8 +6,6 @@
 //! time with the outcome: a match that lands before the pane's own `sleep 1`
 //! can finish is a match on the echo, not on what the command produced.
 
-#![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
-
 use std::time::{Duration, Instant};
 
 use libtmux::tokio::test::TestServer;

@@ -73,9 +73,15 @@ impl FilterSchemaDescriptor {
 #[doc(hidden)]
 #[derive(Debug)]
 pub struct FilterFieldSchema {
-    #[cfg_attr(not(feature = "schema"), allow(dead_code))]
+    #[cfg_attr(
+        not(feature = "schema"),
+        expect(dead_code, reason = "only read when the schema feature is enabled")
+    )]
     name: &'static str,
-    #[cfg_attr(not(feature = "schema"), allow(dead_code))]
+    #[cfg_attr(
+        not(feature = "schema"),
+        expect(dead_code, reason = "only read when the schema feature is enabled")
+    )]
     kind: FilterValueSchema,
 }
 

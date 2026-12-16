@@ -57,8 +57,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             let lines = pane.capture().await?;
-            for line in lines.iter().filter(|line| !line.as_bytes().is_empty()) {
-                println!("  | {}", line.to_string_lossy());
+            for line in lines.iter().filter(|line| !line.is_empty()) {
+                println!("  | {}", line.display_lossy());
             }
 
             Ok::<_, Box<dyn std::error::Error>>(lines.len())

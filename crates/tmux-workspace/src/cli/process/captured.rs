@@ -13,7 +13,7 @@ use super::{CAPTURE_LIMIT, ChildOutput, CliError, Reporter, Result};
 #[path = "terminal.rs"]
 mod terminal;
 
-#[allow(
+#[expect(
     clippy::unnecessary_wraps,
     reason = "same capability check on targets without a safe observer"
 )]

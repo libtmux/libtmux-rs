@@ -369,7 +369,7 @@ impl CoreConfiguration {
     }
 
     #[cfg(test)]
-    #[allow(
+    #[expect(
         clippy::option_option,
         reason = "tests distinguish an absent action from removal and assignment"
     )]

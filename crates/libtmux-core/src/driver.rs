@@ -1602,7 +1602,7 @@ impl From<crate::VersionError> for Error {
 }
 
 impl fmt::Debug for Error {
-    #[allow(
+    #[expect(
         clippy::too_many_lines,
         reason = "exhaustive safe formatting keeps every public error variant byte-free"
     )]
