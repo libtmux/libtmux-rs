@@ -318,25 +318,44 @@ impl ActiveRequest {
 /// # What is on here
 ///
 /// - **Connecting and stopping:** [`Self::new`], [`Self::at`], [`Self::builder`],
-///   [`Self::from_env`], [`Self::temporary`], [`Self::temporary_in`],
-///   [`Self::with_temporary`], [`Self::try_with_temporary`],
+///   [`Self::from_env`], [`Self::from_env_value`], [`Self::temporary`],
+///   [`Self::temporary_in`], [`Self::with_temporary`],
+///   [`Self::try_with_temporary`], [`Self::is_alive`], [`Self::check_alive`],
+///   [`Self::generation`], [`Self::require_generation`],
 ///   [`Self::close_ordinary`], [`Self::shutdown`]
-/// - **Finding and listing:** [`Self::session`], [`Self::session_by_key`],
-///   [`Self::pane_by_key`], [`Self::sessions`], [`Self::windows`],
-///   [`Self::window_links`], [`Self::panes`], [`Self::unique_panes`],
-///   [`Self::clients`], [`Self::hierarchy`], [`Self::capture`]
-/// - **Changing things:** [`Self::new_session`], [`Self::find_or_create_session`],
-///   [`Self::with_session`], [`Self::try_with_session`],
-///   [`Self::with_channel_lock`], [`Self::try_with_channel_lock`],
-///   [`Self::cmd`], [`Self::chain`], [`Self::kill`]
 #[cfg_attr(
     feature = "control-mode",
-    doc = "- **Control routing (`control-mode`):** [`Self::with_routed_control`], [`Self::try_with_routed_control`]"
+    doc = "- **Control routing (`control-mode`):** [`Self::over_control_mode`], [`Self::owns_control_client`], [`Self::with_routed_control`], [`Self::try_with_routed_control`]"
 )]
 #[cfg_attr(
     not(feature = "control-mode"),
-    doc = "- **Control routing (`control-mode`):** `with_routed_control`, `try_with_routed_control`"
+    doc = "- **Control routing (`control-mode`):** `over_control_mode`, `owns_control_client`, `with_routed_control`, `try_with_routed_control`"
 )]
+/// - **Configuration and capabilities:** [`Self::identity`],
+///   [`Self::socket_path`], [`Self::socket_name`], [`Self::config_file`],
+///   [`Self::colors`], [`Self::tmux_executable`],
+///   [`Self::resolved_tmux_executable`], [`Self::default_timeout`],
+///   [`Self::capabilities`], [`Self::daemon_version`]
+/// - **Finding and listing:** [`Self::session`], [`Self::client`],
+///   [`Self::session_by_key`], [`Self::pane_by_key`], [`Self::session_by_id`],
+///   [`Self::window_by_id`], [`Self::pane_by_id`], [`Self::capture`],
+///   [`Self::sessions`], [`Self::windows`], [`Self::window_links`],
+///   [`Self::panes`], [`Self::unique_panes`], [`Self::clients`],
+///   [`Self::hierarchy`], [`Self::has_session`], [`Self::attached_sessions`]
+/// - **Lifecycle and commands:** [`Self::new_session`],
+///   [`Self::find_or_create_session`], [`Self::with_session`],
+///   [`Self::try_with_session`], [`Self::kill`], [`Self::lock_all`],
+///   [`Self::start`], [`Self::cmd`], [`Self::chain`]
+/// - **Options, hooks, buffers, keys, environment, channels, and prompts:**
+///   [`Self::typed_option`], [`Self::set_typed_option`], [`Self::set_hook`],
+///   [`Self::buffer`], [`Self::set_buffer`], [`Self::bind_key`],
+///   [`Self::key_bindings`], [`Self::environment`],
+///   [`Self::set_environment`], [`Self::format`], [`Self::source_file`],
+///   [`Self::validate_layouts`], [`Self::run_shell`], [`Self::spawn_shell`],
+///   [`Self::with_channel_lock`], [`Self::try_with_channel_lock`],
+///   [`Self::wait_for_channel`], [`Self::prompt_history`],
+///   [`Self::access_rules`], [`Self::display_popup`], [`Self::display_menu`],
+///   [`Self::command_prompt`]
 ///
 /// # Examples
 ///

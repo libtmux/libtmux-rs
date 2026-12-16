@@ -16,6 +16,13 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `blocking::Server` rustdoc, `docs/tokio-migration.md`, and
+  `examples/{api_input,api_capture,matrix}.rs` expand server method
+  groups, add `0.3.x` to `0.4.0` migration notes, and replace
+  sleep-polling and `.expect(...)` with `Pane::wait_until` and `?`. (#454)
+
 ## 0.4.5 - 2026-12-16
 
 ### Changed

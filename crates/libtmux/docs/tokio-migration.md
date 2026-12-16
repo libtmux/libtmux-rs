@@ -1,8 +1,44 @@
-# Migrating between alphas
+# Migrating between releases
 
 Each section is one release: what a caller has to change to build against it.
 Start at the section for the version you are on and work up. Changes that
 need no edit on your side are in the changelog, not here.
+
+## From 0.3.x to 0.4.0
+
+### `with_*` scopes return `Error`, while `try_with_*` keeps `ScopeError`
+
+`with_temporary`, `with_session`, `with_window`, `with_pane`,
+`with_channel_lock`, and `with_routed_control` flatten creation, operation, and
+cleanup failures into `Result<T, Error>`. Move callers that return a custom
+error type or inspect cleanup/operation variants separately to `try_with_*`:
+
+```no_run
+use libtmux::tokio::{Error, NewSession, Server};
+
+# async fn scoped() -> Result<usize, Error> {
+Server::with_temporary(async |server| {
+    server
+        .with_session(NewSession::new("work"), async |session| {
+            Ok(session.windows().await?.len())
+        })
+        .await
+})
+.await
+# }
+```
+
+`TemporaryServerError` implements `From<TemporaryServerError> for Error`, so
+`?` propagates temporary server setup and shutdown errors directly into
+`Result<_, Error>`.
+
+### Retired planner variant and non-allocating lossy display
+
+- `Planner::Marked` was removed after folding identically to
+  `Planner::Folding`; replace it with `Planner::Folding`.
+- `TmuxText::display_lossy` borrows a non-allocating `fmt::Display` view for
+  lossy UTF-8 output (`TmuxText::to_string_lossy` remains when a `Cow<'_, str>`
+  is needed).
 
 ## From 0.1.0-alpha.16 to 0.1.0-alpha.17
 
@@ -89,8 +125,8 @@ listed name passes back as it is, and a `&str` needs no change:
 ```no_run
 # async fn buffers(server: &libtmux::tokio::Server) -> Result<(), libtmux::tokio::Error> {
 for name in server.buffer_names().await? {
-    // was: `name` was a `String`; `to_string_lossy` is the old reading.
-    println!("{}", name.to_string_lossy());
+    // was: `name` was a `String`; `display_lossy` formats without allocating.
+    println!("{}", name.display_lossy());
     server.delete_buffer(&name).await?;
 }
 # Ok(())
@@ -243,7 +279,11 @@ normal completion and failure; call `shutdown` to observe a connection error.
 
 ### Scoped errors
 
-`with_session`, `with_window` and `with_pane` return
+(In `0.4.0`, the `with_*` methods moved to `Result<T, Error>` and `try_with_*`
+retained `Result<T, ScopeError<T, E>>`; see
+[From 0.3.x to 0.4.0](#from-03x-to-040).)
+
+`try_with_session`, `try_with_window`, and `try_with_pane` return
 `Result<T, ScopeError<T, E>>` instead of `Result<T, E>`. Remove
 `E: From<libtmux::tokio::Error>` from caller error types when it was needed only for
 these helpers. Functions propagating a scope's result can return
