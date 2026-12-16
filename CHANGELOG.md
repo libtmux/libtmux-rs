@@ -26,6 +26,13 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `crates/libtmux/docs/blocking.md`, `crates/libtmux/docs/tokio.md`, and
+  `crates/libtmux/docs/contracts.md` add missing `[Server::*]` reference
+  links and document Linux `/proc/self/fd` pinning parity across both
+  clients. (#448)
+
 ## 0.4.2 - 2026-12-15
 
 Patch release across all five crates adding `Session::unique_panes` across

@@ -457,6 +457,9 @@ dropping the guard forces cleanup without reporting its result.
 [Changelog](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md)
 
 [`Server::at`]: #create-and-clean-a-session
+[`Server::temporary`]: https://docs.rs/libtmux/latest/libtmux/blocking/struct.Server.html#method.temporary
+[`Server::from_env`]: https://docs.rs/libtmux/latest/libtmux/blocking/struct.Server.html#method.from_env
+[`Server::find_or_create_session`]: https://docs.rs/libtmux/latest/libtmux/blocking/struct.Server.html#method.find_or_create_session
 [`Server::with_session`]: #create-and-clean-a-session
 [`Server::capture`]: https://docs.rs/libtmux/latest/libtmux/blocking/struct.Server.html#method.capture
 [`Server::close_ordinary`]: #confirm-ordinary-subprocess-cleanup
