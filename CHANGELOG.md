@@ -26,6 +26,15 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-15
+
+Minor release across all five crates shrinking `libtmux::Error` and
+`OperationError` to at most 64 bytes, unifying blocking error returns onto
+`Error`, defaulting `with_*` lifecycle scopes to `Error` (with `try_with_*`
+for custom error types), removing `Planner::Marked`, adding `TmuxText` views
+and symmetric comparisons, migrating `#[allow]` to `#[expect]`, simplifying
+examples and docs, adding `tmux-mcp` task routing, and adopting `0.x` SemVer.
+
 ### Changed
 
 - `Server::with_temporary`, `Server::with_session`,

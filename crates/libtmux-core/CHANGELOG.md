@@ -10,6 +10,8 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-15
+
 ### Added
 
 - `DisplayLossy` and `DebugUnredacted` returned by `TmuxText::display_lossy`

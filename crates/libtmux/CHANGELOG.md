@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-15
+
 ### Added
 
 - `DisplayLossy` and `DebugUnredacted` returned by `TmuxText::display_lossy`

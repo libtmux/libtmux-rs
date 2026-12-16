@@ -20,6 +20,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-15
+
 ### Changed
 
 - `README.md` adopts `0.x` SemVer wording and adds a task-oriented tool
