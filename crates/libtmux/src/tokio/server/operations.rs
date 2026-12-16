@@ -430,7 +430,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-prompt-history-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // A fresh server has answered no prompts.
     /// assert!(server.prompt_history(PromptKind::Command).await?.is_empty());
@@ -508,7 +508,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-access-rules-{}", std::process::id());
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // A new daemon grants write access to its owner. When root owns it,
     /// // tmux returns an empty list.
@@ -598,6 +598,34 @@ impl Server {
 
     /// Create a session, run an operation with it, then kill it.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when creation, the operation, or cleanup fails.
+    /// When operation and cleanup both fail, [`Error::OperationAndCleanup`]
+    /// retains both errors. Cleanup errors carry [`Error::AfterEffect`]
+    /// because creation succeeded. Use [`Self::try_with_session`] when
+    /// returning a custom error type `E` or recovering `T` after a cleanup
+    /// failure.
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts cleanup for an
+    /// acknowledged session even when the caller drops the future or panics.
+    /// An interrupted creation without a receipt may leave an unidentified
+    /// session. [`Self::shutdown`] waits for this scope's cleanup and reports
+    /// an unobserved failure. The `tracing` feature also records such failures.
+    pub async fn with_session<T>(
+        &self,
+        options: impl Into<NewSession>,
+        operation: impl AsyncFnOnce(&Session) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_session(options, operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Create a session, run a custom-error operation with it, then kill it.
+    ///
     /// [`crate::tokio::ScopeError`] retains creation, operation and cleanup failures
     /// separately. If operation and cleanup both fail, both original errors
     /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
@@ -615,7 +643,7 @@ impl Server {
     /// An interrupted creation without a receipt may leave an unidentified
     /// session. [`Self::shutdown`] waits for this scope's cleanup and reports
     /// an unobserved failure. The `tracing` feature also records such failures.
-    pub async fn with_session<T, E>(
+    pub async fn try_with_session<T, E>(
         &self,
         options: impl Into<NewSession>,
         operation: impl AsyncFnOnce(&Session) -> Result<T, E>,
@@ -661,6 +689,37 @@ impl Server {
     /// # Errors
     ///
     /// Refuses a different endpoint, a replacement daemon, or a release that
+    /// cannot attach in control mode. Scope cleanup detaches only this
+    /// connection. Calling `shutdown` on the routed server also closes the
+    /// shared executor. Use [`Self::try_with_routed_control`] to keep a custom
+    /// callback error type `E`.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future schedules shutdown on the running Tokio runtime. Keep
+    /// that runtime alive for cleanup. A command tmux accepted may still take effect.
+    #[cfg(feature = "control-mode")]
+    pub async fn with_routed_control<T>(
+        &self,
+        anchor: &crate::tokio::SessionKey,
+        operation: impl AsyncFnOnce(&Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_routed_control(anchor, operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Run commands with a custom error type over an attached control connection.
+    ///
+    /// Use a session's key or the key returned by session creation. The callback
+    /// borrows a routed server. Commands that require a separate tmux client
+    /// keep their usual route. Leaving the scope closes the attached connection
+    /// even if a clone of the routed server escaped the callback. Such a clone
+    /// can still run ordinary commands while the original executor is open.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a different endpoint, a replacement daemon, or a release that
     /// cannot attach in control mode. [`crate::tokio::ScopeError`] preserves callback
     /// and shutdown failures. Scope cleanup detaches only this connection.
     /// Calling `shutdown` on the routed server also closes the shared executor.
@@ -670,7 +729,7 @@ impl Server {
     /// Dropping the future schedules shutdown on the running Tokio runtime. Keep
     /// that runtime alive for cleanup. A command tmux accepted may still take effect.
     #[cfg(feature = "control-mode")]
-    pub async fn with_routed_control<T, E>(
+    pub async fn try_with_routed_control<T, E>(
         &self,
         anchor: &crate::tokio::SessionKey,
         operation: impl AsyncFnOnce(&Self) -> Result<T, E>,

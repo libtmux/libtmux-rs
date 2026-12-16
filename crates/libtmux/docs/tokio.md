@@ -334,7 +334,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ChannelWait::Signalled => println!("the build ended"),
                     _ => println!("it is still going"),
                 }
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -365,7 +365,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-waiting-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
-        .with_session(
+        .try_with_session(
             NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
@@ -465,7 +465,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 assert!(observed, "the subscription ended before its first report");
                 commands.unsubscribe("windows").await?;
                 events.shutdown().await?;
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -511,7 +511,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let active = fields.pane_width.gte(80).and(fields.pane_active.eq(true));
                 let panes = session.panes().await?;
                 assert_eq!(panes.iter().matching(&active).count(), 1);
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -560,11 +560,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .collect();
                             assert!(matched.contains(session.id()));
                             assert!(!matched.contains(idle.id()));
-                            Ok::<_, libtmux::tokio::Error>(())
+                            Ok(())
                         },
                     )
                     .await?;
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -606,9 +606,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     Ok(windows) => println!("{} windows", windows.len()),
                     Err(error) if error.is_object_gone() => println!("gone"),
                     Err(error) if error.is_transient() => println!("retry: {error}"),
-                    Err(error) => return Err(error.into()),
+                    Err(error) => return Err(error),
                 }
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -645,7 +645,6 @@ mode                     feature            dispatches processes      wall  attr
 ----------------------------------------------------------------------------------------------------------------------
 async/sequential         plan                        6         7     19ms  per-command  2 panes, 2 windows, 2 active
 async/folded             plan                        3         4     14ms  merged       2 panes, 2 windows, 2 active
-async/marked-fold        plan                        3         4     13ms  merged       2 panes, 2 windows, 2 active
 
 every mode built the same thing: true
 dispatches ranged 3..6, processes ranged 4..7
@@ -691,7 +690,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-routed-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
-        .with_session(
+        .try_with_session(
             NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
@@ -763,7 +762,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 server.signal_channel("ready").await?;
                 assert!(bounded.is_err());
                 assert_eq!(session.windows().await?.len(), 1);
-                Ok::<_, Box<dyn std::error::Error>>(())
+                Ok(())
             },
         )
         .await?;
@@ -798,7 +797,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-command-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
     server
-        .with_session(
+        .try_with_session(
             NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),

@@ -68,13 +68,13 @@ macro_rules! isolated_servers {
         assert_ne!(pid.stdout(), other_pid.stdout());
         let seen = server
             .with_session("scope", $($asynchronous)? |session| {
-                Ok::<_, libtmux::Error>(session.id().to_string())
+                Ok(session.id().to_string())
             })$(.$wait)??;
         assert!(seen.starts_with('$'));
         assert!(server.sessions()$(.$wait)??.is_empty());
         assert!(matches!(
             server
-                .with_session("error", $($asynchronous)? |_| Err::<(), _>("deliberate"))$(.$wait)?,
+                .try_with_session("error", $($asynchronous)? |_| Err::<(), _>("deliberate"))$(.$wait)?,
             Err(ScopeError::Operation("deliberate"))
         ));
         assert!(server.sessions()$(.$wait)??.is_empty());
@@ -434,7 +434,7 @@ macro_rules! scoped_server {
         use libtmux::$client::Server;
         let root = std::env::var_os("TMUX_TMPDIR").ok_or("missing test sandbox")?;
         let root = Path::new(&root).canonicalize()?;
-        let (directory, pid) = Server::with_temporary($($asynchronous)? |server| {
+        let (directory, pid) = Server::try_with_temporary($($asynchronous)? |server| {
             let directory = check_directory(&root, server.socket_path())?;
             server.new_session("private")$(.$wait)??;
             let pid = server.cmd(pid_command())$(.$wait)??.stdout().to_vec();
@@ -442,7 +442,7 @@ macro_rules! scoped_server {
         })$(.$wait)??;
         assert_stopped(&directory, &pid)?;
 
-        let result = Server::with_temporary($($asynchronous)? |server| {
+        let result = Server::try_with_temporary($($asynchronous)? |server| {
             let path = server.socket_path().with_file_name("note");
             fs::write(&path, "caller").unwrap();
             Err::<(), _>(path)
@@ -482,7 +482,7 @@ fn scoped_panic_stops_only_the_private_server() -> Result<(), Box<dyn std::error
     borrowed.server().new_session("live")?;
     let (send, receive) = std::sync::mpsc::channel();
     let panic = std::panic::catch_unwind(|| {
-        Server::with_temporary(|server| -> Result<(), Box<dyn std::error::Error>> {
+        Server::try_with_temporary(|server| -> Result<(), Box<dyn std::error::Error>> {
             server.new_session("live")?;
             let pid = server.cmd(pid_command())?.stdout().to_vec();
             send.send((server.socket_path().to_owned(), pid))?;
@@ -518,6 +518,54 @@ async fn scoped_cancellation_stops_only_the_private_server()
     assert_eq!(borrowed.server().sessions().await?.len(), 1);
     borrowed.shutdown().await?;
     Ok(())
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_nested_scopes_compile_without_turbofish() -> Result<(), libtmux::Error> {
+    use libtmux::{NewSession, NewWindow, Server, SplitDirection};
+
+    Server::with_temporary(|server| {
+        let count = server.with_session(
+            NewSession::new("nested").command("exec sleep 30"),
+            |session| {
+                session.with_window(NewWindow::new("win").command("exec sleep 30"), |window| {
+                    window.with_pane(SplitDirection::Below, |_pane| Ok(2_usize))
+                })
+            },
+        )?;
+        assert_eq!(count, 2);
+        Ok(())
+    })
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_nested_scopes_compile_without_turbofish() -> Result<(), libtmux::Error> {
+    use libtmux::tokio::{NewSession, NewWindow, Server, SplitDirection};
+
+    Server::with_temporary(async |server| {
+        let count = server
+            .with_session(
+                NewSession::new("nested").command("exec sleep 30"),
+                async |session| {
+                    session
+                        .with_window(
+                            NewWindow::new("win").command("exec sleep 30"),
+                            async |window| {
+                                window
+                                    .with_pane(SplitDirection::Below, async |_pane| Ok(2_usize))
+                                    .await
+                            },
+                        )
+                        .await
+                },
+            )
+            .await?;
+        assert_eq!(count, 2);
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(all(feature = "blocking", feature = "tokio"))]

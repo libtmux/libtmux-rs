@@ -393,7 +393,7 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-server-sessions-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// let sessions = server.sessions()?;
     /// assert!(sessions.iter().any(|found| found.key() == session.key()));
@@ -423,7 +423,7 @@ impl Server {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let name = format!("doc-server-session-tree-{}", std::process::id());
 /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-/// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+/// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
 /// session.new_window("editor")?;
 ///
 /// // One round of listings for the whole hierarchy, rather than one call per
@@ -461,7 +461,7 @@ pub struct SessionTree {
 ///
 /// # let name = format!("doc-server-window-tree-{}", std::process::id());
 /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-/// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+/// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
 /// let window = session.active_window()?.expect("a session has a window");
 /// window.split(SplitDirection::Below)?;
 ///
@@ -709,7 +709,7 @@ impl Server {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-server-owns-control-client-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // Nothing has opened a control client yet.
     /// assert!(!server.owns_control_client(std::process::id()));

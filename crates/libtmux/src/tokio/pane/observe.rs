@@ -161,7 +161,7 @@ impl Pane {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-pane-capture-with-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("cat"), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("cat"), async |session| {
     /// use libtmux::tokio::CaptureOptions;
     ///
     /// let pane = session.panes().await?.remove(0);
@@ -316,7 +316,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-capture-lines-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// let pane = session.panes().await?.remove(0);
     ///
     /// if server.daemon_version().await?.has_behavior(&libtmux::tokio::since::CAPTURE_LINE_FLAGS) {
@@ -406,7 +406,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-for-text-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// // Compute the waited text so shell command echo cannot satisfy the wait.
     /// pane.send_line("printf '%s\\n' $((20 + 22))").await?;
@@ -539,7 +539,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-for-quiet-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// let settled = pane
     ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
@@ -615,7 +615,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-until-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40).command("exec /bin/sh"), async |session| {
     /// # let pane = session.panes().await?.remove(0);
     /// // The leading `echo` starts the output on a row of its own: keys sent
     /// // before the shell's first prompt would otherwise print `$ tick`.

@@ -27,7 +27,7 @@ fn args<T: serde::de::DeserializeOwned>(
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
-        .with_session(
+        .try_with_session(
             NewSession::new(format!("mcp-run-and-wait-{}", std::process::id()))
                 .command("exec /bin/sh"),
             async |session| {

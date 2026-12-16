@@ -90,15 +90,16 @@ mod settings;
 /// **Adding and arranging panes.** `split` returns the new pane, takes a
 /// [`SplitOptions`] or a bare [`SplitDirection`], and leaves focus where it was
 /// unless asked. `with_pane` creates a pane, runs an operation with it, and
-/// kills the pane afterwards: a failure to create it, to run the operation or
-/// to kill it comes back as a `ScopeError`, and a cleanup failure carries
-/// [`Error::AfterEffect`]. See [`with_pane`] for cleanup after interruption. A layout is a [`Layout`] by name, or a
+/// kills the pane afterwards with creation, operation and cleanup failures
+/// flattened into [`Error`]; `try_with_pane` preserves separate causes and
+/// custom error types in a `ScopeError`, and a cleanup failure carries
+/// [`Error::AfterEffect`]. See [`try_with_pane`] for cleanup after interruption. A layout is a [`Layout`] by name, or a
 /// saved string from [`Window::layout`] that restores pane sizes exactly; the
 /// mirrored layouts need tmux 3.5, and a saved string that tmux 3.8 produced
 /// is refused by an older tmux. `rotate` moves the panes round one position and
 /// keeps the layout.
 ///
-/// - Add: [`split`], [`with_pane`]
+/// - Add: [`split`], [`with_pane`], [`try_with_pane`]
 /// - Layout: [`select_layout`], [`next_layout`], [`previous_layout`]
 /// - Order: [`rotate`]
 ///
@@ -177,6 +178,7 @@ mod settings;
 /// [`linked_sessions`]: Window::linked_sessions
 /// [`split`]: Window::split
 /// [`with_pane`]: Window::with_pane
+/// [`try_with_pane`]: Window::try_with_pane
 /// [`select_layout`]: Window::select_layout
 /// [`next_layout`]: Window::next_layout
 /// [`previous_layout`]: Window::previous_layout
@@ -222,7 +224,7 @@ mod settings;
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let name = format!("rustdoc-window-{}", std::process::id());
 /// let server = Server::builder().socket_name(name.as_str()).build()?;
-/// server.with_session(
+/// server.try_with_session(
 ///     NewSession::new(name)
 ///         .size(120, 40)
 ///         .command("exec /bin/sh"),
@@ -325,7 +327,7 @@ impl Window {
     /// # let name = format!("libtmux-locating-window-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder()
     /// #     .socket_name(name.as_str()).config_file("/dev/null").build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::Window;
     ///
     /// let pane = session.panes()?.remove(0);
@@ -460,7 +462,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-last-activity-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
     /// // A window that has just been made has already produced output.
@@ -584,7 +586,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-select-layout-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     ///
     /// window.select_layout(Layout::Tiled)?;
@@ -799,7 +801,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-rotate-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     /// window.split(SplitOptions::new(SplitDirection::Below))?;
     ///
@@ -867,7 +869,7 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-window-cmd-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
     /// let result = window
@@ -901,7 +903,7 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-window-format-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
     /// let expanded = window.format("#{window_id}")?;
@@ -966,6 +968,24 @@ impl Window {
 
     /// Create a pane, run an operation with it, then kill it.
     ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when creation, the operation, or cleanup fails.
+    /// Cleanup errors carry [`Error::AfterEffect`] because creation succeeded.
+    /// Use [`Self::try_with_pane`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    ///
+    pub fn with_pane<T>(
+        &self,
+        options: impl Into<SplitOptions>,
+        operation: impl FnOnce(&Pane) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_pane(options, operation)
+            .map_err(crate::blocking::ScopeError::into_error)
+    }
+
+    /// Create a pane, run a custom-error operation with it, then kill it.
+    ///
     /// [`crate::blocking::ScopeError`] retains creation, operation and cleanup failures
     /// separately. If operation and cleanup both fail, both original errors
     /// are returned. Cleanup errors carry [`Error::AfterEffect`] because
@@ -982,7 +1002,7 @@ impl Window {
     /// An interrupted creation without a receipt may have an unknown effect
     /// and leave an unidentified pane; no cleanup by ID is attempted.
     ///
-    pub fn with_pane<T, E>(
+    pub fn try_with_pane<T, E>(
         &self,
         options: impl Into<SplitOptions>,
         operation: impl FnOnce(&Pane) -> Result<T, E>,
@@ -1028,7 +1048,7 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-window-resize-by-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// use libtmux::blocking::ResizeDirection;
     ///
     /// let mut window = session.windows()?.remove(0);
@@ -1085,9 +1105,9 @@ impl Window {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-linking-from-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |source| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |source| {
     /// # let name = format!("libtmux-linking-to-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |target| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |target| {
     /// let window = source.windows()?.remove(0);
     ///
     /// window.link_to(target, None)?;
@@ -1173,7 +1193,7 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-window-resize-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.windows()?.remove(0);
     ///
     /// window.resize(100, 40)?;
@@ -1229,9 +1249,9 @@ impl Hash for Window {
 /// #     .config_file("/dev/null")
 /// #     .build()?;
 /// # let name = format!("libtmux-link-source-{}", std::process::id());
-/// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |source| {
+/// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |source| {
 /// # let name = format!("libtmux-link-target-{}", std::process::id());
-/// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |target| {
+/// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |target| {
 /// let window = source.active_window()?.ok_or("missing window")?;
 /// window.link_to(target, Some(9))?;
 /// let mut link = target.windows()?.into_iter()
@@ -1298,7 +1318,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-get-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a session has a window");
     /// let fields = Window::filter_fields();
     ///

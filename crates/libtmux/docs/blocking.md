@@ -92,7 +92,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         |session| {
             assert_eq!(session.name().as_bytes(), b"readme");
             assert_eq!(session.panes()?.len(), 1);
-            Ok::<_, libtmux::blocking::Error>(())
+            Ok(())
         },
     )?;
     guard.shutdown()?;
@@ -147,7 +147,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         "#,
     ]);
     let request = NewSession::new("greeting-test").program(greeter);
-    let test = server.with_session(request, |session| {
+    let test = server.try_with_session(request, |session| {
         let pane = session.panes()?.pop().ok_or("session has no pane")?;
         pane.set_option("remain-on-exit", "on")?;
         for (prompt, input) in [
@@ -341,7 +341,7 @@ both client features and builds them from one `ServerConfig`.
 
 Enable `plan` for the selected blocking client. This complete program starts
 a private server, creates literal window names, waits for pane text,
-and runs a marked plan. The temporary scope retires its session and server after success,
+and runs a folded plan. The temporary scope retires its session and server after success,
 a failed operation or an unwinding body.
 
 ```console
@@ -351,13 +351,13 @@ $ cargo add libtmux --features plan
 <!-- native-workflow-example -->
 
 ```rust,no_run,ignore
-//! Start a private server, create windows, wait for pane text and run a marked plan.
+//! Start a private server, create windows, wait for pane text and run a folded plan.
 
 use std::time::Duration;
 
 use libtmux::blocking::{PaneWait, Server};
 use libtmux::plan::{OperationValue, Plan, Planner, SendKeys, SplitWindow};
-use libtmux::{CreatedPane, Error, NewSession, NewWindow, SplitDirection, SplitPane};
+use libtmux::{CreatedPane, NewSession, NewWindow, SplitDirection, SplitPane};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = Server::temporary()?;
@@ -366,7 +366,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         NewSession::new("native-workflow")
             .size(120, 40)
             .command("exec sleep 30"),
-        |session| -> Result<(), Error> {
+        |session| {
             let window = session
                 .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
             assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
@@ -391,7 +391,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .command("exec sleep 30"),
             );
             plan.add(SendKeys::new(planned).text("literal#{pane_id}"));
-            let result = server.run_plan(&plan, Planner::Marked)?;
+            let result = server.run_plan(&plan, Planner::Folding)?;
             assert!(result.is_complete());
             let receipt = result.operations()[0].value();
             assert!(matches!(receipt, Some(OperationValue::CreatedPane(_))));

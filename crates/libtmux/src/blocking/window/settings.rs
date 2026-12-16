@@ -52,7 +52,7 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-window-options-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.new_window("w")?;
     ///
     /// window.set_option("main-pane-width", "99")?;
@@ -217,7 +217,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-set-hooks-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
     /// let mut entries = BTreeMap::new();
@@ -274,7 +274,7 @@ impl Window {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-window-hook-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.new_window("w")?;
     ///
     /// assert!(window.hook("pane-died")?.is_none());

@@ -5,10 +5,10 @@
       "id": "closure-server-with-channel-lock",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux::blocking::Server::with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::blocking::Server::with_channel_lock: fn<T>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "tokio": [
-        "function libtmux::tokio::Server::with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::tokio::Server::with_channel_lock: async fn<T>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
@@ -23,13 +23,34 @@
       ]
     },
     {
+      "id": "closure-server-try-with-channel-lock",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::try_with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::try_with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/channels.rs",
+          "contains": "pub fn try_with_channel_lock"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/channels.rs",
+          "contains": "pub async fn try_with_channel_lock"
+        }
+      ]
+    },
+    {
       "id": "closure-server-with-routed-control",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux::blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::blocking::Server::with_routed_control: fn<T>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "tokio": [
-        "function libtmux::tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::tokio::Server::with_routed_control: async fn<T>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
@@ -44,13 +65,34 @@
       ]
     },
     {
+      "id": "closure-server-try-with-routed-control",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::try_with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::try_with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
+          "contains": "pub fn try_with_routed_control"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
+          "contains": "pub async fn try_with_routed_control"
+        }
+      ]
+    },
+    {
       "id": "closure-server-with-session",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux::blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::blocking::Server::with_session: fn<T>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "tokio": [
-        "function libtmux::tokio::Server::with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::tokio::Server::with_session: async fn<T>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
@@ -65,15 +107,36 @@
       ]
     },
     {
+      "id": "closure-server-try-with-session",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::try_with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::try_with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
+          "contains": "pub fn try_with_session"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
+          "contains": "pub async fn try_with_session"
+        }
+      ]
+    },
+    {
       "id": "closure-server-with-temporary",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux::blocking::Server::with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>"
+        "function libtmux::blocking::Server::with_temporary: fn<T>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "tokio": [
-        "function libtmux::tokio::Server::with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>"
+        "function libtmux::tokio::Server::with_temporary: async fn<T>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
-      "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+      "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and propagate unified errors.",
       "evidence": [
         {
           "source": "crates/libtmux/src/blocking/temporary.rs",
@@ -86,13 +149,34 @@
       ]
     },
     {
+      "id": "closure-server-try-with-temporary",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::try_with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::try_with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>"
+      ],
+      "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/temporary.rs",
+          "contains": "pub fn try_with_temporary"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/temporary.rs",
+          "contains": "pub async fn try_with_temporary"
+        }
+      ]
+    },
+    {
       "id": "closure-session-with-window",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux::blocking::Session::with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::blocking::Session::with_window: fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "tokio": [
-        "function libtmux::tokio::Session::with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::tokio::Session::with_window: async fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
@@ -107,13 +191,34 @@
       ]
     },
     {
+      "id": "closure-session-try-with-window",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Session::try_with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Session::try_with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/session.rs",
+          "contains": "pub fn try_with_window"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/session.rs",
+          "contains": "pub async fn try_with_window"
+        }
+      ]
+    },
+    {
       "id": "closure-window-with-pane",
       "kind": "closure-adapter",
       "blocking": [
-        "function libtmux::blocking::Window::with_pane: fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::blocking::Window::with_pane: fn<T>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "tokio": [
-        "function libtmux::tokio::Window::with_pane: async fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+        "function libtmux::tokio::Window::with_pane: async fn<T>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
       ],
       "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
       "evidence": [
@@ -124,6 +229,27 @@
         {
           "source": "crates/libtmux/src/tokio/window.rs",
           "contains": "pub async fn with_pane"
+        }
+      ]
+    },
+    {
+      "id": "closure-window-try-with-pane",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Window::try_with_pane: fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Window::try_with_pane: async fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/window.rs",
+          "contains": "pub fn try_with_pane"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/window.rs",
+          "contains": "pub async fn try_with_pane"
         }
       ]
     },

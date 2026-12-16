@@ -1008,11 +1008,11 @@ windows:
     // Grouping is a choice the caller can price, and it is not free to ignore:
     // folding costs fewer tmux processes than one per operation.
     let sequential = Planner::Sequential.steps(&plan).len();
-    let marked = Planner::Marked.steps(&plan).len();
+    let folding = Planner::Folding.steps(&plan).len();
     assert_eq!(sequential, plan.len());
     assert!(
-        marked < sequential,
-        "folding is cheaper: {marked} against {sequential}",
+        folding < sequential,
+        "folding is cheaper: {folding} against {sequential}",
     );
 
     guard.shutdown().await.expect("tmux fixture shuts down");

@@ -20,7 +20,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let name = format!("libtmux-watch-{}", std::process::id());
     server
-        .with_session(name, async |session| watch(&server, session).await)
+        .try_with_session(name, async |session| watch(&server, session).await)
         .await?;
     server.shutdown().await?;
     Ok(())

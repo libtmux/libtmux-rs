@@ -29,9 +29,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("server on {}", server.socket_path().display());
 
     let result = server
-        .with_session("home", async |home| {
+        .try_with_session("home", async |home| {
             server
-                .with_session("elsewhere", async |elsewhere| {
+                .try_with_session("elsewhere", async |elsewhere| {
                     recover(&server, home, elsewhere).await
                 })
                 .await?;

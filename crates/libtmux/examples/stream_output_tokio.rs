@@ -56,7 +56,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let request = NewSession::new("stream-output").command("exec cat");
     let received = server
-        .with_session(
+        .try_with_session(
             request,
             async |session| -> Result<_, Box<dyn std::error::Error>> {
                 let pane = session

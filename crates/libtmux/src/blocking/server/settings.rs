@@ -78,7 +78,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-options-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// server.set_option("buffer-limit", "42")?;
     /// let options = server.options()?;
@@ -193,7 +193,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-typed-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // `mouse` is a flag, so it is written and read back as one.
     /// server.set_typed_global_option("mouse", true)?;
@@ -266,7 +266,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-separate-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// server.set_environment("EDITOR", "hx")?;
     /// assert!(matches!(
@@ -367,7 +367,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-array-option-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// // Written far apart on purpose: nothing renumbers, so the gap stays.
     /// server.set_array_option("command-alias", 30, "thirty=display -p 30")?;
@@ -542,7 +542,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-set-hooks-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// let mut entries = BTreeMap::new();
     /// entries.insert(0, TmuxText::from(b"display-message first".to_vec()));
@@ -596,7 +596,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-hooks-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// server.set_hook("alert-bell", "display-message rang")?;
     /// let hooks = server.hooks()?;
@@ -627,7 +627,7 @@ impl Server {
     /// #     .config_file("/dev/null")
     /// #     .build()?;
     /// # let name = format!("libtmux-hook-{}", std::process::id());
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |_session| {
     ///
     /// assert!(server.hook("alert-bell")?.is_none());
     /// server.set_hook("alert-bell", "display-message rang")?;

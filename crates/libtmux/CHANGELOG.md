@@ -18,6 +18,11 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
+- `Server::try_with_temporary`, `Server::try_with_session`,
+  `Server::try_with_routed_control`, `Server::try_with_channel_lock`,
+  `Session::try_with_window`, and `Window::try_with_pane` (both blocking and
+  `tokio`) retain custom closure error types `E`, `T` recovery on cleanup
+  failure, and `ScopeError` separation. (#438)
 - `TemporaryServerError` converts directly into `libtmux::Error`
   (`Error::TemporaryServer`) via `?`, and `TemporaryServerError` /
   `TemporaryServerErrorKind` remain exported when both client features are
@@ -25,6 +30,13 @@ which a published crate cannot link by a relative path.
 
 ### Changed
 
+- **Breaking.** `Server::with_temporary`, `Server::with_session`,
+  `Server::with_routed_control`, `Server::with_channel_lock`,
+  `Session::with_window`, and `Window::with_pane` (both blocking and `tokio`)
+  take closures returning `Result<T, Error>` and return `Result<T, Error>`
+  instead of `ScopeError<T, E, C>`, removing turbofish annotations on
+  `Ok(())`: call the corresponding `try_with_*` method where a custom error
+  type `E` or `ScopeError` cleanup value recovery is needed. (#438)
 - **Breaking.** `blocking::Server::{close_ordinary, find_or_create_session_with,
   new_session_with, new_window_with, split_window_with, split_pane_with,
   generation_with, snapshots_with, observe_pane_with, capture_with,
@@ -40,6 +52,11 @@ which a published crate cannot link by a relative path.
   sensitive_argument_count}` drop `const`. Call `.clone()` instead of copying
   `ListingDecodeError`, and call those accessors at runtime rather than in
   `const` items. (#435)
+
+### Removed
+
+- **Breaking.** `plan::Planner::Marked` has been removed because it duplicated
+  `Planner::Folding`: pass `Planner::Folding` instead. (#438)
 
 ## 0.3.1 - 2026-12-15
 

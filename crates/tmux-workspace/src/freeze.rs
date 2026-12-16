@@ -40,7 +40,7 @@ use crate::config::{PaneConfig, ShellCommand, WindowConfig, Workspace};
 /// # #[tokio::main]
 /// # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let server = Server::new()?;
-/// server.with_session(
+/// server.try_with_session(
 ///     NewSession::new(format!("freeze-example-{}", std::process::id())).size(120, 40),
 ///     async |session| {
 ///         let window = session.active_window().await?.ok_or("session has no window")?;

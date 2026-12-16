@@ -341,9 +341,9 @@ impl<'server> WorkspaceBuilder<'server> {
             }))
             .await?;
         let plan = self.plan(workspace);
-        // Marked, because a workspace is mostly a creation followed by the
-        // typing that decorates it, which is the shape the fold is for.
-        let result = self.server.run_plan(&plan, Planner::Marked).await;
+        // Folding, because a workspace is mostly a creation followed by the
+        // typing that decorates it.
+        let result = self.server.run_plan(&plan, Planner::Folding).await;
         *created = match &result {
             Ok(plan) => first_session_receipt(plan.operations()),
             Err(source @ libtmux::tokio::Error::PlanInterrupted { completed, .. }) => {

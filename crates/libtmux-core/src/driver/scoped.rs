@@ -143,6 +143,33 @@ impl<T, E, C> ScopeError<T, E, C> {
     }
 }
 
+impl<T, C: Into<Error>> ScopeError<T, Error, C> {
+    /// Flatten a creation, operation, or cleanup failure into [`Error`].
+    ///
+    /// Use this when the scoped callback already returns [`Error`] and callers
+    /// do not need the operation's `T` preserved on cleanup failure.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::driver::{Error, ScopeError};
+    ///
+    /// let error = ScopeError::<(), Error>::Operation(Error::ShutdownPending).into_error();
+    /// assert!(matches!(error, Error::ShutdownPending));
+    /// ```
+    #[must_use]
+    pub fn into_error(self) -> Error {
+        match self {
+            Self::Creation(error) | Self::Cleanup { cleanup: error, .. } => error.into(),
+            Self::Operation(error) => error,
+            Self::OperationAndCleanup { operation, cleanup } => Error::OperationAndCleanup {
+                primary: Box::new(operation),
+                cleanup: Box::new(cleanup.into()),
+            },
+        }
+    }
+}
+
 impl<T: fmt::Debug, E: fmt::Debug, C: fmt::Debug> fmt::Debug for ScopeError<T, E, C> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -192,5 +219,44 @@ impl<T: fmt::Debug, E: fmt::Debug + fmt::Display, C: std::error::Error + 'static
             // and `Display` can show it.
             Self::Operation(_) => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{TemporaryServerError, TemporaryServerErrorKind};
+
+    #[test]
+    fn into_error_flattens_every_scope_failure_including_temporary_servers() {
+        let creation: ScopeError<(), Error, TemporaryServerError> = ScopeError::Creation(
+            TemporaryServerError::new(TemporaryServerErrorKind::DaemonExited),
+        );
+        assert!(matches!(
+            creation.into_error(),
+            Error::TemporaryServer { source } if source.kind() == TemporaryServerErrorKind::DaemonExited
+        ));
+
+        let operation: ScopeError<(), Error> = ScopeError::Operation(Error::ShutdownPending);
+        assert!(matches!(operation.into_error(), Error::ShutdownPending));
+
+        let cleanup = ScopeError::Cleanup {
+            value: 42_usize,
+            cleanup: Error::CaptureRangeChanged,
+        };
+        assert!(matches!(cleanup.into_error(), Error::CaptureRangeChanged));
+
+        let both: ScopeError<(), Error, TemporaryServerError> = ScopeError::OperationAndCleanup {
+            operation: Error::ShutdownPending,
+            cleanup: TemporaryServerError::new(TemporaryServerErrorKind::CleanupFailed),
+        };
+        let Error::OperationAndCleanup { primary, cleanup } = both.into_error() else {
+            panic!("expected combined operation and cleanup failure");
+        };
+        assert!(matches!(*primary, Error::ShutdownPending));
+        assert!(matches!(
+            *cleanup,
+            Error::TemporaryServer { source } if source.kind() == TemporaryServerErrorKind::CleanupFailed
+        ));
     }
 }

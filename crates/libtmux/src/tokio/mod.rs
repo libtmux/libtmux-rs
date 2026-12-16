@@ -61,11 +61,11 @@
 //! `Drop` is deliberately non-destructive.
 //!
 //! ```no_run
-//! # async fn scoped(server: &libtmux::tokio::Server) -> Result<(), libtmux::tokio::ScopeError<String, libtmux::tokio::Error>> {
+//! # async fn scoped(server: &libtmux::tokio::Server) -> Result<(), libtmux::tokio::Error> {
 //! let id = server
 //!     .with_session("throwaway", async |session| {
 //!         session.new_window("build").await?;
-//!         Ok::<_, libtmux::tokio::Error>(session.id().to_string())
+//!         Ok(session.id().to_string())
 //!     })
 //!     .await?;
 //! # let _ = id;
@@ -73,9 +73,10 @@
 //! # }
 //! ```
 //!
-//! [`ScopeError`] distinguishes creation, operation and cleanup failures.
-//! When both operation and cleanup fail, it retains both errors without
-//! converting the operation's error type. Cleanup errors carry
+//! [`Server::try_with_session`] returns [`ScopeError`] when a caller supplies
+//! a custom closure error type or wants to inspect separate operation and
+//! cleanup failures. When both operation and cleanup fail, it retains both
+//! errors without converting the operation's error type. Cleanup errors carry
 //! [`Error::AfterEffect`] because creation already succeeded.
 //!
 //! ## Options carry types

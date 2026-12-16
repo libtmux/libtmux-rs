@@ -40,7 +40,7 @@ use tmux_workspace::{Workspace, freeze};
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let server = Server::new()?;
     server
-        .with_session(
+        .try_with_session(
             NewSession::new(format!("workspace-freeze-{}", std::process::id())),
             async |session| {
                 let workspace = freeze(session).await?;

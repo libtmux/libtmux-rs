@@ -150,7 +150,7 @@ impl Pane {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-pane-capture-with-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("cat"), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("cat"), |session| {
     /// use libtmux::blocking::CaptureOptions;
     ///
     /// let pane = session.panes()?.remove(0);
@@ -292,7 +292,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-capture-lines-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
     /// let pane = session.panes()?.remove(0);
     ///
     /// if server.daemon_version()?.has_behavior(&libtmux::blocking::since::CAPTURE_LINE_FLAGS) {
@@ -372,7 +372,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-for-text-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// // Compute the waited text so shell command echo cannot satisfy the wait.
     /// pane.send_line("printf '%s\\n' $((20 + 22))")?;
@@ -491,7 +491,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-for-quiet-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// let settled = pane
     ///     .wait_for_quiet(Duration::from_millis(300), Duration::from_secs(10))
@@ -552,7 +552,7 @@ impl Pane {
     ///
     /// # let name = format!("doc-pane-wait-until-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40).command("exec /bin/sh"), |session| {
     /// # let pane = session.panes()?.remove(0);
     /// // The leading `echo` starts the output on a row of its own: keys sent
     /// // before the shell's first prompt would otherwise print `$ tick`.

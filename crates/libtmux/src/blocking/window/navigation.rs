@@ -45,7 +45,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-search-panes-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a window");
     ///
     /// let fields = libtmux::blocking::Pane::filter_fields();
@@ -103,7 +103,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-focus-direction-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let window = session.active_window()?.expect("a session has a window");
     ///
     /// // Splitting leaves focus where it was, so the top pane is still active.
@@ -159,7 +159,7 @@ impl Window {
     ///
     /// # let name = format!("doc-window-last-pane-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     /// let mut window = session.active_window()?.expect("a window");
     ///
     /// // One pane, so there is nowhere to go back to and nothing broke.

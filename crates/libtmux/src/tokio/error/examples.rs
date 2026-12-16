@@ -48,14 +48,14 @@
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let name = format!("error-survivor-{}", std::process::id());
 //! let server = Server::builder().socket_name(name.as_str()).build()?;
-//! server.with_session(
+//! server.try_with_session(
 //!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |_survivor| {
 //!         let mut stale = server.with_session(
 //!             NewSession::new(format!("error-doomed-{}", std::process::id()))
 //!                 .command("exec sleep 30"),
-//!             async |doomed| Ok::<_, Error>(doomed.clone()),
+//!             async |doomed| Ok(doomed.clone()),
 //!         ).await?;
 //!         // The inner scope killed the session; this clone still holds its snapshot.
 //!         let failure = stale.rename("renamed").await.err().ok_or("the scoped session should be gone")?;
@@ -111,7 +111,7 @@
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let name = format!("error-window-{}", std::process::id());
 //! let server = Server::builder().socket_name(name.as_str()).build()?;
-//! server.with_session(
+//! server.try_with_session(
 //!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |session| {
@@ -136,7 +136,7 @@
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let name = format!("error-operation-{}", std::process::id());
 //! let server = Server::builder().socket_name(name.as_str()).build()?;
-//! let outcome = server.with_session(
+//! let outcome = server.try_with_session(
 //!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |_session| Err::<(), _>("operation failed"),
@@ -152,7 +152,7 @@
 //! // The work is done even when tearing the session down failed, so the
 //! // value is worth keeping rather than discarding with the error.
 //! let outcome = server
-//!     .with_session("build", async |session| {
+//!     .try_with_session("build", async |session| {
 //!         Ok::<_, libtmux::tokio::Error>(session.id().to_string())
 //!     })
 //!     .await;
@@ -173,7 +173,7 @@
 //! # async fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let name = format!("command-result-{}", std::process::id());
 //! let server = Server::builder().socket_name(name.as_str()).build()?;
-//! server.with_session(
+//! server.try_with_session(
 //!     NewSession::new(name)
 //!         .command("exec sleep 30"),
 //!     async |session| {

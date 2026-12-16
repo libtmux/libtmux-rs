@@ -398,7 +398,7 @@ impl Server {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-server-sessions-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
     ///
     /// let sessions = server.sessions().await?;
     /// assert!(sessions.iter().any(|found| found.key() == session.key()));
@@ -432,7 +432,7 @@ impl Server {
 /// # runtime.block_on(async {
 /// # let name = format!("doc-server-session-tree-{}", std::process::id());
 /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-/// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+/// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
 /// session.new_window("editor").await?;
 ///
 /// // One round of listings for the whole hierarchy, rather than one call per
@@ -474,7 +474,7 @@ pub struct SessionTree {
 ///
 /// # let name = format!("doc-server-window-tree-{}", std::process::id());
 /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-/// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+/// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
 /// let window = session.active_window().await?.expect("a session has a window");
 /// window.split(SplitDirection::Below).await?;
 ///
@@ -726,7 +726,7 @@ impl Server {
     /// # runtime.block_on(async {
     /// # let name = format!("doc-server-owns-control-client-{}", std::process::id());
     /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |_session| {
     ///
     /// // Nothing has opened a control client yet.
     /// assert!(!server.owns_control_client(std::process::id()));

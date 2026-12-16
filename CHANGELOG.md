@@ -31,6 +31,9 @@ Pin an exact version to avoid one.
 - Workspace Clippy lints enable `result_large_err = "warn"` alongside
   compile-time assertions enforcing `<= 64`-byte footprints on `libtmux::Error`
   and `libtmux_core::Error`. (#435)
+- `README.md`, `docs/`, `examples/`, and `tmux-workspace` updated for
+  `Error`-default `with_*` / `try_with_*` lifecycle scopes and
+  `Planner::Folding` after retiring `Planner::Marked`. (#438)
 
 ## 0.3.1 - 2026-12-15
 

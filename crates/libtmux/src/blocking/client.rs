@@ -42,7 +42,7 @@ use crate::blocking::{Command, ObjectError as Error, ObjectKind};
 ///             println!("{} on {}", client.name().to_string_lossy(), client.tty().to_string_lossy());
 ///         }
 ///         assert_eq!(session.attached_client_count(), 0);
-///         Ok::<_, Box<dyn std::error::Error>>(())
+///         Ok(())
 ///     },
 /// )?;
 /// server.shutdown()?;
@@ -296,7 +296,7 @@ impl Client {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let name = format!("doc-client-attached-session-{}", std::process::id());
     /// # let server = &libtmux::blocking::Server::builder().socket_name(name.as_str()).build()?;
-    /// # server.with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
+    /// # server.try_with_session(libtmux::blocking::NewSession::new(name).size(120, 40), |session| {
     ///
     /// // A control-mode connection is a client, so the server has one to find.
     /// # #[cfg(feature = "control-mode")]

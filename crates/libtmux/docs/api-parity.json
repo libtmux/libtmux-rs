@@ -240,6 +240,10 @@
         "temporary",
         "temporary_in",
         "tmux_executable",
+        "try_with_channel_lock",
+        "try_with_routed_control",
+        "try_with_session",
+        "try_with_temporary",
         "typed_global_option",
         "typed_global_window_option",
         "typed_key_bindings",
@@ -318,6 +322,7 @@
         "set_option",
         "set_typed_option",
         "snapshot",
+        "try_with_window",
         "typed_option",
         "unset_environment",
         "unset_hook",
@@ -387,6 +392,7 @@
         "set_typed_option",
         "snapshot",
         "split",
+        "try_with_pane",
         "typed_option",
         "unset_hook",
         "unset_option",
@@ -728,6 +734,10 @@
         "temporary",
         "temporary_in",
         "tmux_executable",
+        "try_with_channel_lock",
+        "try_with_routed_control",
+        "try_with_session",
+        "try_with_temporary",
         "typed_global_option",
         "typed_global_window_option",
         "typed_key_bindings",
@@ -804,6 +814,7 @@
         "set_option",
         "set_typed_option",
         "snapshot",
+        "try_with_window",
         "typed_option",
         "unset_environment",
         "unset_hook",
@@ -873,6 +884,7 @@
         "set_typed_option",
         "snapshot",
         "split",
+        "try_with_pane",
         "typed_option",
         "unset_hook",
         "unset_option",
@@ -995,7 +1007,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "d54528c91e6ff078a36fd677f7f3210dd7cb4a7605aed66fe8d9bdd340c43f85"
+    "sha256": "a5fed02cad8e30c9e483824be3b856969bb54bf967fd30942b520004a4476f4f"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1006,14 +1018,14 @@
   "coverage": {
     "libtmux": 129,
     "libtmux-core": 3170,
-    "libtmux::blocking": 757,
-    "libtmux::tokio": 676
+    "libtmux::blocking": 763,
+    "libtmux::tokio": 682
   },
   "declared_function_counts": {
     "matching": 144,
     "native-addition": 34,
     "runtime-async-only": 271,
-    "verified-adapter": 7
+    "verified-adapter": 13
   },
   "driver_aliases": {
     "blocking": {
@@ -1256,7 +1268,7 @@
     "matching": 396,
     "native-addition": 83,
     "runtime-async-only": 271,
-    "verified-adapter": 9
+    "verified-adapter": 15
   },
   "features": {
     "libtmux": {
@@ -1802,7 +1814,12 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub fn with_routed_control<T, E>(",
+          "following": "pub fn with_routed_control<T>(",
+          "source": "crates/libtmux/src/blocking/server/operations.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub fn try_with_routed_control<T, E>(",
           "source": "crates/libtmux/src/blocking/server/operations.rs"
         },
         {
@@ -3532,7 +3549,12 @@
         },
         {
           "attribute": "#[cfg(feature = \"control-mode\")]",
-          "following": "pub async fn with_routed_control<T, E>(",
+          "following": "pub async fn with_routed_control<T>(",
+          "source": "crates/libtmux/src/tokio/server/operations.rs"
+        },
+        {
+          "attribute": "#[cfg(feature = \"control-mode\")]",
+          "following": "pub async fn try_with_routed_control<T, E>(",
           "source": "crates/libtmux/src/tokio/server/operations.rs"
         },
         {
@@ -8359,6 +8381,29 @@
           "tokio_output": "&libtmux::SessionSnapshot"
         },
         {
+          "blocking": "function libtmux::blocking::Session::try_with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "key": "function Session::try_with_window",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Session::try_with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-session-try-with-window",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-session-try-with-window",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
           "blocking": "function libtmux::blocking::Session::typed_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>",
           "blocking_output": "Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>",
           "key": "function Session::typed_option",
@@ -8431,13 +8476,13 @@
           "tokio_output": "Result<Vec<libtmux::tokio::Window>, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Session::with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "blocking": "function libtmux::blocking::Session::with_window: fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
           "key": "function Session::with_window",
           "raw_surface_status": "declaration-difference",
           "status": "verified-adapter",
-          "tokio": "function libtmux::tokio::Session::with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "tokio": "function libtmux::tokio::Session::with_window: async fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
           "verified_mappings": [
             {
               "id": "closure-session-with-window",
@@ -8940,6 +8985,29 @@
           "tokio_output": "Result<libtmux::tokio::Pane, libtmux::Error>"
         },
         {
+          "blocking": "function libtmux::blocking::Window::try_with_pane: fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "key": "function Window::try_with_pane",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Window::try_with_pane: async fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-window-try-with-pane",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-window-try-with-pane",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
           "blocking": "function libtmux::blocking::Window::typed_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>",
           "blocking_output": "Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>",
           "key": "function Window::typed_option",
@@ -8976,13 +9044,13 @@
           "tokio_output": "u32"
         },
         {
-          "blocking": "function libtmux::blocking::Window::with_pane: fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "blocking": "function libtmux::blocking::Window::with_pane: fn<T>(&self, options: impl Into<libtmux::SplitPane>, operation: impl FnOnce(&libtmux::blocking::Pane) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
           "key": "function Window::with_pane",
           "raw_surface_status": "declaration-difference",
           "status": "verified-adapter",
-          "tokio": "function libtmux::tokio::Window::with_pane: async fn<T, E>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "tokio": "function libtmux::tokio::Window::with_pane: async fn<T>(&self, options: impl Into<libtmux::SplitPane>, operation: impl AsyncFnOnce(&libtmux::tokio::Pane) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
           "verified_mappings": [
             {
               "id": "closure-window-with-pane",
@@ -9582,6 +9650,7 @@
         "function libtmux_core::driver::ListingDecodeError::field_name: fn(&self) -> Option<&'static str>",
         "function libtmux_core::driver::ListingDecodeError::row: fn(&self) -> Option<usize>",
         "function libtmux_core::driver::ScopeError::after_cleanup: fn(outcome: Result<T, E>, cleanup: Result<(), C>) -> Result<T, Self>",
+        "function libtmux_core::driver::ScopeError::into_error: fn(self) -> libtmux_core::driver::Error",
         "function libtmux_core::driver::ScopeError::into_operation: fn(self) -> Option<E>",
         "function libtmux_core::driver::ScopeError::into_value: fn(self) -> Option<T>",
         "function libtmux_core::driver::ScopeError::tmux_error: const fn(&self) -> Option<&C>",
@@ -10662,7 +10731,6 @@
         "variant libtmux_core::plan::PlanValidationErrorKind::SourceProvenanceMismatch",
         "variant libtmux_core::plan::PlanValidationErrorKind::SourceScopeMismatch",
         "variant libtmux_core::plan::Planner::Folding",
-        "variant libtmux_core::plan::Planner::Marked",
         "variant libtmux_core::plan::Planner::Sequential",
         "variant libtmux_core::plan::Safety::Destructive",
         "variant libtmux_core::plan::Safety::Mutating",
@@ -12098,6 +12166,98 @@
           "tokio_output": "&OsStr"
         },
         {
+          "blocking": "function libtmux::blocking::Server::try_with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "key": "function Server::try_with_channel_lock",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Server::try_with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-server-try-with-channel-lock",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-server-try-with-channel-lock",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
+          "blocking": "function libtmux::blocking::Server::try_with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "key": "function Server::try_with_routed_control",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Server::try_with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-server-try-with-routed-control",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-server-try-with-routed-control",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
+          "blocking": "function libtmux::blocking::Server::try_with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "key": "function Server::try_with_session",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Server::try_with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-server-try-with-session",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-server-try-with-session",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
+          "blocking": "function libtmux::blocking::Server::try_with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "key": "function Server::try_with_temporary",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Server::try_with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "verified_mappings": [
+            {
+              "id": "closure-server-try-with-temporary",
+              "kind": "closure-adapter",
+              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-server-try-with-temporary",
+              "kind": "closure-adapter",
+              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+              "status": "verified-adapter"
+            }
+          ]
+        },
+        {
           "blocking": "function libtmux::blocking::Server::typed_global_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>",
           "blocking_output": "Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>",
           "key": "function Server::typed_global_option",
@@ -12251,13 +12411,13 @@
           "tokio_output": "Result<Vec<libtmux::tokio::Window>, libtmux::Error>"
         },
         {
-          "blocking": "function libtmux::blocking::Server::with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "blocking": "function libtmux::blocking::Server::with_channel_lock: fn<T>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
           "key": "function Server::with_channel_lock",
           "raw_surface_status": "declaration-difference",
           "status": "verified-adapter",
-          "tokio": "function libtmux::tokio::Server::with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "tokio": "function libtmux::tokio::Server::with_channel_lock: async fn<T>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
           "verified_mappings": [
             {
               "id": "closure-server-with-channel-lock",
@@ -12274,13 +12434,13 @@
           ]
         },
         {
-          "blocking": "function libtmux::blocking::Server::with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "blocking": "function libtmux::blocking::Server::with_routed_control: fn<T>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
           "key": "function Server::with_routed_control",
           "raw_surface_status": "declaration-difference",
           "status": "verified-adapter",
-          "tokio": "function libtmux::tokio::Server::with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "tokio": "function libtmux::tokio::Server::with_routed_control: async fn<T>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
           "verified_mappings": [
             {
               "id": "closure-server-with-routed-control",
@@ -12297,13 +12457,13 @@
           ]
         },
         {
-          "blocking": "function libtmux::blocking::Server::with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "blocking": "function libtmux::blocking::Server::with_session: fn<T>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
           "key": "function Server::with_session",
           "raw_surface_status": "declaration-difference",
           "status": "verified-adapter",
-          "tokio": "function libtmux::tokio::Server::with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
-          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "tokio": "function libtmux::tokio::Server::with_session: async fn<T>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
           "verified_mappings": [
             {
               "id": "closure-server-with-session",
@@ -12320,24 +12480,24 @@
           ]
         },
         {
-          "blocking": "function libtmux::blocking::Server::with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
-          "blocking_output": "Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "blocking": "function libtmux::blocking::Server::with_temporary: fn<T>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
           "key": "function Server::with_temporary",
           "raw_surface_status": "declaration-difference",
           "status": "verified-adapter",
-          "tokio": "function libtmux::tokio::Server::with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
-          "tokio_output": "Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>",
+          "tokio": "function libtmux::tokio::Server::with_temporary: async fn<T>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
           "verified_mappings": [
             {
               "id": "closure-server-with-temporary",
               "kind": "closure-adapter",
-              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and propagate unified errors.",
               "status": "verified-adapter"
             },
             {
               "id": "closure-server-with-temporary",
               "kind": "closure-adapter",
-              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and preserve the operation result and lifecycle error.",
+              "reason": "The Tokio callback returns a future. Both clients pass the same server handle type for their driver and propagate unified errors.",
               "status": "verified-adapter"
             }
           ]
@@ -15295,136 +15455,136 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1562,
-      "sha256": "2f46572dff72b429a653a517ddec339a2e2d8a9b746bdd0e22b1265ed41ed1c3"
+      "records": 1574,
+      "sha256": "e7ac3044483233de212a8d9fffe06143420076371877a03043a05399a27d9396"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
       "records": 3170,
-      "sha256": "0c17aa25a2922e139b9f5ee71539a2ed09d13f646d3e6e9de6c912f10849139b"
+      "sha256": "fc596d297f54b5532f842420edd4e2f3362290550b1a7bead6996203ce77737e"
     }
   },
   "mapping_policy": {
     "path": "scripts/api-parity/mappings.json",
-    "sha256": "35b0ad51069189bd765c69fe6f7bfac07de7491dedc27c92a48b34a083c42177"
+    "sha256": "a90281a715db09a64e2018545d6b3720ad820c032f5607a3b2be2ba31ab9d3a7"
   },
   "parity_status": "declared-complete",
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 757,
+      "blocking_records": 763,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 676,
+      "tokio_records": 682,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 642,
+      "blocking_records": 648,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 561,
+      "tokio_records": 567,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 664,
+      "blocking_records": 670,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 583,
+      "tokio_records": 589,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 585,
+      "blocking_records": 590,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 546,
+      "tokio_records": 551,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 586,
+      "blocking_records": 591,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 547,
+      "tokio_records": 552,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 702,
+      "blocking_records": 708,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 621,
+      "tokio_records": 627,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 548,
+      "blocking_records": 553,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 509,
+      "tokio_records": 514,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 569,
+      "blocking_records": 574,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 530,
+      "tokio_records": 535,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 585,
+      "blocking_records": 590,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 546,
+      "tokio_records": 551,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 548,
+      "blocking_records": 553,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 509,
+      "tokio_records": 514,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 548,
+      "blocking_records": 553,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 509,
+      "tokio_records": 514,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 602,
+      "blocking_records": 607,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 563,
+      "tokio_records": 568,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 548,
+      "blocking_records": 553,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 509,
+      "tokio_records": 514,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 679,
+      "blocking_records": 685,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 598,
+      "tokio_records": 604,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
-    "declaration-difference": 7,
+    "declaration-difference": 13,
     "matching": 396,
     "missing-blocking": 2,
     "missing-tokio": 83,
@@ -15508,7 +15668,7 @@
     "driver::CommandResult": 13,
     "driver::Error": 15,
     "driver::ListingDecodeError": 2,
-    "driver::ScopeError": 4,
+    "driver::ScopeError": 5,
     "formats::FormatDescriptor": 8,
     "formats::row::ParsedSlot": 4,
     "options": 2,
@@ -15558,9 +15718,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 676,
+    "covered_records": 682,
     "native_additions": 83,
-    "source_records": 676,
+    "source_records": 682,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

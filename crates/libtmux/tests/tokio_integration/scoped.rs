@@ -16,7 +16,7 @@ async fn cleanup_failure_retains_the_owned_operation_error() {
     let witness = Rc::new(());
     let result = guard
         .server()
-        .with_session("scope-errors", async |session| {
+        .try_with_session("scope-errors", async |session| {
             session.clone().kill().await.expect("session is killed");
             Err::<(), _>(OperationFailure(Rc::clone(&witness)))
         })
@@ -48,7 +48,7 @@ async fn window_and_pane_scopes_preserve_both_errors() {
     let session = guard.session("scopes").await.expect("session");
     let witness = Rc::new(());
     let error = session
-        .with_window(
+        .try_with_window(
             NewWindowOptions::new("temporary").command("sleep 300"),
             async |window| {
                 window.clone().kill().await.expect("window is killed");
@@ -65,7 +65,7 @@ async fn window_and_pane_scopes_preserve_both_errors() {
         .expect("window lookup")
         .expect("window");
     let error = window
-        .with_pane(
+        .try_with_pane(
             SplitOptions::new(SplitDirection::Below).command("sleep 300"),
             async |pane| {
                 pane.clone().kill().await.expect("pane is killed");
@@ -85,7 +85,7 @@ async fn creation_failure_does_not_run_the_operation_or_adopt_an_existing_sessio
     let called = std::cell::Cell::new(false);
     let error = guard
         .server()
-        .with_session("existing", async |_session| {
+        .try_with_session("existing", async |_session| {
             called.set(true);
             Ok::<(), OperationFailure>(())
         })
@@ -105,7 +105,7 @@ async fn cleanup_failure_after_success_retains_the_computed_value() {
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let error = guard
         .server()
-        .with_session("cleanup", async |session| {
+        .try_with_session("cleanup", async |session| {
             session.clone().kill().await.expect("session is killed");
             // A value the caller could not recompute after the fact, so
             // retaining it is the difference this test exists to check.
@@ -129,7 +129,7 @@ async fn combined_errors_keep_typed_sources_and_show_operation_details() {
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let error = guard
         .server()
-        .with_session("visible-cause", async |session| {
+        .try_with_session("visible-cause", async |session| {
             session.clone().kill().await.expect("session is killed");
             Err::<(), _>(std::io::Error::other("operation-secret"))
         })

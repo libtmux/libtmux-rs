@@ -6,6 +6,9 @@ Notable changes to `libtmux-core`.
 
 ### Added
 
+- `ScopeError::into_error` flattens `ScopeError<T, Error, C>` into `Error`,
+  preserving `Error::OperationAndCleanup` when both operation and cleanup fail.
+  (#438)
 - `TemporaryServerError` and `TemporaryServerErrorKind` live in
   `libtmux-core` with `From<TemporaryServerError>` on `driver::Error`
   (`Error::TemporaryServer`), allowing `?` propagation while preserving
@@ -22,6 +25,12 @@ Notable changes to `libtmux-core`.
   public_argument_count, sensitive_argument_count}` drop `const`: call
   `.clone()` instead of copying `ListingDecodeError`, and call those accessors
   at runtime rather than in `const` items. (#435)
+
+### Removed
+
+- **Breaking.** `plan::Planner::Marked` has been removed because it grouped
+  operations identically to `Planner::Folding`: pass `Planner::Folding`
+  instead. (#438)
 
 ## 0.3.1 - 2026-12-15
 

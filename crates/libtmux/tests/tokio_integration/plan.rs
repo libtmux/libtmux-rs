@@ -37,7 +37,7 @@ async fn layout_preflight_precedes_every_planner_mutation() {
     ));
     plan.add(SelectLayout::new(window.id().clone(), "not-a-layout"));
     assert_eq!(plan.preview().len(), 2);
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         let error = guard.server().run_plan(&plan, planner).await.unwrap_err();
         assert_eq!(error.kind(), libtmux::tokio::ErrorKind::InvalidInput);
         assert!(
@@ -65,7 +65,7 @@ async fn layout_preflight_counts_the_panes_a_plan_creates() {
     plan.add(SplitWindow::new(window));
     plan.add(SplitWindow::new(window));
     plan.add(SelectLayout::new(window, TWO_CELL_LAYOUT));
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         let error = guard.server().run_plan(&plan, planner).await.unwrap_err();
         assert_eq!(error.kind(), libtmux::tokio::ErrorKind::InvalidInput);
         assert_eq!(session.windows().await.unwrap().len(), 1);
@@ -184,7 +184,7 @@ fn a_planner_changes_what_a_plan_costs_and_not_what_it_records() {
     let plan = build_plan("counted");
 
     // Every grouping runs the same four operations.
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         let covered: Vec<usize> = planner
             .steps(&plan)
             .iter()
@@ -198,7 +198,7 @@ fn a_planner_changes_what_a_plan_costs_and_not_what_it_records() {
     }
 
     assert_eq!(Planner::Sequential.steps(&plan).len(), 4);
-    assert!(Planner::Marked.steps(&plan).len() < Planner::Sequential.steps(&plan).len());
+    assert!(Planner::Folding.steps(&plan).len() < Planner::Sequential.steps(&plan).len());
 }
 
 #[test]
@@ -246,16 +246,12 @@ fn focus_does_not_change_the_exact_creation_boundary() {
     let mut detached = Plan::new();
     let pane = detached.add(SplitWindow::new(window.clone()));
     detached.add(SendKeys::new(pane).text("go").enter());
-    assert_eq!(Planner::Marked.steps(&detached).len(), 2);
+    assert_eq!(Planner::Folding.steps(&detached).len(), 2);
 
     let mut focused = Plan::new();
     let pane = focused.add(SplitWindow::new(window).focus());
     focused.add(SendKeys::new(pane).text("go").enter());
-    assert_eq!(
-        Planner::Marked.steps(&focused),
-        Planner::Folding.steps(&focused)
-    );
-    assert_eq!(Planner::Marked.steps(&focused).len(), 2);
+    assert_eq!(Planner::Folding.steps(&focused).len(), 2);
 }
 
 #[test]
@@ -437,7 +433,7 @@ async fn every_planner_leaves_the_same_tmux_state_for_a_different_price() {
     let mut costs = Vec::new();
     let mut shapes = Vec::new();
 
-    for (index, planner) in [Planner::Sequential, Planner::Folding, Planner::Marked]
+    for (index, planner) in [Planner::Sequential, Planner::Folding]
         .into_iter()
         .enumerate()
     {
@@ -467,7 +463,7 @@ async fn every_planner_leaves_the_same_tmux_state_for_a_different_price() {
     );
     let dispatches: Vec<usize> = costs.iter().map(|(_, count)| *count).collect();
     assert!(
-        dispatches[0] > dispatches[2],
+        dispatches[0] > dispatches[1],
         "folding costs fewer tmux invocations than one per operation: {costs:?}",
     );
 }
@@ -510,7 +506,7 @@ async fn a_slot_addresses_an_object_the_plan_has_not_made_yet() {
 fn expected_attributions(planner: Planner) -> [Option<Attribution>; 4] {
     match planner {
         Planner::Sequential => [Some(Attribution::PerCommand); 4],
-        Planner::Folding | Planner::Marked => [
+        Planner::Folding => [
             Some(Attribution::PerCommand),
             Some(Attribution::Merged),
             Some(Attribution::Merged),
@@ -594,7 +590,7 @@ async fn operation_reports_keep_typed_values_aligned_across_planners() {
         PaneWait::Arrived,
     );
 
-    for (case, planner) in [Planner::Sequential, Planner::Folding, Planner::Marked]
+    for (case, planner) in [Planner::Sequential, Planner::Folding]
         .into_iter()
         .enumerate()
     {
@@ -676,7 +672,7 @@ async fn planned_capture_keeps_exact_viewport_bytes_and_excludes_hooks() {
     assert!(viewport.ends_with(b"\n\n\n"));
     assert_ne!(viewport, ansi, "the fixture has visible ANSI attributes");
 
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         let mut plan = Plan::new();
         let window = plan.add(NewWindow::new(session.id().clone()).command("exec sleep 60"));
         plan.add(CapturePane::new(window.pane()));
@@ -725,7 +721,7 @@ async fn planned_capture_failures_withhold_bytes_and_keep_prior_effects() {
         PaneWait::Arrived
     );
     let absent: PaneId = "%4294967295".parse().expect("missing pane id");
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         for failed_hook in [false, true] {
             if failed_hook {
                 capture_hook(
@@ -1131,8 +1127,8 @@ fn a_plan_survives_a_round_trip_through_json() {
 
     // Grouping is a property of the operations, so it survives too.
     assert_eq!(
-        Planner::Marked.steps(&restored).len(),
-        Planner::Marked.steps(&plan).len(),
+        Planner::Folding.steps(&restored).len(),
+        Planner::Folding.steps(&plan).len(),
     );
 }
 
@@ -1179,7 +1175,7 @@ async fn a_creation_the_run_can_name_is_not_reported_as_unproven() {
     plan.add(SendKeys::new(pane).text("unreachable").enter());
 
     let result = server
-        .run_plan(&plan, Planner::Marked)
+        .run_plan(&plan, Planner::Folding)
         .await
         .expect("the run reports rather than refusing");
 
@@ -1402,7 +1398,7 @@ async fn text_that_names_a_key_is_typed_rather_than_pressed() {
     let server = guard.server();
     let session = guard.session("literal").await.expect("a session");
 
-    for planner in [Planner::Sequential, Planner::Folding, Planner::Marked] {
+    for planner in [Planner::Sequential, Planner::Folding] {
         let window = session
             .new_window(&format!("{planner:?}"))
             .await
@@ -1455,7 +1451,7 @@ async fn text_followed_by_enter_runs_the_line() {
         .await
         .expect("new panes inherit the fixture client");
 
-    for (index, planner) in [Planner::Sequential, Planner::Folding, Planner::Marked]
+    for (index, planner) in [Planner::Sequential, Planner::Folding]
         .into_iter()
         .enumerate()
     {

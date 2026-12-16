@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command as ProcessCommand, Stdio};
 use std::time::{Duration, Instant};
 
-use crate::blocking::{Server, ServerBuilder};
+use crate::blocking::{ObjectError as Error, Server, ServerBuilder};
 use crate::owned_socket::{CONFIG_NAME, SOCKET_NAME, SocketFiles};
 use crate::{ScopeError, TemporaryServerError, TemporaryServerErrorKind};
 use rustix::io::Errno;
@@ -144,10 +144,44 @@ impl Server {
     ///
     /// # Errors
     ///
+    /// Flattens startup, operation, and shutdown errors into [`Error`]. Use
+    /// [`Self::try_with_temporary`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    /// [`TemporaryServerError::retained_directory`] locates leftover files via
+    /// [`std::error::Error::source`] on startup or shutdown failure, or on the
+    /// cleanup half of [`Error::OperationAndCleanup`] when both operation and
+    /// cleanup fail.
+    ///
+    pub fn with_temporary<T>(
+        operation: impl FnOnce(&Server) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        Self::try_with_temporary(operation).map_err(ScopeError::into_error)
+    }
+
+    /// Run an operation with a custom error type on a private server.
+    ///
+    /// [`ScopeError`] preserves `E` without converting into [`Error`], retains
+    /// `T` when cleanup fails after a successful operation, and separates
+    /// startup, operation, and cleanup failures.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::blocking::Server;
+    ///
+    /// let count = Server::try_with_temporary(|server| {
+    ///     Ok::<_, &'static str>(server.sessions().map_err(|_| "list failed")?.len())
+    /// })?;
+    /// assert_eq!(count, 0);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
     /// [`ScopeError`] preserves the operation result if cleanup fails. Use
     /// [`TemporaryServerError::retained_directory`] to locate leftover files.
     ///
-    pub fn with_temporary<T, E>(
+    pub fn try_with_temporary<T, E>(
         operation: impl FnOnce(&Server) -> Result<T, E>,
     ) -> Result<T, ScopeError<T, E, TemporaryServerError>> {
         let guard = Self::temporary().map_err(ScopeError::Creation)?;
