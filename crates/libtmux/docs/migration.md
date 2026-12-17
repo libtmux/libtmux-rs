@@ -1,5 +1,38 @@
 # Migration
 
+## Move from 0.3.x to 0.4.0
+
+### Unified errors and scoped helpers
+
+Eleven `blocking::Server` methods (`close_ordinary`, `unlink_window`,
+`find_or_create_session_with`, `new_session_with`, `new_window_with`,
+`split_window_with`, `split_pane_with`, `generation_with`, `snapshots_with`,
+`observe_pane_with`, and `capture_with`) now return `Result<_, Error>` rather
+than `Result<_, OperationError>`; inspect the underlying shared failure with
+`Error::operation_error()` and `Error::operation_effect()`.
+
+`Server::temporary` and `Server::temporary_in` continue to return
+`Result<TemporaryServer, TemporaryServerError>`, while `Error` now implements
+`From<TemporaryServerError>` (via `Error::TemporaryServer`) so `?` converts
+temporary-server failures directly into `Result<_, Error>`.
+
+`with_temporary`, `with_session`, `with_window`, `with_pane`,
+`with_channel_lock`, and `with_routed_control` in both clients flatten
+creation, body, and cleanup failures into `Result<T, Error>`. Callers needing
+custom error types or separate failure handling use `try_with_*`
+(`try_with_temporary` returns `Result<T, ScopeError<T, E, TemporaryServerError>>`;
+the other five return `Result<T, ScopeError<T, E>>`).
+
+### Retired planner variant and non-allocating lossy display
+
+- `Planner::Marked` was removed after folding identically to
+  `Planner::Folding`; replace it with `Planner::Folding`.
+- `TmuxText::display_lossy` borrows a zero-allocation `fmt::Display` view for
+  lossy UTF-8 formatting (`TmuxText::to_string_lossy` remains when a
+  `Cow<'_, str>` is required).
+
+For Tokio-specific changes, see [the Tokio migration guide](tokio-migration.md).
+
 ## Move from 0.2.0 to one application crate
 
 `libtmux-blocking` and `libtmux-tokio` are retired. Their code is now two

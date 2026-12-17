@@ -1009,7 +1009,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "33e0299992a974e40972aa44a036c789c17379ace169ac528021a655fa80de7a"
+    "sha256": "d64bb8aea6117b9bd2a55b0d7b2ae18468ae895b38e98c7dcf7d4e8b67c76898"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1640,6 +1640,16 @@
         },
         {
           "attribute": "#[cfg_attr( not(feature = \"control-mode\"), doc = \"- **Control routing (`control-mode`):** `over_control_mode`, `owns_control_client`, `with_routed_control`, `try_with_routed_control`\" )]",
+          "following": "#[cfg_attr(feature = \"plan\", doc = \"- **Plans (`plan`):** [`Self::run_plan`]\")]",
+          "source": "crates/libtmux/src/blocking/mod.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(feature = \"plan\", doc = \"- **Plans (`plan`):** [`Self::run_plan`]\")]",
+          "following": "#[cfg_attr(not(feature = \"plan\"), doc = \"- **Plans (`plan`):** `run_plan`\")]",
+          "source": "crates/libtmux/src/blocking/mod.rs"
+        },
+        {
+          "attribute": "#[cfg_attr(not(feature = \"plan\"), doc = \"- **Plans (`plan`):** `run_plan`\")]",
           "following": "#[derive(Clone)]",
           "source": "crates/libtmux/src/blocking/mod.rs"
         },

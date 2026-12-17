@@ -54,29 +54,30 @@ fn wait_for_marker(
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = Server::temporary()?;
-    let server = guard.server();
-
     let request = NewSession::new("stream-output").command("exec cat");
-    let received = server.try_with_session(
-        request,
-        |session| -> Result<_, Box<dyn std::error::Error>> {
-            let pane = session.panes()?.pop().ok_or("the session has no pane")?;
-            let mut output = pane.stream_output()?;
-            let received = pane.send_line("streamed").and_then(|()| {
-                wait_for_marker(Duration::from_secs(5), |remaining| {
-                    output.next_chunk_timeout(remaining)
-                })
-            });
-            match Error::after_cleanup(received, output.shutdown())? {
-                ReadOutcome::Arrived(bytes) => Ok(bytes),
-                ReadOutcome::Ended => Err("pane output ended before the marker arrived".into()),
-                ReadOutcome::TimedOut => Err("marker did not arrive within five seconds".into()),
-            }
-        },
-    )?;
+    let received = Server::try_with_temporary(|server| -> Result<_, Box<dyn std::error::Error>> {
+        let received = server.try_with_session(
+            request,
+            |session| -> Result<_, Box<dyn std::error::Error>> {
+                let pane = session.panes()?.pop().ok_or("the session has no pane")?;
+                let mut output = pane.stream_output()?;
+                let received = pane.send_line("streamed").and_then(|()| {
+                    wait_for_marker(Duration::from_secs(5), |remaining| {
+                        output.next_chunk_timeout(remaining)
+                    })
+                });
+                match Error::after_cleanup(received, output.shutdown())? {
+                    ReadOutcome::Arrived(bytes) => Ok(bytes),
+                    ReadOutcome::Ended => Err("pane output ended before the marker arrived".into()),
+                    ReadOutcome::TimedOut => {
+                        Err("marker did not arrive within five seconds".into())
+                    }
+                }
+            },
+        )?;
+        Ok(received)
+    })?;
 
-    guard.shutdown()?;
     println!("received {received} bytes");
     Ok(())
 }

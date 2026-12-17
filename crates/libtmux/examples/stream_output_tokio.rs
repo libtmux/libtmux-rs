@@ -51,36 +51,39 @@ async fn wait_for_marker(
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let guard = Server::temporary().await?;
-    let server = guard.server();
-
     let request = NewSession::new("stream-output").command("exec cat");
-    let received = server
-        .try_with_session(
-            request,
-            async |session| -> Result<_, Box<dyn std::error::Error>> {
-                let pane = session
-                    .panes()
-                    .await?
-                    .pop()
-                    .ok_or("the session has no pane")?;
-                let mut output = pane.stream_output().await?;
-                let received = match pane.send_line("streamed").await {
-                    Ok(()) => wait_for_marker(&mut output, Duration::from_secs(5)).await,
-                    Err(error) => Err(error),
-                };
-                match Error::after_cleanup(received, output.shutdown().await)? {
-                    ReadOutcome::Arrived(bytes) => Ok(bytes),
-                    ReadOutcome::Ended => Err("pane output ended before the marker arrived".into()),
-                    ReadOutcome::TimedOut => {
-                        Err("pane output timed out before the marker arrived".into())
-                    }
-                }
-            },
-        )
+    let received =
+        Server::try_with_temporary(async |server| -> Result<_, Box<dyn std::error::Error>> {
+            let received = server
+                .try_with_session(
+                    request,
+                    async |session| -> Result<_, Box<dyn std::error::Error>> {
+                        let pane = session
+                            .panes()
+                            .await?
+                            .pop()
+                            .ok_or("the session has no pane")?;
+                        let mut output = pane.stream_output().await?;
+                        let received = match pane.send_line("streamed").await {
+                            Ok(()) => wait_for_marker(&mut output, Duration::from_secs(5)).await,
+                            Err(error) => Err(error),
+                        };
+                        match Error::after_cleanup(received, output.shutdown().await)? {
+                            ReadOutcome::Arrived(bytes) => Ok(bytes),
+                            ReadOutcome::Ended => {
+                                Err("pane output ended before the marker arrived".into())
+                            }
+                            ReadOutcome::TimedOut => {
+                                Err("pane output timed out before the marker arrived".into())
+                            }
+                        }
+                    },
+                )
+                .await?;
+            Ok(received)
+        })
         .await?;
 
-    guard.shutdown().await?;
     println!("received {received} bytes");
     Ok(())
 }

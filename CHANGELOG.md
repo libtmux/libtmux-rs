@@ -26,6 +26,17 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `crates/libtmux/docs/{migration,pane-output,tokio,tokio-migration}.md`,
+  `crates/libtmux/examples/{matrix,stream_output*}.rs`,
+  `crates/libtmux/src/blocking/mod.rs`, `crates/libtmux/src/tokio/mod.rs`, and
+  `crates/tmux-workspace/{README.md,examples/build.rs}` add `0.4.0` migration
+  notes and links, sync `matrix` mode counts and SemVer wording, convert
+  `stream_output` examples onto `Server::try_with_temporary`, use
+  `TmuxText::display_lossy()`, and expand `blocking::Server` method links.
+  (#456)
+
 ## 0.4.6 - 2026-12-16
 
 Patch release across all five crates expanding `blocking::Server` `# What is

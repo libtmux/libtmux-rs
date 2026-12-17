@@ -333,29 +333,55 @@ impl ActiveRequest {
 )]
 /// - **Configuration and capabilities:** [`Self::identity`],
 ///   [`Self::socket_path`], [`Self::socket_name`], [`Self::config_file`],
-///   [`Self::colors`], [`Self::tmux_executable`],
+///   [`Self::colors`], [`Self::tmux_executable`], [`Self::with_executable`],
 ///   [`Self::resolved_tmux_executable`], [`Self::default_timeout`],
-///   [`Self::capabilities`], [`Self::daemon_version`]
+///   [`Self::capabilities`], [`Self::daemon_version`],
+///   [`Self::daemon_capabilities`]
 /// - **Finding and listing:** [`Self::session`], [`Self::client`],
-///   [`Self::session_by_key`], [`Self::pane_by_key`], [`Self::session_by_id`],
-///   [`Self::window_by_id`], [`Self::pane_by_id`], [`Self::capture`],
-///   [`Self::sessions`], [`Self::windows`], [`Self::window_links`],
-///   [`Self::panes`], [`Self::unique_panes`], [`Self::clients`],
-///   [`Self::hierarchy`], [`Self::has_session`], [`Self::attached_sessions`]
+///   [`Self::inspect_session`], [`Self::inspect_window`],
+///   [`Self::inspect_pane`], [`Self::session_by_key`],
+///   [`Self::pane_by_key`], [`Self::session_by_id`], [`Self::window_by_id`],
+///   [`Self::pane_by_id`], [`Self::capture`], [`Self::observe_pane`],
+///   [`Self::snapshots`], [`Self::sessions`], [`Self::windows`],
+///   [`Self::window_links`], [`Self::panes`], [`Self::unique_panes`],
+///   [`Self::clients`], [`Self::hierarchy`], [`Self::has_session`],
+///   [`Self::attached_sessions`] (per-request `*_with` variants accept
+///   [`RequestOptions`])
 /// - **Lifecycle and commands:** [`Self::new_session`],
-///   [`Self::find_or_create_session`], [`Self::with_session`],
-///   [`Self::try_with_session`], [`Self::kill`], [`Self::lock_all`],
+///   [`Self::find_or_create_session`], [`Self::new_window`],
+///   [`Self::split_window`], [`Self::split_pane`], [`Self::with_session`],
+///   [`Self::try_with_session`], [`Self::kill_created_session`],
+///   [`Self::kill_created_window`], [`Self::kill_created_pane`],
+///   [`Self::unlink_window`], [`Self::kill`], [`Self::lock_all`],
 ///   [`Self::start`], [`Self::cmd`], [`Self::chain`]
+#[cfg_attr(feature = "plan", doc = "- **Plans (`plan`):** [`Self::run_plan`]")]
+#[cfg_attr(not(feature = "plan"), doc = "- **Plans (`plan`):** `run_plan`")]
 /// - **Options, hooks, buffers, keys, environment, channels, and prompts:**
-///   [`Self::typed_option`], [`Self::set_typed_option`], [`Self::set_hook`],
-///   [`Self::buffer`], [`Self::set_buffer`], [`Self::bind_key`],
-///   [`Self::key_bindings`], [`Self::environment`],
-///   [`Self::set_environment`], [`Self::format`], [`Self::source_file`],
-///   [`Self::validate_layouts`], [`Self::run_shell`], [`Self::spawn_shell`],
-///   [`Self::with_channel_lock`], [`Self::try_with_channel_lock`],
+///   [`Self::option_names`], [`Self::options`], [`Self::typed_option`],
+///   [`Self::typed_global_option`], [`Self::typed_global_window_option`],
+///   [`Self::set_typed_option`], [`Self::set_typed_global_option`],
+///   [`Self::set_typed_global_window_option`], [`Self::set_option`],
+///   [`Self::set_global_option`], [`Self::set_global_window_option`],
+///   [`Self::unset_option`], [`Self::array_option`],
+///   [`Self::set_array_option`], [`Self::append_array_option`],
+///   [`Self::unset_array_option`], [`Self::hook`], [`Self::hooks`],
+///   [`Self::set_hook`], [`Self::set_hooks`], [`Self::unset_hook`],
+///   [`Self::buffer`], [`Self::set_buffer`], [`Self::buffer_names`],
+///   [`Self::delete_buffer`], [`Self::load_buffer`], [`Self::save_buffer`],
+///   [`Self::bind_key`], [`Self::unbind_key`], [`Self::key_bindings`],
+///   [`Self::typed_key_bindings`], [`Self::environment`],
+///   [`Self::environment_all`], [`Self::set_environment`],
+///   [`Self::hide_environment`], [`Self::unset_environment`],
+///   [`Self::format`], [`Self::source_file`], [`Self::validate_layouts`],
+///   [`Self::run_shell`], [`Self::spawn_shell`], [`Self::lock_channel`],
+///   [`Self::unlock_channel`], [`Self::with_channel_lock`],
+///   [`Self::try_with_channel_lock`], [`Self::signal_channel`],
 ///   [`Self::wait_for_channel`], [`Self::prompt_history`],
-///   [`Self::access_rules`], [`Self::display_popup`], [`Self::display_menu`],
-///   [`Self::command_prompt`]
+///   [`Self::clear_prompt_history`], [`Self::access_rules`],
+///   [`Self::grant_access`], [`Self::revoke_access`],
+///   [`Self::display_popup`], [`Self::display_menu`],
+///   [`Self::command_prompt`], [`Self::choose`], [`Self::find_window`],
+///   [`Self::display_panes`]
 ///
 /// # Examples
 ///

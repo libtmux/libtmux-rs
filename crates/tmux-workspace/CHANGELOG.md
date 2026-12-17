@@ -16,6 +16,11 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `README.md` documents the `0.x.0` minor / `0.x.N` patch versioning policy,
+  and `examples/build.rs` uses `TmuxText::display_lossy()`. (#456)
+
 ## 0.4.6 - 2026-12-16
 
 No entries for `tmux-workspace`.
