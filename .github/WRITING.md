@@ -239,8 +239,8 @@ to hunt through.
 Follow the CommonMark, 80-column repository wrapping, reference-link, and
 paste-and-run `console` fence rules in
 [`libtmux/.github` `WRITING.md`][org-writing] (no `> [!NOTE]` or `> [!WARNING]`
-alerts in tracked `.md` files, and no hard-wrapping in issue or pull request
-bodies).
+alerts in tracked `.md` files, and no hard-wrapping in release notes, issue,
+pull request, or comment bodies).
 
 - Doctests and executed examples are exempt from single-command fence
   splitting because the test suite runs them.
