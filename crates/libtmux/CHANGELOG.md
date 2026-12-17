@@ -16,6 +16,14 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Changed
+
+- `blocking::Server` `# What is on here` rustdoc expands discovery, creation,
+  buffer, channel, interactive, and `run_plan` links, while
+  `docs/migration.md`, `docs/pane-output.md`, `docs/tokio.md`,
+  `docs/tokio-migration.md`, and `examples/{matrix,stream_output*}.rs` align
+  mode counts, migration links, and `Server::try_with_temporary`. (#456)
+
 ## 0.4.6 - 2026-12-16
 
 ### Changed

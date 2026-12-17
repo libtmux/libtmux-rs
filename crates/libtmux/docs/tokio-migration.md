@@ -276,6 +276,9 @@ notifications so an unread stream cannot block executor shutdown.
 
 `PaneOutput` keeps its infallible byte-stream contract. Its `None` combines
 normal completion and failure; call `shutdown` to observe a connection error.
+(Later releases changed `PaneOutput` to implement
+`Stream<Item = Result<Vec<u8>, Error>>`, surfacing stream failures inline before
+`None`.)
 
 ### Scoped errors
 

@@ -376,8 +376,9 @@ Lets an MCP client read the sessions a workspace built, as
 
 ## Support and status
 
-- **Versions.** Releases before `1.0.0` may change commands and flags.
-  The [changelog][changelog] lists each change.
+- **Versions.** Before `1.0.0`, breaking changes land only on minor
+  releases (`0.x.0`); patch releases (`0.x.N`) stay backwards-compatible within
+  the same minor series. The [changelog][changelog] lists each change.
 - **tmux 3.3a or newer**, on `PATH`, and **Rust 1.85** to build.
 - **Linux, including WSL.** macOS is best-effort.
 - **Prebuilt binaries** for Linux and macOS come with a release when it

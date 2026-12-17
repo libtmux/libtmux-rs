@@ -1012,6 +1012,7 @@ $ claude mcp add tmux \
 | [`findings.md`][findings] | Every tmux defect and platform surprise the crate works around, each with the tmux releases it holds for and what the crate does |
 | [`contracts.md`][contracts] | What the crate promises: the version check, deadlines, errors, and the test guard |
 | [`migration.md`](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) | Moving from an earlier release |
+| [`tokio-migration.md`](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio-migration.md) | Moving between Tokio releases and pre-`0.3.0` alphas |
 | [`CHANGELOG.md`](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/CHANGELOG.md) | What each release of `libtmux` changed; the [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates |
 | [`examples/`][libtmux-examples] | Programs that run and clean up after themselves |
 

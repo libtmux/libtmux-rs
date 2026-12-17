@@ -1,6 +1,6 @@
 //! One workload, every execution mode, side by side.
 //!
-//! The same plan runs up to five ways. What changes is the price and what the run
+//! The same plan runs up to four ways. What changes is the price and what the run
 //! can prove; what does not change is the tmux state it leaves or the query
 //! that reads it back. Run it with:
 //!
