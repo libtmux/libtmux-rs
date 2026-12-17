@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.6 - 2026-12-16
+
 ### Changed
 
 - `blocking::Server` rustdoc, `docs/tokio-migration.md`, and

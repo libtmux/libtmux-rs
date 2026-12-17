@@ -26,6 +26,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.6 - 2026-12-16
+
+Patch release across all five crates expanding `blocking::Server` `# What is
+on here`, adding `From 0.3.x to 0.4.0` to `tokio-migration.md`, and updating
+`api_input`, `api_capture`, and `matrix` examples to use `wait_until` and `?`.
+
 ### Changed
 
 - `crates/libtmux/docs/tokio-migration.md`, `blocking::Server` rustdoc,
