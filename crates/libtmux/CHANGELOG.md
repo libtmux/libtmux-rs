@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.7 - 2026-12-16
+
 ### Changed
 
 - `blocking::Server` `# What is on here` rustdoc expands discovery, creation,

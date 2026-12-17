@@ -26,6 +26,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.7 - 2026-12-16
+
+Patch release across all five crates updating `docs/migration.md`,
+`docs/tokio-migration.md`, `crates/tmux-workspace/README.md`, `matrix` and
+`stream_output` examples, and `blocking::Server` `# What is on here` links.
+
 ### Changed
 
 - `crates/libtmux/docs/{migration,pane-output,tokio,tokio-migration}.md`,

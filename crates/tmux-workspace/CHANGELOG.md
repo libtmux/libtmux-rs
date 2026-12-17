@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.7 - 2026-12-16
+
 ### Changed
 
 - `README.md` documents the `0.x.0` minor / `0.x.N` patch versioning policy,
