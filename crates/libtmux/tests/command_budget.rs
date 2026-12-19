@@ -345,15 +345,17 @@ async fn reading_a_listed_pane_field_costs_no_command() {
     for scrolled in [None, Some(5)] {
         if let Some(lines) = scrolled {
             pane.copy_mode().await.expect("copy mode");
-            pane.cmd(
-                Command::new("send-keys")
-                    .arg("-X")
-                    .arg("-N")
-                    .arg(lines.to_string())
-                    .arg("scroll-up"),
-            )
-            .await
-            .expect("scroll");
+            let scroll = pane
+                .cmd(
+                    Command::new("send-keys")
+                        .arg("-X")
+                        .arg("-N")
+                        .arg(lines.to_string())
+                        .arg("scroll-up"),
+                )
+                .await
+                .expect("scroll");
+            assert!(scroll.success(), "{scroll:?}");
         }
         pane.refresh().await.expect("listing");
 

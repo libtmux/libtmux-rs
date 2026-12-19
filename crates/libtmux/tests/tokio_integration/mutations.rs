@@ -119,7 +119,7 @@ async fn real_tmux_compat_layout_preflight_cold_and_empty_daemons() {
         .unwrap();
     assert!(!directory.path().join("s").exists());
     cold.shutdown().await.unwrap();
-    guard
+    let configured = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("set-option")
@@ -129,6 +129,7 @@ async fn real_tmux_compat_layout_preflight_cold_and_empty_daemons() {
         )
         .await
         .unwrap();
+    assert!(configured.success(), "{configured:?}");
     session.kill().await.unwrap();
     guard
         .server()
@@ -540,7 +541,7 @@ async fn unlink_removes_one_link_while_kill_removes_the_window() {
         .await
         .expect("window is created");
 
-    server
+    let linked = server
         .cmd(
             libtmux::tokio::Command::new("link-window")
                 .arg("-s")
@@ -550,6 +551,7 @@ async fn unlink_removes_one_link_while_kill_removes_the_window() {
         )
         .await
         .expect("link succeeds");
+    assert!(linked.success(), "{linked:?}");
 
     let links: Vec<_> = server
         .window_links()
@@ -1354,7 +1356,7 @@ async fn a_name_with_ambiguous_separators_is_rejected_before_creation() {
 
     // tmux splits a:b into session prefix a and window prefix b. An implicit
     // window named bash would match, so choose a nonmatching window name.
-    server
+    let created = server
         .cmd(
             libtmux::tokio::Command::new("new-session")
                 .arg("-d")
@@ -1365,6 +1367,7 @@ async fn a_name_with_ambiguous_separators_is_rejected_before_creation() {
         )
         .await
         .expect("tmux accepts the name");
+    assert!(created.success(), "{created:?}");
 
     let found = server
         .cmd(
@@ -2044,7 +2047,7 @@ async fn renumber_after_dropping(
         .kill()
         .await
         .expect("the window is killed");
-    server
+    let renumbered = server
         .cmd(
             libtmux::tokio::Command::new("move-window")
                 .arg("-r")
@@ -2053,6 +2056,7 @@ async fn renumber_after_dropping(
         )
         .await
         .expect("the session is renumbered");
+    assert!(renumbered.success(), "{renumbered:?}");
 }
 
 /// The window sitting at an index, if anything is.
@@ -2225,7 +2229,7 @@ async fn a_rendered_window_target_survives_a_renumber() {
     // whether a rendering resolves would pass whenever the window under test
     // is also the current one, which a fixture that just built it guarantees.
     // `select-window` has no such permission and refuses.
-    server
+    let moved_away = server
         .cmd(
             libtmux::tokio::Command::new("select-window")
                 .arg("-t")
@@ -2233,6 +2237,7 @@ async fn a_rendered_window_target_survives_a_renumber() {
         )
         .await
         .expect("the command runs");
+    assert!(moved_away.success(), "{moved_away:?}");
 
     let selected = server
         .cmd(

@@ -139,6 +139,12 @@ impl ControlSender {
 
     /// Subscribe to a format for one target class on this connection.
     ///
+    /// tmux sends the initial value and then reports changes. Reading the
+    /// next event blocks while the connection is quiet. Event `name` and
+    /// `value` fields are [`crate::TmuxText`] values without `Display`: print
+    /// with `.display_lossy()`, compare UTF-8 literals with `== "..."`, or
+    /// read raw bytes with `.as_bytes()`.
+    ///
     /// # Errors
     ///
     /// Rejects invalid names, closed connections and tmux refusals.

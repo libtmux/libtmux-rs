@@ -4,10 +4,12 @@ use std::os::unix::fs::symlink;
 
 use libtmux::{Command, Error, ErrorKind};
 
-const CLIENT: &str = r#"#!/bin/sh
+pub(super) const CLIENT: &str = r#"#!/bin/sh
 set -eu
 case "$*" in
-  *list-sessions*) rows=$0.sessions ;;
+  *list-sessions*)
+    rows=$0.sessions
+    if test -f "$0.reads"; then echo read >> "$0.reads"; fi ;;
   *list-windows*) rows=$0.windows ;;
   *list-panes*) rows=$0.panes ;;
   *) rows= ;;

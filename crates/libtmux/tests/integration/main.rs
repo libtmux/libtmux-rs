@@ -41,6 +41,8 @@ mod plan_mark;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod ranged_capture;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod refresh;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod session_options;
 #[cfg(any(feature = "blocking", feature = "tokio"))]
 mod temporary_server;

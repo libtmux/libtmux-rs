@@ -31,7 +31,9 @@ Drive tmux synchronously against an explicit Unix socket.
 `libtmux::blocking` is the default client of `libtmux`, and `libtmux::Server`
 is the same type as `libtmux::blocking::Server`. The default `query` feature
 lets you [filter panes and session trees](#filter-panes-and-session-trees) with
-typed fields.
+typed fields. It is subprocess-based and does not panic inside a Tokio runtime,
+but calling it directly from an `async fn` blocks a runtime worker thread; use
+`spawn_blocking` or `libtmux::tokio` there.
 
 > Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
 > patch releases (`0.x.N`) stay backwards-compatible within the same minor
@@ -118,7 +120,10 @@ Run it directly:
 $ cargo run
 ```
 
-It prints `created and cleaned one session`. The scope kills its session and
+It prints `created and cleaned one session`. `session.name()` returns a
+byte-preserving [`TmuxText`] value: compare UTF-8 literals with `== "readme"`,
+print it with `.display_lossy()`, or read exact bytes with `.as_bytes()`.
+The scope kills its session and
 private daemon even if reading the panes fails. When attaching to a shared
 server where the session may already exist or creation receipts need manual
 recovery, use [`Server::find_or_create_session`] (shown in
@@ -309,6 +314,21 @@ call it again to check completion. The first cleanup failure is retained in a
 bounded [`OperationError::Shutdown`] summary, including after the original
 request has returned. New ordinary requests wrap [`OperationError::Closed`].
 
+## Watch a tmux value
+
+Enable `control-mode` and check
+`server.daemon_version()?.has_behavior(&since::CONTROL_ACQUISITION)`
+before attaching. Import `since` from `libtmux::blocking`. Call
+`ControlMode::attach(server, session.id())?.split()` for a sender and a
+reader, then subscribe with
+`sender.subscribe("windows", &Subscription::Session, "#{session_windows}")`.
+The first `SubscriptionChanged` event reports the current count.
+Later events report changes. Both `name` and `value` are byte-preserving
+[`TmuxText`] values without `Display`: print them with `value.display_lossy()`,
+compare literals with `value == "1"`, or read raw bytes with
+`value.as_bytes()`. Reading an event can block while the count stays the same.
+Call `events.shutdown()?` to close the connection and check cleanup.
+
 ## Watch pane bytes
 
 `Pane::stream_output` returns a blocking `control::PaneOutput` iterator.
@@ -465,3 +485,4 @@ dropping the guard forces cleanup without reporting its result.
 [`OperationError::CleanupPending`]: #confirm-ordinary-subprocess-cleanup
 [`OperationError::Closed`]: #confirm-ordinary-subprocess-cleanup
 [`OperationError::Shutdown`]: #confirm-ordinary-subprocess-cleanup
+[`TmuxText`]: https://docs.rs/libtmux/latest/libtmux/struct.TmuxText.html

@@ -968,6 +968,62 @@ fn a_dead_group_leader_does_not_hide_descendants_holding_its_pipes() {
     fixture.assert_stopped("descendant");
 }
 
+#[cfg(all(target_os = "linux", feature = "test-support"))]
+#[test]
+fn dropping_a_borrowed_server_reaps_clients_and_preserves_the_daemon()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::blocking::test::{TestServer, install_executable};
+    use std::collections::BTreeSet;
+
+    let owner = TestServer::new()?;
+    let keeper = owner.session("keeper")?;
+    let socket = owner.socket_path().to_owned();
+    let directory = socket.parent().ok_or("missing socket directory")?;
+    let entries = || {
+        std::fs::read_dir(directory)?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<std::io::Result<BTreeSet<_>>>()
+    };
+    let baseline = entries()?;
+    let recorder = fixture::Fixture::new();
+    let executable = recorder.path("tmux");
+    install_executable(
+        &executable,
+        r#"#!/bin/sh
+set -eu
+echo "$$" >> "$0.pids"
+exec "${LIBTMUX_TEST_TMUX:-tmux}" "$@"
+"#,
+    )?;
+    let borrowed = Server::builder()
+        .socket_path(&socket)
+        .tmux_executable(executable)
+        .build()?;
+    let clone = borrowed.clone();
+    let session = borrowed
+        .sessions()?
+        .into_iter()
+        .find(|session| session.key() == keeper.key())
+        .ok_or("borrowed client missed the keeper")?;
+    drop(borrowed);
+    assert!(clone.session_by_key(keeper.key())?.is_some());
+    drop(clone);
+    assert_eq!(session.refreshed()?.key(), keeper.key());
+    drop(session);
+
+    let pids = std::fs::read_to_string(recorder.path("tmux.pids"))?;
+    assert!(!pids.is_empty(), "the wrapper must observe a client");
+    for pid in pids.lines() {
+        fixture::assert_pid_reaped(pid.parse()?);
+    }
+    assert_eq!(entries()?, baseline);
+    assert_eq!(keeper.refreshed()?.key(), keeper.key());
+    assert!(socket.try_exists()?);
+    owner.shutdown()?;
+    assert!(!socket.try_exists()?);
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn successful_completion_stops_descendants_before_reaping_the_leader() {

@@ -214,6 +214,64 @@ macro_rules! copy_routed_option {
     }}
 }
 
+macro_rules! session_overrides {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::options::names::{HISTORY_LIMIT, MOUSE};
+        use libtmux::options::OptionValueRefusal;
+        use libtmux::Error;
+
+        let fixture = libtmux::$client::test::TestServer::new()$(.$wait)??;
+        let session = fixture.session("overrides")$(.$wait)??;
+        fixture.server().set_typed_global_option(MOUSE, true)$(.$wait)??;
+
+        let inherited = Some(ResolvedOption::Inherited(true.into()));
+        let local = Some(ResolvedOption::Local(false.into()));
+        assert_eq!(session.typed_option(MOUSE)$(.$wait)??, None);
+        assert_eq!(session.effective_option(MOUSE)$(.$wait)??, inherited);
+        session.set_typed_option(MOUSE, false)$(.$wait)??;
+        assert_eq!(session.typed_option(MOUSE)$(.$wait)??, Some(false.into()));
+        assert_eq!(session.effective_option(MOUSE)$(.$wait)??, local);
+        session.unset_option(MOUSE)$(.$wait)??;
+        assert_eq!(session.typed_option(MOUSE)$(.$wait)??, None);
+        assert_eq!(session.effective_option(MOUSE)$(.$wait)??, inherited);
+
+        // A refused change must preserve the local override, even when it is false.
+        session.set_typed_option(MOUSE, false)$(.$wait)??;
+        assert!(matches!(
+            session.set_typed_option(MOUSE, 1)$(.$wait)?,
+            Err(Error::OptionValueRefused {
+                option: MOUSE,
+                reason: OptionValueRefusal::WrongKind { .. },
+            })
+        ));
+        assert_eq!(session.effective_option(MOUSE)$(.$wait)??, local);
+
+        session.set_typed_option(HISTORY_LIMIT, 5000)$(.$wait)??;
+        assert!(matches!(
+            session.set_typed_option(HISTORY_LIMIT, -1)$(.$wait)?,
+            Err(Error::OptionValueRefused {
+                option: HISTORY_LIMIT,
+                reason: OptionValueRefusal::OutOfRange { .. },
+            })
+        ));
+        assert_eq!(session.typed_option(HISTORY_LIMIT)$(.$wait)??, Some(5000.into()));
+        fixture.shutdown()$(.$wait)??;
+        Ok(())
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_preserves_session_overrides() -> Result<(), Box<dyn std::error::Error>> {
+    session_overrides!(blocking)
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_preserves_session_overrides() -> Result<(), Box<dyn std::error::Error>> {
+    session_overrides!(tokio.await)
+}
+
 macro_rules! palette_restore {
     ($client:ident $(.$wait:ident)?) => {{
         let fixture = libtmux::$client::test::TestServer::new()$(.$wait)?.unwrap();

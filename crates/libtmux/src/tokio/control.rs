@@ -719,7 +719,10 @@ impl ControlSender {
     ///
     /// tmux answers with [`Event::SubscriptionChanged`] carrying the name given
     /// here, so one connection can hold several subscriptions and tell them
-    /// apart. Reporting is coalesced to at most once a second, so this says
+    /// apart. Event `name` and `value` fields are [`crate::TmuxText`] values
+    /// without `Display`: print with `.display_lossy()`, compare UTF-8
+    /// literals with `== "..."`, or read raw bytes with `.as_bytes()`.
+    /// Reporting is coalesced to at most once a second, so this says
     /// what a value became and not every step it took getting there.
     ///
     /// A name already in use is replaced rather than added to.

@@ -160,11 +160,12 @@ async fn real_tmux_compat_error_absent_server_wording_is_recognized() {
     let mut guard = TestServer::builder().start().await.expect("tmux starts");
     guard.session("compat-gone").await.expect("session");
 
-    guard
+    let killed = guard
         .server()
         .cmd(Command::new("kill-server"))
         .await
         .expect("the server is killed");
+    assert!(killed.success(), "{killed:?}");
 
     // tmux stops answering on the socket before the kernel has a status
     // for the process behind it, so this waits for the daemon rather than

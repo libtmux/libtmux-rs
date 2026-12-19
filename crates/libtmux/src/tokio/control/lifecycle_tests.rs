@@ -1032,12 +1032,13 @@ async fn real_tmux_control_acquisition_fires_no_user_hook() {
 
     // Control: the hook is live, so an empty value below means acquisition
     // did not fire it rather than that the hook never worked.
-    server
+    let display = server
         .cmd(Command::new("display-message").arg("-p").arg("x"))
         .await
         .expect("display-message runs");
+    assert!(display.success(), "{display:?}");
     assert_eq!(read().await, "fired");
-    server
+    let reset = server
         .cmd(
             Command::new("set-option")
                 .arg("-g")
@@ -1046,6 +1047,7 @@ async fn real_tmux_control_acquisition_fires_no_user_hook() {
         )
         .await
         .expect("marker resets");
+    assert!(reset.success(), "{reset:?}");
 
     let control = ControlMode::attach(server, session.id())
         .await

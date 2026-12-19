@@ -100,10 +100,11 @@ async fn a_pane_killed_mid_wait_ends_as_pane_closed_with_its_output() {
         tokio::time::sleep(Duration::from_millis(900)).await;
         type_line(server, &pane, "echo output-before-death").await;
         tokio::time::sleep(Duration::from_millis(900)).await;
-        server
+        let outcome = server
             .cmd(Command::new("kill-pane").arg("-t").arg(pane.clone()))
             .await
             .expect("pane is killed");
+        assert!(outcome.success(), "{outcome:?}");
     });
     assert_eq!(view["outcome"], "pane_closed", "{view}");
     assert!(
@@ -156,10 +157,11 @@ async fn a_dropped_stream_on_a_live_pane_is_stream_lost() {
             .await
             .expect("clients list");
         for client in listed.stdout_lossy().lines() {
-            server
+            let outcome = server
                 .cmd(Command::new("detach-client").arg("-t").arg(client))
                 .await
                 .expect("client detaches");
+            assert!(outcome.success(), "{outcome:?}");
         }
     });
     assert_eq!(view["outcome"], "stream_lost", "{view}");

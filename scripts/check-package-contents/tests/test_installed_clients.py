@@ -134,6 +134,104 @@ def test_clipboard_readers_use_the_printed_features_and_complete_source() -> Non
     assert all(not reader.default_features for reader in readers)
 
 
+def test_tokio_walkthroughs_keep_the_printed_source_and_feature_boundaries() -> None:
+    page = (clients.ROOT / "crates/libtmux/docs/tokio.md").read_text()
+    examples = clients.tokio_walkthroughs(page)
+    assert set(examples[""]) == {"hierarchy", "channel", "waiting", "errors", "cancel", "command"}
+    assert set(examples["query"]) == {"query", "relations"}
+    assert set(examples["control-mode"]) == {"watch", "routed"}
+    for programs in examples.values():
+        for source in programs.values():
+            assert source in page
+    original = examples[""]["hierarchy"]
+    broken = original.replace('#[tokio::main(flavor = "current_thread")]', "#[tokio::main]")
+    broken = broken.replace("use libtmux::tokio", "use libtmux_core")
+    assert clients.tokio_walkthroughs(page.replace(original, broken))[""]["hierarchy"] == broken
+
+
+@pytest.mark.parametrize("damage", ["missing", "extra", "duplicate", "empty", "unclosed"])
+def test_tokio_walkthrough_refuses_a_broken_guide(damage: str) -> None:
+    page = (clients.ROOT / "crates/libtmux/docs/tokio.md").read_text()
+    [original] = re.findall(
+        r"^```rust\nuse libtmux::tokio::\{ChannelWait,.*?^```$", page, re.MULTILINE | re.DOTALL
+    )
+    replacement = {
+        "missing": "",
+        "extra": original + "\n```rust\nfn main() {}\n```",
+        "duplicate": original + "\n" + original,
+        "empty": "```rust\n\n```",
+        "unclosed": original[:-3],
+    }
+    with pytest.raises(ValueError, match=r"tokio\.md"):
+        clients.tokio_walkthroughs(page.replace(original, replacement[damage]))
+
+
+def test_walkthroughs_require_the_resolved_single_thread_runtime() -> None:
+    rows = ["libtmux v0.4.7 (/staged)\ttokio", "tokio v1.40.0\tmacros,rt,time"]
+    clients.check_tokio_runtime(rows)
+    for broken in [rows[:1], [*rows, rows[1] + ",rt-multi-thread (*)"]]:
+        with pytest.raises(ValueError, match="Tokio"):
+            clients.check_tokio_runtime(broken)
+
+
+def test_walkthrough_projects_isolate_features_and_reject_extra_dependencies(
+    tmp_path: Path,
+) -> None:
+    staged = {name: clients.ROOT / "crates" / name for name in clients.LIBRARIES}
+    manifest, _ = clients.clipboard_program(staged["libtmux"], "first-service", "docs/tokio.md")
+    assert set(tomllib.loads(manifest)["dependencies"]["tokio"]["features"]) == {
+        "macros",
+        "rt",
+        "time",
+    }
+    base = tmp_path / "service"
+    base.mkdir()
+    checked = {}
+
+    class ReaderCargo(clients.Cargo):
+        def run(self, cwd: Path, *arguments: str) -> bytes:
+            contents = (cwd / "Cargo.toml").read_text()
+            assert contents.startswith(manifest)
+            selected = tomllib.loads(contents).get("features", {}).get("default", [])
+            feature = selected[0].removeprefix("libtmux/") if selected else ""
+            assert cwd == (base.with_name(f"service-{feature}") if feature else base)
+            if arguments == ("generate-lockfile", "--offline"):
+                (cwd / "Cargo.lock").touch()
+                return b""
+            assert "--locked" in arguments and (cwd / "Cargo.lock").exists()
+            if arguments[0] == "check":
+                assert "--examples" in arguments
+                checked[feature] = {path.stem for path in (cwd / "examples").glob("*.rs")}
+                return b""
+            assert arguments[0] == "tree"
+            if "{f}" in arguments[-1]:
+                return f"libtmux-core v1\tdefault\nlibtmux v1\ttokio,{feature}\ntokio v1\trt\n".encode()
+            return f"libtmux-core v1 ({staged['libtmux-core']})\ntokio v1\n".encode()
+
+    cargo = ReaderCargo(tmp_path)
+    (base / "Cargo.toml").write_text(manifest)
+    assert len(clients.check_tokio_walkthroughs(cargo, base, staged)) == 10
+    assert checked == {
+        feature: set(group)
+        for feature, group in clients.tokio_walkthroughs(
+            (staged["libtmux"] / "docs/tokio.md").read_text()
+        ).items()
+    }
+    (base / "Cargo.toml").write_text(manifest + '\n[dev-dependencies]\nlibtmux-core = "1"\n')
+    with pytest.raises(ValueError, match="only libtmux and tokio"):
+        clients.check_tokio_walkthroughs(cargo, base, staged)
+
+
+def test_blocking_reference_examples_use_only_the_facade() -> None:
+    crate = clients.ROOT / "crates/libtmux"
+    programs = clients.blocking_reference_examples(crate)
+    assert set(programs) == {"close_ordinary", "ControlSender", "ControlError"}
+    for name, source in programs.items():
+        assert "use libtmux::" in source
+        assert "libtmux_core::" not in source
+        assert name in source
+
+
 def test_clipboard_reader_rejects_hidden_lines(tmp_path: Path) -> None:
     (tmp_path / "README.md").write_text(
         "<!-- mixed-example -->\n\n"

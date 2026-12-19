@@ -37,10 +37,11 @@ async fn a_pane_killed_mid_wait_is_dead() {
         },
         async {
             tokio::time::sleep(Duration::from_millis(500)).await;
-            server
+            let killed = server
                 .cmd(Command::new("kill-pane").arg("-t").arg(id.clone()))
                 .await
                 .expect("pane is killed");
+            assert!(killed.success(), "{killed:?}");
         }
     );
     assert_eq!(seen.expect("a killed pane is an answer"), PaneWait::Dead);

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use libtmux::{CaptureOptions, NewSession, PaneWait, TmuxText};
+use libtmux::{CaptureOptions, Command, NewSession, PaneWait, TmuxText};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -89,7 +89,10 @@ macro_rules! check_unique_panes {
 
         let all = server.panes()$(.$wait)??;
         let unique = server.unique_panes()$(.$wait)??;
-        assert_eq!(all.len(), unique.len() + 1);
+        assert_eq!(server.windows()$(.$wait)??.len(), 3);
+        assert_eq!(server.window_links()$(.$wait)??.len(), 4);
+        assert_eq!(all.len(), 4);
+        assert_eq!(unique.len(), 3);
 
         let mut expected_order = Vec::new();
         let mut seen = HashSet::new();
@@ -100,6 +103,26 @@ macro_rules! check_unique_panes {
         }
         let unique_keys: Vec<_> = unique.iter().map(|pane| pane.key().clone()).collect();
         assert_eq!(unique_keys, expected_order);
+
+        // Count writes on the shared pane without sending input to a shell.
+        let shared_pane = shared.active_pane()$(.$wait)??.ok_or("missing shared pane")?;
+        for (rows, marker, expected) in [
+            (&all, "@per_link", b"xx\n".as_slice()),
+            (&unique, "@per_pane", b"x\n".as_slice()),
+        ] {
+            for pane in rows {
+                pane.append_option(marker, "x")$(.$wait)??;
+            }
+            let reply = server.cmd(
+                Command::new("show-options")
+                    .arg("-pv")
+                    .arg("-t")
+                    .arg(shared_pane.id().to_string())
+                    .arg(marker),
+            )$(.$wait)??;
+            assert!(reply.success(), "{reply:?}");
+            assert_eq!(reply.stdout(), expected, "{marker}");
+        }
 
         shared.link_to(&right, Some(9))$(.$wait)??;
         let session_all = right.panes()$(.$wait)??;

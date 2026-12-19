@@ -16,6 +16,18 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Fixed
+
+- `Session::refresh` requests only the matching session ID, so unrelated rows
+  no longer consume the client's output budget. (#460)
+
+### Changed
+
+- `README.md`, `docs/blocking.md`, `docs/tokio.md`, `docs/contracts.md`, and
+  `ControlSender::subscribe` document minimal Tokio runtime features, binary
+  `session_palette` execution, optional features, async-context blocking
+  behavior, timeout replay semantics, and `TmuxText` conversions. (#460)
+
 ## 0.4.7 - 2026-12-16
 
 ### Changed

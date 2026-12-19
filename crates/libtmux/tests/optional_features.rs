@@ -230,10 +230,11 @@ async fn real_tmux_compat_optional_scanner_split_percent_refuses_before_a_prior_
             .expect("option read")
             .success();
         observed.push((name, earlier_effect, result));
-        server
+        let reset = server
             .cmd(Command::new("set-option").arg("-gu").arg("@must-not-run"))
             .await
             .expect("witness reset");
+        assert!(reset.success(), "{reset:?}");
     }
     pane.split(
         libtmux::tokio::SplitOptions::new(libtmux::tokio::SplitDirection::Right)
@@ -273,10 +274,11 @@ async fn chain_marker(
         .await
         .expect("option read")
         .success();
-    server
+    let reset = server
         .cmd(Command::new("set-option").arg("-gu").arg("@must-not-run"))
         .await
         .expect("witness reset");
+    assert!(reset.success(), "{reset:?}");
     (ran, result)
 }
 
@@ -703,7 +705,7 @@ async fn real_tmux_compat_optional_exact_3_7_break_pane_refuses_all_literal_form
     let server = guard.server();
     let session = guard.session("keeper").await.expect("session");
     let pane = session.panes().await.expect("panes").remove(0);
-    server
+    let split = server
         .cmd(
             Command::new("split-window")
                 .arg("-d")
@@ -713,6 +715,7 @@ async fn real_tmux_compat_optional_exact_3_7_break_pane_refuses_all_literal_form
         )
         .await
         .expect("second pane");
+    assert!(split.success(), "{split:?}");
     for name in ["break-pane", "breakp", "br", "break-"] {
         let result = server
             .cmd(
@@ -822,7 +825,7 @@ async fn real_tmux_compat_optional_control_uses_daemon_defects_with_a_newer_clie
         .expect("3.7 starts");
     let session = guard.session("mixed-control").await.expect("session");
     let pane = session.panes().await.expect("panes").remove(0);
-    guard
+    let split = guard
         .server()
         .cmd(
             Command::new("split-window")
@@ -833,6 +836,7 @@ async fn real_tmux_compat_optional_control_uses_daemon_defects_with_a_newer_clie
         )
         .await
         .expect("second pane");
+    assert!(split.success(), "{split:?}");
     let client = libtmux::tokio::Server::builder()
         .socket_path(guard.socket_path())
         .tmux_executable(client_binary)

@@ -871,11 +871,12 @@ mod tests {
             .wait_for_channel("retry-send-held", Duration::from_secs(2))
             .await
             .expect("the hook channel is readable");
-        guard
+        let outcome = guard
             .server()
             .cmd(Command::new("wait-for").arg("-S").arg("retry-send-release"))
             .await
             .expect("the hook is released");
+        assert!(outcome.success(), "{outcome:?}");
         drop(tools);
         bounded.shutdown().await.expect("the bounded handle stops");
         guard.shutdown().await.expect("tmux fixture shuts down");

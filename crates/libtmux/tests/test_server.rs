@@ -2019,7 +2019,7 @@ async fn a_fixture_pane_runs_a_fixed_shell_rather_than_the_callers() {
     let guard = TestServer::new().await.expect("real tmux starts");
     let server = guard.server();
 
-    server
+    let created = server
         .cmd(
             Command::new("new-session")
                 .arg("-d")
@@ -2028,6 +2028,7 @@ async fn a_fixture_pane_runs_a_fixed_shell_rather_than_the_callers() {
         )
         .await
         .expect("session is created");
+    assert!(created.success(), "{created:?}");
 
     for option in ["default-shell", "default-command"] {
         let value = server

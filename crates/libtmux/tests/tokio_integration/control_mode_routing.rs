@@ -345,7 +345,7 @@ async fn the_handle_selects_one_route_for_each_command_or_chain() {
         .await
         .expect("the routed handle finds it")
         .expect("it is still there");
-    routed
+    let killed = routed
         .cmd(
             Command::new("kill-window")
                 .arg("-t")
@@ -353,6 +353,7 @@ async fn the_handle_selects_one_route_for_each_command_or_chain() {
         )
         .await
         .expect("the window is killed over the connection");
+    assert!(killed.success(), "{killed:?}");
 
     let gone = routed_pane
         .capture()
@@ -527,12 +528,13 @@ async fn routed_views_share_ordinary_admission_and_borrow_the_control_connection
     let borrowed = sender.send(projection()).await.unwrap();
     // Release the fixture even if shutdown left the old ordinary wait parked.
     if completion.is_err() {
-        fixture
+        let released = fixture
             .server()
             .cmd(Command::new("wait-for").arg("-S").arg("routed-close"))
             .await
             .unwrap();
-        pending.await.unwrap().unwrap();
+        assert!(released.success(), "{released:?}");
+        assert!(pending.await.unwrap().unwrap().success());
     }
     events.shutdown().await.unwrap();
     source.shutdown().await.unwrap();

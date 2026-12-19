@@ -2220,14 +2220,16 @@ async fn a_scoped_raw_command_targets_its_own_object() {
         .expect("active pane")
         .expect("a window has a pane");
 
-    pane.cmd(
-        Command::new("send-keys")
-            .arg("--")
-            .arg("echo scoped")
-            .arg("Enter"),
-    )
-    .await
-    .expect("keys are sent");
+    let sent = pane
+        .cmd(
+            Command::new("send-keys")
+                .arg("--")
+                .arg("echo scoped")
+                .arg("Enter"),
+        )
+        .await
+        .expect("keys are sent");
+    assert!(sent.success(), "{sent:?}");
 
     let seen = retry_until(Duration::from_secs(5), async || {
         pane.capture().await.is_ok_and(|lines| {
@@ -2733,7 +2735,7 @@ async fn waiting_ends_when_the_pane_dies_rather_than_at_the_deadline() {
 
     // `remain-on-exit` keeps the pane after its command ends, so the wait has
     // a dead pane to observe rather than a missing one.
-    server
+    let configured = server
         .cmd(
             Command::new("set-option")
                 .arg("-g")
@@ -2742,6 +2744,7 @@ async fn waiting_ends_when_the_pane_dies_rather_than_at_the_deadline() {
         )
         .await
         .expect("panes remain after exit");
+    assert!(configured.success(), "{configured:?}");
     let window = session
         .new_window(NewWindowOptions::new("shortlived").command("true"))
         .await
@@ -2821,7 +2824,7 @@ async fn a_predicate_wait_ends_when_the_pane_dies() {
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let server = guard.server();
     let session = guard.session("dying").await.expect("session");
-    server
+    let configured = server
         .cmd(
             Command::new("set-option")
                 .arg("-g")
@@ -2830,6 +2833,7 @@ async fn a_predicate_wait_ends_when_the_pane_dies() {
         )
         .await
         .expect("panes remain after exit");
+    assert!(configured.success(), "{configured:?}");
     let window = session
         .new_window(NewWindowOptions::new("shortlived").command("true"))
         .await

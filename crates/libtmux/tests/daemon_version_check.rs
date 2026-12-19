@@ -1325,7 +1325,7 @@ async fn strict_version_check_does_not_reuse_creating_executable_permission() {
         .tmux_executable(executable)
         .build()
         .expect("client configured");
-    server
+    let warm = server
         .cmd(
             Command::new("display-message")
                 .arg("-p")
@@ -1334,6 +1334,7 @@ async fn strict_version_check_does_not_reuse_creating_executable_permission() {
         )
         .await
         .expect("supported client warms the version cache");
+    assert!(warm.success(), "{warm:?}");
     assert!(
         native(&current, guard.socket_path(), &[OsStr::new("kill-server")])
             .status

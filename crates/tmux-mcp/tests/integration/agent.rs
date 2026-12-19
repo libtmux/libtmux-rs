@@ -258,10 +258,11 @@ impl RawServerFiles {
     }
 
     async fn shutdown(&mut self, server: &Server) {
-        server
+        let outcome = server
             .cmd(Command::new("kill-server"))
             .await
             .expect("raw server stops");
+        assert!(outcome.success(), "{outcome:?}");
         self.running = false;
         self.cleanup().expect("raw fixture files are removed");
         assert!(!self.directory.exists(), "raw fixture directory is gone");
@@ -1820,11 +1821,12 @@ async fn real_tmux_compat_a_pane_query_survives_its_server_exiting() {
         "the fixture pane is listed while the server runs"
     );
 
-    guard
+    let outcome = guard
         .server()
         .cmd(Command::new("kill-server"))
         .await
         .expect("kill-server runs");
+    assert!(outcome.success(), "{outcome:?}");
     libtmux::tokio::test::retry_until(Duration::from_secs(5), async || {
         guard.server().panes().await.is_err()
     })
@@ -3445,7 +3447,7 @@ async fn search_panes_and_list_panes_deduplicate_linked_windows() {
         .new_session("inspect-secondary")
         .await
         .expect("secondary session creates");
-    guard
+    let outcome = guard
         .server()
         .cmd(
             Command::new("link-window")
@@ -3456,6 +3458,7 @@ async fn search_panes_and_list_panes_deduplicate_linked_windows() {
         )
         .await
         .expect("window links into second session");
+    assert!(outcome.success(), "{outcome:?}");
 
     tools
         .send_keys(args(serde_json::json!({
@@ -3498,7 +3501,7 @@ async fn search_panes_and_list_panes_deduplicate_linked_windows() {
     assert_eq!(found["matches"].as_array().unwrap().len(), 1, "{found}");
     assert_eq!(found["matches"][0]["pane"], pane, "{found}");
 
-    guard
+    let outcome = guard
         .server()
         .cmd(
             Command::new("link-window")
@@ -3509,6 +3512,7 @@ async fn search_panes_and_list_panes_deduplicate_linked_windows() {
         )
         .await
         .expect("window links a second time into the same session");
+    assert!(outcome.success(), "{outcome:?}");
 
     let session_found = json(
         tools

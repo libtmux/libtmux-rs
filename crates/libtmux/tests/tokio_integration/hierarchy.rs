@@ -1266,14 +1266,16 @@ async fn a_point_lookup_picks_the_link_the_window_is_current_through() {
     // Make it current in beta and not in alpha. tmux lists alpha's row first,
     // because it lists by session name, so "the first row" would be the
     // inactive link and would depend on what the sessions are called.
-    server
-        .cmd(Command::new("select-window").arg("-t").arg("alpha:1"))
-        .await
-        .expect("alpha selects its other window");
-    server
-        .cmd(Command::new("select-window").arg("-t").arg("beta:5"))
-        .await
-        .expect("beta selects the linked window");
+    run(
+        server,
+        Command::new("select-window").arg("-t").arg("alpha:1"),
+    )
+    .await;
+    run(
+        server,
+        Command::new("select-window").arg("-t").arg("beta:5"),
+    )
+    .await;
 
     let found = server
         .window_by_id(&target_id)
