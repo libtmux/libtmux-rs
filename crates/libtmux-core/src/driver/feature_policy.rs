@@ -12,20 +12,50 @@ use super::capabilities::{
 };
 
 /// A command refused locally for the version of the target daemon.
-#[derive(Clone, Debug, thiserror::Error)]
+#[derive(Clone, Debug)]
 #[doc(hidden)]
 pub enum RequirementError {
-    #[error(transparent)]
-    Version(#[from] crate::VersionError),
-    #[error("{capability} is defective on {found} (fixed in {fixed_in})")]
+    Version(crate::VersionError),
     Defective {
         capability: &'static str,
         found: TmuxVersion,
         broken_in: ReleaseVersion,
         fixed_in: ReleaseVersion,
     },
-    #[error("{0}")]
     Layout(&'static str),
+}
+
+impl From<crate::VersionError> for RequirementError {
+    fn from(error: crate::VersionError) -> Self {
+        Self::Version(error)
+    }
+}
+
+impl std::fmt::Display for RequirementError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Version(error) => std::fmt::Display::fmt(error, formatter),
+            Self::Defective {
+                capability,
+                found,
+                fixed_in,
+                ..
+            } => write!(
+                formatter,
+                "{capability} is defective on {found} (fixed in {fixed_in})"
+            ),
+            Self::Layout(reason) => formatter.write_str(reason),
+        }
+    }
+}
+
+impl std::error::Error for RequirementError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Version(error) => error.source(),
+            Self::Defective { .. } | Self::Layout(_) => None,
+        }
+    }
 }
 
 impl From<RequirementError> for Error {

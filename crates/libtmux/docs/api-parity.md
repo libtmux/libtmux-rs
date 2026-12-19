@@ -2,7 +2,7 @@
 
 Declared coverage status: **DECLARED-COMPLETE**.
 
-All-feature Tokio declarations covered: 688/688 (100%). Full declared coverage
+All-feature Tokio declarations covered: 692/692 (100%). Full declared coverage
 also requires every recorded feature profile and associated type to pass.
 Runtime behaviour equivalence is separate.
 
@@ -21,14 +21,14 @@ need individual positive mappings.
 
 | Inventory scope | Public records |
 | --- | ---: |
-| `libtmux-core` | 3190 |
+| `libtmux-core` | 3222 |
 | `libtmux` | 131 |
-| `libtmux::blocking` | 769 |
-| `libtmux::tokio` | 688 |
+| `libtmux::blocking` | 773 |
+| `libtmux::tokio` | 692 |
 
 | Raw driver comparison | Records |
 | --- | ---: |
-| declaration-difference | 13 |
+| declaration-difference | 17 |
 | matching | 399 |
 | missing-blocking | 2 |
 | missing-tokio | 83 |
@@ -43,7 +43,7 @@ and status in the JSON; no namespace is exempted.
 | matching | 399 | 145 |
 | native-addition | 83 | 34 |
 | runtime-async-only | 274 | 274 |
-| verified-adapter | 15 | 13 |
+| verified-adapter | 19 | 17 |
 
 ## Object and workflow methods
 
@@ -55,7 +55,7 @@ obligations.
 
 | Owner | Blocking calls | Tokio calls | Same names | Shared core calls |
 | --- | ---: | ---: | ---: | ---: |
-| `Server` | 138 | 126 | 126 | 0 |
+| `Server` | 142 | 130 | 130 | 0 |
 | `Session` | 54 | 54 | 54 | 0 |
 | `Window` | 60 | 60 | 60 | 0 |
 | `Pane` | 79 | 79 | 79 | 0 |
@@ -82,17 +82,32 @@ counts that surface once.
 | configuration-and-lifecycle | 30 | 2 | 0 | 27 | 0 |
 | control-and-streams | 288 | 4 | 0 | 43 | 0 |
 | objects-and-accessors | 3 | 0 | 0 | 0 | 0 |
-| output-and-errors | 500 | 17 | 0 | 3 | 0 |
+| output-and-errors | 509 | 17 | 0 | 3 | 0 |
 | plans | 483 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 1 | 0 | 10 | 0 |
-| shared-and-other-types | 1307 | 88 | 0 | 0 | 0 |
-| snapshots-and-identities | 180 | 10 | 0 | 0 | 0 |
+| shared-and-other-types | 1329 | 88 | 0 | 0 | 0 |
+| snapshots-and-identities | 181 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 
 ## Verified runtime adapters
 
+### `closure-server-scoped`
+
+The native closure completes synchronously; after replacing only async
+call/closure traits, all inputs, outputs, bounds and error types are identical.
+
+### `closure-server-try-scoped`
+
+The native closure completes synchronously; after replacing only async
+call/closure traits, all inputs, outputs, bounds and error types are identical.
+
 ### `closure-server-try-with-channel-lock`
+
+The native closure completes synchronously; after replacing only async
+call/closure traits, all inputs, outputs, bounds and error types are identical.
+
+### `closure-server-try-with-env`
 
 The native closure completes synchronously; after replacing only async
 call/closure traits, all inputs, outputs, bounds and error types are identical.
@@ -113,6 +128,11 @@ The Tokio callback returns a future. Both clients pass the same server handle
 type for their driver and preserve the operation result and lifecycle error.
 
 ### `closure-server-with-channel-lock`
+
+The native closure completes synchronously; after replacing only async
+call/closure traits, all inputs, outputs, bounds and error types are identical.
+
+### `closure-server-with-env`
 
 The native closure completes synchronously; after replacing only async
 call/closure traits, all inputs, outputs, bounds and error types are identical.
@@ -179,20 +199,20 @@ combination or runtime behaviour.
 
 | Profile | Tokio records | Blocking records | Uncovered | Associated type differences |
 | --- | ---: | ---: | ---: | ---: |
-| `all` | 688 | 769 | 0 | 0 |
-| `control-mode` | 573 | 654 | 0 | 0 |
-| `control-plan` | 595 | 676 | 0 | 0 |
-| `default` | 557 | 596 | 0 | 0 |
-| `derive` | 558 | 597 | 0 | 0 |
-| `full` | 633 | 714 | 0 | 0 |
-| `no-default` | 520 | 559 | 0 | 0 |
-| `plan` | 541 | 580 | 0 | 0 |
-| `query` | 557 | 596 | 0 | 0 |
-| `schema` | 520 | 559 | 0 | 0 |
-| `serde` | 520 | 559 | 0 | 0 |
-| `test-support` | 574 | 613 | 0 | 0 |
-| `tracing` | 520 | 559 | 0 | 0 |
-| `unstable-fuzzing` | 610 | 691 | 0 | 0 |
+| `all` | 692 | 773 | 0 | 0 |
+| `control-mode` | 577 | 658 | 0 | 0 |
+| `control-plan` | 599 | 680 | 0 | 0 |
+| `default` | 561 | 600 | 0 | 0 |
+| `derive` | 562 | 601 | 0 | 0 |
+| `full` | 637 | 718 | 0 | 0 |
+| `no-default` | 524 | 563 | 0 | 0 |
+| `plan` | 545 | 584 | 0 | 0 |
+| `query` | 561 | 600 | 0 | 0 |
+| `schema` | 524 | 563 | 0 | 0 |
+| `serde` | 524 | 563 | 0 | 0 |
+| `test-support` | 578 | 617 | 0 | 0 |
+| `tracing` | 524 | 563 | 0 | 0 |
+| `unstable-fuzzing` | 614 | 695 | 0 | 0 |
 
 ## Feature routing and proof limits
 
@@ -203,8 +223,8 @@ show whether a feature gates the same declarations in each client.
 | Feature | Enables |
 | --- | --- |
 | `default` | `blocking`, `query` |
-| `blocking` | `dep:getrandom`, `dep:rustix`, `dep:thiserror`, `rustix/event` |
-| `tokio` | `dep:futures-core`, `dep:getrandom`, `dep:rustix`, `dep:thiserror`, `dep:tokio` |
+| `blocking` | `dep:getrandom`, `dep:rustix`, `rustix/event` |
+| `tokio` | `dep:futures-core`, `dep:getrandom`, `dep:rustix`, `dep:tokio` |
 | `control-mode` | nothing |
 | `derive` | `libtmux-core/derive`, `query` |
 | `plan` | `libtmux-core/plan` |

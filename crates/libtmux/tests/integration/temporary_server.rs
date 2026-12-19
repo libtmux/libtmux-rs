@@ -713,3 +713,35 @@ async fn concurrent_workflows_preserve_borrowed_server_and_files()
     assert_stopped(borrowed_dir, &borrowed_pid)?;
     Ok(())
 }
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_server_scoped_and_with_env() -> Result<(), Box<dyn std::error::Error>> {
+    let guard = libtmux::blocking::Server::temporary()?;
+    let client = libtmux::blocking::Server::at(guard.server().socket_path())?;
+    let session = client.scoped(|server| {
+        let receipt = server.new_session("scoped-blocking")?;
+        let session = server.inspect_session(&receipt)?;
+        assert_eq!(session.name(), "scoped-blocking");
+        assert_eq!(session.key().id_ref(), session.id());
+        Ok(session)
+    })?;
+    assert!(guard.server().session_by_id(session.id())?.is_some());
+
+    let receipt = guard.server().new_session("borrow-blocking")?;
+    assert_eq!(receipt.session_id(), &receipt.session());
+    assert_eq!(receipt.window_id(), &receipt.window());
+    assert_eq!(receipt.pane().id_ref(), &receipt.pane().id());
+
+    let error =
+        libtmux::blocking::Server::with_env(|_| Ok(())).expect_err("TMUX is unset in the sandbox");
+    assert!(matches!(
+        error,
+        libtmux::Error::InvalidServerConfiguration {
+            kind: libtmux::ServerConfigurationErrorKind::NotInsideTmux,
+            ..
+        }
+    ));
+    guard.shutdown()?;
+    Ok(())
+}

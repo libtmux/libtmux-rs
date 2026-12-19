@@ -1,4 +1,4 @@
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 use std::fmt::{self, Write as _};
 
 /// Immutable text bytes returned by tmux.
@@ -28,7 +28,7 @@ use std::fmt::{self, Write as _};
 /// assert_eq!(bytes.as_bytes(), [b'p', 0xff]);
 /// assert_eq!(format!("{}", bytes.display_lossy()), "p\u{fffd}");
 /// ```
-#[derive(Clone, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TmuxText {
     bytes: Vec<u8>,
 }
@@ -258,6 +258,142 @@ impl TmuxText {
     pub fn parse<T: std::str::FromStr>(&self) -> Option<T> {
         self.as_str().ok()?.parse().ok()
     }
+
+    /// Return `true` when these bytes begin with `prefix`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// let text = TmuxText::from_bytes([b'o', b'k', 0xff]);
+    /// assert!(text.starts_with("ok"));
+    /// assert!(text.starts_with(b"ok\xff"));
+    /// assert!(!text.starts_with("err"));
+    /// ```
+    #[must_use]
+    pub fn starts_with(&self, prefix: impl AsRef<[u8]>) -> bool {
+        self.bytes.starts_with(prefix.as_ref())
+    }
+
+    /// Return `true` when these bytes end with `suffix`.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// let text = TmuxText::from_bytes([0xff, b'4', b'2']);
+    /// assert!(text.ends_with("42"));
+    /// assert!(text.ends_with(b"\xff42"));
+    /// assert!(!text.ends_with("43"));
+    /// ```
+    #[must_use]
+    pub fn ends_with(&self, suffix: impl AsRef<[u8]>) -> bool {
+        self.bytes.ends_with(suffix.as_ref())
+    }
+
+    /// Return `true` when `needle` occurs anywhere inside these bytes.
+    ///
+    /// An empty `needle` matches every value, matching [`str::contains`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// let text = TmuxText::from_bytes([b'a', 0xff, b'o', b'k', b'z']);
+    /// assert!(text.contains("ok"));
+    /// assert!(text.contains(b"\xffok"));
+    /// assert!(text.contains(""));
+    /// assert!(!text.contains("no"));
+    /// ```
+    #[must_use]
+    pub fn contains(&self, needle: impl AsRef<[u8]>) -> bool {
+        let needle = needle.as_ref();
+        needle.is_empty()
+            || self
+                .bytes
+                .windows(needle.len())
+                .any(|window| window == needle)
+    }
+
+    /// Return the bytes after `prefix` when present.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// let text = TmuxText::from("session:1");
+    /// assert_eq!(text.strip_prefix("session:"), Some(b"1".as_slice()));
+    /// assert_eq!(text.strip_prefix("window:"), None);
+    /// ```
+    #[must_use]
+    pub fn strip_prefix(&self, prefix: impl AsRef<[u8]>) -> Option<&[u8]> {
+        self.bytes.strip_prefix(prefix.as_ref())
+    }
+
+    /// Return the bytes before `suffix` when present.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// let text = TmuxText::from("ready\n");
+    /// assert_eq!(text.strip_suffix("\n"), Some(b"ready".as_slice()));
+    /// assert_eq!(text.strip_suffix("\r\n"), None);
+    /// ```
+    #[must_use]
+    pub fn strip_suffix(&self, suffix: impl AsRef<[u8]>) -> Option<&[u8]> {
+        self.bytes.strip_suffix(suffix.as_ref())
+    }
+
+    /// Return a slice with leading and trailing ASCII whitespace removed.
+    ///
+    /// Non-ASCII and invalid UTF-8 bytes are preserved verbatim.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// let text = TmuxText::from_bytes(b"  ok\xff \t\r\n");
+    /// assert_eq!(text.trim_ascii(), b"ok\xff");
+    /// ```
+    #[must_use]
+    pub fn trim_ascii(&self) -> &[u8] {
+        self.bytes.trim_ascii()
+    }
+
+    /// Return a slice with leading ASCII whitespace removed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// assert_eq!(TmuxText::from(" \tready ").trim_ascii_start(), b"ready ");
+    /// ```
+    #[must_use]
+    pub fn trim_ascii_start(&self) -> &[u8] {
+        self.bytes.trim_ascii_start()
+    }
+
+    /// Return a slice with trailing ASCII whitespace removed.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::TmuxText;
+    ///
+    /// assert_eq!(TmuxText::from(" ready\r\n").trim_ascii_end(), b" ready");
+    /// ```
+    #[must_use]
+    pub fn trim_ascii_end(&self) -> &[u8] {
+        self.bytes.trim_ascii_end()
+    }
 }
 
 fn take_prefix_chars(text: &str, max_chars: usize) -> (usize, usize) {
@@ -474,6 +610,30 @@ impl PartialEq<Cow<'_, [u8]>> for TmuxText {
     }
 }
 
+impl<const N: usize> PartialEq<[u8; N]> for TmuxText {
+    fn eq(&self, other: &[u8; N]) -> bool {
+        self.as_bytes() == other.as_slice()
+    }
+}
+
+impl<const N: usize> PartialEq<&[u8; N]> for TmuxText {
+    fn eq(&self, other: &&[u8; N]) -> bool {
+        self.as_bytes() == other.as_slice()
+    }
+}
+
+impl<const N: usize> PartialEq<TmuxText> for [u8; N] {
+    fn eq(&self, other: &TmuxText) -> bool {
+        other == self
+    }
+}
+
+impl<const N: usize> PartialEq<TmuxText> for &[u8; N] {
+    fn eq(&self, other: &TmuxText) -> bool {
+        other == self
+    }
+}
+
 impl PartialEq<TmuxText> for [u8] {
     fn eq(&self, other: &TmuxText) -> bool {
         other == self
@@ -522,9 +682,51 @@ impl PartialEq<TmuxText> for Cow<'_, str> {
     }
 }
 
+impl Borrow<[u8]> for TmuxText {
+    fn borrow(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
 impl From<Vec<u8>> for TmuxText {
     fn from(value: Vec<u8>) -> Self {
         Self::from_bytes(value)
+    }
+}
+
+impl From<&[u8]> for TmuxText {
+    fn from(value: &[u8]) -> Self {
+        Self::from_bytes(value)
+    }
+}
+
+impl<const N: usize> From<[u8; N]> for TmuxText {
+    fn from(value: [u8; N]) -> Self {
+        Self::from_bytes(value)
+    }
+}
+
+impl<const N: usize> From<&[u8; N]> for TmuxText {
+    fn from(value: &[u8; N]) -> Self {
+        Self::from_bytes(value.as_slice())
+    }
+}
+
+impl From<Box<[u8]>> for TmuxText {
+    fn from(value: Box<[u8]>) -> Self {
+        Self::from_bytes(value)
+    }
+}
+
+impl From<Cow<'_, [u8]>> for TmuxText {
+    fn from(value: Cow<'_, [u8]>) -> Self {
+        Self::from_bytes(value.into_owned())
+    }
+}
+
+impl From<Cow<'_, str>> for TmuxText {
+    fn from(value: Cow<'_, str>) -> Self {
+        Self::from_bytes(value.into_owned())
     }
 }
 
@@ -537,6 +739,26 @@ impl fmt::Debug for TmuxText {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_borrow_and_from_conversions_preserve_bytes() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(TmuxText::from(b"alpha"), 1_u32);
+        map.insert(TmuxText::from(*b"beta\xff"), 2_u32);
+        assert_eq!(map.get(b"alpha".as_slice()), Some(&1));
+        assert_eq!(map.get(b"beta\xff".as_slice()), Some(&2));
+        assert_eq!(TmuxText::default().as_bytes(), b"");
+        assert_eq!(TmuxText::from(&b"slice"[..]).as_bytes(), b"slice");
+        assert_eq!(
+            TmuxText::from(Box::<[u8]>::from(*b"box")).as_bytes(),
+            b"box"
+        );
+        assert_eq!(
+            TmuxText::from(Cow::Borrowed(b"cb".as_slice())).as_bytes(),
+            b"cb"
+        );
+        assert_eq!(TmuxText::from(Cow::Borrowed("cs")).as_bytes(), b"cs");
+    }
 
     #[test]
     fn display_lossy_matches_to_string_lossy_across_alignments_and_precision() {
@@ -610,5 +832,44 @@ mod tests {
         assert_ne!(String::from("a\u{fffd}b"), raw);
         assert_ne!(raw, Cow::Borrowed("a\u{fffd}b"));
         assert_ne!(Cow::Borrowed("a\u{fffd}b"), raw);
+    }
+
+    #[test]
+    fn byte_safe_helpers_and_array_partial_eq_handle_invalid_utf8_and_nul() {
+        let text = TmuxText::from_bytes(b" \tpre\0\xffmid\xfe\r\n");
+        let exact = TmuxText::from("42");
+
+        assert_eq!(exact, b"42");
+        assert_eq!(b"42", exact);
+        assert_eq!(exact, *b"42");
+        assert_eq!(*b"42", exact);
+        assert_ne!(exact, b"43");
+
+        assert!(text.starts_with(b" \tpre\0"));
+        assert!(text.ends_with(b"\xfe\r\n"));
+        assert!(text.contains(b"\0\xffmid"));
+        assert!(text.contains("mid"));
+        assert!(text.contains(""));
+        assert!(text.contains(b""));
+        assert!(text.contains(TmuxText::from("mid")));
+        assert!(!text.contains(b"missing"));
+        assert!(!TmuxText::from("a").contains("longer"));
+
+        assert_eq!(
+            text.strip_prefix(" \t"),
+            Some(b"pre\0\xffmid\xfe\r\n".as_slice())
+        );
+        assert_eq!(text.strip_prefix("no"), None);
+        assert_eq!(
+            text.strip_suffix("\r\n"),
+            Some(b" \tpre\0\xffmid\xfe".as_slice())
+        );
+        assert_eq!(text.strip_suffix("no"), None);
+
+        assert_eq!(text.trim_ascii(), b"pre\0\xffmid\xfe");
+        assert_eq!(text.trim_ascii_start(), b"pre\0\xffmid\xfe\r\n");
+        assert_eq!(text.trim_ascii_end(), b" \tpre\0\xffmid\xfe");
+
+        assert_eq!(format!("{text:?}"), "TmuxText(<redacted>)");
     }
 }

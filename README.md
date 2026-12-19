@@ -170,7 +170,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     pane.capture()
                         .await?
                         .iter()
-                        .any(|line| line.as_bytes() == b"42")
+                        .any(|line| line == "42")
                 );
                 pane.kill().await?;
                 assert_eq!(window.panes().await?.len(), 1);

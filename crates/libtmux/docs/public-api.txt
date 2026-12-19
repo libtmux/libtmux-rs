@@ -348,6 +348,7 @@ function libtmux::blocking::Server::revoke_access: fn(&self, user: &str) -> Resu
 function libtmux::blocking::Server::run_plan: fn(&self, plan: &Plan, planner: Planner) -> Result<libtmux::blocking::plan::PlanResult, libtmux::Error>
 function libtmux::blocking::Server::run_shell: fn(&self, command: impl Into<OsString>) -> Result<Vec<libtmux::TmuxText>, libtmux::Error>
 function libtmux::blocking::Server::save_buffer: fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux::Error>
+function libtmux::blocking::Server::scoped: fn<T>(self, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::blocking::Server::session: fn(&self, name: impl AsRef<[u8]>) -> Result<Option<libtmux::blocking::Session>, libtmux::Error>
 function libtmux::blocking::Server::session_by_id: fn(&self, id: &libtmux::SessionId) -> Result<Option<libtmux::blocking::Session>, libtmux::Error>
 function libtmux::blocking::Server::session_by_key: fn(&self, key: &libtmux::SessionKey) -> Result<Option<libtmux::blocking::Session>, libtmux::Error>
@@ -379,7 +380,9 @@ function libtmux::blocking::Server::start: fn(&self) -> Result<(), libtmux::Erro
 function libtmux::blocking::Server::temporary: fn() -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::blocking::Server::temporary_in: fn(root: impl AsRef<Path>) -> Result<libtmux::blocking::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::blocking::Server::tmux_executable: fn(&self) -> &OsStr
+function libtmux::blocking::Server::try_scoped: fn<T, E>(self, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Server::try_with_channel_lock: fn<T, E>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
+function libtmux::blocking::Server::try_with_env: fn<T, E>(operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Server::try_with_routed_control: fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Server::try_with_session: fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Server::try_with_temporary: fn<T, E>(operation: impl FnOnce(&libtmux::blocking::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>
@@ -401,6 +404,7 @@ function libtmux::blocking::Server::window_by_id: fn(&self, id: &libtmux::Window
 function libtmux::blocking::Server::window_links: fn(&self) -> Result<Vec<libtmux::blocking::WindowLink>, libtmux::Error>
 function libtmux::blocking::Server::windows: fn(&self) -> Result<Vec<libtmux::blocking::Window>, libtmux::Error>
 function libtmux::blocking::Server::with_channel_lock: fn<T>(&self, channel: &str, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
+function libtmux::blocking::Server::with_env: fn<T>(operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::blocking::Server::with_executable: fn(self, executable: impl Into<OsString>) -> Self
 function libtmux::blocking::Server::with_routed_control: fn<T>(&self, anchor: &libtmux::SessionKey, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::blocking::Server::with_session: fn<T>(&self, options: impl Into<libtmux::NewSession>, operation: impl FnOnce(&libtmux::blocking::Session) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
@@ -806,6 +810,7 @@ function libtmux::tokio::Server::revoke_access: async fn(&self, user: &str) -> R
 function libtmux::tokio::Server::run_plan: async fn(&self, plan: &Plan, planner: Planner) -> Result<libtmux::tokio::plan::PlanResult, libtmux::Error>
 function libtmux::tokio::Server::run_shell: async fn(&self, command: impl Into<OsString>) -> Result<Vec<libtmux::TmuxText>, libtmux::Error>
 function libtmux::tokio::Server::save_buffer: async fn(&self, name: Option<&[u8]>, path: impl AsRef<Path>) -> Result<(), libtmux::Error>
+function libtmux::tokio::Server::scoped: async fn<T>(self, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::tokio::Server::session: async fn(&self, name: impl AsRef<[u8]>) -> Result<Option<libtmux::tokio::Session>, libtmux::Error>
 function libtmux::tokio::Server::session_by_id: async fn(&self, id: &libtmux::SessionId) -> Result<Option<libtmux::tokio::Session>, libtmux::Error>
 function libtmux::tokio::Server::session_by_key: async fn(&self, key: &libtmux::SessionKey) -> Result<Option<libtmux::tokio::Session>, libtmux::Error>
@@ -834,7 +839,9 @@ function libtmux::tokio::Server::start: async fn(&self) -> Result<(), libtmux::E
 function libtmux::tokio::Server::temporary: async fn() -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::tokio::Server::temporary_in: async fn(root: impl AsRef<Path>) -> Result<libtmux::tokio::TemporaryServer, libtmux::TemporaryServerError>
 function libtmux::tokio::Server::tmux_executable: fn(&self) -> &OsStr
+function libtmux::tokio::Server::try_scoped: async fn<T, E>(self, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Server::try_with_channel_lock: async fn<T, E>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
+function libtmux::tokio::Server::try_with_env: async fn<T, E>(operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Server::try_with_routed_control: async fn<T, E>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Server::try_with_session: async fn<T, E>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Server::try_with_temporary: async fn<T, E>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E, libtmux::TemporaryServerError>>
@@ -855,6 +862,7 @@ function libtmux::tokio::Server::window_by_id: async fn(&self, id: &libtmux::Win
 function libtmux::tokio::Server::window_links: async fn(&self) -> Result<Vec<libtmux::tokio::WindowLink>, libtmux::Error>
 function libtmux::tokio::Server::windows: async fn(&self) -> Result<Vec<libtmux::tokio::Window>, libtmux::Error>
 function libtmux::tokio::Server::with_channel_lock: async fn<T>(&self, channel: &str, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
+function libtmux::tokio::Server::with_env: async fn<T>(operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::tokio::Server::with_routed_control: async fn<T>(&self, anchor: &libtmux::SessionKey, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::tokio::Server::with_session: async fn<T>(&self, options: impl Into<libtmux::NewSession>, operation: impl AsyncFnOnce(&libtmux::tokio::Session) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::tokio::Server::with_temporary: async fn<T>(operation: impl AsyncFnOnce(&libtmux::tokio::Server) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>

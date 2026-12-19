@@ -212,9 +212,20 @@ impl Lifecycle {
 ///     }
 /// }
 /// ```
-#[derive(Debug, thiserror::Error)]
-#[error(transparent)]
+#[derive(Debug)]
 pub struct TestServerError(crate::TemporaryServerError);
+
+impl fmt::Display for TestServerError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, formatter)
+    }
+}
+
+impl std::error::Error for TestServerError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.0.source()
+    }
+}
 
 impl TestServerError {
     const fn new(kind: TestServerErrorKind) -> Self {
@@ -667,9 +678,7 @@ impl TestServer {
         &self,
         options: impl Into<crate::tokio::NewSession>,
     ) -> Result<crate::tokio::Session, crate::tokio::Error> {
-        let server = self.server();
-        let receipt = server.new_session(options).await?;
-        server.inspect_session(&receipt).await
+        self.server().new_session_handle(options).await
     }
 
     /// Return the retained foreground daemon PID.

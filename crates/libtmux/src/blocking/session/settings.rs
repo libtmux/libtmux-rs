@@ -562,6 +562,9 @@ impl Session {
     /// ```
     /// use libtmux::blocking::{Server, option_names::MOUSE};
     ///
+    /// # let result: Result<(), Box<dyn std::error::Error>> = (|| {
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
     /// Server::with_temporary(|server| {
     ///     let session = server.new_session_handle("demo")?;
     ///     let saved = session.typed_option(MOUSE)?;
@@ -571,7 +574,10 @@ impl Session {
     ///         None => session.unset_option(MOUSE),
     ///     }
     /// })?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # Ok(())
+    /// # })
+    /// # })();
+    /// # assert!(result.is_ok(), "{result:?}");
     /// ```
     ///
     /// # Errors

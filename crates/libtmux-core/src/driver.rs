@@ -10,6 +10,7 @@ use crate::version::{ReleaseVersion, TmuxVersion};
 #[doc(hidden)]
 pub mod capabilities;
 mod classification;
+mod display;
 #[doc(hidden)]
 pub mod feature_policy;
 mod operation;
@@ -320,6 +321,20 @@ pub use crate::IdParseError;
 
 /// An error returned by libtmux.
 ///
+/// # How to handle an `Error`
+///
+/// Branch on the helpers first instead of matching all variants exhaustively:
+///
+/// - **Coarse category:** [`Self::kind`] returns [`ErrorKind`].
+/// - **Common branches:** [`Self::is_object_gone`], [`Self::is_server_gone`],
+///   [`Self::is_timeout`], [`Self::is_partial_effect`],
+///   [`Self::is_unsupported_version`], [`Self::is_not_inside_tmux`],
+///   [`Self::is_session_exists`], and [`Self::is_link_gone`].
+/// - **Retry safety:** [`Self::is_transient`] returns `true` only when
+///   repeating the same call unchanged is safe.
+/// - **Partial creation evidence:** [`Self::creation_receipt`] recovers
+///   verified IDs when creation succeeded before a later failure.
+///
 /// Request-bearing variants expose a Core-scoped dispatch-request identity.
 /// The Core allocates it before validation, so an error may carry an identity
 /// even when no process was spawned. Clones of one `Server` share the
@@ -347,11 +362,9 @@ pub use crate::IdParseError;
 /// }
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
-#[derive(thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
     /// A bounded subscriber missed notifications while command reads continued.
-    #[error("control subscriber missed {dropped} notifications (pause included: {included_pause})")]
     ControlGap {
         /// The number of discarded notices.
         dropped: usize,
@@ -360,69 +373,56 @@ pub enum Error {
     },
 
     /// The persistent control protocol could not complete a verified drain.
-    #[error("{fault}")]
     ControlProtocol {
         /// Framing or admission metadata without payload bytes.
         fault: crate::control::ControlFault,
     },
 
     /// A pane stream ended with an observed terminal cause.
-    #[error("pane output ended ({cause:?})")]
     PaneOutputEnded {
         /// The observed end condition.
         cause: crate::control::PaneOutputEnd,
     },
 
     /// A shared operation's typed reply or version failure.
-    #[error("{source}")]
     CoreOperation {
         /// The shared failure, including any verified receipt.
-        #[source]
         source: std::sync::Arc<crate::Error>,
     },
 
     /// The pane's scrollback changed before a ranged capture could begin.
     ///
     /// A retry observes the current history extent.
-    #[error("pane scrollback changed before the ranged capture")]
     CaptureRangeChanged,
 
     /// A supervised operation failed with its original transport cause.
-    #[error("typed operation failed ({effect:?}): {source}")]
     OperationFailure {
         /// Evidence about whether the operation ran.
         effect: crate::Effect,
         /// A verified creation receipt, when one was collected.
         receipt: Option<Box<crate::CreationReceipt>>,
         /// The failure from the existing supervised executor.
-        #[source]
         source: Box<Error>,
     },
 
     /// The operation and its cleanup both failed.
-    #[error("{primary}; cleanup also failed: {cleanup}")]
     OperationAndCleanup {
         /// The original operation failure and receipt.
-        #[source]
         primary: Box<Error>,
         /// The independent cleanup failure.
         cleanup: Box<Error>,
     },
 
     /// The operation failed and cleanup has not finished within its allowance.
-    #[error("{source}; child cleanup has not been confirmed")]
     OperationCleanupPending {
         /// The operation failure and any receipt already verified.
-        #[source]
         source: Box<Error>,
     },
 
     /// The shutdown allowance elapsed. The supervisor still owns cleanup.
-    #[error("shutdown is still waiting for cleanup")]
     ShutdownPending,
 
     /// Shutdown could not confirm cleanup of an abandoned scope.
-    #[error("shutdown could not confirm {operation} cleanup ({cause:?})")]
     ScopedCleanupFailed {
         /// The scope operation, without object names or IDs.
         operation: &'static str,
@@ -432,7 +432,6 @@ pub enum Error {
 
     /// A layout is unsafe to dispatch or cannot hold the planned panes.
     #[non_exhaustive]
-    #[error("invalid tmux layout: {reason}")]
     InvalidLayout {
         /// A diagnosis without the caller's layout bytes.
         reason: &'static str,
@@ -445,18 +444,15 @@ pub enum Error {
     /// `source` to diagnose the later failure, but do not use its retryability
     /// as evidence that the whole operation is safe to replay.
     #[non_exhaustive]
-    #[error("tmux accepted an effect in {operation} before a later step failed: {source}")]
     AfterEffect {
         /// A fixed operation name, without targets or argument values.
         operation: &'static str,
         /// The failure that followed the accepted effect.
-        #[source]
         source: Box<Error>,
     },
 
     /// A server builder value was invalid.
     #[non_exhaustive]
-    #[error("invalid server configuration: {kind}")]
     InvalidServerConfiguration {
         /// The path-free failure category.
         kind: ServerConfigurationErrorKind,
@@ -470,7 +466,6 @@ pub enum Error {
     /// [`Error::UnrecognizedTmuxVersion`] instead.
     ///
     /// Nothing was sent to the daemon.
-    #[error("invalid tmux version output")]
     InvalidVersionOutput {
         /// The number of bytes the check read: stderr for the daemon probe,
         /// stdout for `tmux -V`.
@@ -480,10 +475,6 @@ pub enum Error {
     /// The detected tmux version does not meet the supported floor.
     ///
     /// Nothing was sent to the daemon.
-    #[error(
-        "tmux {found} is not supported; libtmux requires tmux {minimum} or newer. \
-         Upgrade tmux and restart the server, or pin the previous release of libtmux"
-    )]
     UnsupportedTmuxVersion {
         /// The detected tmux version.
         found: TmuxVersion,
@@ -499,10 +490,6 @@ pub enum Error {
     /// too old. The report is kept for the message only when it is at most 64
     /// printable ASCII bytes; a longer or non-ASCII token is
     /// [`Error::InvalidVersionOutput`].
-    #[error(
-        "tmux reports the version \"{found}\", which names no release libtmux can compare \
-         with the supported minimum; run a released tmux build and restart the server"
-    )]
     UnrecognizedTmuxVersion {
         /// The version the daemon reported.
         found: TmuxVersion,
@@ -515,7 +502,6 @@ pub enum Error {
     /// rejected value needs a different value. A caller reading stderr would
     /// have to know that tmux says "bad value" for a flag and "value is
     /// invalid" for a number.
-    #[error("tmux rejected the option: {detail}")]
     OptionRejected {
         /// Which of the three answers tmux gave.
         kind: OptionErrorKind,
@@ -527,7 +513,6 @@ pub enum Error {
     ///
     /// The reply may contain array entries where the caller requested one
     /// scalar option, or use a spelling that cannot be decoded losslessly.
-    #[error("cannot decode the tmux value for {option}. For arrays, read individual entries")]
     UnreadableOptionValue {
         /// The option name. The reply bytes are withheld.
         option: String,
@@ -543,7 +528,6 @@ pub enum Error {
     ///
     /// [`crate::options::OptionSchema::accepts`] answers ahead of the call, for a
     /// caller choosing a handle rather than reacting to a refusal.
-    #[error("tmux keeps {option} in {declared:?}. A {requested:?} handle gives the wrong scope")]
     OptionScopeMismatch {
         /// The option that was asked for.
         option: String,
@@ -560,7 +544,6 @@ pub enum Error {
     /// tmux, and the option is left as it was. [`crate::options::OptionValue`] says
     /// which variant each kind of option takes. The value is not kept, as no
     /// option value is; `reason` says what the option takes instead.
-    #[error("refused to write {option} before sending it: {reason}")]
     OptionValueRefused {
         /// The option, as tmux's table names it.
         option: &'static str,
@@ -574,7 +557,6 @@ pub enum Error {
     /// not a caller mistake: the crate asked for an ID and tmux returned
     /// something that is not one. Worth reporting.
     #[non_exhaustive]
-    #[error("tmux answered {format} with a value that is not an id: {detail}")]
     UnreadableFormatValue {
         /// The format the crate asked for.
         format: &'static str,
@@ -588,7 +570,6 @@ pub enum Error {
     /// server was replaced. Ids are reissued from the start by the
     /// replacement, so a handle held across the restart names an object that
     /// exists and is not the one it meant.
-    #[error("the tmux server was replaced: expected {expected}, found {found}")]
     ServerGenerationChanged {
         /// The daemon the caller captured.
         expected: crate::ServerGeneration,
@@ -601,7 +582,6 @@ pub enum Error {
     /// No client was submitted. An existing wait can still join its channel,
     /// consume a retained signal, or signal or unlock through the ordinary lane.
     /// `DispatchLimits::max_parked` sets the budget.
-    #[error("the parked tmux limit of {limit} is full; nothing was sent")]
     ParkedLimitExceeded {
         /// The maximum number of reserved parked places.
         limit: usize,
@@ -614,7 +594,6 @@ pub enum Error {
     /// instead, and the caller either asks tmux for less or raises
     /// `OutputLimits`.
     #[non_exhaustive]
-    #[error("{command} produced more than {limit} bytes on {stream} (request {request_id})")]
     OutputLimitExceeded {
         /// Core-scoped dispatch-request identity.
         request_id: u64,
@@ -632,10 +611,6 @@ pub enum Error {
     /// to tmux and no state changed. Distinct from
     /// [`Self::Timeout`](Self::Timeout), which means the work may have run.
     #[non_exhaustive]
-    #[error(
-        "work was not admitted: {in_flight} already running is this kind's limit, \
-         and nothing was sent, so retrying is safe (request {request_id}, {command})"
-    )]
     Overloaded {
         /// Core-scoped dispatch-request identity.
         request_id: u64,
@@ -653,7 +628,6 @@ pub enum Error {
     /// one begins -- so it is finished, and a caller who wants to continue
     /// attaches again.
     #[non_exhaustive]
-    #[error("control-mode {frame} exceeded its limit of {limit}")]
     ControlModeFrameTooLarge {
         /// The budget counts `command`, `line`, or `reply` bytes, or `blocks` per reply.
         frame: &'static str,
@@ -666,7 +640,6 @@ pub enum Error {
     /// This preserves the diagnostic vocabulary at the raw command boundary.
     /// It does not prove submission or effects. A typed creation without a
     /// verified receipt instead preserves [`crate::Effect::Unknown`].
-    #[error("tmux reports that a session named {name} already exists")]
     SessionExists {
         /// The session name reported by the diagnostic.
         name: String,
@@ -679,7 +652,6 @@ pub enum Error {
     /// does not. tmux itself would usually accept the flag and quietly ignore
     /// it, which turns "your tmux is too old" into "the command did nothing",
     /// so it is reported rather than passed through.
-    #[error("{capability} needs tmux {needs} or newer, and this is {found}")]
     UnsupportedCapability {
         /// What the caller asked for, named as a caller would say it.
         capability: &'static str,
@@ -698,10 +670,6 @@ pub enum Error {
     ///
     /// Raised rather than returning what the release reports, because what it
     /// reports is wrong in a way the caller cannot see.
-    #[error(
-        "tmux {found} does not implement {capability} correctly; \
-         releases from {broken_in} up to but not including {fixed_in} are affected"
-    )]
     CapabilityDefective {
         /// What the caller asked for, named as a caller would say it.
         capability: &'static str,
@@ -717,9 +685,6 @@ pub enum Error {
     ///
     /// Nothing was sent to the daemon: the check runs before the request.
     #[non_exhaustive]
-    #[error(
-        "tmux version probe request {request_id} ({command}) failed with exit code {exit_code:?} and signal {signal:?}"
-    )]
     VersionProbeFailed {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
@@ -733,7 +698,6 @@ pub enum Error {
 
     /// A command or executable contained a byte that cannot be passed to a process.
     #[non_exhaustive]
-    #[error("invalid {input} for tmux request {request_id}")]
     InvalidCommandInput {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
@@ -743,7 +707,6 @@ pub enum Error {
 
     /// A key operand did not name a concrete tmux key.
     #[non_exhaustive]
-    #[error("unrecognised tmux key name at index {index}")]
     InvalidKeyName {
         /// The zero-based index of the refused operand.
         index: usize,
@@ -758,7 +721,6 @@ pub enum Error {
     /// not refused. `Server::require_generation` is what tells those two
     /// apart, and it costs the round trip this check does not spend.
     #[non_exhaustive]
-    #[error("{operation} requires handles from the same tmux server endpoint")]
     ServerMismatch {
         /// The operation that rejected the foreign handle.
         operation: &'static str,
@@ -771,7 +733,6 @@ pub enum Error {
     /// on a layout `select-layout` cannot parse, destroying every session on
     /// the socket, and a value such as `-o` is never a layout on any release.
     /// The rejected value is not retained.
-    #[error("select-layout needs a preset name or a layout tmux reported")]
     UnrecognizedLayout,
 
     /// A saved layout value is a preset prefix that names more than one
@@ -785,7 +746,6 @@ pub enum Error {
     /// the running release: `main-h` is unique on tmux 3.2a and ambiguous
     /// from 3.5, where the mirrored pair exists.
     #[non_exhaustive]
-    #[error("layout {input:?} names more than one preset: {}", candidates.join(", "))]
     AmbiguousLayout {
         /// The value the caller passed.
         input: String,
@@ -800,53 +760,44 @@ pub enum Error {
     /// accessible through [`Self::creation_receipt`].
     #[cfg(feature = "plan")]
     #[non_exhaustive]
-    #[error("plan stopped after {} completed operations: {source}", completed.len())]
     PlanInterrupted {
         /// The completed prefix, in recording order.
         completed: Box<[crate::plan::OperationReport]>,
         /// The failure that stopped execution, including evidence of earlier effects.
-        #[source]
         source: Box<Error>,
     },
 
     /// A plan has a dependency that cannot be resolved before dispatch.
     #[cfg(feature = "plan")]
-    #[error("invalid plan: {source}")]
     InvalidPlan {
         /// The payload-free dependency failure.
-        #[source]
         source: crate::plan::PlanValidationError,
     },
 
     /// The configured tmux executable was not found.
     #[non_exhaustive]
-    #[error("tmux executable was not found for request {request_id} ({command})")]
     ExecutableNotFound {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
         /// The sanitized logical command.
         command: CommandSummary,
         /// The operating-system spawn error.
-        #[source]
         source: io::Error,
     },
 
     /// The tmux process could not be started.
     #[non_exhaustive]
-    #[error("failed to start tmux request {request_id} ({command})")]
     Spawn {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
         /// The sanitized logical command.
         command: CommandSummary,
         /// The operating-system spawn error.
-        #[source]
         source: io::Error,
     },
 
     /// A captured output stream could not be drained.
     #[non_exhaustive]
-    #[error("failed to read {stream} for tmux request {request_id} ({command})")]
     ReadOutput {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
@@ -860,14 +811,12 @@ pub enum Error {
 
     /// Observing the tmux child or cleaning up its process group failed.
     #[non_exhaustive]
-    #[error("child supervision failed for tmux request {request_id} ({command})")]
     WaitChild {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
         /// The sanitized logical command.
         command: CommandSummary,
         /// The operating-system error or the failed signal and wait stages.
-        #[source]
         source: io::Error,
     },
 
@@ -877,10 +826,6 @@ pub enum Error {
     /// version was still being checked, and nothing was sent. Otherwise tmux
     /// may already have carried out the request.
     #[non_exhaustive]
-    #[error(
-        "tmux request {request_id} ({command}) timed out after {timeout:?}{}",
-        if *.before_dispatch { "; nothing was sent" } else { "" }
-    )]
     Timeout {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
@@ -898,7 +843,6 @@ pub enum Error {
     /// Shutdown is permanent for every handle sharing this Core. Build another
     /// `Server` to issue more requests.
     #[non_exhaustive]
-    #[error("tmux executor is shut down for request {request_id} ({command})")]
     ExecutorShutdown {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
@@ -909,7 +853,6 @@ pub enum Error {
     /// A Core-scoped dispatch-request identity is already active in this
     /// executor.
     #[non_exhaustive]
-    #[error("tmux request {request_id} is already active ({command})")]
     DuplicateRequest {
         /// The duplicate Core-scoped dispatch-request identity.
         request_id: u64,
@@ -919,7 +862,6 @@ pub enum Error {
 
     /// The independent supervisor ended unexpectedly after cleaning up its child.
     #[non_exhaustive]
-    #[error("tmux supervisor was lost for request {request_id} ({command})")]
     SupervisorLost {
         /// The Core-scoped dispatch-request identity.
         request_id: u64,
@@ -938,7 +880,6 @@ pub enum Error {
     /// That is [`Self::ClientSuspended`], reported separately so that
     /// [`Self::is_object_gone`] keeps meaning "stop using this handle".
     #[non_exhaustive]
-    #[error("tmux no longer has {kind} {id}")]
     ObjectGone {
         /// The kind of object that disappeared.
         kind: ObjectKind,
@@ -966,7 +907,6 @@ pub enum Error {
     /// [`Self::is_object_gone`] answers `false`: a handle whose object is
     /// still running must not be dropped on this evidence.
     #[non_exhaustive]
-    #[error("tmux has no {kind} at {target}")]
     LinkGone {
         /// The kind of object the target named.
         kind: ObjectKind,
@@ -991,7 +931,6 @@ pub enum Error {
     /// process continues -- the suspended one on `SIGCONT`, the locked one
     /// when its `lock-command` exits.
     #[non_exhaustive]
-    #[error("client {name} is suspended, not gone")]
     ClientSuspended {
         /// The client's tmux name, which is the path of its terminal.
         name: String,
@@ -999,25 +938,19 @@ pub enum Error {
 
     /// A control-mode connection failed.
     #[non_exhaustive]
-    #[error("control mode connection failed ({kind:?})")]
     ControlMode {
         /// Which stage of the connection failed.
         kind: ControlModeErrorKind,
         /// The operating-system error, when there was one.
-        #[source]
         source: Option<io::Error>,
     },
 
     /// A pinned script failed before the control connection opened.
     #[non_exhaustive]
-    #[error(
-        "pinned tmux wrapper {executable:?} failed control qualification. Use an absolute helper path if the wrapper locates its helper beside the script. {source}"
-    )]
     ControlWrapperFailed {
         /// The path used to open the original wrapper.
         executable: std::path::PathBuf,
         /// The original launch, qualification or cleanup failure.
-        #[source]
         source: Box<Error>,
     },
 
@@ -1028,7 +961,6 @@ pub enum Error {
     /// status. [`ServerGoneKind`] says which way it was missing; the raw
     /// stderr remains available only through `Server::cmd`.
     /// The report does not prove that earlier effects did not run.
-    #[error("tmux found no server for {command}: {kind}")]
     ServerGone {
         /// The tmux command that found no server.
         command: &'static str,
@@ -1042,7 +974,6 @@ pub enum Error {
     /// This variant is for operations whose whole purpose is the effect, so a
     /// refusal is a failure rather than a result.
     #[non_exhaustive]
-    #[error("tmux rejected {command} (exit {}): {stderr}", exit_code_text(*exit_code))]
     CommandFailed {
         /// The tmux command that was rejected.
         command: &'static str,
@@ -1063,7 +994,6 @@ pub enum Error {
     /// -- and rather than [`Self::AfterEffect`], which would claim an
     /// effect that never happened.
     #[non_exhaustive]
-    #[error("{command} had no effect: {stderr}")]
     NoEffect {
         /// The tmux command that exited 0 without effect.
         command: &'static str,
@@ -1077,7 +1007,6 @@ pub enum Error {
     /// answered, not an ordinary tmux failure. A command that merely reports a
     /// nonzero status stays raw data at the `Server::cmd` boundary.
     #[non_exhaustive]
-    #[error("failed to decode {list_command} output: {detail}")]
     DecodeListing {
         /// The tmux list command whose output failed to decode.
         list_command: &'static str,
@@ -1086,11 +1015,8 @@ pub enum Error {
     },
 
     /// A temporary tmux server failed during setup, startup, or cleanup.
-    #[error("{source}")]
     TemporaryServer {
         /// The stage-bearing failure without filesystem paths in `Display` or `Debug`.
-        #[from]
-        #[source]
         source: crate::TemporaryServerError,
     },
 
@@ -1103,7 +1029,6 @@ pub enum Error {
     /// detected tmux version. This is the third case: a line this crate
     /// cannot place in either grammar, reported rather than dropped.
     #[non_exhaustive]
-    #[error("server-access -l printed an entry this crate does not recognize: {marker}")]
     UnreadableAccessRule {
         /// The unrecognized trailing marker, without the name it followed.
         marker: String,
@@ -1112,7 +1037,7 @@ pub enum Error {
 
 /// Renders a rejected command's exit code for [`Error::CommandFailed`],
 /// plainly rather than through `Option`'s `Debug` (`Some(1)`).
-fn exit_code_text(code: Option<i32>) -> String {
+pub(super) fn exit_code_text(code: Option<i32>) -> String {
     code.map_or_else(|| "unknown".to_owned(), |code| format!("status {code}"))
 }
 

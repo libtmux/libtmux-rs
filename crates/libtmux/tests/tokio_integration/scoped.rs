@@ -163,3 +163,87 @@ async fn combined_errors_keep_typed_sources_and_show_operation_details() {
         matches!(error, ScopeError::Operation(operation) if operation.to_string() == "operation-secret")
     );
 }
+
+#[tokio::test]
+async fn server_scoped_works_end_to_end() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let created_server =
+        libtmux::tokio::Server::at(guard.server().socket_path()).expect("server handle");
+    let session = created_server
+        .scoped(async |server| {
+            let receipt = server.new_session("scoped-tokio").await?;
+            let session = server.inspect_session(&receipt).await?;
+            assert_eq!(session.name(), "scoped-tokio");
+            let found = server.session_by_key(session.key()).await?;
+            assert_eq!(found, Some(session.clone()));
+            Ok(session)
+        })
+        .await
+        .expect("scoped server succeeds");
+    // The daemon stays alive; only the scoped client handle shut down.
+    assert!(
+        guard
+            .server()
+            .session_by_id(session.id())
+            .await
+            .expect("lookup")
+            .is_some()
+    );
+    assert_eq!(session.key().id_ref(), session.id());
+    guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+#[tokio::test]
+async fn server_try_scoped_preserves_custom_error() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let client = libtmux::tokio::Server::at(guard.server().socket_path()).expect("server handle");
+    let error = client
+        .try_scoped(async |_server| Err::<(), _>("custom-scoped-error"))
+        .await
+        .expect_err("operation fails");
+    assert!(matches!(
+        error,
+        ScopeError::Operation("custom-scoped-error")
+    ));
+    guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+#[tokio::test]
+async fn server_with_env_reports_missing_tmux_var() {
+    // Under the test sandbox, TMUX is guaranteed unset.
+    let error = libtmux::tokio::Server::with_env(async |_server| Ok(()))
+        .await
+        .expect_err("TMUX is unset in the sandbox");
+    assert!(matches!(
+        error,
+        Error::InvalidServerConfiguration {
+            kind: libtmux::ServerConfigurationErrorKind::NotInsideTmux,
+            ..
+        }
+    ));
+
+    let error = libtmux::tokio::Server::try_with_env(async |_server| Ok::<(), &'static str>(()))
+        .await
+        .expect_err("TMUX is unset in the sandbox");
+    assert!(matches!(
+        error,
+        ScopeError::Creation(Error::InvalidServerConfiguration {
+            kind: libtmux::ServerConfigurationErrorKind::NotInsideTmux,
+            ..
+        })
+    ));
+}
+
+#[tokio::test]
+async fn receipt_borrow_accessors_match_owned_ids() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let receipt = guard
+        .server()
+        .new_session("borrow-ids")
+        .await
+        .expect("new session");
+    assert_eq!(receipt.session_id(), &receipt.session());
+    assert_eq!(receipt.window_id(), &receipt.window());
+    assert_eq!(receipt.pane().id_ref(), &receipt.pane().id());
+    guard.shutdown().await.expect("tmux fixture shuts down");
+}

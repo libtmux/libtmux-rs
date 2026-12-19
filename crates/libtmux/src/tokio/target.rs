@@ -75,21 +75,30 @@ pub(in crate::tokio) mod endpoint_resolution {
         pub(in crate::tokio) selector: ResolvedSocketSelector,
     }
 
-    #[derive(Debug, thiserror::Error)]
+    #[derive(Debug)]
     pub(in crate::tokio) enum IdentityError {
-        #[error("tmux socket path is empty")]
         EmptySocketPath,
-        #[error("tmux socket path contains a NUL byte")]
         SocketPathContainsNul,
-        #[error("working directory is not absolute")]
         RelativeWorkingDirectory,
-        #[error("socket path and socket name are mutually exclusive")]
         ConflictingSelectors,
-        #[error("tmux socket name is not one normal path component")]
         InvalidSocketName,
-        #[error("no tmux socket root could be resolved")]
         NoSocketRoot,
     }
+
+    impl std::fmt::Display for IdentityError {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str(match self {
+                Self::EmptySocketPath => "tmux socket path is empty",
+                Self::SocketPathContainsNul => "tmux socket path contains a NUL byte",
+                Self::RelativeWorkingDirectory => "working directory is not absolute",
+                Self::ConflictingSelectors => "socket path and socket name are mutually exclusive",
+                Self::InvalidSocketName => "tmux socket name is not one normal path component",
+                Self::NoSocketRoot => "no tmux socket root could be resolved",
+            })
+        }
+    }
+
+    impl std::error::Error for IdentityError {}
 
     fn capture_endpoint(path: &OsStr, cwd: &Path) -> Result<ServerIdentity, IdentityError> {
         let bytes = path.as_bytes();

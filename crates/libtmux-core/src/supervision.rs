@@ -37,12 +37,23 @@ impl Budget {
     }
 }
 
-#[derive(Debug, thiserror::Error)]
-#[error("kill error {kill:?}, reap error {reap:?}")]
+#[derive(Debug)]
 pub struct CleanupErrors {
     pub kill: Option<std::io::Error>,
     pub reap: Option<std::io::Error>,
 }
+
+impl std::fmt::Display for CleanupErrors {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "kill error {:?}, reap error {:?}",
+            self.kill, self.reap
+        )
+    }
+}
+
+impl std::error::Error for CleanupErrors {}
 
 impl CleanupErrors {
     pub fn after(kill: std::io::Result<()>, reap: std::io::Result<()>) -> Result<(), Self> {

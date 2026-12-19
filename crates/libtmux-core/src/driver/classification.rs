@@ -145,6 +145,88 @@ impl Error {
         self.kind() == ErrorKind::ObjectGone
     }
 
+    /// Report whether no tmux server answered the call.
+    #[must_use]
+    pub fn is_server_gone(&self) -> bool {
+        self.kind() == ErrorKind::ServerGone
+    }
+
+    /// Report whether the operation exceeded its deadline.
+    ///
+    /// Check [`Self::is_transient`] before repeating a mutating call: a timeout
+    /// after dispatch does not prove tmux skipped the command.
+    #[must_use]
+    pub fn is_timeout(&self) -> bool {
+        self.kind() == ErrorKind::Timeout
+    }
+
+    /// Report whether tmux accepted an effectful step before a later failure.
+    #[must_use]
+    pub fn is_partial_effect(&self) -> bool {
+        self.kind() == ErrorKind::PartialEffect
+    }
+
+    /// Report whether the running tmux release is unsupported or defective for
+    /// this operation.
+    #[must_use]
+    pub fn is_unsupported_version(&self) -> bool {
+        self.kind() == ErrorKind::UnsupportedVersion
+    }
+
+    /// Report whether this failure originated because `TMUX` is unset.
+    ///
+    /// Unwraps nested operation, cleanup, control-wrapper, and plan wrappers
+    /// to inspect the primary cause.
+    #[must_use]
+    pub fn is_not_inside_tmux(&self) -> bool {
+        matches!(
+            self.primary_cause(),
+            Self::InvalidServerConfiguration {
+                kind: super::ServerConfigurationErrorKind::NotInsideTmux
+            }
+        )
+    }
+
+    /// Report whether tmux rejected the operation because a session with that
+    /// name already exists.
+    ///
+    /// Unwraps nested operation, cleanup, control-wrapper, and plan wrappers
+    /// to inspect the primary cause.
+    #[must_use]
+    pub fn is_session_exists(&self) -> bool {
+        match self.primary_cause() {
+            Self::SessionExists { .. } => true,
+            Self::CoreOperation { source } => core_is_session_exists(source),
+            _ => false,
+        }
+    }
+
+    /// Report whether a targeted link was absent without proving the underlying
+    /// object died.
+    ///
+    /// Unwraps nested operation, cleanup, control-wrapper, and plan wrappers
+    /// to inspect the primary cause.
+    #[must_use]
+    pub fn is_link_gone(&self) -> bool {
+        matches!(self.primary_cause(), Self::LinkGone { .. })
+    }
+
+    fn primary_cause(&self) -> &Self {
+        let mut current = self;
+        loop {
+            match current {
+                Self::OperationFailure { source, .. }
+                | Self::OperationCleanupPending { source }
+                | Self::AfterEffect { source, .. }
+                | Self::ControlWrapperFailed { source, .. } => current = source,
+                Self::OperationAndCleanup { primary, .. } => current = primary,
+                #[cfg(feature = "plan")]
+                Self::PlanInterrupted { source, .. } => current = source,
+                _ => return current,
+            }
+        }
+    }
+
     /// Report whether retrying the same call unchanged is safe and may succeed.
     ///
     /// `true` means this error proves that the requested mutation did not run,
@@ -246,5 +328,158 @@ impl Error {
             | Self::ControlMode { .. }
             | Self::TemporaryServer { .. } => false,
         }
+    }
+}
+
+fn core_is_session_exists(error: &crate::Error) -> bool {
+    use crate::Error as CoreError;
+    let mut current = error;
+    loop {
+        match current {
+            CoreError::SessionNameInUse => return true,
+            CoreError::CollectionInterrupted { primary, .. }
+            | CoreError::Cleanup { primary, .. }
+            | CoreError::CleanupPending(primary) => current = primary,
+            CoreError::AdmissionFailed { source }
+            | CoreError::ObservationFailed { source, .. }
+            | CoreError::CreationInterrupted { source, .. } => current = source,
+            _ => return false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::driver::{ObjectKind, ServerConfigurationErrorKind, ServerGoneKind};
+    use crate::{Command, Effect, TmuxVersion};
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    fn make_wrappers(build: fn() -> Error) -> Vec<Error> {
+        vec![
+            build(),
+            Error::OperationFailure {
+                effect: Effect::Unknown,
+                receipt: None,
+                source: Box::new(build()),
+            },
+            Error::OperationCleanupPending {
+                source: Box::new(build()),
+            },
+            Error::OperationAndCleanup {
+                primary: Box::new(build()),
+                cleanup: Box::new(Error::ShutdownPending),
+            },
+            Error::ControlWrapperFailed {
+                executable: PathBuf::from("/usr/bin/tmux"),
+                source: Box::new(build()),
+            },
+            build().after_effect("test-op"),
+            #[cfg(feature = "plan")]
+            Error::PlanInterrupted {
+                completed: Box::new([]),
+                source: Box::new(build()),
+            },
+        ]
+    }
+
+    #[test]
+    fn kind_predicates_match_error_kind_across_wrappers() {
+        let samples = vec![
+            Error::from_object_gone(ObjectKind::Pane, "%1".to_owned()),
+            Error::ServerGone {
+                command: "list-sessions",
+                kind: ServerGoneKind::NotRunning,
+            },
+            Error::timeout(
+                1,
+                Command::new("list-sessions").summary(),
+                Duration::from_secs(1),
+            ),
+            Error::ShutdownPending,
+            Error::ShutdownPending.after_effect("create"),
+            Error::unsupported_tmux_version(
+                TmuxVersion::parse_output(b"tmux 3.1\n").expect("valid version"),
+                TmuxVersion::MIN_SUPPORTED,
+            ),
+            Error::from_link_gone(ObjectKind::Window, "work:1".to_owned()),
+            Error::SessionExists {
+                name: "dup".to_owned(),
+            },
+            Error::invalid_server_configuration(ServerConfigurationErrorKind::NotInsideTmux),
+        ];
+
+        for sample in samples {
+            let kind = sample.kind();
+            assert_eq!(sample.is_object_gone(), kind == ErrorKind::ObjectGone);
+            assert_eq!(sample.is_server_gone(), kind == ErrorKind::ServerGone);
+            assert_eq!(sample.is_timeout(), kind == ErrorKind::Timeout);
+            assert_eq!(sample.is_partial_effect(), kind == ErrorKind::PartialEffect);
+            assert_eq!(
+                sample.is_unsupported_version(),
+                kind == ErrorKind::UnsupportedVersion
+            );
+        }
+    }
+
+    #[test]
+    fn primary_cause_predicates_unwrap_nested_error_wrappers() {
+        for err in make_wrappers(|| {
+            Error::invalid_server_configuration(ServerConfigurationErrorKind::NotInsideTmux)
+        }) {
+            assert!(err.is_not_inside_tmux());
+            assert!(!err.is_session_exists());
+            assert!(!err.is_link_gone());
+        }
+
+        for err in make_wrappers(|| Error::SessionExists {
+            name: "dup".to_owned(),
+        }) {
+            assert!(err.is_session_exists());
+            assert!(!err.is_not_inside_tmux());
+            assert!(!err.is_link_gone());
+        }
+
+        for err in make_wrappers(|| Error::from(crate::Error::SessionNameInUse)) {
+            assert!(err.is_session_exists(), "{err:?}");
+            assert!(!err.is_not_inside_tmux());
+            assert!(!err.is_link_gone());
+        }
+
+        let core_nested = Error::from(crate::Error::CleanupPending(Box::new(
+            crate::Error::ObservationFailed {
+                operation: crate::CommandKind::NewSession,
+                source: Box::new(crate::Error::AdmissionFailed {
+                    source: Box::new(crate::Error::SessionNameInUse),
+                }),
+            },
+        )));
+        assert!(core_nested.is_session_exists(), "{core_nested:?}");
+
+        let core_other = Error::from(crate::Error::CleanupPending(Box::new(
+            crate::Error::ServerGone,
+        )));
+        assert!(!core_other.is_session_exists(), "{core_other:?}");
+
+        for err in make_wrappers(|| Error::from_link_gone(ObjectKind::Window, "work:1".to_owned()))
+        {
+            assert!(err.is_link_gone());
+            assert!(!err.is_object_gone());
+            assert!(!err.is_session_exists());
+            assert!(!err.is_not_inside_tmux());
+        }
+
+        // Cleanup-only failure must not masquerade as the primary cause.
+        let cleanup_only = Error::OperationAndCleanup {
+            primary: Box::new(Error::ShutdownPending),
+            cleanup: Box::new(Error::SessionExists {
+                name: "dup".to_owned(),
+            }),
+        };
+        assert!(!cleanup_only.is_session_exists());
+        assert!(cleanup_only.is_timeout());
+
+        assert!(size_of::<Error>() <= 64);
     }
 }
