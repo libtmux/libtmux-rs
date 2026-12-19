@@ -46,7 +46,7 @@ $ cargo add libtmux --no-default-features --features derive
 
 ```toml
 [dependencies]
-libtmux = { version = "0.4.7", default-features = false, features = ["derive"] }
+libtmux = { version = "0.4.8", default-features = false, features = ["derive"] }
 ```
 
 </details>

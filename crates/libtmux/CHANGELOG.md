@@ -16,6 +16,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.8 - 2026-12-19
+
 ### Added
 
 - `Server::scoped`, `Server::try_scoped`, `Server::with_env`, and

@@ -10,6 +10,8 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.8 - 2026-12-19
+
 ### Added
 
 - `TmuxText` implements `Default`, `Borrow<[u8]>`, `From<&[u8]>`,

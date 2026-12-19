@@ -16,6 +16,10 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.8 - 2026-12-19
+
+No entries for `tmux-workspace`.
+
 ## 0.4.7 - 2026-12-16
 
 ### Changed

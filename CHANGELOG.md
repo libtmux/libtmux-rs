@@ -26,6 +26,15 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+## 0.4.8 - 2026-12-19
+
+Patch release across all five crates adding `Server::new_session_handle`,
+`Session::creation_receipt`, `Pane::stop_pipe`, `Server::{scoped, try_scoped,
+with_env, try_with_env}`, `TmuxText` and `driver::Error` ergonomics,
+generation-guarded kills with `tmux-mcp` error parity, zero proc-macro normal
+dependencies on `libtmux-core` and default `blocking`, bounded
+`Session::refresh`, `#[must_use]` on `CommandResult`, and `just ratchet`.
+
 ### Added
 
 - `just ratchet`, `ratchets.toml`, and `scripts/ratchet/` hold ten quality

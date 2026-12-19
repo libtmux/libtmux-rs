@@ -20,6 +20,8 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+## 0.4.8 - 2026-12-19
+
 ### Fixed
 
 - `tmux_error` delegates replacement-daemon detection to
