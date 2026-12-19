@@ -193,6 +193,13 @@ summary.
   to the tagged changelog. Cover breaking changes, new capabilities and
   measured effects. Omit emoji.
 
+- **Compare final releases directly.** A final release entry explains the
+  complete net user-facing delta since the previous final release, excluding
+  prereleases (`alpha`, `beta`, `rc`). Fold intervening prerelease changes
+  under the final release heading, remove superseded prerelease headings, drop
+  prerelease-only churn, and never write a promotion stub. See
+  [`libtmux/.github` `WRITING.md`](https://github.com/libtmux/.github/blob/main/WRITING.md#changelog-and-release-notes).
+
 ## Commit messages
 
 Follow the `Scope(type[detail]): concise description` format (50-character
