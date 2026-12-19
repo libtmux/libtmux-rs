@@ -34,7 +34,7 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
         server.is_alive().await,
         "new_session did not start a daemon",
     )?;
-    check(session.name().as_bytes() == b"work", "wrong session name")?;
+    check(session.name() == "work", "wrong session name")?;
     let report = server
         .daemon_capabilities()
         .await?

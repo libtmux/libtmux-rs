@@ -430,7 +430,7 @@ impl Server {
     ///
     /// ```
     /// use libtmux::blocking::Server;
-    /// use libtmux_core::Error as OperationError;
+    /// use libtmux::OperationError;
     ///
     /// let server = Server::at("/tmp/libtmux-rs-dev/closed/socket")?;
     /// let clone = server.clone();

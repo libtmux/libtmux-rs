@@ -591,18 +591,18 @@ impl Session {
     }
     /// Replace this handle's snapshot with the session's current state.
     ///
-    /// Only the receiver changes. Clones keep the snapshot they were taken
-    /// with, because each handle owns its own.
+    /// The listing requests only this session's ID. Clones keep their own
+    /// snapshots. If the read fails, this handle keeps its old snapshot too.
     ///
     /// # Errors
     ///
     /// Returns [`Error::ObjectGone`] when the session no longer exists, or a
     /// listing error when tmux could not be read.
     pub async fn refresh(&mut self) -> Result<&mut Self, Error> {
-        let info = listing::sessions(&self.core, None)
+        let info = listing::sessions(&self.core, Some(self.id()))
             .await?
             .into_iter()
-            .find(|info| info.session_id() == self.id())
+            .next()
             .ok_or_else(|| Error::from_object_gone(ObjectKind::Session, self.id().to_string()))?;
 
         self.info = info;

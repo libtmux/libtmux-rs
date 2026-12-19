@@ -22,13 +22,13 @@
 //!
 //! ## Finding what is already there
 //!
-//! Naming an object is cheaper than listing and scanning for it:
+//! [`Server::session`] and [`Session::window`] each fetch a listing and compare
+//! names as bytes. If you already have the listing, search it locally.
 //!
 //! ```no_run
 //! # async fn walk() -> Result<(), libtmux::tokio::Error> {
 //! let server = libtmux::tokio::Server::new()?;
 //!
-//! // Find one object rather than listing and scanning.
 //! if let Some(session) = server.session("work").await? {
 //!     if let Some(window) = session.window("editor").await? {
 //!         if let Some(pane) = window.active_pane().await? {

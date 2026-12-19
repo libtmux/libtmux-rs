@@ -27,10 +27,7 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
     let fields = Session::filter_fields();
     let production = fields.session_name.starts_with("prod-");
     let selected = sessions.iter().matching(&production).exactly_one()?;
-    check(
-        selected.name().as_bytes() == b"prod-api",
-        "wrong filtered session",
-    )?;
+    check(selected.name() == "prod-api", "wrong filtered session")?;
     check(sessions.len() == 2, "filtering changed the source snapshot")?;
     println!("query: prod-api");
     Ok(())

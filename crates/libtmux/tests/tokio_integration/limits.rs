@@ -39,7 +39,7 @@ async fn output_past_the_budget_fails_rather_than_arriving_short() {
     let directory = crate::fixture::directory().expect("owned payload directory");
     let payload = directory.path().join("limits-payload");
     std::fs::write(&payload, vec![b'x'; 16 * 1024]).expect("payload is written");
-    server
+    let loaded = server
         .cmd(
             Command::new("load-buffer")
                 .arg("-b")
@@ -48,6 +48,7 @@ async fn output_past_the_budget_fails_rather_than_arriving_short() {
         )
         .await
         .expect("the buffer loads");
+    assert!(loaded.success(), "{loaded:?}");
 
     let error = server
         .cmd(Command::new("show-buffer").arg("-b").arg("budget"))

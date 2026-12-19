@@ -25,8 +25,8 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
         .await?;
     if pane
         .wait_until(Duration::from_secs(5), |lines| {
-            lines.iter().any(|line| line.as_bytes() == b"first line")
-                && lines.iter().any(|line| line.as_bytes() == b"second line")
+            lines.iter().any(|line| line == "first line")
+                && lines.iter().any(|line| line == "second line")
         })
         .await?
         != PaneWait::Arrived
@@ -34,8 +34,8 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
         return Err("captured lines did not appear".into());
     }
     let lines = pane.capture().await?;
-    if !lines.iter().any(|line| line.as_bytes() == b"first line")
-        || !lines.iter().any(|line| line.as_bytes() == b"second line")
+    if !lines.iter().any(|line| line == "first line")
+        || !lines.iter().any(|line| line == "second line")
     {
         return Err("capture omitted expected lines".into());
     }

@@ -304,7 +304,7 @@ async fn s5_unsubmitted_type_ahead_into_a_cold_shell_is_never_matched() {
     // A shell that reads nothing for a moment: this server's own type-ahead
     // can arrive on the live stream looking exactly like fresh output once
     // the pane's process starts reading it.
-    guard
+    let outcome = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("set-option")
@@ -314,6 +314,7 @@ async fn s5_unsubmitted_type_ahead_into_a_cold_shell_is_never_matched() {
         )
         .await
         .expect("the cold-shell fixture command is set");
+    assert!(outcome.success(), "{outcome:?}");
     let tools = bare_tools(guard.server());
     tools
         .create_session(args(serde_json::json!({"name": "s5"})))
@@ -377,7 +378,7 @@ async fn s6_an_unrecognized_key_stops_discounting_the_line() {
     let Some(guard) = support::control_fixture(guard).await else {
         return;
     };
-    guard
+    let outcome = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("set-option")
@@ -387,6 +388,7 @@ async fn s6_an_unrecognized_key_stops_discounting_the_line() {
         )
         .await
         .expect("bash is set as the pane's command");
+    assert!(outcome.success(), "{outcome:?}");
     let tools = bare_tools(guard.server());
     tools
         .create_session(args(serde_json::json!({"name": "s6"})))
@@ -486,7 +488,7 @@ async fn a_resize_between_submit_and_output_does_not_defeat_the_mask() {
         .expect("the command is sent");
 
     // Reflow the pane's rows before the real output arrives.
-    guard
+    let outcome = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("resize-window")
@@ -499,6 +501,7 @@ async fn a_resize_between_submit_and_output_does_not_defeat_the_mask() {
         )
         .await
         .expect("the window resizes");
+    assert!(outcome.success(), "{outcome:?}");
 
     let started = Instant::now();
     let view = json(
@@ -616,7 +619,7 @@ async fn s2_run_shell_commands_dispatch_line_is_not_the_match() {
         .expect("pane id")
         .to_owned();
     prompt_ready(guard.server(), &pane).await;
-    guard
+    let outcome = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("resize-window")
@@ -629,6 +632,7 @@ async fn s2_run_shell_commands_dispatch_line_is_not_the_match() {
         )
         .await
         .expect("the window widens past the staged frame line's length");
+    assert!(outcome.success(), "{outcome:?}");
 
     let finished = json(
         tools

@@ -143,17 +143,9 @@ pub enum InfoPlacement {
 /// A set of [`ListProfile`], and deliberately not named for it: the two sat
 /// one letter apart in this file and a reader took the busy one for the
 /// catalogue-only one.
-#[allow(
-    dead_code,
-    reason = "catalog-only metadata is verified by the checked catalog table"
-)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct ProfileSet(u8);
 
-#[allow(
-    dead_code,
-    reason = "catalog-only metadata is verified by the checked catalog table"
-)]
 impl ProfileSet {
     const SESSIONS: u8 = 1;
     const WINDOWS: u8 = 1 << 1;

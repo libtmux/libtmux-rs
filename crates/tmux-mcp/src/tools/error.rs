@@ -425,10 +425,11 @@ mod tests {
             .signal_channel("retry-refused-release")
             .await
             .expect("the holding dispatch is released");
-        holding
+        let outcome = holding
             .await
             .expect("the holding task finishes")
             .expect("the holding dispatch succeeds");
+        assert!(outcome.success(), "{outcome:?}");
         coordinator.shutdown().await.expect("the coordinator stops");
         guard.shutdown().await.expect("tmux fixture shuts down");
 

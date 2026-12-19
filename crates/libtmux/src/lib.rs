@@ -20,6 +20,15 @@ assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 ```
 "#
 )]
+#![cfg_attr(
+    all(feature = "tokio", not(feature = "blocking")),
+    doc = "
+Names and subscription values are [`TmuxText`] values without `Display`: print
+with [`TmuxText::display_lossy`], compare UTF-8 literals with `== \"...\"`,
+validate UTF-8 with [`TmuxText::as_str`], or read raw bytes with
+[`TmuxText::as_bytes`].
+"
+)]
 // docs.rs builds with this cfg set, so every gated item there carries the
 // feature that unlocks it. Nightly-only, and a no-op everywhere else.
 #![cfg_attr(docsrs, feature(doc_cfg))]
@@ -180,3 +189,36 @@ mod no_blocking_root {}
 #[cfg(all(doctest, feature = "derive"))]
 #[doc = include_str!("../libtmux-macros-README.md")]
 mod macros_readme {}
+
+/// A raw tmux refusal is still a successful dispatch.
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use libtmux::{Command, Error, blocking::Server};
+/// fn dispatch(server: &Server) -> Result<(), Error> {
+///     server.cmd(Command::new("has-session"))?;
+///     Ok(())
+/// }
+/// ```
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use libtmux::{Command, Error, tokio::Server};
+/// async fn dispatch(server: &Server) -> Result<(), Error> {
+///     server.cmd(Command::new("has-session")).await?;
+///     Ok(())
+/// }
+/// ```
+///
+/// ```no_run
+/// #![deny(unused_must_use)]
+/// use libtmux::{Command, Error, blocking, tokio};
+/// fn dispatch(server: &blocking::Server) -> Result<bool, Error> {
+///     Ok(server.cmd(Command::new("has-session"))?.success())
+/// }
+/// async fn async_dispatch(server: &tokio::Server) -> Result<bool, Error> {
+///     Ok(server.cmd(Command::new("has-session")).await?.success())
+/// }
+/// ```
+#[cfg(all(doctest, feature = "blocking", feature = "tokio"))]
+mod command_outcomes {}

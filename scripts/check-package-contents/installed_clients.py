@@ -35,7 +35,7 @@ APPLICATIONS = ("tmux-mcp", "tmux-workspace")
 PACKAGES = (*LIBRARIES, *APPLICATIONS)
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path("/tmp/libtmux-rs-test")
-RECORDER_REVISION = "324117e5f6057496c1032a349c8a00f124669339"
+RECORDER_REVISION = "b3a1cb04d554e41d3555de93aedb7d08544bf7ae"
 STREAM_LIMIT = 8 * 1024 * 1024
 
 BORROWED_MIXED_PROBE_PROGRAM = """\
@@ -575,6 +575,126 @@ def clipboard_program(crate: Path, client: str, document: str) -> tuple[str, str
     if not manifest or source != visible_rustdoc_source(source):
         raise ValueError(f"{document}: {client} needs dependencies and a complete Rust program")
     return manifest, source
+
+
+# Section order within each heading identifies the examples independently of
+# their imports and runtime annotations, which are what the compiler must check.
+TOKIO_SECTIONS = {
+    "Find sessions, windows, and panes": ("", ("hierarchy",)),
+    "Type into a pane and wait": ("", ("channel", "waiting")),
+    "Watch tmux change": ("control-mode", ("watch",)),
+    "Filtering": ("query", ("query", "relations")),
+    "Failures say what to do about them": ("", ("errors",)),
+    "Choosing how commands reach tmux": ("control-mode", ("routed",)),
+    "Cancellation and shutdown": ("", ("cancel",)),
+    "When the typed API does not cover it": ("", ("command",)),
+}
+
+
+def tokio_walkthroughs(page: str) -> dict[str, dict[str, str]]:
+    """Extract every complete walkthrough between the service and the byte fragment."""
+    _, start, tail = page.partition("<!-- /first-service-example -->")
+    text, end, _ = tail.partition("## Text from tmux is bytes\n")
+    if not start or not end:
+        raise ValueError("docs/tokio.md: missing walkthrough boundary")
+    groups: dict[str, dict[str, str]] = {}
+    sections = re.split(r"^## ", text, flags=re.MULTILINE)
+    for title, (feature, names) in TOKIO_SECTIONS.items():
+        matches = [section for section in sections if section.startswith(title + "\n")]
+        if len(matches) != 1:
+            raise ValueError(f"docs/tokio.md: expected one section for {title}")
+        blocks = re.findall(
+            r"^```rust(?:,ignore)?\n(.*?)^```$", matches[0], re.MULTILINE | re.DOTALL
+        )
+        if len(blocks) != len(names):
+            raise ValueError(f"docs/tokio.md: expected {len(names)} programs under {title}")
+        for name, source in zip(names, blocks, strict=True):
+            if (
+                "fn main()" not in source
+                or source != visible_rustdoc_source(source)
+                or "```" in source
+            ):
+                raise ValueError(f"docs/tokio.md: incomplete {name} program")
+            groups.setdefault(feature, {})[name] = source
+    sources = [source for programs in groups.values() for source in programs.values()]
+    if len(set(sources)) != len(sources) or len(sources) != len(
+        re.findall(r"^```rust", text, re.MULTILINE)
+    ):
+        raise ValueError("docs/tokio.md: unexpected or duplicate walkthrough")
+    return groups
+
+
+def check_tokio_runtime(rows: Sequence[str]) -> None:
+    """A multithreaded runtime would let an unqualified Tokio main compile."""
+    runtime = [
+        row.removesuffix(" (*)").partition("\t")[2].split(",")
+        for row in rows
+        if row.startswith("tokio v")
+    ]
+    if not runtime or any(
+        "rt" not in features or "rt-multi-thread" in features for features in runtime
+    ):
+        raise ValueError("expected Tokio with rt and without rt-multi-thread")
+
+
+def check_tokio_walkthroughs(
+    cargo: Cargo, base: Path, staged: Mapping[str, Path]
+) -> dict[str, str]:
+    """Compile the first-service examples with only the extra feature their section needs."""
+    page = (staged["libtmux"] / "docs/tokio.md").read_text()
+    manifest = (base / "Cargo.toml").read_text()
+    tables = tomllib.loads(manifest)
+    if set(tables) - {"package", "dependencies", "patch"} or set(tables["dependencies"]) != {
+        "libtmux",
+        "tokio",
+    }:
+        raise ValueError("docs/tokio.md: expected only libtmux and tokio dependencies")
+    receipts = {}
+    for feature, programs in tokio_walkthroughs(page).items():
+        project = base
+        if feature:
+            project = base.with_name(f"{base.name}-{feature}")
+            (project / "src").mkdir(parents=True)
+            (project / "src/lib.rs").touch()
+            # Cargo must see the optional dependency graph when it locks the project.
+            (project / "Cargo.toml").write_text(
+                manifest + f'\n[features]\ndefault = ["libtmux/{feature}"]\n'
+            )
+        examples = project / "examples"
+        examples.mkdir()
+        for name, source in programs.items():
+            path = examples / f"{name}.rs"
+            path.write_text(source)
+            receipts[name] = sha256(path)
+        cargo.run(project, "generate-lockfile", "--offline")
+        check_dependency_tree(cargo.tree(project, "--locked"), staged, expect_tokio=True)
+        rows = cargo.features(project)
+        check_tokio_runtime(rows)
+        expected = sorted(["tokio", feature]) if feature else ["tokio"]
+        if check_reader_features(rows).get("libtmux") != expected:
+            raise ValueError(f"docs/tokio.md: unexpected libtmux features in {project.name}")
+        cargo.run(project, "check", "--locked", "--examples")
+    return receipts
+
+
+def blocking_reference_examples(crate: Path) -> dict[str, str]:
+    """Copy the rustdoc examples into a consumer with no direct libtmux-core dependency."""
+    programs = {}
+    for file, item in (
+        ("mod.rs", "close_ordinary"),
+        ("control.rs", "ControlSender"),
+        ("control/error.rs", "ControlError"),
+    ):
+        source = (crate / "src/blocking" / file).read_text()
+        [docs] = re.findall(
+            rf"((?:^ *///[^\n]*\n)+)(?:^ *#\[[^\n]+\]\n)*^ *pub (?:fn|struct) {item}\b",
+            source,
+            re.MULTILINE,
+        )
+        markdown = re.sub(r"^ */// ?", "", docs, flags=re.MULTILINE)
+        [example] = re.findall(r"^```(?:no_run)?\n(.*?)^```$", markdown, re.MULTILINE | re.DOTALL)
+        programs[item] = example
+    return programs
 
 
 CLIPBOARD_EXAMPLES = (
@@ -1130,8 +1250,26 @@ def consume(
             + patches
         )
         (project / "src/main.rs").write_text(reader.source)
+        examples = {}
+        if lane == "clipboard-first-service":
+            examples = check_tokio_walkthroughs(cargo, project, staged)
         selected = check_dependency_tree(cargo.tree(project), staged, expect_tokio=reader.tokio)
         reader_features = check_reader_features(cargo.features(project))
+        if lane == "blocking-control":
+            programs = blocking_reference_examples(facade)
+            (project / "src/lib.rs").write_text(
+                "".join(
+                    "//! ```no_run\n"
+                    + "".join(f"//! {line}\n" for line in source.splitlines())
+                    + "//! ```\n"
+                    for source in programs.values()
+                )
+            )
+            cargo.run(project, "test", "--locked", "--doc")
+            examples = {
+                name: hashlib.sha256(source.encode()).hexdigest()
+                for name, source in programs.items()
+            }
         cargo.run(project, "build", "--locked", "--quiet")
         binary = cargo.target / f"debug/reader-{lane}"
         failures = []
@@ -1224,6 +1362,7 @@ def consume(
                 "normalNativeDependencies": selected,
                 "normalNativeFeatures": reader_features,
                 "programSha256": sha256(project / "src/main.rs"),
+                **({"exampleSha256": examples} if examples else {}),
                 **(
                     {
                         "sourceFile": f"crates/{package}/examples/native_workflow.rs",

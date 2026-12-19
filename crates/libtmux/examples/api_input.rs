@@ -25,7 +25,7 @@ async fn demonstrate(server: &Server) -> Result<(), ExampleError> {
     pane.send_key_names(["Enter"]).await?;
     if pane
         .wait_until(Duration::from_secs(5), |lines| {
-            lines.iter().any(|line| line.as_bytes() == b"C-c is text")
+            lines.iter().any(|line| line == "C-c is text")
         })
         .await?
         != PaneWait::Arrived

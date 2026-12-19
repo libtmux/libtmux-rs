@@ -142,10 +142,11 @@ fn child_run(directory: &Path) {
         .build()
         .expect("runtime builds");
     runtime.block_on(async {
-        server
+        let reply = server
             .cmd(Command::new("display-message").arg("-p").arg("x"))
             .await
             .expect("the stand-in answers");
+        assert!(reply.success(), "{reply:?}");
     });
     if let Some(expected) = std::env::var_os("LIBTMUX_RS_SOCKET_SELECTION_IDENTITY") {
         assert_eq!(server.socket_path(), Path::new(&expected));

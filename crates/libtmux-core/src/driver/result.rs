@@ -97,6 +97,7 @@ impl ProcessStatus {
 ///     Ok(())
 /// }
 /// ```
+#[must_use = "check whether tmux accepted the command with success() or refusal_for()"]
 pub struct CommandResult {
     request_id: RequestId,
     command: CommandSummary,
@@ -107,7 +108,6 @@ pub struct CommandResult {
 
 impl CommandResult {
     #[doc(hidden)]
-    #[must_use]
     pub fn new(
         request_id: RequestId,
         command: CommandSummary,

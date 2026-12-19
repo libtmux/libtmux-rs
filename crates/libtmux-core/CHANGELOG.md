@@ -10,6 +10,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- `CommandResult` is now `#[must_use]` so callers under
+  `#![deny(unused_must_use)]` cannot silently discard a refused tmux command
+  after dispatch succeeds. (#460)
+
 ## 0.4.7 - 2026-12-16
 
 No entries for `libtmux-core`.

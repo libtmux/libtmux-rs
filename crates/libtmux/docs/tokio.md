@@ -69,7 +69,7 @@ $ cargo add libtmux --no-default-features --features tokio
 ```
 
 ```console
-$ cargo add tokio --features rt,time
+$ cargo add tokio --features macros,rt,time
 ```
 
 Without `blocking` there is no root `libtmux::Server`; name
@@ -123,7 +123,7 @@ Add these dependencies to `Cargo.toml`.
 ```toml
 [dependencies]
 libtmux = { version = "0.4.7", default-features = false, features = ["tokio"] }
-tokio = { version = "1.40", features = ["macros", "rt"] }
+tokio = { version = "1.40", features = ["macros", "rt", "time"] }
 ```
 
 ```rust,no_run
@@ -245,7 +245,7 @@ scope kills that session.
 ```rust
 use libtmux::tokio::{NewSession, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-hierarchy-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -282,7 +282,7 @@ on that channel:
 use libtmux::tokio::{ChannelWait, NewSession, Server};
 use std::time::Duration;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-channel-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -291,7 +291,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             NewSession::new(name)
                 .size(120, 40)
                 .command("exec /bin/sh"),
-            async |session| {
+            async |_| {
                 let channel = format!("build-done-{}", std::process::id());
                 server.signal_channel(&channel).await?;
                 match server
@@ -327,7 +327,7 @@ does the same job without a channel:
 use libtmux::tokio::{NewSession, PaneWait, Server};
 use std::time::Duration;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-waiting-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -394,7 +394,7 @@ suits "how many windows are there now", not "did this line appear":
 use libtmux::tokio::control::{ControlMode, Event, Subscription};
 use libtmux::tokio::{NewSession, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-watch-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -456,7 +456,7 @@ compile:
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{NewSession, Pane, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-query-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -488,7 +488,7 @@ windows, so [`SessionTree`] and [`WindowTree`] carry relations:
 use libtmux::tokio::query::{Filterable as _, QueryIteratorExt as _};
 use libtmux::tokio::{NewSession, Server, SessionTree, WindowTree};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-relations-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -538,16 +538,18 @@ the decision a caller makes:
 - **[`Error::is_object_gone`]** is the branch most programs write, because an
   object disappearing is an ordinary race and the request was fine.
 - **[`Error::is_transient`]** means the same call can be repeated without
-  duplicating an effect. A timeout is `false`, because tmux may have completed
-  the command before its caller stopped waiting.
-- **[`Error::AfterEffect`]**, classified as [`ErrorKind::PartialEffect`], means
-  tmux accepted one effect of a composed call before a later step failed.
-  Replay may repeat the accepted effect.
+  duplicating an effect. A timeout before dispatch returns `true`. After
+  dispatch a timeout returns `false` because tmux may have completed the
+  command before the caller stopped waiting.
+- **[`ErrorKind::PartialEffect`]** means tmux accepted one effect before a
+  later step failed. Both [`Error::AfterEffect`] and failed inspection
+  after creation can have this kind. Replaying the call can repeat the
+  effect. Check `error.creation_receipt()` before creating another session.
 
 ```rust
 use libtmux::tokio::{NewSession, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-errors-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -636,7 +638,7 @@ contents or waiting on a channel uses an ordinary client on the same daemon.
 use libtmux::tokio::control::ControlMode;
 use libtmux::tokio::{NewSession, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-routed-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -692,7 +694,7 @@ daemon. Signalling the channel releases a wait that tmux has already received.
 use libtmux::tokio::{Command, NewSession, Server};
 use std::time::Duration;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let socket = format!("libtmux-cancel-{}", std::process::id());
     let server = Server::builder()
@@ -743,7 +745,7 @@ return `Err`:
 ```rust
 use libtmux::tokio::{Command, NewSession, Server};
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let name = format!("libtmux-command-{}", std::process::id());
     let server = Server::builder().socket_name(name.as_str()).build()?;
@@ -825,7 +827,7 @@ confirm that both the daemon and its files are gone.
 ```rust,ignore
 use libtmux::tokio::test::TestServer;
 
-#[tokio::main]
+#[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = TestServer::new().await?;
     let socket = guard.server().socket_path().to_path_buf();

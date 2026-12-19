@@ -40,6 +40,7 @@ or decoding tmux output offline.
 [Feature versions](#find-a-features-tmux-version) ·
 [Share a build pane](#share-a-build-pane-between-sessions) ·
 [Use both clients](#use-both-clients) ·
+[Optional features](#optional-features) ·
 [Isolate a native test](#isolate-a-native-test)
 
 ## Inspect a running server
@@ -77,6 +78,10 @@ $ cargo run
 ```
 
 It prints one session name per line and leaves the daemon and sessions running.
+Names and subscription values are [`TmuxText`] values that preserve raw bytes
+without implementing `Display`: print with `.display_lossy()`, compare UTF-8
+literals with `== "..."`, validate UTF-8 with `.as_str()`, or write exact
+bytes with `.as_bytes()`.
 
 ## Choose a client
 
@@ -141,16 +146,24 @@ the session. It shows the dependencies and a complete program.
 
 ## Preview a session palette
 
-Inside tmux, run [the session palette example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/session_palette.rs) with the name
-of an existing session on your current server (`Server::from_env`).
+From the repository root, build [the session palette example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/examples/session_palette.rs).
+Run the binary inside tmux with the name of an existing session on your
+server. The checkout's Cargo runner clears `TMUX`, which `Server::from_env`
+needs to find that server.
 
 ```console
-$ cargo run -p libtmux --example session_palette -- work
+$ cargo build -p libtmux --example session_palette
+$ "${CARGO_TARGET_DIR:-target}/debug/examples/session_palette" work
 ```
 
 The example changes the status bar on that session. Press Enter or close
 stdin to restore it. The example prints `Session palette restored` once
 restoration succeeds. A failed operation exits with status 1.
+
+Use `session.typed_option(MOUSE)` with `libtmux::options::names::MOUSE` to
+read a local override. `Some(OptionValue::Flag(false))` disables the mouse
+locally. `None` means the session follows the global setting. To restore
+that behaviour, call `session.unset_option(MOUSE)`.
 
 Both clients expose `Session::effective_option`. The example saves the
 values and their origins before applying the palette. It writes back each
@@ -302,6 +315,24 @@ session and private server in each case.
 The [mixed-client checkout example](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#run-the-mixed-example-on-an-isolated-socket)
 uses the pane key from a creation receipt and runs on an isolated socket.
 
+## Optional features
+
+`blocking` and `query` are on by default with no Tokio dependency.
+
+| Feature | What it adds |
+| --- | --- |
+| `blocking` | Synchronous client (`libtmux::blocking` and root `Server`) |
+| `tokio` | Async client (`libtmux::tokio`); additive beside `blocking` |
+| `query` | Typed filter expressions over listings |
+| `control-mode` | Persistent connection for subscriptions and streaming output |
+| `plan` | Record tmux work before running it and pick execution cost |
+| `derive` | `#[derive(Filterable)]` for downstream structs |
+| `serde` | Serialization for filter expressions and plans |
+| `schema` | JSON Schema for serialized plans and filters |
+| `tracing` | Sanitized `tmux_command` span per dispatch |
+| `test-support` | Private real-tmux test guard (dev-dependency only) |
+| `full` | Every capability above except `test-support` |
+
 ## Isolate a native test
 
 Add `libtmux` as a development dependency.
@@ -335,3 +366,4 @@ dropping the guard forces cleanup without reporting its result.
 [blocking-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/blocking.md
 [tokio-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#quick-start
 [pane-output-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/pane-output.md
+[`TmuxText`]: https://docs.rs/libtmux/latest/libtmux/struct.TmuxText.html

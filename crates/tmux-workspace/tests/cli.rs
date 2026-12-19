@@ -612,7 +612,7 @@ async fn automatic_rename_is_enabled_only_once_the_panes_shell_has_drawn() {
     let log = directory.path().join("set-option.log");
     // Record the cursor of the window's pane each time a window option is set:
     // 0,0 means the shell has drawn nothing yet.
-    guard
+    let outcome = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("set-hook")
@@ -625,6 +625,7 @@ async fn automatic_rename_is_enabled_only_once_the_panes_shell_has_drawn() {
         )
         .await
         .unwrap();
+    assert!(outcome.success(), "{outcome:?}");
     // A shell that takes a moment to start, so the pane is still forking when
     // an early option lands, however fast this machine is.
     let slow = directory.path().join("slow-shell");
@@ -715,7 +716,7 @@ async fn load_passes_no_explicit_size_when_detection_is_disabled() {
     // new-session at all, so tmux sizes it from the server's own
     // default-size instead.
     let guard = libtmux::tokio::test::TestServer::new().await.unwrap();
-    guard
+    let outcome = guard
         .server()
         .cmd(
             libtmux::tokio::Command::new("set-option")
@@ -725,6 +726,7 @@ async fn load_passes_no_explicit_size_when_detection_is_disabled() {
         )
         .await
         .unwrap();
+    assert!(outcome.success(), "{outcome:?}");
     let directory = fixture::directory().unwrap();
     std::fs::write(
         directory.path().join("ws.json"),
