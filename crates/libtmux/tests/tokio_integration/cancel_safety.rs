@@ -58,6 +58,9 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     ),
     ("src/tokio/server/settings.rs", "Server", "set_hooks"),
     ("src/tokio/server/operations.rs", "Server", "run_shell"),
+    ("src/tokio/server/operations.rs", "Server", "scoped"),
+    ("src/tokio/server/operations.rs", "Server", "try_scoped"),
+    ("src/tokio/server/operations.rs", "Server", "try_with_env"),
     (
         "src/tokio/server/operations.rs",
         "Server",
@@ -78,6 +81,7 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
         "Server",
         "try_with_session",
     ),
+    ("src/tokio/server/operations.rs", "Server", "with_env"),
     ("src/tokio/server/operations.rs", "Server", "with_session"),
     ("src/tokio/session.rs", "Session", "try_with_window"),
     ("src/tokio/session.rs", "Session", "with_window"),

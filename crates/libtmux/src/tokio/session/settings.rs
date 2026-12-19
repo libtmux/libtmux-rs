@@ -617,6 +617,7 @@ impl Session {
     /// ```
     /// use libtmux::tokio::{Server, option_names::MOUSE};
     ///
+    /// # let result: Result<(), Box<dyn std::error::Error>> = (|| {
     /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     /// # runtime.block_on(async {
     /// Server::with_temporary(async |server| {
@@ -628,9 +629,10 @@ impl Session {
     ///         None => session.unset_option(MOUSE).await,
     ///     }
     /// }).await?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
-    /// # })?;
-    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # Ok(())
+    /// # })
+    /// # })();
+    /// # assert!(result.is_ok(), "{result:?}");
     /// ```
     ///
     /// # Errors

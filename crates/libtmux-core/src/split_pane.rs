@@ -219,3 +219,74 @@ impl From<SplitDirection> for SplitPane {
         Self::new(direction)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::NewSession;
+
+    #[test]
+    fn pane_size_display_formats_cells_and_percent() {
+        assert_eq!(PaneSize::Cells(24).to_string(), "24");
+        assert_eq!(PaneSize::Percent(35).to_string(), "35%");
+    }
+
+    #[test]
+    fn split_pane_encodes_flags_dir_env_and_redacts_debug() {
+        let created = NewSession::new("work")
+            .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")
+            .expect("valid receipt");
+        let nonce = CreationNonce::from_bytes([0x11; 16]);
+        let request = SplitPane::from(SplitDirection::Above)
+            .start_directory("/tmp/dir#1")
+            .size(PaneSize::Cells(12))
+            .environment("SECRET_KEY", "super-secret")
+            .command("echo secret-cmd")
+            .full()
+            .zoom()
+            .select();
+
+        let debug = format!("{request:?}");
+        assert!(!debug.contains("secret-cmd"));
+        assert!(!debug.contains("super-secret"));
+        assert!(debug.contains("has_start_directory: true"));
+        assert!(debug.contains("has_command: true"));
+        assert!(debug.contains("environment_count: 1"));
+        assert!(debug.contains("full: true"));
+        assert!(debug.contains("zoom: true"));
+        assert!(debug.contains("select: true"));
+
+        let argv = request.ordinary_arguments(created.pane(), nonce);
+        for flag in ["-N", "-P", "-F", "-v", "-b", "-f", "-Z", "-l", "12", "-c"] {
+            assert!(
+                argv.iter().any(|arg| arg == flag),
+                "missing flag {flag} in {argv:?}"
+            );
+        }
+        assert!(argv.iter().any(|arg| arg == "/tmp/dir##1"));
+        assert!(argv.iter().any(|arg| arg == "%7"));
+        // `select()` omits `-d`.
+        assert!(!argv.iter().any(|arg| arg == "-d"));
+    }
+
+    #[test]
+    fn split_window_targets_window_and_program_replaces_command() {
+        let created = NewSession::new("work")
+            .decode("/example/socket".as_ref(), b"123 456 %7 $8 @9\n")
+            .expect("valid receipt");
+        let nonce = CreationNonce::from_bytes([0x22; 16]);
+        let program = PaneProgram::new("awk")
+            .expect("valid program")
+            .args(["{print}", "#{pane_id}"]);
+        let request = SplitPane::new(SplitDirection::Right)
+            .command("ignored-shell")
+            .program(program);
+
+        let argv = request.ordinary_window_arguments(&created.window_key(), nonce);
+        assert!(argv.iter().any(|arg| arg == "@9"));
+        assert!(argv.iter().any(|arg| arg == "-d"));
+        assert!(argv.iter().any(|arg| arg == "awk"));
+        assert!(argv.iter().any(|arg| arg == "#{pane_id}"));
+        assert!(!argv.iter().any(|arg| arg == "ignored-shell"));
+    }
+}

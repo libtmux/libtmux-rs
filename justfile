@@ -192,9 +192,9 @@ _api-record crate: (_runtime-json crate)
     uv run scripts/public-api/public_api.py "${CARGO_TARGET_DIR:-target}/doc/{{ replace(crate, "-", "_") }}.json" \
         > crates/{{ crate }}/docs/public-api.txt
 
-# No automated semver gate runs yet. Breaking changes land only on minor
-# (`0.x.0`) releases while patch releases (`0.x.N`) stay compatible, so this
-# makes any public surface change visible without judging whether a bump is allowed.
+# Breaking changes land only on minor (`0.x.0`) releases while patch releases
+# (`0.x.N`) stay compatible. This makes any public surface change visible;
+# `just semver` judges whether a patch release may carry it.
 #
 # Report any change to the public API surface
 [group: 'release']
@@ -205,6 +205,17 @@ _api-check crate: (_runtime-json crate)
     uv run scripts/public-api/public_api.py \
         --check crates/{{ crate }}/docs/public-api.txt \
         "${CARGO_TARGET_DIR:-target}/doc/{{ replace(crate, "-", "_") }}.json"
+
+# Needs `cargo-semver-checks`, so it is not part of `just check`. The baseline
+# is the newest workspace release tag, and the tree is judged as its next patch
+# release: a removed or changed public item fails.
+#
+# Check the library crates against the last release as a patch release
+[group: 'release']
+semver:
+    cargo semver-checks --release-type patch \
+        --baseline-rev "$(git describe --tags --abbrev=0 --match 'workspace@v*')" \
+        --package libtmux-core --package libtmux
 
 # Capture mixed profiles and compare them with matched single-client builds.
 # The compact evidence is bound to the sources and manifests it was captured
@@ -291,6 +302,23 @@ scripts:
     uv run --project scripts --python 3.12 --locked ruff check --config scripts/pyproject.toml scripts crates/tmux-workspace/src/cli crates/tmux-workspace/tests/fixtures
     uv run --project scripts --python 3.12 --locked ty check --project scripts --error-on-warning scripts crates/tmux-workspace/src/cli crates/tmux-workspace/tests/fixtures
     uv run --project scripts --python 3.12 --locked pytest scripts
+
+# A number that only a reviewer watches drifts. `ratchets.toml` records each
+# one with the value it has reached, and this fails when one gets worse, or
+# gets better without the new value being recorded.
+#
+# Hold the recorded quality numbers at their bars
+[group: 'lint']
+ratchet *args:
+    uv run scripts/ratchet/ratchet.py {{ args }}
+
+# Needs `cargo-llvm-cov` and `rustup component add llvm-tools`, so it is asked
+# for by name and is not part of `just check`.
+#
+# Measure what libtmux-core's own tests execute and hold it at its bar
+[group: 'lint']
+coverage:
+    uv run scripts/ratchet/ratchet.py --only core-lines-not-covered
 
 # Run clippy over every target and feature
 [group: 'lint']
@@ -505,7 +533,7 @@ option-schema path previous="":
 
 # Run every gate CI runs
 [group: 'check']
-check: fmt-check scripts native-api-check clippy test swap-test doctest doctest-sandbox api-examples examples example-tables fixture-root docs doc-blocks doc-contents changelogs doctests-run format-coverage-check features deny msrv package
+check: fmt-check scripts ratchet native-api-check clippy test swap-test doctest doctest-sandbox api-examples examples example-tables fixture-root docs doc-blocks doc-contents changelogs doctests-run format-coverage-check features deny msrv package
 
 [private]
 _entr-warn:

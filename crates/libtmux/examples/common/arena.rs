@@ -6,12 +6,26 @@ use libtmux::tokio::{Command, Error, Server, TmuxText};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-#[derive(Debug, thiserror::Error)]
-#[error("arena read failed ({primary}) and client shutdown failed ({shutdown})")]
+#[derive(Debug)]
 struct ReadAndShutdown {
-    #[source]
     primary: Box<dyn std::error::Error>,
     shutdown: Error,
+}
+
+impl std::fmt::Display for ReadAndShutdown {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "arena read failed ({}) and client shutdown failed ({})",
+            self.primary, self.shutdown
+        )
+    }
+}
+
+impl std::error::Error for ReadAndShutdown {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&*self.primary)
+    }
 }
 
 pub(super) struct Loan {

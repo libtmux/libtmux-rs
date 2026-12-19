@@ -162,3 +162,84 @@ impl<S: Snapshot> SnapshotList<S> {
         Ok(S::decode_rows(&self.plan, &rows)?)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn list_version() -> TmuxVersion {
+        TmuxVersion::parse_output(b"tmux 3.4\n").expect("valid version")
+    }
+
+    #[test]
+    fn arguments_include_scope_flag_and_marker_and_debug_is_compact() {
+        let version = list_version();
+        let nonce = CreationNonce::from_bytes([0x42; 16]);
+
+        let sessions = SnapshotList::<SessionSnapshot>::new(&version, nonce);
+        let session_args = sessions.arguments();
+        assert!(session_args.iter().any(|arg| arg == "list-sessions"));
+        assert!(!session_args.iter().any(|arg| arg == "-a"));
+        assert!(
+            session_args
+                .iter()
+                .any(|arg| arg.to_string_lossy().contains(&nonce.encoded()))
+        );
+        assert!(format!("{sessions:?}").contains("ListSessions"));
+
+        let windows = SnapshotList::<WindowSnapshot>::new(&version, nonce);
+        let window_args = windows.arguments();
+        assert!(window_args.iter().any(|arg| arg == "list-windows"));
+        assert!(window_args.iter().any(|arg| arg == "-a"));
+
+        let panes = SnapshotList::<PaneSnapshot>::new(&version, nonce);
+        let pane_args = panes.arguments();
+        assert!(pane_args.iter().any(|arg| arg == "list-panes"));
+        assert!(pane_args.iter().any(|arg| arg == "-a"));
+
+        let clients = SnapshotList::<ClientSnapshot>::new(&version, nonce);
+        let client_args = clients.arguments();
+        assert!(client_args.iter().any(|arg| arg == "list-clients"));
+        assert!(!client_args.iter().any(|arg| arg == "-a"));
+    }
+
+    #[test]
+    fn decode_rejects_nonzero_exit_late_reply_and_unmarked_rows() {
+        let version = list_version();
+        let nonce = CreationNonce::from_bytes([0x07; 16]);
+        let list = SnapshotList::<SessionSnapshot>::new(&version, nonce);
+
+        assert!(matches!(
+            list.decode(Some(1), b"", 12, false),
+            Err(Error::Command {
+                operation: CommandKind::ListSessions,
+                status: Some(1),
+                diagnostic_len: 12,
+                late: false,
+            })
+        ));
+        assert!(matches!(
+            list.decode(None, b"", 0, true),
+            Err(Error::Command {
+                status: None,
+                late: true,
+                ..
+            })
+        ));
+        assert!(matches!(
+            list.decode(Some(0), b"", 0, true),
+            Err(Error::LateObservation {
+                operation: CommandKind::ListSessions,
+            })
+        ));
+        assert!(matches!(
+            list.decode(Some(0), b"not-a-marked-row\n", 0, false),
+            Err(Error::SnapshotRow(_))
+        ));
+        assert!(
+            list.decode(Some(0), b"", 0, false)
+                .expect("empty ok")
+                .is_empty()
+        );
+    }
+}

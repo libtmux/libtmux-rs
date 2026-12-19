@@ -30,7 +30,6 @@ regex = { version = "1.13", optional = true }
 serde_json = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
-thiserror.workspace = true
 
 [dev-dependencies]
 static_assertions = "1.1.0"
@@ -38,6 +37,7 @@ serde_json.workspace = true
 
 [package.metadata.docs.rs]
 all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]
 workspace = true

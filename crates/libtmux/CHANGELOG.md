@@ -18,6 +18,9 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
+- `Server::scoped`, `Server::try_scoped`, `Server::with_env`, and
+  `Server::try_with_env` run an operation on a client handle and shut it down
+  on exit while preserving operation and cleanup failures. (#462)
 - `Server::new_session_handle` creates a detached session and returns a live
   handle. If inspection fails after creation, `Error::creation_receipt`
   identifies the session. `Session::creation_receipt` retains that evidence
@@ -36,6 +39,9 @@ which a published crate cannot link by a relative path.
 
 ### Changed
 
+- Removed `thiserror` and disabled default `tracing` features so the default
+  `blocking` client ships with zero Tokio and zero proc-macro normal
+  dependencies. (#462)
 - `README.md`, `docs/blocking.md`, `docs/tokio.md`, `docs/contracts.md`, and
   `ControlSender::subscribe` document minimal Tokio runtime features, binary
   `session_palette` execution, optional features, async-context blocking

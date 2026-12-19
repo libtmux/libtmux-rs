@@ -1,0 +1,138 @@
+# Numbers this workspace holds at a bar. `just ratchet` fails when one gets
+# worse, and when one gets better without the new value being recorded here.
+# scripts/ratchet/README.md says how to add one and how to prove it can fail.
+
+# Variants of `libtmux::Error`. `Error::kind` already reduces them to ten
+# decisions; the count is what a caller reading the type has to take in.
+[ratchet.error-variants]
+measure = "lines-matching"
+pattern = '^variant libtmux_core::driver::Error::'
+paths = ["crates/libtmux-core/docs/public-api.txt"]
+direction = "down"
+bar = 56
+goal = 30
+
+# Public items kept out of the documentation. Each is surface a caller can
+# reach and a release cannot change freely.
+[ratchet.hidden-public-items]
+measure = "lines-matching"
+pattern = '#\[doc\(hidden\)\]'
+paths = ["crates/libtmux-core/src/**/*.rs", "crates/libtmux/src/**/*.rs"]
+direction = "down"
+bar = 220
+goal = 0
+
+# `pane.pipe(None)` does not infer its type parameter, so the caller writes
+# `None::<&str>`.
+[ratchet.option-impl-parameters]
+measure = "lines-matching"
+pattern = 'Option<impl '
+paths = ["crates/libtmux/docs/public-api.txt"]
+direction = "down"
+bar = 14
+goal = 0
+
+# `TmuxText` compares with `&str`, so an example that drops to bytes teaches
+# the longer spelling.
+[ratchet.byte-compares-in-examples]
+measure = "lines-matching"
+pattern = 'as_bytes\(\) == b"'
+paths = [
+  "README.md",
+  "crates/libtmux/README.md",
+  "crates/libtmux/docs/*.md",
+  "crates/libtmux/examples/**/*.rs",
+]
+direction = "down"
+bar = 0
+goal = 0
+
+# `Ok::<_, Box<dyn Error>>(())` at the end of a scoped closure.
+[ratchet.turbofish-in-guides]
+measure = "lines-matching"
+pattern = 'Ok::<[^>]*Box<dyn'
+paths = [
+  "README.md",
+  "crates/libtmux/README.md",
+  "crates/libtmux/docs/*.md",
+  "crates/libtmux/examples/**/*.rs",
+]
+direction = "down"
+bar = 7
+goal = 0
+
+[ratchet.turbofish-in-rustdoc]
+measure = "lines-matching"
+pattern = 'Ok::<[^>]*Box<dyn'
+paths = ["crates/libtmux-core/src/**/*.rs", "crates/libtmux/src/tokio/**/*.rs"]
+direction = "down"
+bar = 194
+goal = 40
+
+# The longest Rust block a reader meets on the front page. Longer programs
+# belong in `examples/`, where `just examples` runs them.
+[ratchet.readme-longest-rust-block]
+measure = "longest-fence"
+paths = ["README.md"]
+direction = "down"
+bar = 81
+goal = 30
+
+# Doc-comment lines that use this project's own words for a one-shot
+# subprocess, a waiting client and a request counter.
+[ratchet.insider-terms-in-rustdoc]
+measure = "lines-matching"
+pattern = '(?i)^\s*//[/!].*\b(ordinary|parked|core-scoped)'
+paths = [
+  "crates/libtmux-core/src/**/*.rs",
+  "crates/libtmux/src/lib.rs",
+  "crates/libtmux/src/tokio/**/*.rs",
+]
+direction = "down"
+bar = 120
+goal = 0
+
+# The longest hand-written source file. The blocking client is generated from
+# the Tokio one, so it is measured there.
+[ratchet.longest-source-file]
+measure = "longest-file"
+paths = ["crates/libtmux-core/src/**/*.rs", "crates/libtmux/src/tokio/**/*.rs"]
+exclude = [
+  "crates/*/src/**/tests.rs",
+  "crates/*/src/**/tests/**/*.rs",
+  "crates/*/src/**/*_tests.rs",
+  "crates/libtmux-core/src/options/generated.rs",
+]
+direction = "down"
+bar = 1997
+goal = 1000
+
+# Changelog bullets that open with a list of files. An entry leads with the
+# identifier a caller uses and what changed for them; released entries stay as
+# published, so this holds the count and does not ask for it to fall.
+[ratchet.changelog-file-list-entries]
+measure = "lines-matching"
+pattern = '^- (\*\*Breaking\.\*\* )?`(crates|scripts|tools|docs|examples|fuzz|\.github)/[^`]*`,'
+paths = ["CHANGELOG.md", "crates/*/CHANGELOG.md"]
+direction = "down"
+bar = 8
+goal = 8
+
+# Lines of `libtmux-core` that its own unit and integration tests never
+# execute, out of about 15,000. Doctests and the real-tmux suites in `libtmux`
+# reach more and are not counted: this is what the pure crate leaves unproven
+# about itself. A count, not a percentage, because removing one test module
+# moves a whole percentage by less than one.
+# Needs `cargo-llvm-cov` and the `llvm-tools` component, so `just coverage`
+# asks for it by name.
+[ratchet.core-lines-not-covered]
+measure = "command"
+command = [
+  "cargo", "llvm-cov", "--locked", "--package", "libtmux-core",
+  "--all-features", "--summary-only",
+]
+pattern = '^TOTAL\s+\d+\s+\d+\s+[\d.]+%\s+\d+\s+\d+\s+[\d.]+%\s+\d+\s+(\d+)'
+direction = "down"
+bar = 5467
+goal = 2250
+on-request = true

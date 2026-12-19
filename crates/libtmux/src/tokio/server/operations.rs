@@ -604,6 +604,141 @@ impl Server {
         .await
     }
 
+    /// Run an operation with this server handle, then shut it down.
+    ///
+    /// Consumes `self` so the variable cannot be used after shutdown starts.
+    /// Clones of the handle share the same executor, so shutting down also
+    /// closes any clone that escaped the callback. Shutting down drains active
+    /// clients and never stops the tmux daemon.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::Server;
+    ///
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let names = Server::from_env()?
+    ///     .scoped(async |server| {
+    ///         Ok(server
+    ///             .sessions()
+    ///             .await?
+    ///             .into_iter()
+    ///             .map(|session| session.name().to_string_lossy().into_owned())
+    ///             .collect::<Vec<_>>())
+    ///     })
+    ///     .await?;
+    /// println!("{names:?}");
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when the operation or shutdown fails. When both fail,
+    /// [`Error::OperationAndCleanup`] preserves both causes. Use
+    /// [`Self::try_scoped`] for a custom error type `E` or to retain `T` when
+    /// shutdown fails after a successful operation.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for `operation` and skips calling
+    /// [`Self::shutdown`]. Dropping a handle directly is nonblocking and never
+    /// stops the tmux daemon.
+    pub async fn scoped<T>(
+        self,
+        operation: impl AsyncFnOnce(&Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_scoped(operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Run a custom-error operation with this server handle, then shut it down.
+    ///
+    /// Consumes `self` so the variable cannot be used after shutdown starts.
+    /// Clones of the handle share the same executor, so shutting down also
+    /// closes any clone that escaped the callback.
+    /// [`crate::tokio::ScopeError`] preserves operation and shutdown failures
+    /// separately and retains `T` when shutdown fails after success.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::tokio::ScopeError`] when the operation or shutdown
+    /// fails. The operation's error needs no conversion into [`Error`].
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for `operation` and skips calling
+    /// [`Self::shutdown`]. Dropping a handle directly is nonblocking and never
+    /// stops the tmux daemon.
+    pub async fn try_scoped<T, E>(
+        self,
+        operation: impl AsyncFnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, crate::tokio::ScopeError<T, E>> {
+        let outcome = operation(&self).await;
+        crate::tokio::ScopeError::after_cleanup(outcome, self.shutdown().await)
+    }
+
+    /// Connect to the server named by `TMUX`, run an operation, then shut down
+    /// the client handle.
+    ///
+    /// Never stops the tmux daemon or its sessions.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::Server;
+    ///
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let sessions = Server::with_env(async |server| server.sessions().await).await?;
+    /// for session in sessions {
+    ///     println!("{}", session.name().display_lossy());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when `TMUX` cannot be resolved, the operation fails,
+    /// or shutdown fails. When operation and shutdown both fail,
+    /// [`Error::OperationAndCleanup`] preserves both causes.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for `operation` and skips calling
+    /// [`Self::shutdown`]. Dropping a handle directly is nonblocking and never
+    /// stops the tmux daemon.
+    pub async fn with_env<T>(
+        operation: impl AsyncFnOnce(&Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        Self::try_with_env(operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Connect to the server named by `TMUX`, run a custom-error operation,
+    /// then shut down the client handle.
+    ///
+    /// Never stops the tmux daemon or its sessions.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::tokio::ScopeError`] when `TMUX` cannot be resolved, the
+    /// operation fails, or shutdown fails.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the future stops waiting for `operation` and skips calling
+    /// [`Self::shutdown`]. Dropping a handle directly is nonblocking and never
+    /// stops the tmux daemon.
+    pub async fn try_with_env<T, E>(
+        operation: impl AsyncFnOnce(&Self) -> Result<T, E>,
+    ) -> Result<T, crate::tokio::ScopeError<T, E>> {
+        let server = Self::from_env().map_err(crate::tokio::ScopeError::Creation)?;
+        server.try_scoped(operation).await
+    }
+
     /// Create a session, run an operation with it, then kill it.
     ///
     /// # Errors

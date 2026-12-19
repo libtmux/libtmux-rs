@@ -115,49 +115,35 @@ impl Effect {
 /// let failure = Error::CancelledBeforeSpawn;
 /// assert_eq!(failure.effect(), Effect::NotSubmitted);
 /// ```
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 #[non_exhaustive]
 pub enum Error {
     /// All subprocess slots are occupied; the request was not submitted.
-    #[error("all {limit} subprocess slots are in use")]
     Busy {
         /// The configured subprocess limit.
         limit: usize,
     },
     /// A snapshot listing returned an invalid row. The error carries only coordinates.
-    #[error(transparent)]
-    SnapshotRow(#[from] crate::formats::FormatCodecError),
+    SnapshotRow(crate::formats::FormatCodecError),
     /// The server handle has stopped accepting new requests.
-    #[error("server is closed to new requests")]
     Closed,
     /// Child cleanup failed while shutting down.
-    #[error("child cleanup failed during shutdown: {0}")]
     Shutdown(String),
     /// The requested duration exceeds the range of the monotonic clock.
-    #[error("request timeout exceeds the monotonic clock range")]
     InvalidRequestTimeout,
     /// The requested name cannot be matched and created literally on every release.
-    #[error("exact session lookup needs a literal UTF-8 name that tmux preserves")]
     InvalidSessionName,
     /// An operand of the nested creation command contains a NUL byte.
-    #[error("remove the NUL byte from the session request before submitting it")]
     InvalidSessionOperand,
     /// The request deadline elapsed before a process could start.
-    #[error("deadline elapsed before spawn")]
     BeforeSpawn,
     /// The caller cancelled before a process could start.
-    #[error("caller cancelled before spawn")]
     CancelledBeforeSpawn,
     /// The version policy refused one-shot control framing before dispatch.
-    #[error("this tmux version is not qualified for one-shot control framing")]
     UnsupportedVersion,
     /// A version report or feature check refused dispatch with its exact cause.
-    #[error(transparent)]
     Version(Box<crate::VersionError>),
     /// A qualification probe failed before the requested operation was submitted.
-    #[error(
-        "tmux version probe failed (status {status:?}, {diagnostic_len} diagnostic bytes, late={late})"
-    )]
     VersionProbeFailed {
         /// The probe client exit status, if one was observed.
         status: Option<i32>,
@@ -167,31 +153,18 @@ pub enum Error {
         late: bool,
     },
     /// Preflight failed before the requested operation was submitted.
-    #[error("tmux request admission failed before submission: {source}")]
     AdmissionFailed {
         /// The original preflight failure, including cleanup evidence.
-        #[source]
         source: Box<Error>,
     },
     /// The deadline elapsed after dispatch; a mutation may have run.
-    #[error("deadline elapsed; a dispatched tmux command may have run")]
     Deadline,
     /// The creation reply arrived after the request deadline.
-    #[error("{}", if receipt.is_some() {
-        "tmux acknowledged creation after the deadline"
-    } else {
-        "the late creation reply had no verified receipt; creation may have run; inspect the server before repeating"
-    })]
     LateCreation {
         /// Object identities, when the receipt was readable.
         receipt: Option<Box<CreationReceipt>>,
     },
     /// A creation frame preceded a failed hook, client exit or trailing frame.
-    #[error("{} ({}; late={late})", if receipt.is_some() {
-        "creation acknowledged; follow-up failed or was incomplete"
-    } else {
-        "creation was not acknowledged; it may have run; inspect the server before repeating"
-    }, creation_status(*status))]
     CreationFollowup {
         /// Object identities, when the receipt was readable.
         receipt: Option<Box<CreationReceipt>>,
@@ -201,16 +174,13 @@ pub enum Error {
         late: bool,
     },
     /// A complete creation receipt arrived before the client was interrupted.
-    #[error("tmux acknowledged creation before the client was interrupted: {source}")]
     CreationInterrupted {
         /// Identities from the unique, complete initial action frame.
         receipt: Box<CreationReceipt>,
         /// The original failure, including any cleanup failure.
-        #[source]
         source: Box<Error>,
     },
     /// No complete, unambiguous initial action frame confirmed creation.
-    #[error("creation was not acknowledged ({}; late={late}); creation may have run; inspect the server before repeating", creation_status(*status))]
     UnconfirmedCreation {
         /// The client exit status, if one was observed.
         status: Option<i32>,
@@ -218,35 +188,27 @@ pub enum Error {
         late: bool,
     },
     /// A clean native reply reports a duplicate name without a verified receipt.
-    #[error("tmux reports the session name is in use. Before retrying, inspect the server.")]
     SessionNameInUse,
     /// A clean native reply reports an occupied index without a verified receipt.
     ///
     /// This diagnostic keeps an unknown effect and makes no replay guarantee.
-    #[error(
-        "tmux reports window index {index} in use (client exited with status 1); inspect the server before repeating the request"
-    )]
     WindowIndexInUse {
         /// The numeric index reported by tmux, without diagnostic payload bytes.
         index: u32,
     },
     /// An observation lost its reply after dispatch.
-    #[error("{operation} failed: {source}")]
     ObservationFailed {
         /// The observation being attempted.
         operation: CommandKind,
         /// The original failure and its cleanup evidence.
-        #[source]
         source: Box<Error>,
     },
     /// An observation completed after its deadline; its bytes are discarded.
-    #[error("{operation} completed after the deadline")]
     LateObservation {
         /// The observation being attempted.
         operation: CommandKind,
     },
     /// A collected stream exceeded its byte budget after dispatch.
-    #[error("{stream} exceeded {limit} bytes after dispatch")]
     OutputLimit {
         /// The stream name, without payload bytes.
         stream: &'static str,
@@ -254,22 +216,18 @@ pub enum Error {
         limit: usize,
     },
     /// The caller cancelled after dispatch.
-    #[error("caller cancelled after dispatch")]
     Cancelled,
     /// A dispatched request stopped and output collection also failed.
     ///
     /// [`std::error::Error::source`] follows the stop. The `read` field
     /// preserves the byte-limit or I/O failure.
-    #[error("{primary}; output collection failed: {read}")]
     CollectionInterrupted {
         /// The original cancellation or deadline.
-        #[source]
         primary: Box<Error>,
         /// The byte limit or I/O failure from the collector.
         read: Box<Error>,
     },
     /// Cleanup failed after an earlier request failure.
-    #[error("{primary}; child cleanup failed: {errors}")]
     Cleanup {
         /// The request failure and any typed creation evidence.
         primary: Box<Error>,
@@ -277,21 +235,14 @@ pub enum Error {
         errors: crate::supervision::CleanupErrors,
     },
     /// Cleanup has not been confirmed after an earlier request failure.
-    #[error("{0}; child cleanup has not been confirmed")]
     CleanupPending(Box<Error>),
     /// The OS refused to start the tmux client.
-    #[error("could not start the tmux client")]
-    Spawn(#[source] std::io::Error),
+    Spawn(std::io::Error),
     /// The adapter could not confirm whether the OS started the client.
-    #[error("could not confirm tmux client startup")]
-    UncertainStart(#[source] std::io::Error),
+    UncertainStart(std::io::Error),
     /// The client reply was lost after dispatch.
-    #[error("lost the tmux client reply after dispatch")]
-    LostReply(#[source] std::io::Error),
+    LostReply(std::io::Error),
     /// The client refused or failed an operation.
-    #[error(
-        "{operation} exited with status {status:?} ({diagnostic_len} diagnostic bytes, late={late})"
-    )]
     Command {
         /// The operation being attempted.
         operation: CommandKind,
@@ -303,36 +254,126 @@ pub enum Error {
         late: bool,
     },
     /// The creation reply had no readable identity receipt.
-    #[error(
-        "the creation reply had no verified receipt; creation may have run; inspect the server before repeating"
-    )]
     AfterCreate,
     /// An observation returned an unreadable or inconsistent pane key.
-    #[error("tmux returned an unreadable pane key")]
     InvalidKey,
     /// An observation found no daemon at its selected endpoint.
-    #[error("no tmux server is listening at the selected endpoint")]
     ServerGone,
     /// An observation returned incomplete or ambiguous control framing.
-    #[error("tmux returned an ambiguous or incomplete read frame")]
     FramedRead,
     /// The pane's scrollback grew or shrank before a ranged capture began.
-    #[error("pane scrollback changed before the ranged capture")]
     CaptureRangeChanged,
     /// An ordinary joined capture shares stdout with a configured after-capture hook.
-    #[error(
-        "joined pane capture cannot isolate the configured after-capture-pane hook with this tmux client"
-    )]
     JoinedCaptureHook,
     /// The requested pane was absent from an exact listing.
-    #[error("tmux did not list pane {0}")]
     PaneNotFound(PaneId),
     /// A pane key belongs to a different captured socket path.
-    #[error("pane belongs to a different socket")]
     WrongEndpoint,
     /// The generation or pane identity changed since discovery.
-    #[error("pane identity changed since discovery")]
     StalePane,
+}
+
+impl From<crate::formats::FormatCodecError> for Error {
+    fn from(error: crate::formats::FormatCodecError) -> Self {
+        Self::SnapshotRow(error)
+    }
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Busy { limit } => write!(formatter, "all {limit} subprocess slots are in use"),
+            Self::SnapshotRow(error) => fmt::Display::fmt(error, formatter),
+            Self::Closed => formatter.write_str("server is closed to new requests"),
+            Self::Shutdown(detail) => write!(formatter, "child cleanup failed during shutdown: {detail}"),
+            Self::InvalidRequestTimeout => formatter.write_str("request timeout exceeds the monotonic clock range"),
+            Self::InvalidSessionName => formatter.write_str("exact session lookup needs a literal UTF-8 name that tmux preserves"),
+            Self::InvalidSessionOperand => formatter.write_str("remove the NUL byte from the session request before submitting it"),
+            Self::BeforeSpawn => formatter.write_str("deadline elapsed before spawn"),
+            Self::CancelledBeforeSpawn => formatter.write_str("caller cancelled before spawn"),
+            Self::UnsupportedVersion => formatter.write_str("this tmux version is not qualified for one-shot control framing"),
+            Self::Version(error) => fmt::Display::fmt(error, formatter),
+            Self::VersionProbeFailed { status, diagnostic_len, late } => write!(
+                formatter,
+                "tmux version probe failed (status {status:?}, {diagnostic_len} diagnostic bytes, late={late})"
+            ),
+            Self::AdmissionFailed { source } => write!(formatter, "tmux request admission failed before submission: {source}"),
+            Self::Deadline => formatter.write_str("deadline elapsed; a dispatched tmux command may have run"),
+            Self::LateCreation { receipt } => formatter.write_str(if receipt.is_some() {
+                "tmux acknowledged creation after the deadline"
+            } else {
+                "the late creation reply had no verified receipt; creation may have run; inspect the server before repeating"
+            }),
+            Self::CreationFollowup { receipt, status, late } => write!(
+                formatter,
+                "{} ({}; late={late})",
+                if receipt.is_some() {
+                    "creation acknowledged; follow-up failed or was incomplete"
+                } else {
+                    "creation was not acknowledged; it may have run; inspect the server before repeating"
+                },
+                creation_status(*status)
+            ),
+            Self::CreationInterrupted { source, .. } => write!(
+                formatter,
+                "tmux acknowledged creation before the client was interrupted: {source}"
+            ),
+            Self::UnconfirmedCreation { status, late } => write!(
+                formatter,
+                "creation was not acknowledged ({}; late={late}); creation may have run; inspect the server before repeating",
+                creation_status(*status)
+            ),
+            Self::SessionNameInUse => formatter.write_str("tmux reports the session name is in use. Before retrying, inspect the server."),
+            Self::WindowIndexInUse { index } => write!(
+                formatter,
+                "tmux reports window index {index} in use (client exited with status 1); inspect the server before repeating the request"
+            ),
+            Self::ObservationFailed { operation, source } => write!(formatter, "{operation} failed: {source}"),
+            Self::LateObservation { operation } => write!(formatter, "{operation} completed after the deadline"),
+            Self::OutputLimit { stream, limit } => write!(formatter, "{stream} exceeded {limit} bytes after dispatch"),
+            Self::Cancelled => formatter.write_str("caller cancelled after dispatch"),
+            Self::CollectionInterrupted { primary, read } => write!(formatter, "{primary}; output collection failed: {read}"),
+            Self::Cleanup { primary, errors } => write!(formatter, "{primary}; child cleanup failed: {errors}"),
+            Self::CleanupPending(primary) => write!(formatter, "{primary}; child cleanup has not been confirmed"),
+            Self::Spawn(_) => formatter.write_str("could not start the tmux client"),
+            Self::UncertainStart(_) => formatter.write_str("could not confirm tmux client startup"),
+            Self::LostReply(_) => formatter.write_str("lost the tmux client reply after dispatch"),
+            Self::Command { operation, status, diagnostic_len, late } => write!(
+                formatter,
+                "{operation} exited with status {status:?} ({diagnostic_len} diagnostic bytes, late={late})"
+            ),
+            Self::AfterCreate => formatter.write_str(
+                "the creation reply had no verified receipt; creation may have run; inspect the server before repeating"
+            ),
+            Self::InvalidKey => formatter.write_str("tmux returned an unreadable pane key"),
+            Self::ServerGone => formatter.write_str("no tmux server is listening at the selected endpoint"),
+            Self::FramedRead => formatter.write_str("tmux returned an ambiguous or incomplete read frame"),
+            Self::CaptureRangeChanged => formatter.write_str("pane scrollback changed before the ranged capture"),
+            Self::JoinedCaptureHook => formatter.write_str(
+                "joined pane capture cannot isolate the configured after-capture-pane hook with this tmux client"
+            ),
+            Self::PaneNotFound(id) => write!(formatter, "tmux did not list pane {id}"),
+            Self::WrongEndpoint => formatter.write_str("pane belongs to a different socket"),
+            Self::StalePane => formatter.write_str("pane identity changed since discovery"),
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::SnapshotRow(error) => error.source(),
+            Self::Version(error) => error.source(),
+            Self::AdmissionFailed { source }
+            | Self::CreationInterrupted { source, .. }
+            | Self::ObservationFailed { source, .. } => Some(source),
+            Self::CollectionInterrupted { primary, .. } => Some(primary),
+            Self::Spawn(error) | Self::UncertainStart(error) | Self::LostReply(error) => {
+                Some(error)
+            }
+            _ => None,
+        }
+    }
 }
 
 fn creation_status(status: Option<i32>) -> String {
@@ -588,6 +629,15 @@ mod tests {
     }
 
     #[test]
+    fn boxed_error_sources_preserve_box_downcast_parity() {
+        let error = Error::AdmissionFailed {
+            source: Box::new(Error::Cancelled),
+        };
+        let source = std::error::Error::source(&error).expect("source");
+        assert!(source.downcast_ref::<Box<Error>>().is_some());
+    }
+
+    #[test]
     fn verified_creation_receipts_survive_compound_errors() {
         let receipt = crate::NewSession::new("work")
             .decode(Path::new("/example/socket"), b"123 456 %7 $8 @9\n")
@@ -643,6 +693,87 @@ mod tests {
                 Error::CleanupPending(Box::new(error))
                     .creation_receipt()
                     .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn golden_core_error_display_and_source_match_thiserror() {
+        use std::error::Error as _;
+
+        let cases: Vec<(Error, &str, bool)> = vec![
+            (
+                Error::Busy { limit: 4 },
+                "all 4 subprocess slots are in use",
+                false,
+            ),
+            (Error::Closed, "server is closed to new requests", false),
+            (
+                Error::Shutdown("reap".to_owned()),
+                "child cleanup failed during shutdown: reap",
+                false,
+            ),
+            (Error::BeforeSpawn, "deadline elapsed before spawn", false),
+            (
+                Error::LateCreation { receipt: None },
+                "the late creation reply had no verified receipt; creation may have run; inspect the server before repeating",
+                false,
+            ),
+            (
+                Error::UnconfirmedCreation {
+                    status: Some(1),
+                    late: true,
+                },
+                "creation was not acknowledged (client exited with status 1; late=true); creation may have run; inspect the server before repeating",
+                false,
+            ),
+            (
+                Error::WindowIndexInUse { index: 2 },
+                "tmux reports window index 2 in use (client exited with status 1); inspect the server before repeating the request",
+                false,
+            ),
+            (
+                Error::ObservationFailed {
+                    operation: CommandKind::ListPanes,
+                    source: Box::new(Error::Deadline),
+                },
+                "list-panes failed: deadline elapsed; a dispatched tmux command may have run",
+                true,
+            ),
+            (
+                Error::Spawn(std::io::Error::other("no tmux")),
+                "could not start the tmux client",
+                true,
+            ),
+            (
+                Error::CollectionInterrupted {
+                    primary: Box::new(Error::Cancelled),
+                    read: Box::new(Error::OutputLimit {
+                        stream: "stdout",
+                        limit: 16,
+                    }),
+                },
+                "caller cancelled after dispatch; output collection failed: stdout exceeded 16 bytes after dispatch",
+                true,
+            ),
+            (
+                Error::CleanupPending(Box::new(Error::Cancelled)),
+                "caller cancelled after dispatch; child cleanup has not been confirmed",
+                false,
+            ),
+            (
+                Error::ServerGone,
+                "no tmux server is listening at the selected endpoint",
+                false,
+            ),
+        ];
+
+        for (error, expected_display, expect_source) in cases {
+            assert_eq!(error.to_string(), expected_display);
+            assert_eq!(
+                error.source().is_some(),
+                expect_source,
+                "source mismatch for {expected_display}"
             );
         }
     }

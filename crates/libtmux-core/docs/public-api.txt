@@ -459,22 +459,28 @@ function libtmux_core::CreatedPane::generation: const fn(&self) -> libtmux_core:
 function libtmux_core::CreatedPane::kill_pane_command: fn(&self) -> libtmux_core::CommandChain
 function libtmux_core::CreatedPane::pane: const fn(&self) -> &libtmux_core::PaneKey
 function libtmux_core::CreatedPane::session: fn(&self) -> libtmux_core::SessionId
+function libtmux_core::CreatedPane::session_id: const fn(&self) -> &libtmux_core::SessionId
 function libtmux_core::CreatedPane::session_key: fn(&self) -> libtmux_core::SessionKey
 function libtmux_core::CreatedPane::window: fn(&self) -> libtmux_core::WindowId
+function libtmux_core::CreatedPane::window_id: const fn(&self) -> &libtmux_core::WindowId
 function libtmux_core::CreatedPane::window_key: fn(&self) -> libtmux_core::WindowKey
 function libtmux_core::CreatedSession::generation: const fn(&self) -> libtmux_core::ServerGeneration
 function libtmux_core::CreatedSession::kill_session_command: fn(&self) -> libtmux_core::CommandChain
 function libtmux_core::CreatedSession::pane: const fn(&self) -> &libtmux_core::PaneKey
 function libtmux_core::CreatedSession::session: fn(&self) -> libtmux_core::SessionId
+function libtmux_core::CreatedSession::session_id: const fn(&self) -> &libtmux_core::SessionId
 function libtmux_core::CreatedSession::session_key: fn(&self) -> libtmux_core::SessionKey
 function libtmux_core::CreatedSession::window: fn(&self) -> libtmux_core::WindowId
+function libtmux_core::CreatedSession::window_id: const fn(&self) -> &libtmux_core::WindowId
 function libtmux_core::CreatedSession::window_key: fn(&self) -> libtmux_core::WindowKey
 function libtmux_core::CreatedWindow::generation: const fn(&self) -> libtmux_core::ServerGeneration
 function libtmux_core::CreatedWindow::kill_window_command: fn(&self) -> libtmux_core::CommandChain
 function libtmux_core::CreatedWindow::pane: const fn(&self) -> &libtmux_core::PaneKey
 function libtmux_core::CreatedWindow::session: fn(&self) -> libtmux_core::SessionId
+function libtmux_core::CreatedWindow::session_id: const fn(&self) -> &libtmux_core::SessionId
 function libtmux_core::CreatedWindow::session_key: fn(&self) -> libtmux_core::SessionKey
 function libtmux_core::CreatedWindow::window: fn(&self) -> libtmux_core::WindowId
+function libtmux_core::CreatedWindow::window_id: const fn(&self) -> &libtmux_core::WindowId
 function libtmux_core::CreatedWindow::window_key: fn(&self) -> libtmux_core::WindowKey
 function libtmux_core::CreationNonce::from_bytes: const fn(bytes: [u8; 16]) -> Self
 function libtmux_core::CreationReceipt::as_pane: const fn(&self) -> Option<&libtmux_core::CreatedPane>
@@ -548,6 +554,7 @@ function libtmux_core::NewWindow::start_directory: fn(self, directory: impl Into
 function libtmux_core::NewWindow::unnamed: const fn() -> Self
 function libtmux_core::ObjectKey::generation: const fn(&self) -> libtmux_core::ServerGeneration
 function libtmux_core::ObjectKey::id: fn(&self) -> I where I: Clone
+function libtmux_core::ObjectKey::id_ref: const fn(&self) -> &I
 function libtmux_core::ObjectKey::new: const fn(server: libtmux_core::ServerIdentity, generation: libtmux_core::ServerGeneration, id: I) -> Self
 function libtmux_core::ObjectKey::server_identity: const fn(&self) -> &libtmux_core::ServerIdentity
 function libtmux_core::ObservePane::arguments: fn(pane: libtmux_core::PaneId) -> [OsString; 8]
@@ -709,13 +716,21 @@ function libtmux_core::TmuxArg::literal_value: fn(&self) -> Option<&OsStr>
 function libtmux_core::TmuxText::as_bytes: fn(&self) -> &[u8]
 function libtmux_core::TmuxText::as_flag: fn(&self) -> Option<bool>
 function libtmux_core::TmuxText::as_str: fn(&self) -> Result<&str, std::str::Utf8Error>
+function libtmux_core::TmuxText::contains: fn(&self, needle: impl AsRef<[u8]>) -> bool
 function libtmux_core::TmuxText::debug_unredacted: fn(&self) -> libtmux_core::DebugUnredacted<'_>
 function libtmux_core::TmuxText::display_lossy: fn(&self) -> libtmux_core::DisplayLossy<'_>
+function libtmux_core::TmuxText::ends_with: fn(&self, suffix: impl AsRef<[u8]>) -> bool
 function libtmux_core::TmuxText::from_bytes: fn(bytes: impl Into<Vec<u8>>) -> Self
 function libtmux_core::TmuxText::is_empty: fn(&self) -> bool
 function libtmux_core::TmuxText::len: fn(&self) -> usize
 function libtmux_core::TmuxText::parse: fn<T: std::str::FromStr>(&self) -> Option<T>
+function libtmux_core::TmuxText::starts_with: fn(&self, prefix: impl AsRef<[u8]>) -> bool
+function libtmux_core::TmuxText::strip_prefix: fn(&self, prefix: impl AsRef<[u8]>) -> Option<&[u8]>
+function libtmux_core::TmuxText::strip_suffix: fn(&self, suffix: impl AsRef<[u8]>) -> Option<&[u8]>
 function libtmux_core::TmuxText::to_string_lossy: fn(&self) -> Cow<'_, str>
+function libtmux_core::TmuxText::trim_ascii: fn(&self) -> &[u8]
+function libtmux_core::TmuxText::trim_ascii_end: fn(&self) -> &[u8]
+function libtmux_core::TmuxText::trim_ascii_start: fn(&self) -> &[u8]
 function libtmux_core::TmuxVersion::ensure_supported: fn(&self) -> Result<(), libtmux_core::VersionError>
 function libtmux_core::TmuxVersion::has_behavior: fn(&self, needs: &libtmux_core::ReleaseVersion) -> bool
 function libtmux_core::TmuxVersion::is_development: const fn(&self) -> bool
@@ -808,8 +823,15 @@ function libtmux_core::driver::Error::creation_evidence: fn(&self) -> Option<&li
 function libtmux_core::driver::Error::creation_receipt: fn(&self) -> Option<&libtmux_core::CreatedSession>
 function libtmux_core::driver::Error::found_version: fn(&self) -> Option<&libtmux_core::TmuxVersion>
 function libtmux_core::driver::Error::invalid_version_output_len: fn(&self) -> Option<usize>
+function libtmux_core::driver::Error::is_link_gone: fn(&self) -> bool
+function libtmux_core::driver::Error::is_not_inside_tmux: fn(&self) -> bool
 function libtmux_core::driver::Error::is_object_gone: fn(&self) -> bool
+function libtmux_core::driver::Error::is_partial_effect: fn(&self) -> bool
+function libtmux_core::driver::Error::is_server_gone: fn(&self) -> bool
+function libtmux_core::driver::Error::is_session_exists: fn(&self) -> bool
+function libtmux_core::driver::Error::is_timeout: fn(&self) -> bool
 function libtmux_core::driver::Error::is_transient: fn(&self) -> bool
+function libtmux_core::driver::Error::is_unsupported_version: fn(&self) -> bool
 function libtmux_core::driver::Error::kind: fn(&self) -> libtmux_core::driver::ErrorKind
 function libtmux_core::driver::Error::minimum_version: fn(&self) -> Option<&libtmux_core::ReleaseVersion>
 function libtmux_core::driver::Error::operation_effect: fn(&self) -> Option<libtmux_core::Effect>
@@ -1045,6 +1067,7 @@ impl AsRef<[u8]> for libtmux_core::TmuxText
 impl AsRef<str> for libtmux_core::PaneId
 impl AsRef<str> for libtmux_core::SessionId
 impl AsRef<str> for libtmux_core::WindowId
+impl Borrow<[u8]> for libtmux_core::TmuxText
 impl Clone for libtmux_core::CapabilityDefinition
 impl Clone for libtmux_core::CapabilityHandling
 impl Clone for libtmux_core::CapabilityStatus
@@ -1446,6 +1469,7 @@ impl Default for libtmux_core::ControlClientLimits
 impl Default for libtmux_core::ControlLimits
 impl Default for libtmux_core::DispatchLimits
 impl Default for libtmux_core::OutputLimits
+impl Default for libtmux_core::TmuxText
 impl Default for libtmux_core::control::ControlLimits
 impl Default for libtmux_core::plan::Plan
 impl Default for libtmux_core::plan::Planner
@@ -1634,12 +1658,16 @@ impl From<&OsString> for libtmux_core::TmuxArg
 impl From<&Path> for libtmux_core::TmuxArg
 impl From<&PathBuf> for libtmux_core::TmuxArg
 impl From<&String> for libtmux_core::TmuxArg
+impl From<&[u8]> for libtmux_core::TmuxText
 impl From<&libtmux_core::TmuxText> for libtmux_core::LayoutSpec
 impl From<&libtmux_core::TmuxText> for libtmux_core::TmuxArg
 impl From<&str> for libtmux_core::LayoutSpec
 impl From<&str> for libtmux_core::TmuxArg
 impl From<&str> for libtmux_core::TmuxText
 impl From<&str> for libtmux_core::options::OptionValue
+impl From<Box<[u8]>> for libtmux_core::TmuxText
+impl From<Cow<'_, [u8]>> for libtmux_core::TmuxText
+impl From<Cow<'_, str>> for libtmux_core::TmuxText
 impl From<OsString> for libtmux_core::LayoutSpec
 impl From<OsString> for libtmux_core::TmuxArg
 impl From<PathBuf> for libtmux_core::TmuxArg
@@ -2190,6 +2218,10 @@ impl<Target> Debug for libtmux_core::ClientFields<Target>
 impl<Target> Debug for libtmux_core::PaneFields<Target>
 impl<Target> Debug for libtmux_core::SessionFields<Target>
 impl<Target> Debug for libtmux_core::WindowFields<Target>
+impl<const N: usize> From<&[u8; N]> for libtmux_core::TmuxText
+impl<const N: usize> From<[u8; N]> for libtmux_core::TmuxText
+impl<const N: usize> PartialEq<&[u8; N]> for libtmux_core::TmuxText
+impl<const N: usize> PartialEq<[u8; N]> for libtmux_core::TmuxText
 module libtmux_core::control
 module libtmux_core::driver
 module libtmux_core::hooks

@@ -10,8 +10,28 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Added
+
+- `TmuxText` implements `Default`, `Borrow<[u8]>`, `From<&[u8]>`,
+  `From<Box<[u8]>>`, `From<Cow<'_, [u8]>>`, `From<Cow<'_, str>>`,
+  `From<[u8; N]>`, `From<&[u8; N]>`, and byte-array `PartialEq` comparisons,
+  and adds `contains`, `starts_with`, `ends_with`, `strip_prefix`,
+  `strip_suffix`, `trim_ascii`, `trim_ascii_start`, and `trim_ascii_end`.
+  (#462)
+- `driver::Error` adds `is_link_gone`, `is_not_inside_tmux`,
+  `is_partial_effect`, `is_server_gone`, `is_session_exists`, `is_timeout`,
+  and `is_unsupported_version`. (#462)
+- `ObjectKey::id_ref`, `CreatedSession::{session_id, window_id}`,
+  `CreatedWindow::{session_id, window_id}`, and
+  `CreatedPane::{session_id, window_id}` borrow IDs without cloning. (#462)
+- Pure unit tests cover `window_link`, `split_pane`, `snapshot::list`, and
+  `Box<Error>` `Error::source()` downcast parity. (#462)
+
 ### Changed
 
+- Removed `thiserror` from `libtmux-core` with handwritten `Display` and
+  `Error` implementations preserving `Box<Error>` `source()` downcasts;
+  enabled `doc_cfg` under `docsrs`. (#462)
 - `CommandResult` is now `#[must_use]` so callers under
   `#![deny(unused_must_use)]` cannot silently discard a refused tmux command
   after dispatch succeeds. (#460)

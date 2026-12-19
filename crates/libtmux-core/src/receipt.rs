@@ -84,6 +84,12 @@ impl<I> ObjectKey<I> {
         }
     }
 
+    /// Borrow the object's tmux ID without cloning.
+    #[must_use]
+    pub const fn id_ref(&self) -> &I {
+        &self.id
+    }
+
     /// The object's tmux ID.
     #[must_use]
     pub fn id(&self) -> I
@@ -150,10 +156,22 @@ pub struct CreatedSession {
 }
 
 impl CreatedSession {
+    /// Borrow the created session's ID without cloning.
+    #[must_use]
+    pub const fn session_id(&self) -> &SessionId {
+        &self.session
+    }
+
     /// The created session's ID.
     #[must_use]
     pub fn session(&self) -> SessionId {
         self.session.clone()
+    }
+
+    /// Borrow the first window's ID without cloning.
+    #[must_use]
+    pub const fn window_id(&self) -> &WindowId {
+        &self.window
     }
 
     /// The first window's ID.
@@ -272,10 +290,20 @@ pub struct CreatedPane(CreatedSession);
 macro_rules! created_identity {
     ($receipt:ty) => {
         impl $receipt {
+            /// Borrow the session ID reported by the creation action.
+            #[must_use]
+            pub const fn session_id(&self) -> &SessionId {
+                self.0.session_id()
+            }
             /// The session reported by the creation action.
             #[must_use]
             pub fn session(&self) -> SessionId {
                 self.0.session()
+            }
+            /// Borrow the window ID reported by the creation action.
+            #[must_use]
+            pub const fn window_id(&self) -> &WindowId {
+                self.0.window_id()
             }
             /// The window reported by the creation action.
             #[must_use]

@@ -145,76 +145,107 @@ impl Default for ControlLimits {
 /// let fault = ControlFault::LineLimit { limit: 64 };
 /// assert!(fault.to_string().contains("64"));
 /// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ControlFault {
     /// The connection has stopped accepting requests.
-    #[error("control connection is closed")]
     Closed,
     /// All bounded request slots are occupied.
-    #[error("all {limit} control request slots are in use")]
     Busy {
         /// The request capacity.
         limit: usize,
     },
     /// A protocol record exceeded its bound.
-    #[error("control record exceeded {limit} bytes")]
     LineLimit {
         /// The record byte limit.
         limit: usize,
     },
     /// A reply drain exceeded its bound.
-    #[error("control reply drain exceeded {limit} bytes")]
     ReplyLimit {
         /// The reply wire-byte limit.
         limit: usize,
     },
     /// A reply drain contained too many blocks.
-    #[error("control reply drain exceeded {limit} blocks")]
     BlockLimit {
         /// The block-count limit.
         limit: usize,
     },
     /// Framing did not contain one valid timestamp, number and flags tuple.
-    #[error("invalid control frame header")]
     InvalidHeader,
     /// A terminator did not match the complete open frame tuple.
-    #[error("control frame terminator did not match its header")]
     WrongTerminator,
     /// A command block arrived without an admitted request.
-    #[error("control reply arrived without an admitted request")]
     UnownedReply,
     /// A fence arrived without the action and fence blocks it must follow.
-    #[error("control request fence did not follow a complete action")]
     InvalidFence,
     /// The attached connection did not return its exact challenged identity.
-    #[error("control connection identity challenge did not match its pinned endpoint")]
     InvalidChallenge,
     /// The initial attachment did not succeed.
-    #[error("tmux refused the control attachment")]
     AttachRejected,
     /// The initial session notice named another session.
-    #[error("control attachment selected another session")]
     WrongSession,
     /// The stream ended before all admitted requests were drained.
-    #[error("control connection ended before its replies were drained")]
     Disconnected,
     /// A command could not be encoded without losing its bytes.
-    #[error("command cannot be encoded as one control input line")]
     InvalidCommand,
     /// A command line exceeded the configured bound.
-    #[error("control command exceeded {limit} bytes")]
     CommandLimit {
         /// The command byte limit.
         limit: usize,
     },
     /// A command or cancellation drain reached its deadline.
-    #[error("control request deadline elapsed")]
     Deadline,
     /// The caller cancelled its command.
-    #[error("control request was cancelled")]
     Cancelled,
 }
+
+impl fmt::Display for ControlFault {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Closed => formatter.write_str("control connection is closed"),
+            Self::Busy { limit } => {
+                write!(formatter, "all {limit} control request slots are in use")
+            }
+            Self::LineLimit { limit } => write!(formatter, "control record exceeded {limit} bytes"),
+            Self::ReplyLimit { limit } => {
+                write!(formatter, "control reply drain exceeded {limit} bytes")
+            }
+            Self::BlockLimit { limit } => {
+                write!(formatter, "control reply drain exceeded {limit} blocks")
+            }
+            Self::InvalidHeader => formatter.write_str("invalid control frame header"),
+            Self::WrongTerminator => {
+                formatter.write_str("control frame terminator did not match its header")
+            }
+            Self::UnownedReply => {
+                formatter.write_str("control reply arrived without an admitted request")
+            }
+            Self::InvalidFence => {
+                formatter.write_str("control request fence did not follow a complete action")
+            }
+            Self::InvalidChallenge => formatter.write_str(
+                "control connection identity challenge did not match its pinned endpoint",
+            ),
+            Self::AttachRejected => formatter.write_str("tmux refused the control attachment"),
+            Self::WrongSession => {
+                formatter.write_str("control attachment selected another session")
+            }
+            Self::Disconnected => {
+                formatter.write_str("control connection ended before its replies were drained")
+            }
+            Self::InvalidCommand => {
+                formatter.write_str("command cannot be encoded as one control input line")
+            }
+            Self::CommandLimit { limit } => {
+                write!(formatter, "control command exceeded {limit} bytes")
+            }
+            Self::Deadline => formatter.write_str("control request deadline elapsed"),
+            Self::Cancelled => formatter.write_str("control request was cancelled"),
+        }
+    }
+}
+
+impl std::error::Error for ControlFault {}
 
 /// The complete tuple delimiting one tmux control reply block.
 ///

@@ -878,7 +878,6 @@ dependencies = [
  "serde_json",
  "static_assertions",
  "tempfile",
- "thiserror",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -896,7 +895,6 @@ dependencies = [
  "serde",
  "serde_json",
  "static_assertions",
- "thiserror",
 ]
 
 [[package]]

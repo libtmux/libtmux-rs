@@ -128,6 +128,90 @@
       ]
     },
     {
+      "id": "closure-server-scoped",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::scoped: fn<T>(self, operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::scoped: async fn<T>(self, operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
+          "contains": "pub fn scoped"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
+          "contains": "pub async fn scoped"
+        }
+      ]
+    },
+    {
+      "id": "closure-server-try-scoped",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::try_scoped: fn<T, E>(self, operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::try_scoped: async fn<T, E>(self, operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
+          "contains": "pub fn try_scoped"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
+          "contains": "pub async fn try_scoped"
+        }
+      ]
+    },
+    {
+      "id": "closure-server-with-env",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::with_env: fn<T>(operation: impl FnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::with_env: async fn<T>(operation: impl AsyncFnOnce(&Self) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
+          "contains": "pub fn with_env"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
+          "contains": "pub async fn with_env"
+        }
+      ]
+    },
+    {
+      "id": "closure-server-try-with-env",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Server::try_with_env: fn<T, E>(operation: impl FnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Server::try_with_env: async fn<T, E>(operation: impl AsyncFnOnce(&Self) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/server/operations.rs",
+          "contains": "pub fn try_with_env"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/server/operations.rs",
+          "contains": "pub async fn try_with_env"
+        }
+      ]
+    },
+    {
       "id": "closure-server-with-temporary",
       "kind": "closure-adapter",
       "blocking": [

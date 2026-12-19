@@ -17,19 +17,34 @@ use super::arguments::{flags, native, positionals};
 ///     Err(ControlCommandRefusal::UnrepresentableCommand),
 /// );
 /// ```
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ControlCommandRefusal {
     /// The command can hold the shared queue waiting for input or completion.
-    #[error("command may wait on the shared control queue; use an ordinary client")]
     BlockingCommand,
     /// The command can emit unqualified bytes or execute an untracked queue.
-    #[error("command cannot share control reply framing; use an ordinary client")]
     UnrepresentableCommand,
     /// A subscription name or target does not have its checked native form.
-    #[error("invalid control subscription name or target; use an ASCII name and typed target")]
     InvalidSubscriptionName,
 }
+
+impl std::fmt::Display for ControlCommandRefusal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::BlockingCommand => {
+                "command may wait on the shared control queue; use an ordinary client"
+            }
+            Self::UnrepresentableCommand => {
+                "command cannot share control reply framing; use an ordinary client"
+            }
+            Self::InvalidSubscriptionName => {
+                "invalid control subscription name or target; use an ASCII name and typed target"
+            }
+        })
+    }
+}
+
+impl std::error::Error for ControlCommandRefusal {}
 
 // These native commands do not project arbitrary text onto this client.
 // Unknown commands may be aliases that execute a script or nested queue.
