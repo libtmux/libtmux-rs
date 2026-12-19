@@ -31,7 +31,8 @@ pane contents. For async applications, enable `tokio` and use
 `libtmux::tokio::Server`. Use `libtmux-core` directly when recording requests
 or decoding tmux output offline.
 
-**Contents** — [Inspect a running server](#inspect-a-running-server) ·
+**Contents** — [Choose a server method](#choose-a-server-method) ·
+[Inspect a running server](#inspect-a-running-server) ·
 [Choose a client](#choose-a-client) ·
 [Control client](#run-commands-over-one-attached-client) ·
 [Describe a session](#describe-a-session) ·
@@ -42,6 +43,29 @@ or decoding tmux output offline.
 [Use both clients](#use-both-clients) ·
 [Optional features](#optional-features) ·
 [Isolate a native test](#isolate-a-native-test)
+
+## Choose a server method
+
+These methods work on [`libtmux::blocking::Server`][blocking-server] and
+[`libtmux::tokio::Server`][tokio-server]. With Tokio, add `.await` before `?`.
+
+| Task | Which method to call |
+| --- | --- |
+| Keep a session running | `new_session_handle` returns a `Session`. Dropping the handle leaves the session running. |
+| Get IDs now and a handle later | `new_session` returns a `CreatedSession` receipt. Pass it to `inspect_session(&receipt)` for a live handle. |
+| Run a task and kill the session afterwards | `with_session` runs your callback and attempts cleanup even if the callback returns an error. |
+| List windows across sessions | `windows()` lists each window once. `window_links()` lists every session and index where it appears. |
+| Send input to each pane once | `unique_panes()` lists each pane once. `panes()` repeats it for each link to its window. |
+| Check a raw command | `cmd` can return `Ok` with a nonzero exit status. Check `result.success()` or call `result.refusal_for("list-sessions")` with the command name. |
+
+If `new_session_handle` creates the session but inspection fails, use
+`error.creation_receipt()` to identify the session for cleanup.
+With Tokio, cancelling the combined call can leave a running session
+without returning a receipt. Save the result of `new_session` before
+awaiting `inspect_session` when you need that checkpoint.
+
+[blocking-server]: https://docs.rs/libtmux/latest/libtmux/blocking/struct.Server.html
+[tokio-server]: https://docs.rs/libtmux/latest/libtmux/tokio/struct.Server.html
 
 ## Inspect a running server
 

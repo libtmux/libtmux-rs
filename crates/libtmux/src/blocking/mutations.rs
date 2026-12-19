@@ -15,12 +15,14 @@ impl Server {
         &self,
         receipt: &CreatedWindow,
     ) -> Result<(), crate::blocking::Error> {
-        self.mutate(
+        self.mutate_guarded(
             receipt.pane().server_identity(),
-            receipt.kill_window_command(),
+            receipt.generation(),
+            crate::blocking::Command::new("kill-window")
+                .arg("-t")
+                .arg(receipt.window().as_ref()),
             CommandKind::KillWindow,
         )
-        .map_err(Into::into)
     }
 
     /// Kill a created pane only on the daemon that acknowledged it.
@@ -29,12 +31,38 @@ impl Server {
     ///
     /// Refuses another endpoint or a daemon replacement before the kill command.
     pub fn kill_created_pane(&self, receipt: &CreatedPane) -> Result<(), crate::blocking::Error> {
-        self.mutate(
+        self.mutate_guarded(
             receipt.pane().server_identity(),
-            receipt.kill_pane_command(),
+            receipt.generation(),
+            crate::blocking::Command::new("kill-pane")
+                .arg("-t")
+                .arg(receipt.pane().id().as_ref()),
             CommandKind::KillPane,
         )
-        .map_err(Into::into)
+    }
+
+    fn mutate_guarded(
+        &self,
+        endpoint: &ServerIdentity,
+        generation: libtmux_core::ServerGeneration,
+        command: crate::blocking::Command,
+        operation: CommandKind,
+    ) -> Result<(), crate::blocking::Error> {
+        if endpoint.socket_path() != self.socket_path() {
+            return Err(Error::WrongEndpoint.into());
+        }
+        let server = self.bound_to(generation)?;
+        let result = server.core.execute_guarded(command)?;
+        if result.success() {
+            return Ok(());
+        }
+        Err(Error::Command {
+            operation,
+            status: result.exit_code(),
+            diagnostic_len: result.stderr().len(),
+            late: false,
+        }
+        .into())
     }
 
     /// Unlink the window at its observed session index.

@@ -94,9 +94,16 @@ pub(crate) fn tmux_error(error: &libtmux::tokio::Error) -> ToolError {
     let kind = error.kind();
     let retryable = error.is_transient();
     let link_gone = matches!(error, libtmux::tokio::Error::LinkGone { .. });
+    let server_replaced = matches!(error, libtmux::tokio::Error::ServerGenerationChanged { .. })
+        || matches!(
+            error,
+            libtmux::tokio::Error::OperationFailure { effect, source, .. }
+                if !matches!(effect, libtmux::Effect::Created)
+                    && matches!(source.as_ref(), libtmux::tokio::Error::ServerGenerationChanged { .. })
+        );
     let wire_kind = match error {
         libtmux::tokio::Error::LinkGone { .. } => "link_gone",
-        libtmux::tokio::Error::ServerGenerationChanged { .. } => "server_replaced",
+        _ if server_replaced => "server_replaced",
         _ => match kind {
             ErrorKind::PartialEffect => "partial_effect",
             ErrorKind::ObjectGone => "object_gone",
@@ -445,5 +452,78 @@ mod tests {
         assert_eq!(detail["kind"], "refused", "{detail}");
         assert_eq!(detail["retryable"], true, "{detail}");
         assert_eq!(detail["stale"], false, "{detail}");
+    }
+
+    #[tokio::test]
+    async fn a_wrapped_generation_change_maps_to_server_replaced() {
+        use std::os::unix::fs::symlink;
+
+        let old = TestServer::new().await.expect("old fixture starts");
+        let new = TestServer::new().await.expect("new fixture starts");
+        let root = old.socket_path().parent().expect("fixture directory");
+        let dir = tempfile::tempdir_in(root).expect("temp dir");
+        let socket = dir.path().join("switch.socket");
+        symlink(old.socket_path(), &socket).expect("initial symlink");
+
+        let server = Server::builder()
+            .socket_path(&socket)
+            .build()
+            .expect("client handle");
+        let receipt = server
+            .new_session("original")
+            .await
+            .expect("session created");
+        let _replacement = new
+            .session("replacement")
+            .await
+            .expect("replacement created");
+
+        std::fs::remove_file(&socket).expect("unlink old symlink");
+        symlink(new.socket_path(), &socket).expect("point to replacement");
+
+        let error = server
+            .kill_created_session(&receipt)
+            .await
+            .expect_err("replacement daemon must be refused");
+        assert!(
+            matches!(error, libtmux::tokio::Error::OperationFailure { .. }),
+            "expected wrapped OperationFailure, got {error:?}"
+        );
+        let projected = tmux_error(&error).into_error_data();
+        let detail = projected.data.expect("error detail");
+        assert_eq!(detail["kind"], "server_replaced", "{detail}");
+        assert_eq!(detail["retryable"], false, "{detail}");
+        assert_eq!(detail["stale"], true, "{detail}");
+        assert_eq!(detail["effect"], "not_submitted", "{detail}");
+
+        server.shutdown().await.expect("client shutdown");
+        dir.close().expect("temp dir closes");
+        old.shutdown().await.expect("old shutdown");
+        new.shutdown().await.expect("new shutdown");
+    }
+
+    #[tokio::test]
+    async fn an_effect_created_generation_change_maps_to_partial_effect() {
+        let guard = TestServer::new().await.expect("fixture starts");
+        let receipt = guard
+            .server()
+            .new_session("created-then-replaced")
+            .await
+            .expect("session created");
+        let before = receipt.generation();
+        let after = libtmux::ServerGeneration::from_raw(before.pid().saturating_add(1), 99);
+        let error = libtmux::tokio::Error::ServerGenerationChanged {
+            expected: before,
+            found: after,
+        }
+        .after_creation(receipt);
+        let projected = tmux_error(&error).into_error_data();
+        let detail = projected.data.expect("error detail");
+        assert_eq!(detail["kind"], "partial_effect", "{detail}");
+        assert_eq!(detail["retryable"], false, "{detail}");
+        assert_eq!(detail["stale"], false, "{detail}");
+        assert_eq!(detail["effect"], "created", "{detail}");
+        assert!(detail["created"].is_object(), "{detail}");
+        guard.shutdown().await.expect("fixture shutdown");
     }
 }

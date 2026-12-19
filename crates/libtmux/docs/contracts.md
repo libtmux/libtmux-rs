@@ -123,7 +123,9 @@ that hook. A failed observation returns no pane bytes.
 
 The daemon can restart between choosing a client and starting the capture.
 If the replacement answers the generation check, the old handle reports
-`Error::ServerGenerationChanged`. `Error::operation_error()` returns
+`Error::ServerGenerationChanged` (receipt cleanup via `kill_created_session`
+wraps it in `Error::OperationFailure` with `Effect::NotSubmitted`, so check
+`is_object_gone()` or `kind()`). `Error::operation_error()` returns
 `Option<&OperationError>`, distinct from the nested `driver::Error` in
 `OperationFailure`. A 3.8 client already committed to one-shot
 control mode can receive no reply from a 3.3a or 3.4 replacement. The request
@@ -245,10 +247,12 @@ condition clears. A timeout is `false` even when the server handle remains
 usable, because tmux may have completed the command before its caller stopped
 waiting.
 
-A composed call can fail after tmux accepted one of its effects. That is
-[`Error::AfterEffect`], classified as [`ErrorKind::PartialEffect`]. Its source
-still explains the later failure, but `is_transient` is `false` for the whole
-call because replay may repeat the accepted effect.
+[`ErrorKind::PartialEffect`] means tmux accepted an effect before a later
+step failed. This includes [`Error::AfterEffect`] and a failed read after
+`new_session_handle` created a session. In the latter case, pass the receipt
+from `error.creation_receipt()` to `inspect_session` or `kill_created_session`.
+The source explains the later failure. `is_transient` is `false` for the
+whole call because replay may repeat the accepted effect.
 
 A listing keeps the reason it failed. [`Server::sessions`] returns
 `Result<Vec<Session>>`, so an unreachable tmux is an error and a running tmux

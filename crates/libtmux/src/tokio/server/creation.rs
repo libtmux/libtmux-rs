@@ -158,7 +158,11 @@ impl Server {
         let server = self.bound_to(receipt.generation())?;
         let result = server
             .core
-            .execute_chain(receipt.kill_window_command())
+            .execute_guarded(
+                crate::tokio::Command::new("kill-window")
+                    .arg("-t")
+                    .arg(receipt.window().as_ref()),
+            )
             .await?;
         if result.success() {
             Ok(())
@@ -182,7 +186,11 @@ impl Server {
         let server = self.bound_to(receipt.generation())?;
         let result = server
             .core
-            .execute_chain(receipt.kill_pane_command())
+            .execute_guarded(
+                crate::tokio::Command::new("kill-pane")
+                    .arg("-t")
+                    .arg(receipt.pane().id().as_ref()),
+            )
             .await?;
         if result.success() {
             Ok(())

@@ -56,7 +56,7 @@ use crate::blocking::{Command, CommandResult, ObjectError as Error, ObjectKind, 
 /// feature, which is on by default, `get` reads any snapshot field, including
 /// those with no getter.
 ///
-/// - Identity: [`id`], [`name`], [`path`]
+/// - Identity: [`id`], [`name`], [`path`], [`Session::creation_receipt`]
 /// - State: [`window_count`], [`attached_client_count`], [`is_attached`]
 /// - Times: [`created`], [`last_attached`]
 #[cfg_attr(feature = "query", doc = "- Any field: [`Session::get`]")]
@@ -211,6 +211,7 @@ pub struct Session {
     pub(in crate::blocking) core: Arc<Core>,
     key: crate::blocking::SessionKey,
     info: SessionInfo,
+    creation: Option<Arc<libtmux_core::CreatedSession>>,
 }
 
 impl Session {
@@ -223,7 +224,29 @@ impl Session {
     /// Build a handle from a hydrated snapshot.
     pub(in crate::blocking) fn new(core: Arc<Core>, info: SessionInfo) -> Result<Self, Error> {
         let key = core.observed_key(info.session_id().clone())?;
-        Ok(Self { core, key, info })
+        Ok(Self {
+            core,
+            key,
+            info,
+            creation: None,
+        })
+    }
+
+    /// Return the original receipt for a session created or inspected by receipt.
+    ///
+    /// Cloning or refreshing the handle preserves the receipt. Handles from
+    /// a listing or lookup return `None`, even for the same session.
+    #[must_use]
+    pub fn creation_receipt(&self) -> Option<&libtmux_core::CreatedSession> {
+        self.creation.as_deref()
+    }
+
+    pub(in crate::blocking) fn with_creation(
+        mut self,
+        receipt: libtmux_core::CreatedSession,
+    ) -> Self {
+        self.creation = Some(Arc::new(receipt));
+        self
     }
 
     /// The endpoint, daemon generation and ID that identify this session.
@@ -652,7 +675,7 @@ impl Session {
     ///
     /// Returns an error when tmux refuses the command.
     pub fn kill(self) -> Result<(), Error> {
-        listing::mutate(
+        listing::mutate_guarded(
             &self.core,
             "kill-session",
             Command::new("kill-session")

@@ -23,6 +23,22 @@ assert!(operands.iter().any(|arg| arg.as_os_str() == "issue##185"));
 #![cfg_attr(
     all(feature = "tokio", not(feature = "blocking")),
     doc = "
+## Choose a server method
+
+Use [`tokio::Server::new_session_handle`] to keep a session running or
+[`tokio::Server::with_session`] to clean it up after a callback. To save
+the receipt before the next await, call [`tokio::Server::new_session`]
+and then [`tokio::Server::inspect_session`]. Cancelling the combined
+operation can leave a session running without a returned receipt.
+If creation succeeded and the read returned an error, pass the receipt
+from [`Error::creation_receipt`] to [`tokio::Server::inspect_session`] or
+[`tokio::Server::kill_created_session`].
+
+[`tokio::Server::windows`] lists each window once. [`tokio::Server::window_links`]
+lists each placement. Use [`tokio::Server::unique_panes`] to send input once
+per pane. [`tokio::Server::panes`] repeats panes for each link.
+After a raw command, check [`CommandResult::success`] or
+[`CommandResult::refusal_for`] even when dispatch succeeded.
 Names and subscription values are [`TmuxText`] values without `Display`: print
 with [`TmuxText::display_lossy`], compare UTF-8 literals with `== \"...\"`,
 validate UTF-8 with [`TmuxText::as_str`], or read raw bytes with

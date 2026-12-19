@@ -284,16 +284,11 @@ impl TmuxTools {
             options = options.start_directory(directory);
         }
 
-        let receipt = self
-            .server
-            .new_session(options)
-            .await
-            .map_err(|e| tmux_error(&e))?;
         let session = self
             .server
-            .inspect_session(&receipt)
+            .new_session_handle(options)
             .await
-            .map_err(|e| tmux_error(&e.after_creation(receipt)))?;
+            .map_err(|e| tmux_error(&e))?;
         let foreign_attached = self.foreign_attached_sessions().await;
 
         Ok(Json(SessionView {

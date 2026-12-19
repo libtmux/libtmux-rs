@@ -135,8 +135,9 @@ pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 /// session is still killed while the Tokio runtime is alive. Shutdown waits for
 /// the scope's cleanup.
 ///
-/// [`new_session`], [`find_or_create_session`], [`kill`], [`lock_all`],
-/// [`start`], [`with_session`], [`try_with_session`]
+/// [`new_session`], [`Server::new_session_handle`], [`Server::inspect_session`],
+/// [`find_or_create_session`], [`kill`], [`lock_all`], [`start`],
+/// [`with_session`], [`try_with_session`]
 ///
 /// **Options and hooks.** Read the options set on the server itself, as names
 /// or decoded by their declared kind, or read one by name; the session and
@@ -822,6 +823,9 @@ impl Server {
 
     /// Create a detached session and return the identities tmux acknowledged.
     ///
+    /// For a live handle, use [`Self::new_session_handle`]. To run a callback
+    /// and then remove the session, use [`Self::with_session`].
+    ///
     /// The receipt contains the session, first window, first pane and daemon
     /// generation from one action. It can survive a later hook, deadline or
     /// client failure through [`Error::creation_receipt`].
@@ -1045,13 +1049,6 @@ impl Server {
         .await
     }
 
-    pub(in crate::tokio) async fn create_session_receipt(
-        &self,
-        request: NewSession,
-    ) -> Result<libtmux_core::CreatedSession, Error> {
-        self.new_session(request).await
-    }
-
     pub(in crate::tokio) async fn cleanup_session_receipt(
         &self,
         receipt: &libtmux_core::CreatedSession,
@@ -1063,6 +1060,8 @@ impl Server {
     ///
     /// The returned handle uses the receipt's daemon generation for later
     /// commands, including cleanup. Reading the receipt's three IDs costs no I/O.
+    ///
+    /// The handle retains the supplied receipt for [`Session::creation_receipt`].
     ///
     /// # Errors
     ///
@@ -1078,6 +1077,7 @@ impl Server {
         self.bound_to(receipt.generation())?
             .session_by_id(&id)
             .await?
+            .map(|session| session.with_creation(receipt.clone()))
             .ok_or_else(|| {
                 Error::from_object_gone(crate::tokio::ObjectKind::Session, id.to_string())
             })

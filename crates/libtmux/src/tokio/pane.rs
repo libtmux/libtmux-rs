@@ -103,7 +103,7 @@ const fn pane_mode_is_active(count: u32) -> bool {
     feature = "control-mode",
     doc = "- Stream: [`Pane::stream_output`], [`Pane::stream_output_with_limits`]"
 )]
-/// - Pipe: [`pipe`]
+/// - Pipe: [`pipe`], [`Pane::stop_pipe`]
 ///
 /// **Waiting.** An output wait checks immediately, then polls every 120 ms.
 /// It reads scrollback with wrapped lines joined. A process that ends before
@@ -589,12 +589,9 @@ impl Pane {
 
     /// Report whether tmux is copying this pane's output to a command.
     ///
-    /// [`Self::pipe`] toggles when given no command, so a caller who lost track
-    /// of whether it is on cannot ask by calling it again -- that would turn it
-    /// off, or start a second one. This says which state the pane is in.
-    ///
-    /// The value arrives with every pane listing already, so reading it costs
-    /// nothing beyond the listing a caller has done anyway.
+    /// This reads the last snapshot without contacting tmux. Call
+    /// [`Self::refresh`] after [`Self::pipe`] or [`Self::stop_pipe`] to see
+    /// whether output is currently being forwarded.
     ///
     /// # Examples
     ///
@@ -613,7 +610,7 @@ impl Pane {
     /// pane.refresh().await?;
     /// assert!(pane.is_piped());
     ///
-    /// pane.pipe(None::<String>).await?;
+    /// pane.stop_pipe().await?;
     /// pane.refresh().await?;
     /// assert!(!pane.is_piped());
     /// #     Ok::<_, Box<dyn std::error::Error>>(())
@@ -1026,7 +1023,7 @@ impl Pane {
     ///
     /// Returns an error when tmux refuses the command.
     pub async fn kill(self) -> Result<(), Error> {
-        listing::mutate(
+        listing::mutate_guarded(
             &self.core,
             "kill-pane",
             Command::new("kill-pane")
@@ -1227,7 +1224,8 @@ impl Pane {
 
     /// Pipe the pane's output to a shell command.
     ///
-    /// Passing `None` stops any pipe already running for this pane.
+    /// Use [`Self::stop_pipe`] to stop forwarding output. Passing `None`
+    /// has the same effect.
     ///
     /// tmux expands the command as a format, through `strftime` first: it
     /// calls `format_expand_time` for `pipe-pane` as it does for
@@ -1248,6 +1246,18 @@ impl Pane {
         }
 
         listing::mutate(&self.core, "pipe-pane", pipe).await
+    }
+
+    /// Stop forwarding output from this pane.
+    ///
+    /// This is equivalent to calling [`Self::pipe`] with `None`. Refresh
+    /// the pane before checking [`Self::is_piped`] again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when tmux refuses the command.
+    pub async fn stop_pipe(&self) -> Result<(), Error> {
+        self.pipe(None::<&OsStr>).await
     }
 
     /// Restart the pane's command in place.

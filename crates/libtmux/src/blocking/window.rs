@@ -840,7 +840,7 @@ impl Window {
     ///
     /// Returns an error when tmux refuses the command.
     pub fn kill(self) -> Result<(), Error> {
-        listing::mutate(
+        listing::mutate_guarded(
             &self.core,
             "kill-window",
             Command::new("kill-window")

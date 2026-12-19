@@ -244,6 +244,7 @@ function libtmux::blocking::Pane::set_title: fn(&mut self, title: impl Into<libt
 function libtmux::blocking::Pane::set_typed_option: fn(&self, name: &str, value: impl Into<libtmux::blocking::OptionValue>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Pane::snapshot: const fn(&self) -> &libtmux::PaneSnapshot
 function libtmux::blocking::Pane::split: fn(&self, options: impl Into<libtmux::SplitPane>) -> Result<Self, libtmux::Error>
+function libtmux::blocking::Pane::stop_pipe: fn(&self) -> Result<(), libtmux::Error>
 function libtmux::blocking::Pane::stream_output: fn(&self) -> Result<libtmux::blocking::control::PaneOutput, libtmux::Error>
 function libtmux::blocking::Pane::stream_output_with_limits: fn(&self, limits: libtmux::ControlLimits) -> Result<libtmux::blocking::control::PaneOutput, libtmux::Error>
 function libtmux::blocking::Pane::swap_with: fn(&mut self, other: &Self) -> Result<&mut Self, libtmux::Error>
@@ -327,6 +328,7 @@ function libtmux::blocking::Server::lock_all: fn(&self) -> Result<(), libtmux::E
 function libtmux::blocking::Server::lock_channel: fn(&self, channel: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Server::new: fn() -> Result<Self, libtmux::Error>
 function libtmux::blocking::Server::new_session: fn(&self, request: impl Into<libtmux::NewSession>) -> Result<libtmux::CreatedSession, libtmux::Error>
+function libtmux::blocking::Server::new_session_handle: fn(&self, request: impl Into<libtmux::NewSession>) -> Result<libtmux::blocking::Session, libtmux::Error>
 function libtmux::blocking::Server::new_session_with: fn(&self, request: impl Into<libtmux::NewSession>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedSession, libtmux::Error>
 function libtmux::blocking::Server::new_window: fn(&self, session: &libtmux::SessionKey, request: impl Into<libtmux::NewWindow>) -> Result<libtmux::CreatedWindow, libtmux::Error>
 function libtmux::blocking::Server::new_window_with: fn(&self, session: &libtmux::SessionKey, request: impl Into<libtmux::NewWindow>, options: libtmux::blocking::RequestOptions) -> Result<libtmux::CreatedWindow, libtmux::Error>
@@ -418,6 +420,7 @@ function libtmux::blocking::Session::append_option: fn(&self, name: &str, value:
 function libtmux::blocking::Session::attached_client_count: fn(&self) -> u32
 function libtmux::blocking::Session::cmd: fn(&self, command: libtmux::Command) -> Result<libtmux::CommandResult, libtmux::Error>
 function libtmux::blocking::Session::created: fn(&self) -> SystemTime
+function libtmux::blocking::Session::creation_receipt: fn(&self) -> Option<&libtmux::CreatedSession>
 function libtmux::blocking::Session::detach_clients: fn(&self) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::display: fn(&self, message: &str) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::effective_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::ResolvedOption>, libtmux::Error>
@@ -710,6 +713,7 @@ function libtmux::tokio::Pane::set_title: async fn(&mut self, title: impl Into<l
 function libtmux::tokio::Pane::set_typed_option: async fn(&self, name: &str, value: impl Into<libtmux::blocking::OptionValue>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Pane::snapshot: const fn(&self) -> &libtmux::PaneSnapshot
 function libtmux::tokio::Pane::split: async fn(&self, options: impl Into<libtmux::SplitPane>) -> Result<Self, libtmux::Error>
+function libtmux::tokio::Pane::stop_pipe: async fn(&self) -> Result<(), libtmux::Error>
 function libtmux::tokio::Pane::stream_output: async fn(&self) -> Result<libtmux::tokio::control::PaneOutput, libtmux::Error>
 function libtmux::tokio::Pane::stream_output_with_limits: async fn(&self, limits: libtmux::ControlLimits) -> Result<libtmux::tokio::control::PaneOutput, libtmux::Error>
 function libtmux::tokio::Pane::swap_with: async fn(&mut self, other: &Self) -> Result<&mut Self, libtmux::Error>
@@ -785,6 +789,7 @@ function libtmux::tokio::Server::lock_all: async fn(&self) -> Result<(), libtmux
 function libtmux::tokio::Server::lock_channel: async fn(&self, channel: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::new: fn() -> Result<Self, libtmux::Error>
 function libtmux::tokio::Server::new_session: async fn(&self, options: impl Into<libtmux::NewSession>) -> Result<libtmux::CreatedSession, libtmux::Error>
+function libtmux::tokio::Server::new_session_handle: async fn(&self, request: impl Into<libtmux::NewSession>) -> Result<libtmux::tokio::Session, libtmux::Error>
 function libtmux::tokio::Server::new_window: async fn(&self, session: &libtmux::SessionKey, request: impl Into<libtmux::NewWindow>) -> Result<libtmux::CreatedWindow, libtmux::Error>
 function libtmux::tokio::Server::observe_pane: async fn(&self, pane: libtmux::PaneId) -> Result<libtmux::PaneKey, libtmux::Error>
 function libtmux::tokio::Server::option_names: async fn(&self) -> Result<Vec<String>, libtmux::Error>
@@ -868,6 +873,7 @@ function libtmux::tokio::Session::append_option: async fn(&self, name: &str, val
 function libtmux::tokio::Session::attached_client_count: fn(&self) -> u32
 function libtmux::tokio::Session::cmd: async fn(&self, command: libtmux::Command) -> Result<libtmux::CommandResult, libtmux::Error>
 function libtmux::tokio::Session::created: fn(&self) -> SystemTime
+function libtmux::tokio::Session::creation_receipt: fn(&self) -> Option<&libtmux::CreatedSession>
 function libtmux::tokio::Session::detach_clients: async fn(&self) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::display: async fn(&self, message: &str) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::effective_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::ResolvedOption>, libtmux::Error>

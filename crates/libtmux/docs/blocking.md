@@ -83,6 +83,17 @@ $ cargo run
 and reports any cleanup failure. Dropping the guard attempts the same cleanup
 without reporting errors. Keep the root path short so the socket name fits.
 
+### Keep a session running
+
+On an existing server, `let session = server.new_session_handle("build")?;`
+creates a detached session and reads its snapshot. Dropping the handle
+leaves the session running. Call `session.kill()?` when you want it gone.
+
+If you only need the IDs, `server.new_session("build")?` returns a receipt
+without reading the snapshot. Keep it and call `server.inspect_session(&receipt)?`
+later. If creation succeeded but inspection failed in `new_session_handle`,
+use `error.creation_receipt()` to recover the session before creating another.
+
 ### Scope a session
 
 [`Server::temporary`] owns a daemon for the duration of your program, and

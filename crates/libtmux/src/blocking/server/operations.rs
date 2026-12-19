@@ -23,7 +23,11 @@ impl Server {
     /// # Errors
     ///
     /// Refuses another endpoint or daemon generation and reports a missing
-    /// session as [`crate::blocking::ErrorKind::ObjectGone`]. Check
+    /// session as [`crate::blocking::ErrorKind::ObjectGone`]. A replacement
+    /// daemon returns `Error::OperationFailure` with `Effect::NotSubmitted`
+    /// wrapping `Error::ServerGenerationChanged`, so check
+    /// [`Error::is_object_gone`] or [`Error::kind`] rather than matching
+    /// `ServerGenerationChanged` at the top level. Check
     /// [`Error::operation_effect`] before replaying a failed cleanup.
     pub fn kill_created_session(
         &self,
@@ -37,7 +41,11 @@ impl Server {
             .map_err(Error::with_mutation_effect)?;
         let result = server
             .core
-            .execute_chain(receipt.kill_session_command())
+            .execute_guarded(
+                Command::new("kill-session")
+                    .arg("-t")
+                    .arg(receipt.session().as_ref()),
+            )
             .map_err(Error::with_mutation_effect)?;
         if result.success() {
             return Ok(());
@@ -601,17 +609,30 @@ impl Server {
         self.run_scoped_session(options.into(), operation)
     }
 
+    /// Create a detached session and return its live handle.
+    ///
+    /// The caller owns the session and must kill it when done. For scoped
+    /// cleanup, use [`Self::with_session`]. To keep the receipt before
+    /// inspecting, call [`Self::new_session`] and then [`Self::inspect_session`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the creation error if creation fails. If tmux created the
+    /// session but inspection failed, [`Error::creation_receipt`] identifies
+    /// the session. Use the receipt to inspect or kill it before retrying.
+    ///
+    pub fn new_session_handle(&self, request: impl Into<NewSession>) -> Result<Session, Error> {
+        let receipt = self.new_session(request)?;
+        self.inspect_session(&receipt)
+            .map_err(|source| source.after_creation(receipt))
+    }
+
     pub(in crate::blocking) fn create_scoped_session(
         &self,
         options: NewSession,
         rollback: impl FnOnce(&crate::blocking::CreatedSession) -> Result<(), Error>,
     ) -> Result<Session, Error> {
-        let inspected = match self.create_session_receipt(options) {
-            Ok(receipt) => self
-                .inspect_session(&receipt)
-                .map_err(|source| source.after_creation(receipt)),
-            Err(error) => Err(error),
-        };
+        let inspected = self.new_session_handle(options);
         let Err(primary) = inspected else {
             return inspected;
         };

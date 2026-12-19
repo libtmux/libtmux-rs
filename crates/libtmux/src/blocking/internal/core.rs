@@ -279,6 +279,13 @@ impl Core {
         self.run_chain(CommandChain::new(listing.into_command()), self.generation)
     }
 
+    pub(in crate::blocking) fn execute_guarded(
+        &self,
+        command: Command,
+    ) -> Result<CommandResult, ObjectError> {
+        self.run_chain(CommandChain::new(command), self.generation)
+    }
+
     fn run_chain(
         &self,
         chain: CommandChain,
