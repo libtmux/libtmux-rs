@@ -1487,14 +1487,7 @@ fn failed_scope_acquisition(window_scope: bool, fail_cleanup: bool) {
         let ObjectError::OperationAndCleanup { primary, cleanup } = &error else {
             panic!("creation and cleanup failures must both survive: {error:?}");
         };
-        assert!(matches!(
-            cleanup.operation_error(),
-            Some(Error::Command {
-                operation: CommandKind::KillWindow | CommandKind::KillPane,
-                status: Some(1),
-                ..
-            })
-        ));
+        assert!(cleanup.is_object_gone(), "{cleanup:?}");
         primary.as_ref()
     } else {
         &error

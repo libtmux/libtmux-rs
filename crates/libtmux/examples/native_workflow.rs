@@ -15,7 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             |session| {
                 let window = session
                     .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
-                assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+                assert_eq!(window.name(), "literal#{window_id}");
                 let pane = window.split(
                     SplitPane::new(SplitDirection::Right)
                         .command("printf 'typed pane ready\\n'; exec sleep 30"),

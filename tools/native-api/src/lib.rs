@@ -431,6 +431,15 @@ async fn send() -> Result<(), Error> {
     }
 
     #[test]
+    fn native_examples_strip_result_wrapped_tokio_harness() {
+        let docs = "/// # Examples\n/// ```\n/// # let result: Result<(), Box<dyn std::error::Error>> = (|| {\n/// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;\n/// # runtime.block_on(async {\n/// let fixture = libtmux::tokio::test::TestServer::new().await?;\n/// assert!(fixture.server().is_alive().await);\n/// # Ok(())\n/// # })\n/// # })();\n/// # assert!(result.is_ok(), \"{result:?}\");\n/// ```\npub async fn work() {}\n";
+        let native = native_documentation(docs);
+        assert!(native.contains("let fixture = libtmux::blocking::test::TestServer::new()?;"));
+        assert!(!native.contains("tokio::"));
+        assert!(!native.contains("block_on"));
+    }
+
+    #[test]
     fn concurrent_discovery_becomes_ordered_native_calls() {
         let generated = transform(
             "use crate::Error; async fn read() -> Result<(u8, u8), Error> { let pair = tokio::try_join!(left(), /* each list keeps its error */ right())?; Ok(pair) }",

@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+
 use libtmux_core::{
     CommandChain, CommandKind, CreatedPane, CreatedWindow, Error, ServerIdentity,
     WindowLinkSnapshot,
@@ -18,10 +20,11 @@ impl Server {
         self.mutate_guarded(
             receipt.pane().server_identity(),
             receipt.generation(),
+            "kill-window",
             crate::blocking::Command::new("kill-window")
                 .arg("-t")
                 .arg(receipt.window().as_ref()),
-            CommandKind::KillWindow,
+            receipt.window().as_ref(),
         )
     }
 
@@ -34,10 +37,11 @@ impl Server {
         self.mutate_guarded(
             receipt.pane().server_identity(),
             receipt.generation(),
+            "kill-pane",
             crate::blocking::Command::new("kill-pane")
                 .arg("-t")
                 .arg(receipt.pane().id().as_ref()),
-            CommandKind::KillPane,
+            receipt.pane().id().as_ref(),
         )
     }
 
@@ -45,8 +49,9 @@ impl Server {
         &self,
         endpoint: &ServerIdentity,
         generation: libtmux_core::ServerGeneration,
+        command_name: &'static str,
         command: crate::blocking::Command,
-        operation: CommandKind,
+        target: &str,
     ) -> Result<(), crate::blocking::Error> {
         if endpoint.socket_path() != self.socket_path() {
             return Err(Error::WrongEndpoint.into());
@@ -56,13 +61,11 @@ impl Server {
         if result.success() {
             return Ok(());
         }
-        Err(Error::Command {
-            operation,
-            status: result.exit_code(),
-            diagnostic_len: result.stderr().len(),
-            late: false,
-        }
-        .into())
+        Err(crate::blocking::Error::from_refused_result(
+            command_name,
+            &result,
+            Some(OsStr::new(target)),
+        ))
     }
 
     /// Unlink the window at its observed session index.

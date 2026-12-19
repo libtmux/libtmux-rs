@@ -26,6 +26,23 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Added
+
+- `just ratchet`, `ratchets.toml`, and `scripts/ratchet/` hold ten quality
+  bars against regression across error counts, doctests, source length, and
+  byte comparisons (including `assert_eq!` calls). (#462, #468)
+- Standalone installed-client checks compile all ten ordinary Tokio
+  walkthroughs under their documented `macros,rt,time` features without
+  `rt-multi-thread`. (#460)
+
+### Changed
+
+- Synced the docs recorder pin in CI and `installed_clients.py` to
+  `b3a1cb04d554e41d3555de93aedb7d08544bf7ae` to match `docs.yml`. (#459, #460)
+- Replaced UTF-8 `as_bytes()` comparisons in `README.md`, crate READMEs,
+  guides, and `examples/native_workflow.rs` with `&str` comparisons. (#468)
+- Exempted release notes from 80-column wrapping in `.github/WRITING.md`. (#458)
+
 ## 0.4.7 - 2026-12-16
 
 Patch release across all five crates updating `docs/migration.md`,

@@ -22,10 +22,11 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
-- `tmux_error` inspects wrapped `OperationFailure` sources for
-  `ServerGenerationChanged`, reporting `"server_replaced"` instead of
-  `"object_gone"` when `kill_created_session` hits a replacement daemon.
-  (#461)
+- `tmux_error` delegates replacement-daemon detection to
+  `driver::Error::is_server_generation_changed` (excluding
+  `Effect::Created`, which remains `"partial_effect"`) and link-absence
+  detection to `driver::Error::is_link_gone`, preserving `"server_replaced"`
+  across nested error wrappers. (#461, #468)
 
 ### Changed
 

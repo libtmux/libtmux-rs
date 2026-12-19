@@ -19,8 +19,8 @@ series. The changelog marks each break.
   `strip_suffix`, `trim_ascii`, `trim_ascii_start`, and `trim_ascii_end`.
   (#462)
 - `driver::Error` adds `is_link_gone`, `is_not_inside_tmux`,
-  `is_partial_effect`, `is_server_gone`, `is_session_exists`, `is_timeout`,
-  and `is_unsupported_version`. (#462)
+  `is_partial_effect`, `is_server_generation_changed`, `is_server_gone`,
+  `is_session_exists`, `is_timeout`, and `is_unsupported_version`. (#462, #468)
 - `ObjectKey::id_ref`, `CreatedSession::{session_id, window_id}`,
   `CreatedWindow::{session_id, window_id}`, and
   `CreatedPane::{session_id, window_id}` borrow IDs without cloning. (#462)
