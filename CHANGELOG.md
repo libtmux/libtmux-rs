@@ -26,6 +26,12 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Changed
+
+- Moved `docs.yml`, the docs recorder pin in CI and `installed_clients.py`
+  to `16e09af4f35e52943ea994b390bce989c9cd59e4`, which refreshes the Rust
+  Core pages at 0.4.8. (#472)
+
 ## 0.4.8 - 2026-12-19
 
 Patch release across all five crates adding `Server::new_session_handle`,
