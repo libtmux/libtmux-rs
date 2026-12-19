@@ -11,7 +11,7 @@ dev = [
   "pytest>=9.2",
   "pytest-asyncio>=1.4",
   "pyyaml>=6.0",
-  "ruff>=0.17",
+  "ruff>=0.17.8",
   # The workspace bridge embeds Python that imports this runtime.
   "tmuxp==1.74.0",
   "ty==0.0.113",
