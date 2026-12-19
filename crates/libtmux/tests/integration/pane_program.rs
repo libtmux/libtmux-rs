@@ -142,6 +142,38 @@ fn timeout() -> Duration {
     scaled(Duration::from_secs(5))
 }
 
+macro_rules! stop_running_pipe {
+    ($client:ident $(.$wait:ident)?) => {{
+        let fixture = libtmux::$client::test::TestServer::new()$(.$wait)??;
+        let session = fixture.session("pipe")$(.$wait)??;
+        let mut pane = session.panes()$(.$wait)??.remove(0);
+
+        pane.pipe(Some(String::from("cat >/dev/null")))$(.$wait)??;
+        assert!(pane.refresh()$(.$wait)??.is_piped());
+        pane.stop_pipe()$(.$wait)??;
+        assert!(!pane.refresh()$(.$wait)??.is_piped());
+
+        pane.pipe(Some("cat >/dev/null"))$(.$wait)??;
+        assert!(pane.refresh()$(.$wait)??.is_piped());
+        pane.pipe(None::<&str>)$(.$wait)??;
+        assert!(!pane.refresh()$(.$wait)??.is_piped());
+        fixture.shutdown()$(.$wait)??;
+        Ok(())
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_stops_a_running_pipe() -> TestResult {
+    stop_running_pipe!(blocking)
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_stops_a_running_pipe() -> TestResult {
+    stop_running_pipe!(tokio.await)
+}
+
 macro_rules! check_respawn_diagnostics {
     ($client:ident $(.$wait:ident)?) => {{
         use libtmux::$client::{Respawn, test::TestServer};

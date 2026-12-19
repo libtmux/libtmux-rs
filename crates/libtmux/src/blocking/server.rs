@@ -56,6 +56,8 @@ impl Server {
 
     /// Read the live session named in a creation receipt from either driver.
     ///
+    /// The handle retains the supplied receipt for [`Session::creation_receipt`].
+    ///
     /// # Errors
     ///
     /// Rejects another endpoint, a replaced daemon, or a discarded session.
@@ -69,6 +71,7 @@ impl Server {
         let id = receipt.session();
         self.bound_to(receipt.generation())?
             .session_by_id(&id)?
+            .map(|session| session.with_creation(receipt.clone()))
             .ok_or_else(|| {
                 ObjectError::from_object_gone(crate::blocking::ObjectKind::Session, id.to_string())
             })
@@ -85,13 +88,6 @@ impl Server {
             Session::kill,
             operation,
         )
-    }
-
-    pub(in crate::blocking) fn create_session_receipt(
-        &self,
-        request: NewSession,
-    ) -> Result<libtmux_core::CreatedSession, ObjectError> {
-        self.new_session(request)
     }
 
     pub(in crate::blocking) fn cleanup_session_receipt(

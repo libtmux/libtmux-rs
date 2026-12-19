@@ -190,6 +190,7 @@ By what you came to do:
 | --- | --- | --- |
 | Make a session and tear it down | [`Server::with_session`] | `examples/scratch.rs` |
 | Reach a session someone left running | [`Server::session`], [`Server::sessions`] | `examples/inspect.rs` |
+| Keep a detached session running | [`Server::new_session_handle`] | [Create a session](#create-a-session) |
 | Find the pane my process is in | [`Pane::from_env`] | `examples/inspect.rs` |
 | Add a window, split a pane | [`Session::new_window`], [`Pane::split`] | `examples/scratch.rs` |
 | Type into a pane | [`Pane::send_line`], [`Pane::send_keys`], [`Pane::send_key_names`] | `examples/scratch.rs` |

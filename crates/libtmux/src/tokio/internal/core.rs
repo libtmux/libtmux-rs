@@ -272,6 +272,15 @@ impl Core {
         self.dispatch_checked(request, false).await
     }
 
+    pub(in crate::tokio) async fn execute_guarded(
+        &self,
+        command: Command,
+    ) -> Result<CommandResult, Error> {
+        let mut request = self.command_request(command);
+        request.listing_generation = self.generation;
+        self.dispatch_checked(request, false).await
+    }
+
     fn command_request(&self, command: Command) -> CommandRequest {
         // Rendered before the command is consumed, and only for the transport
         // that reads a line. A subprocess dispatch pays nothing for it.

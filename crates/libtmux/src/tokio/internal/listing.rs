@@ -483,6 +483,21 @@ pub(in crate::tokio) async fn mutate(
     Err(mutation_failure(command_name, &result, target.as_deref()))
 }
 
+/// Run an ASCII-only generation-guarded mutation, diagnosing a replacement daemon.
+pub(in crate::tokio) async fn mutate_guarded(
+    core: &Core,
+    command_name: &'static str,
+    command: Command,
+) -> Result<(), Error> {
+    let target = command.target().map(OsStr::to_os_string);
+    let result = core.execute_guarded(command).await?;
+    if result.success() {
+        return Ok(());
+    }
+
+    Err(mutation_failure(command_name, &result, target.as_deref()))
+}
+
 pub(in crate::tokio) fn mutation_failure(
     command_name: &'static str,
     result: &crate::tokio::CommandResult,

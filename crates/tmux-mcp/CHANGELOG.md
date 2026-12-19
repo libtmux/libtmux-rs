@@ -20,6 +20,17 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Fixed
+
+- `tmux_error` inspects wrapped `OperationFailure` sources for
+  `ServerGenerationChanged`, reporting `"server_replaced"` instead of
+  `"object_gone"` when `kill_created_session` hits a replacement daemon.
+  (#461)
+
+### Changed
+
+- `create_session` calls `Server::new_session_handle` directly. (#461)
+
 ## 0.4.7 - 2026-12-16
 
 No entries for `tmux-mcp`.

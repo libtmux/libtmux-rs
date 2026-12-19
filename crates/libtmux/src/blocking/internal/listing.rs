@@ -476,6 +476,21 @@ pub(in crate::blocking) fn mutate(
     Err(mutation_failure(command_name, &result, target.as_deref()))
 }
 
+/// Run an ASCII-only generation-guarded mutation, diagnosing a replacement daemon.
+pub(in crate::blocking) fn mutate_guarded(
+    core: &Core,
+    command_name: &'static str,
+    command: Command,
+) -> Result<(), Error> {
+    let target = command.target().map(OsStr::to_os_string);
+    let result = core.execute_guarded(command)?;
+    if result.success() {
+        return Ok(());
+    }
+
+    Err(mutation_failure(command_name, &result, target.as_deref()))
+}
+
 pub(in crate::blocking) fn mutation_failure(
     command_name: &'static str,
     result: &crate::blocking::CommandResult,

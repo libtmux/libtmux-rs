@@ -61,6 +61,11 @@ const MUST_CARRY: &[(&str, &str, &str)] = &[
     (
         "src/tokio/server/operations.rs",
         "Server",
+        "new_session_handle",
+    ),
+    (
+        "src/tokio/server/operations.rs",
+        "Server",
         "try_with_routed_control",
     ),
     (

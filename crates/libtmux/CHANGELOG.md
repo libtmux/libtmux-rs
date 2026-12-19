@@ -16,8 +16,21 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `Server::new_session_handle` creates a detached session and returns a live
+  handle. If inspection fails after creation, `Error::creation_receipt`
+  identifies the session. `Session::creation_receipt` retains that evidence
+  on handles created or inspected by receipt. (#461)
+- `Pane::stop_pipe` stops forwarding pane output without a type annotation.
+  (#461)
+
 ### Fixed
 
+- `kill_created_session`, `kill_created_window`, `kill_created_pane`, and
+  `{Session,Window,Pane}::kill` guard mutations against the handle's daemon
+  generation and report `ServerGenerationChanged` instead of a generic
+  command refusal on a replaced server. (#461)
 - `Session::refresh` requests only the matching session ID, so unrelated rows
   no longer consume the client's output budget. (#460)
 

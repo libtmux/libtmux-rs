@@ -106,6 +106,9 @@ impl Session {
     /// and the two writes it cannot check. The value is marked sensitive, as
     /// in [`Self::set_option`].
     ///
+    /// On tmux 3.7 and later, lowering `history-limit` can discard
+    /// scrollback from panes that already exist.
+    ///
     /// # Errors
     ///
     /// Returns [`crate::tokio::Error::OptionValueRefused`] without sending anything
@@ -604,7 +607,31 @@ impl Session {
     /// An explicitly empty scalar option is returned as empty text.
     /// Use [`Self::effective_option`] to include the global session table.
     ///
-    /// `None` means the option holds nothing at this session.
+    /// `None` means the option holds nothing at this session. To restore a
+    /// session override, save this local reading before changing it. Use
+    /// [`Self::unset_option`] when the original reading was `None` so future
+    /// changes to the global value still apply.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux::tokio::{Server, option_names::MOUSE};
+    ///
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// Server::with_temporary(async |server| {
+    ///     let session = server.new_session_handle("demo").await?;
+    ///     let saved = session.typed_option(MOUSE).await?;
+    ///     session.set_typed_option(MOUSE, false).await?;
+    ///     match saved {
+    ///         Some(value) => session.set_typed_option(MOUSE, value).await,
+    ///         None => session.unset_option(MOUSE).await,
+    ///     }
+    /// }).await?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// # })?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// # Errors
     ///
