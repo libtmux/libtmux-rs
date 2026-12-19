@@ -27,6 +27,8 @@ exclude-newer = "3 days"
 
 [tool.uv.exclude-newer-package]
 ty = false
+# Adopt ruff releases immediately, bypassing the global cooldown.
+ruff = false
 
 [tool.pytest.ini_options]
 # Each script is a plain module in its own directory, so its tests import it by
