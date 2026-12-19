@@ -112,7 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         server.with_session(
             NewSession::new("readme").command("exec sleep 30"),
             |session| {
-                assert_eq!(session.name().as_bytes(), b"readme");
+                assert_eq!(session.name(), "readme");
                 assert_eq!(session.panes()?.len(), 1);
                 Ok(())
             },
@@ -405,7 +405,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             |session| {
                 let window = session
                     .new_window(NewWindow::new("literal#{window_id}").command("exec sleep 30"))?;
-                assert_eq!(window.name().as_bytes(), b"literal#{window_id}");
+                assert_eq!(window.name(), "literal#{window_id}");
                 let pane = window.split(
                     SplitPane::new(SplitDirection::Right)
                         .command("printf 'typed pane ready\\n'; exec sleep 30"),
@@ -475,7 +475,7 @@ use libtmux::blocking::test::TestServer;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = TestServer::new()?;
     let session = guard.session("isolated")?;
-    assert_eq!(session.name().as_bytes(), b"isolated");
+    assert_eq!(session.name(), "isolated");
     guard.shutdown()?;
     Ok(())
 }

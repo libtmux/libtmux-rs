@@ -418,8 +418,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut observed = false;
                 while let Some(event) = events.next_event().await {
                     if let Event::SubscriptionChanged { name, value, .. } = event? {
-                        assert_eq!(name.as_bytes(), b"windows");
-                        assert_eq!(value.as_bytes(), b"1");
+                        assert_eq!(name, "windows");
+                        assert_eq!(value, "1");
                         println!("{} = {}", name.display_lossy(), value.display_lossy());
                         observed = true;
                         break;
@@ -833,7 +833,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = TestServer::new().await?;
     let socket = guard.server().socket_path().to_path_buf();
     let session = guard.session("isolated").await?;
-    assert_eq!(session.name().as_bytes(), b"isolated");
+    assert_eq!(session.name(), "isolated");
     guard.shutdown().await?;
     assert!(!socket.exists());
     Ok(())

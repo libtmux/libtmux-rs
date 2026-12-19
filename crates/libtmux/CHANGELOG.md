@@ -30,10 +30,15 @@ which a published crate cannot link by a relative path.
 
 ### Fixed
 
-- `kill_created_session`, `kill_created_window`, `kill_created_pane`, and
-  `{Session,Window,Pane}::kill` guard mutations against the handle's daemon
-  generation and report `ServerGenerationChanged` instead of a generic
-  command refusal on a replaced server. (#461)
+- `kill_created_session` wraps `ServerGenerationChanged` in
+  `Error::OperationFailure` (`Effect::NotSubmitted`), while
+  `kill_created_window`, `kill_created_pane`, and `{Session,Window,Pane}::kill`
+  guard mutations against the handle's daemon generation and return
+  `ServerGenerationChanged` directly instead of a generic command refusal on a
+  replaced server. (#461, #468)
+- `blocking::Server::kill_created_window` and `kill_created_pane` classify
+  same-daemon refusals through `Error::from_refused_result` (`ObjectGone` and
+  `ServerGone`), matching Tokio. (#468)
 - `Session::refresh` requests only the matching session ID, so unrelated rows
   no longer consume the client's output budget. (#460)
 
@@ -45,7 +50,7 @@ which a published crate cannot link by a relative path.
 - `README.md`, `docs/blocking.md`, `docs/tokio.md`, `docs/contracts.md`, and
   `ControlSender::subscribe` document minimal Tokio runtime features, binary
   `session_palette` execution, optional features, async-context blocking
-  behavior, timeout replay semantics, and `TmuxText` conversions. (#460)
+  behaviour, timeout replay semantics, and `TmuxText` conversions. (#460)
 
 ## 0.4.7 - 2026-12-16
 

@@ -533,6 +533,67 @@ macro_rules! stale_cleanup_diagnostics {
     }};
 }
 
+macro_rules! same_daemon_gone_receipts {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::test::TestServer;
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let session = fixture.session("gone-receipts")$(.$wait)??;
+        let window = server.new_window(session.key(), "temp")$(.$wait)??;
+        let pane = server.split_pane(
+            window.pane(),
+            libtmux::SplitPane::new(libtmux::SplitDirection::Below),
+        )$(.$wait)??;
+
+        server.kill_created_pane(&pane)$(.$wait)??;
+        let pane_gone = server.kill_created_pane(&pane)$(.$wait)?.unwrap_err();
+        assert!(pane_gone.is_object_gone(), "{pane_gone:?}");
+        assert!(
+            matches!(
+                pane_gone,
+                Error::ObjectGone {
+                    kind: libtmux::ObjectKind::Pane,
+                    ..
+                }
+            ),
+            "{pane_gone:?}"
+        );
+
+        server.kill_created_window(&window)$(.$wait)??;
+        let window_gone = server.kill_created_window(&window)$(.$wait)?.unwrap_err();
+        assert!(window_gone.is_object_gone(), "{window_gone:?}");
+        assert!(
+            matches!(
+                window_gone,
+                Error::ObjectGone {
+                    kind: libtmux::ObjectKind::Window,
+                    ..
+                }
+            ),
+            "{window_gone:?}"
+        );
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_kill_created_window_and_pane_report_object_gone()
+-> Result<(), Box<dyn std::error::Error>> {
+    same_daemon_gone_receipts!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_kill_created_window_and_pane_report_object_gone()
+-> Result<(), Box<dyn std::error::Error>> {
+    same_daemon_gone_receipts!(tokio.await);
+    Ok(())
+}
+
 #[cfg(feature = "blocking")]
 #[test]
 fn blocking_stale_cleanup_reports_generation_change() -> Result<(), Box<dyn std::error::Error>> {

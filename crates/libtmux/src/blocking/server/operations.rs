@@ -582,16 +582,13 @@ impl Server {
     /// use libtmux::blocking::Server;
     ///
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// let names = Server::from_env()?
-    ///     .scoped(|server| {
-    ///         Ok(server
-    ///             .sessions()
-    ///             ?
-    ///             .into_iter()
-    ///             .map(|session| session.name().to_string_lossy().into_owned())
-    ///             .collect::<Vec<_>>())
-    ///     })
-    ///     ?;
+    /// let names = Server::from_env()?.scoped(|server| {
+    ///     let sessions = server.sessions()?;
+    ///     Ok(sessions
+    ///         .into_iter()
+    ///         .map(|session| session.name().to_string_lossy().into_owned())
+    ///         .collect::<Vec<_>>())
+    /// })?;
     /// println!("{names:?}");
     /// # Ok(())
     /// # }

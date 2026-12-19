@@ -33,10 +33,11 @@ bar = 14
 goal = 0
 
 # `TmuxText` compares with `&str`, so an example that drops to bytes teaches
-# the longer spelling.
+# the longer spelling. One site in `docs/tokio.md` teaches `as_bytes()` beside
+# the other `TmuxText` accessors.
 [ratchet.byte-compares-in-examples]
 measure = "lines-matching"
-pattern = 'as_bytes\(\) == b"'
+pattern = 'as_bytes\(\)\s*(==|,)\s*b"'
 paths = [
   "README.md",
   "crates/libtmux/README.md",
@@ -44,8 +45,8 @@ paths = [
   "crates/libtmux/examples/**/*.rs",
 ]
 direction = "down"
-bar = 0
-goal = 0
+bar = 1
+goal = 1
 
 # `Ok::<_, Box<dyn Error>>(())` at the end of a scoped closure.
 [ratchet.turbofish-in-guides]

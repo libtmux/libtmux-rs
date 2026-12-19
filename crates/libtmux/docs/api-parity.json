@@ -1023,7 +1023,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "c4876f724ac97af06e8b5fdb9846ea6304358230ef8475fcb1a8bdc84fa9b52e"
+    "sha256": "fc653c3c86d3dfef6cdd2a8b3d09275e375c79dabda5a5a33f7f1f05f540eea3"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1033,7 +1033,7 @@
   },
   "coverage": {
     "libtmux": 131,
-    "libtmux-core": 3222,
+    "libtmux-core": 3223,
     "libtmux::blocking": 773,
     "libtmux::tokio": 692
   },
@@ -9762,6 +9762,7 @@
         "function libtmux_core::driver::Error::is_not_inside_tmux: fn(&self) -> bool",
         "function libtmux_core::driver::Error::is_object_gone: fn(&self) -> bool",
         "function libtmux_core::driver::Error::is_partial_effect: fn(&self) -> bool",
+        "function libtmux_core::driver::Error::is_server_generation_changed: fn(&self) -> bool",
         "function libtmux_core::driver::Error::is_server_gone: fn(&self) -> bool",
         "function libtmux_core::driver::Error::is_session_exists: fn(&self) -> bool",
         "function libtmux_core::driver::Error::is_timeout: fn(&self) -> bool",
@@ -15744,8 +15745,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3222,
-      "sha256": "5203fb689d68987f97d1128cc061e5a903ade6c4c5f0dfbba821e4cd0598cbaf"
+      "records": 3223,
+      "sha256": "c3bc3564a2c180aa72f0a22b31dbb38f6f0b34993f58bc5882c81d1ef0884e5f"
     }
   },
   "mapping_policy": {
@@ -15950,7 +15951,7 @@
     "control::ControlReply": 4,
     "control::Event": 4,
     "driver::CommandResult": 13,
-    "driver::Error": 22,
+    "driver::Error": 23,
     "driver::ListingDecodeError": 2,
     "driver::ScopeError": 5,
     "formats::FormatDescriptor": 8,

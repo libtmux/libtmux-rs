@@ -827,6 +827,7 @@ function libtmux_core::driver::Error::is_link_gone: fn(&self) -> bool
 function libtmux_core::driver::Error::is_not_inside_tmux: fn(&self) -> bool
 function libtmux_core::driver::Error::is_object_gone: fn(&self) -> bool
 function libtmux_core::driver::Error::is_partial_effect: fn(&self) -> bool
+function libtmux_core::driver::Error::is_server_generation_changed: fn(&self) -> bool
 function libtmux_core::driver::Error::is_server_gone: fn(&self) -> bool
 function libtmux_core::driver::Error::is_session_exists: fn(&self) -> bool
 function libtmux_core::driver::Error::is_timeout: fn(&self) -> bool

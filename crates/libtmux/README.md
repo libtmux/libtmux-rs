@@ -376,7 +376,7 @@ use libtmux::blocking::test::TestServer;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let guard = TestServer::new()?;
     let session = guard.session("isolated")?;
-    assert_eq!(session.name().as_bytes(), b"isolated");
+    assert_eq!(session.name(), "isolated");
     guard.shutdown()?;
     Ok(())
 }

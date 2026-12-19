@@ -375,6 +375,21 @@ impl<'a> Visit<'a> for Example<'_> {
                 for i in [start - 1, start, end - 1, end] {
                     self.lines[i].kind = Kind::Omit;
                 }
+            } else if start > 1
+                && end + 2 < self.lines.len()
+                && self.lines[start - 2].text.trim()
+                    == "# let result: Result<(), Box<dyn std::error::Error>> = (|| {"
+                && self.lines[start - 1].text.trim()
+                    == "# let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;"
+                && self.lines[start].text.trim() == "# runtime.block_on(async {"
+                && self.lines[end - 1].text.trim() == "# Ok(())"
+                && self.lines[end].text.trim() == "# })"
+                && self.lines[end + 1].text.trim() == "# })();"
+                && self.lines[end + 2].text.trim() == "# assert!(result.is_ok(), \"{result:?}\");"
+            {
+                for i in [start - 1, start, end] {
+                    self.lines[i].kind = Kind::Omit;
+                }
             }
         }
         visit::visit_expr_method_call(self, item);

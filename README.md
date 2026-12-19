@@ -342,14 +342,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut editor = session.new_window("editor").await?;
                 let mut other = editor.clone();
                 other.rename("build").await?;
-                assert_eq!(editor.name().as_bytes(), b"editor");
+                assert_eq!(editor.name(), "editor");
 
                 let later = editor.refreshed().await?;
-                assert_eq!(later.name().as_bytes(), b"build");
-                assert_eq!(editor.name().as_bytes(), b"editor");
+                assert_eq!(later.name(), "build");
+                assert_eq!(editor.name(), "editor");
 
                 editor.refresh().await?;
-                assert_eq!(editor.name().as_bytes(), b"build");
+                assert_eq!(editor.name(), "build");
                 Ok(())
             },
         )
@@ -458,8 +458,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut observed = false;
                 while let Some(event) = events.next_event().await {
                     if let Event::SubscriptionChanged { name, value, .. } = event? {
-                        assert_eq!(name.as_bytes(), b"windows");
-                        assert_eq!(value.as_bytes(), b"1");
+                        assert_eq!(name, "windows");
+                        assert_eq!(value, "1");
                         println!("{} = {}", name.display_lossy(), value.display_lossy());
                         observed = true;
                         break;

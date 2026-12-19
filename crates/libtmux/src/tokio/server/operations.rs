@@ -617,16 +617,13 @@ impl Server {
     /// use libtmux::tokio::Server;
     ///
     /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// let names = Server::from_env()?
-    ///     .scoped(async |server| {
-    ///         Ok(server
-    ///             .sessions()
-    ///             .await?
-    ///             .into_iter()
-    ///             .map(|session| session.name().to_string_lossy().into_owned())
-    ///             .collect::<Vec<_>>())
-    ///     })
-    ///     .await?;
+    /// let names = Server::from_env()?.scoped(async |server| {
+    ///     let sessions = server.sessions().await?;
+    ///     Ok(sessions
+    ///         .into_iter()
+    ///         .map(|session| session.name().to_string_lossy().into_owned())
+    ///         .collect::<Vec<_>>())
+    /// }).await?;
     /// println!("{names:?}");
     /// # Ok(())
     /// # }

@@ -93,16 +93,10 @@ pub(crate) fn tmux_error(error: &libtmux::tokio::Error) -> ToolError {
 
     let kind = error.kind();
     let retryable = error.is_transient();
-    let link_gone = matches!(error, libtmux::tokio::Error::LinkGone { .. });
-    let server_replaced = matches!(error, libtmux::tokio::Error::ServerGenerationChanged { .. })
-        || matches!(
-            error,
-            libtmux::tokio::Error::OperationFailure { effect, source, .. }
-                if !matches!(effect, libtmux::Effect::Created)
-                    && matches!(source.as_ref(), libtmux::tokio::Error::ServerGenerationChanged { .. })
-        );
+    let link_gone = error.is_link_gone();
+    let server_replaced = error.is_server_generation_changed() && !error.is_partial_effect();
     let wire_kind = match error {
-        libtmux::tokio::Error::LinkGone { .. } => "link_gone",
+        _ if link_gone => "link_gone",
         _ if server_replaced => "server_replaced",
         _ => match kind {
             ErrorKind::PartialEffect => "partial_effect",
@@ -525,5 +519,28 @@ mod tests {
         assert_eq!(detail["effect"], "created", "{detail}");
         assert!(detail["created"].is_object(), "{detail}");
         guard.shutdown().await.expect("fixture shutdown");
+    }
+
+    #[test]
+    fn a_deeply_wrapped_generation_change_maps_to_server_replaced() {
+        let expected = libtmux::ServerGeneration::from_raw(1, 2);
+        let found = libtmux::ServerGeneration::from_raw(3, 4);
+        let error = libtmux::tokio::Error::OperationAndCleanup {
+            primary: Box::new(libtmux::tokio::Error::OperationFailure {
+                effect: libtmux::Effect::NotSubmitted,
+                receipt: None,
+                source: Box::new(libtmux::tokio::Error::ServerGenerationChanged {
+                    expected,
+                    found,
+                }),
+            }),
+            cleanup: Box::new(libtmux::tokio::Error::ShutdownPending),
+        };
+        let projected = tmux_error(&error).into_error_data();
+        let detail = projected.data.expect("error detail");
+        assert_eq!(detail["kind"], "server_replaced", "{detail}");
+        assert_eq!(detail["retryable"], false, "{detail}");
+        assert_eq!(detail["stale"], true, "{detail}");
+        assert_eq!(detail["effect"], "not_submitted", "{detail}");
     }
 }

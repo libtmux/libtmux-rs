@@ -211,6 +211,16 @@ impl Error {
         matches!(self.primary_cause(), Self::LinkGone { .. })
     }
 
+    /// Report whether the daemon at this endpoint was replaced before the
+    /// operation ran.
+    ///
+    /// Unwraps nested operation, cleanup, control-wrapper, and plan wrappers
+    /// to inspect the primary cause.
+    #[must_use]
+    pub fn is_server_generation_changed(&self) -> bool {
+        matches!(self.primary_cause(), Self::ServerGenerationChanged { .. })
+    }
+
     fn primary_cause(&self) -> &Self {
         let mut current = self;
         loop {
@@ -468,7 +478,29 @@ mod tests {
             assert!(!err.is_object_gone());
             assert!(!err.is_session_exists());
             assert!(!err.is_not_inside_tmux());
+            assert!(!err.is_server_generation_changed());
         }
+
+        let expected = crate::ServerGeneration::from_raw(1, 2);
+        let found = crate::ServerGeneration::from_raw(3, 4);
+        for err in make_wrappers(|| Error::ServerGenerationChanged {
+            expected: crate::ServerGeneration::from_raw(1, 2),
+            found: crate::ServerGeneration::from_raw(3, 4),
+        }) {
+            assert!(err.is_server_generation_changed(), "{err:?}");
+            assert!(!err.is_link_gone());
+            assert!(!err.is_session_exists());
+            assert!(!err.is_not_inside_tmux());
+        }
+
+        let gen_cleanup_only = Error::OperationAndCleanup {
+            primary: Box::new(Error::ShutdownPending),
+            cleanup: Box::new(Error::ServerGenerationChanged { expected, found }),
+        };
+        assert!(
+            !gen_cleanup_only.is_server_generation_changed(),
+            "{gen_cleanup_only:?}"
+        );
 
         // Cleanup-only failure must not masquerade as the primary cause.
         let cleanup_only = Error::OperationAndCleanup {
