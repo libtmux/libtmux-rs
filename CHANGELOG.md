@@ -32,6 +32,14 @@ series. The changelog marks each break.
   to `16e09af4f35e52943ea994b390bce989c9cd59e4`, which refreshes the Rust
   Core pages at 0.4.8. (#472)
 
+### Fixed
+
+- A workspace release now publishes the `libtmux` documentation for its
+  version on libtmux.org. The Release workflow pushes the `libtmux@v*` tag
+  with the workflow token, which starts no workflow, so no tag after
+  `libtmux@v0.2.0` started `docs.yml`, and libtmux.org stayed on 0.1.2.
+  (#473)
+
 ## 0.4.8 - 2026-12-19
 
 Patch release across all five crates adding `Server::new_session_handle`,

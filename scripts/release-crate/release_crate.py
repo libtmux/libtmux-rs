@@ -492,9 +492,17 @@ def _write_outputs(environ: Mapping[str, str], fields: Mapping[str, str]) -> Non
     sys.stdout.write(lines)
 
 
-def _binary_versions(planned: Sequence[Target]) -> tuple[str, str]:
+def _released_versions(planned: Sequence[Target]) -> dict[str, str]:
+    """The planned versions later jobs act on, empty for a crate the plan leaves out.
+
+    The CLI crates get prebuilt binaries, and `libtmux` gets its documentation.
+    """
     versions = {target.package: target.version for target in planned}
-    return versions.get("tmux-workspace", ""), versions.get("tmux-mcp", "")
+    return {
+        "tmux_workspace_version": versions.get("tmux-workspace", ""),
+        "tmux_mcp_version": versions.get("tmux-mcp", ""),
+        "libtmux_version": versions.get("libtmux", ""),
+    }
 
 
 def plan_command(tag: str, environ: Mapping[str, str], run: Run) -> int:
@@ -512,14 +520,12 @@ def plan_command(tag: str, environ: Mapping[str, str], run: Run) -> int:
         ],
         separators=(",", ":"),
     )
-    ws_ver, mcp_ver = _binary_versions(planned)
     _write_outputs(
         environ,
         {
             "crates": crates_json,
             "count": str(len(planned)),
-            "tmux_workspace_version": ws_ver,
-            "tmux_mcp_version": mcp_ver,
+            **_released_versions(planned),
         },
     )
     return 0
@@ -584,14 +590,12 @@ def stage_command(
     )
 
     needs_publish = "true" if any(not entry["published"] for entry in entries) else "false"
-    ws_ver, mcp_ver = _binary_versions(planned)
     _write_outputs(
         environ,
         {
             "needs_publish": needs_publish,
             "stage_dir": stage_dir.as_posix(),
-            "tmux_workspace_version": ws_ver,
-            "tmux_mcp_version": mcp_ver,
+            **_released_versions(planned),
         },
     )
     return 0
