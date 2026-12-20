@@ -13,6 +13,7 @@ dev = [
   "pyyaml>=6.0",
   "ruff>=0.17",
   # The workspace bridge embeds Python that imports this runtime.
+  # Held until tmux-python/libtmux#780 ships (0.73.0+ per #907); see issue #474.
   "tmuxp==1.74.0",
   "ty==1.5.0",
 ]
