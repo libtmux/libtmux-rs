@@ -191,11 +191,20 @@ builder value keeps the native builder. The bridge's request travels in an
 environment variable, not the child's command line, and `shell` also runs
 tmuxp's Python shell.
 
-The backend depends on two Python libtmux changes that are not released: the
-[tmux-support change](https://github.com/tmux-python/libtmux/pull/779) and the
-[optional-feature policy](https://github.com/tmux-python/libtmux/pull/780).
-Released tmuxp 1.74.0 pins libtmux below 0.62, so installing it alone does not
-qualify the bridge. Use a tmuxp environment carrying the updated library.
+Python `libtmux` shipped the `3.3a` baseline in `0.65.0`
+([tmux-python/libtmux#888](https://github.com/tmux-python/libtmux/pull/888)),
+and released `tmuxp 1.84.0` requires `libtmux~=0.70.0`, which still lacks
+`TMUX_OPTIONAL_FEATURE_POLICY_VERSION`. The optional-feature policy in
+[tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780)
+remains open and is listed under `0.73.0 and later` in
+[tmux-python/libtmux#907](https://github.com/tmux-python/libtmux/issues/907)
+(tracked in [#474](https://github.com/libtmux/libtmux-rs/issues/474)). Commit
+`a808d24d` of `#780` still defines `TMUX_OPTIONAL_FEATURE_POLICY_VERSION = 2`
+(`src/libtmux/common.py:96`), while the PR body states an intent to replace it
+with `libtmux._internal.support.require_commands`. If `#780` drops the integer
+marker, this bridge must update its preflight before adopting that release.
+Installing a released `tmuxp` alone does not qualify the bridge; use an
+environment carrying `libtmux` from commit `a808d24d` (or keep native loading).
 
 ## Imports
 

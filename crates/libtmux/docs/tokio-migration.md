@@ -59,11 +59,20 @@ command in the same flat chain.
 ### Upgrade the workspace Python backend
 
 Python extension hooks and `shell` require tmuxp 1.74.x with a Python libtmux
-backend declaring both a hard tmux minimum of 3.3a and
-`TMUX_OPTIONAL_FEATURE_POLICY_VERSION >= 2`. These coordinated Python changes
-are unreleased. Select the compatible environment with
-`TMUX_WORKSPACE_PYTHON`; installing released tmuxp 1.74.0 alone does not
-qualify it.
+backend declaring both a hard tmux minimum of 3.3a (shipped in `libtmux 0.65.0`,
+[tmux-python/libtmux#888](https://github.com/tmux-python/libtmux/pull/888))
+and `TMUX_OPTIONAL_FEATURE_POLICY_VERSION >= 2`. Released `tmuxp 1.84.0`
+requires `libtmux~=0.70.0`, which still lacks that marker. The optional-feature
+policy in [tmux-python/libtmux#780](https://github.com/tmux-python/libtmux/pull/780)
+remains open and is listed under `0.73.0 and later` in
+[tmux-python/libtmux#907](https://github.com/tmux-python/libtmux/issues/907)
+(tracked in [#474](https://github.com/libtmux/libtmux-rs/issues/474)). Commit
+`a808d24d` of `#780` still defines `TMUX_OPTIONAL_FEATURE_POLICY_VERSION = 2`
+(`src/libtmux/common.py:96`), while the PR body states an intent to replace it
+with `libtmux._internal.support.require_commands`; if `#780` drops the integer
+marker, this bridge must update its preflight before adopting that release.
+Select the compatible environment with `TMUX_WORKSPACE_PYTHON`; installing a
+released tmuxp alone does not qualify it.
 
 ## From 0.1.0-alpha.12 to 0.1.0-alpha.13
 
