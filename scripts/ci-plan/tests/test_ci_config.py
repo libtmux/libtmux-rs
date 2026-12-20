@@ -361,3 +361,72 @@ def test_release_workflow_verifies_once_and_publishes_multi_crate() -> None:
     assert jobs["binaries-workspace"]["with"]["package"] == "tmux-workspace"
     assert jobs["binaries-mcp"]["uses"] == "./.github/workflows/binaries.yml"
     assert jobs["binaries-mcp"]["with"]["package"] == "tmux-mcp"
+
+
+def test_a_workspace_release_dispatches_the_libtmux_docs() -> None:
+    release = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+    jobs = release["jobs"]
+    assert jobs["publish"]["outputs"]["libtmux_version"] == (
+        "${{ steps.stage.outputs.libtmux_version }}"
+    )
+    docs = jobs["docs"]
+    assert docs["needs"] == "publish"
+    assert docs["permissions"] == {"actions": "write"}
+    assert "startsWith(github.ref_name, 'workspace@')" in docs["if"]
+    assert "needs.publish.outputs.libtmux_version != ''" in docs["if"]
+    docs_workflow = yaml.safe_load((WORKFLOWS / "docs.yml").read_text(encoding="utf-8"))
+    inputs = docs_workflow[True]["workflow_dispatch"]["inputs"]
+    for name in ("source-ref", "version", "version-kind", "is-default", "resolves-to", "publish"):
+        assert name in inputs
+
+
+@pytest.mark.parametrize(
+    ("version", "tags", "expected"),
+    [
+        ("0.4.9", ["0.4.8", "0.4.9"], [["v0.4.9", "tag", "true", ""]]),
+        ("0.4.10", ["0.4.9", "0.4.10"], [["v0.4.10", "tag", "true", ""]]),
+        ("0.3.2", ["0.4.8", "0.3.2"], [["v0.3.2", "tag", "false", ""]]),
+        ("0.4.9", ["0.4.9", "0.5.0-rc.1"], [["v0.4.9", "tag", "true", ""]]),
+        ("0.4.9", ["0.4.8"], [["v0.4.9", "tag", "true", ""]]),
+        (
+            "0.5.0-alpha.1",
+            ["0.4.8", "0.5.0-alpha.1"],
+            [["v0.5.0-alpha.1", "tag", "false", ""], ["next", "alias", "", "v0.5.0-alpha.1"]],
+        ),
+    ],
+)
+def test_the_docs_dispatch_follows_the_pushed_tag_policy(
+    tmp_path: pathlib.Path, version: str, tags: list[str], expected: list[list[str]]
+) -> None:
+    release = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+    script = release["jobs"]["docs"]["steps"][0]["run"]
+    listing = "".join(f"0\trefs/tags/libtmux@v{tag}\n" for tag in tags)
+    (tmp_path / "git").write_text(f"#!/bin/sh\nprintf '{listing}'\n", encoding="utf-8")
+    (tmp_path / "gh").write_text('#!/bin/sh\necho "$@" >> "$GH_LOG"\n', encoding="utf-8")
+    for stub in ("git", "gh"):
+        (tmp_path / stub).chmod(0o755)
+    log = tmp_path / "gh.log"
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "GH_LOG": str(log),
+        "GH_REPO": "o/r",
+        "BRANCH": "master",
+        "VERSION": f"v{version}",
+    }
+    subprocess.run(["bash", "-c", script], env=env, check=True)
+    dispatched = []
+    for line in log.read_text(encoding="utf-8").splitlines():
+        fields = dict(arg.split("=", 1) for arg in line.split() if "=" in arg)
+        assert line.startswith(
+            f"workflow run docs.yml --ref master -f source-ref=libtmux@v{version}"
+        )
+        assert fields["publish"] == "true"
+        dispatched.append(
+            [
+                fields["version"],
+                fields["version-kind"],
+                fields.get("is-default", ""),
+                fields.get("resolves-to", ""),
+            ]
+        )
+    assert dispatched == expected

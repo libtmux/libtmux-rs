@@ -815,6 +815,9 @@ binstall` finds them by the `pkg-url` in each crate's
 together. A pull request touching either manifest, the lockfile or the
 workflow builds all eight without uploading.
 
+A workspace release then dispatches `docs.yml` for its `libtmux@v<version>`
+tag, because a tag the workflow pushes starts no workflow.
+
 **Provenance is attached to the release, not to the registry.** crates.io does
 not host or display build attestations yet, and `cargo` does not verify them,
 so `actions/attest` signs the packaged `.crate` files and the attestation
