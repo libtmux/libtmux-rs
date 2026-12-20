@@ -35,7 +35,7 @@ jobs:
           cache: false
           build-warnings: ""
 
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: uv
 
@@ -85,7 +85,7 @@ jobs:
 
       # Pinned to a commit, because this job can mint the publish token and
       # the tag of an action can move.
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
         with:
           tool: uv
 
