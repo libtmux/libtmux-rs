@@ -256,10 +256,7 @@ impl CallerIdentity {
         let Some(target) = server_socket else {
             return true;
         };
-        if same_path(caller, target) {
-            return true;
-        }
-        false
+        same_path(caller, target)
     }
 }
 

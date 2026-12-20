@@ -13,3 +13,13 @@ note: method defined here
    |
    |     pub fn any(self, expression: FilterExpr<To>) -> FilterExpr<From> {
    |            ^^^
+note: the `any` call is resolved to the method in `libtmux::query::ManyRelation<From, To>`, shadowing the method of the same name on trait `std::iter::Iterator`
+  --> tests/ui/fail/relation_closure.rs:18:46
+   |
+18 |     let _ = Parent::filter_fields().children.any(|_: &Child| true);
+   |                                              ^^^ refers to `libtmux::query::ManyRelation::<From, To>::any`
+help: you might have meant to call the other method; you can use the fully-qualified path to call it explicitly
+   |
+18 -     let _ = Parent::filter_fields().children.any(|_: &Child| true);
+18 +     let _ = <_ as std::iter::Iterator>::any::<_>(&mut Parent::filter_fields().children, |_: &Child| true);
+   |

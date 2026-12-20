@@ -13,6 +13,16 @@ note: method defined here
    |
    |     pub fn any(self, expression: FilterExpr<To>) -> FilterExpr<From> {
    |            ^^^
+note: the `any` call is resolved to the method in `libtmux::query::ManyRelation<From, To>`, shadowing the method of the same name on trait `std::iter::Iterator`
+  --> tests/ui/fail/relation_wrong_candidate.rs:28:29
+   |
+28 |     let _ = fields.children.any(expression.clone());
+   |                             ^^^ refers to `libtmux::query::ManyRelation::<From, To>::any`
+help: you might have meant to call the other method; you can use the fully-qualified path to call it explicitly
+   |
+28 -     let _ = fields.children.any(expression.clone());
+28 +     let _ = <_ as std::iter::Iterator>::any::<_>(&mut fields.children, expression.clone());
+   |
 
 error[E0308]: mismatched types
   --> tests/ui/fail/relation_wrong_candidate.rs:29:32
