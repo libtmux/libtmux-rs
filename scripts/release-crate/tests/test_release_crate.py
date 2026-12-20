@@ -529,6 +529,7 @@ def test_plan_succeeds_for_workspace_and_single_crate_with_present_dep(
     assert "count=1\n" in text
     assert "tmux_workspace_version=\n" in text
     assert "tmux_mcp_version=\n" in text
+    assert "libtmux_version=0.2.0-alpha.3\n" in text
 
     output_ws = tmp_path / "output_ws"
     status_ws = release_crate.main(
@@ -539,6 +540,7 @@ def test_plan_succeeds_for_workspace_and_single_crate_with_present_dep(
     assert "count=5\n" in ws_text
     assert "tmux_workspace_version=0.2.0-alpha.3\n" in ws_text
     assert "tmux_mcp_version=0.2.0-alpha.3\n" in ws_text
+    assert "libtmux_version=0.2.0-alpha.3\n" in ws_text
 
 
 @pytest.mark.parametrize(
@@ -640,6 +642,7 @@ def test_stage_and_idempotent_publish_and_release(
         == 0
     )
     assert "needs_publish=true\n" in out1.read_text(encoding="utf-8")
+    assert "libtmux_version=0.2.0-alpha.3\n" in out1.read_text(encoding="utf-8")
 
     # Publish skips libtmux-macros and publishes the remaining 4 in topological order.
     assert release_crate.main(["publish", "stage"], {}, runner) == 0
