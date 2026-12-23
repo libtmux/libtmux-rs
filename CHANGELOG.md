@@ -29,8 +29,9 @@ series. The changelog marks each break.
 ### Changed
 
 - Moved `docs.yml`, the docs recorder pin in CI and `installed_clients.py`
-  to `16e09af4f35e52943ea994b390bce989c9cd59e4`, which refreshes the Rust
-  Core pages at 0.4.8. (#472)
+  to `dcc874e19c84b6722fc8b59f8466333bc3d8408c`, which refreshes the Rust
+  Core pages and the hand-written Rust, MCP and workspace pages at 0.4.8.
+  (#472, #477)
 
 ### Fixed
 
