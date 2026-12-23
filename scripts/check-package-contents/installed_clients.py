@@ -35,7 +35,7 @@ APPLICATIONS = ("tmux-mcp", "tmux-workspace")
 PACKAGES = (*LIBRARIES, *APPLICATIONS)
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = Path("/tmp/libtmux-rs-test")
-RECORDER_REVISION = "16e09af4f35e52943ea994b390bce989c9cd59e4"
+RECORDER_REVISION = "dcc874e19c84b6722fc8b59f8466333bc3d8408c"
 STREAM_LIMIT = 8 * 1024 * 1024
 
 BORROWED_MIXED_PROBE_PROGRAM = """\
