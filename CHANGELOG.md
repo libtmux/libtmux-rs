@@ -29,9 +29,11 @@ series. The changelog marks each break.
 ### Changed
 
 - Moved `docs.yml`, the docs recorder pin in CI and `installed_clients.py`
-  to `454a576d1129f1f694884b9d4a94cd869a3b9967`, which refreshes the Rust
+  to `73f3e5c0da8d5de839f9e0be1a61a643d409e1ff`, which refreshes the Rust
   Core pages and the hand-written Rust, MCP and workspace pages at 0.4.8,
-  and removes the line under the API badges. (#472, #477, #478)
+  installs the released `tmux-workspace` there, corrects the hook scopes,
+  removes the line under the API badges, and reads the release from
+  crates.io when the latest pages build. (#472, #477, #478, #479)
 
 ### Fixed
 
