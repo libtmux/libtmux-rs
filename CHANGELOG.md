@@ -29,11 +29,13 @@ series. The changelog marks each break.
 ### Changed
 
 - Moved `docs.yml`, the docs recorder pin in CI and `installed_clients.py`
-  to `73f3e5c0da8d5de839f9e0be1a61a643d409e1ff`, which refreshes the Rust
+  to `950361e9f3b33e56b2d4e884baa48fff6b56d8cc`, which refreshes the Rust
   Core pages and the hand-written Rust, MCP and workspace pages at 0.4.8,
   installs the released `tmux-workspace` there, corrects the hook scopes,
-  removes the line under the API badges, and reads the release from
-  crates.io when the latest pages build. (#472, #477, #478, #479)
+  removes the line under the API badges, reads the release from crates.io
+  when the latest pages build, fixes the external-link icons on iPhone and
+  iPad, and keeps Copy off the code on touch screens. (#472, #477, #478,
+  #479, #480)
 
 ### Fixed
 
