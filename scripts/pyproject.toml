@@ -11,7 +11,7 @@ dev = [
   "pytest>=9.2",
   "pytest-asyncio>=1.4",
   "pyyaml>=6.0",
-  "ruff>=0.17",
+  "ruff>=0.17.8",
   # The workspace bridge embeds Python that imports this runtime.
   # Held until tmux-python/libtmux#780 ships (0.73.0+ per #907); see issue #474.
   "tmuxp==1.74.0",
@@ -28,6 +28,8 @@ exclude-newer = "3 days"
 
 [tool.uv.exclude-newer-package]
 ty = false
+# Adopt ruff releases immediately, bypassing the global cooldown.
+ruff = false
 
 [tool.pytest.ini_options]
 # Each script is a plain module in its own directory, so its tests import it by
