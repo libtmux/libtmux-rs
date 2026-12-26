@@ -136,7 +136,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: libtmux/docs
-          ref: 950361e9f3b33e56b2d4e884baa48fff6b56d8cc
+          ref: a96881d4b82d9fd24ebb8c6131504ef87784903a
           path: .native-proof-docs
           sparse-checkout: scripts/example_tmux_sandbox.py
           sparse-checkout-cone-mode: false
