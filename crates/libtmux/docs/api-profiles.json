@@ -601,8 +601,8 @@
   "schema_version": 2,
   "scope": "Exact declared coverage in the captured Cargo feature profiles; runtime behaviour is separate.",
   "source_inputs": {
-    "Cargo.lock": "080a62c6ec63aa5e4e418be7d3df9ab0d9a72e297aae78ba64bd4ab0feb42691",
-    "Cargo.toml": "e11c95b5ed9cb4ad3ef429ab1c206030617635c38f4d0b80e1189a0e10d12b8b",
+    "Cargo.lock": "b4c22bfcb56dc28390188175da1a82f4c5738c30d060f484647c24d245be24f9",
+    "Cargo.toml": "74c44c426e99f7116c019200ef3570a51f71f7419c95f60653cf1b8f48bbebd4",
     "crates/libtmux-core/Cargo.toml": "8b2ec2b0908ea20cf139f728433c6b27338df68090ced01ebec26d3d49e75c15",
     "crates/libtmux-core/src/capabilities.rs": "c990c4dba1b1989ccd1975e1ed469481522830abdd92ebae0824a7a6b8cefde0",
     "crates/libtmux-core/src/command.rs": "d46dadf49abbfb00558ad87b0a97829a0aabca9ab21293a02be7aef8dfc8990b",
