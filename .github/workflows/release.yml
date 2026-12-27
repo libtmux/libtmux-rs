@@ -150,8 +150,8 @@ jobs:
       attestations: write
 
   # A tag pushed with the workflow token starts no workflow, so docs.yml never
-  # sees the `libtmux@v*` tag a workspace release creates. Dispatch it with the
-  # inputs libtmux/docs' port-docs-identity.sh gives that tag when pushed.
+  # sees the `libtmux@v*` tag a workspace release creates. Dispatch what that
+  # tag would start: the same pages, built from the default branch again.
   docs:
     needs: publish
     if: startsWith(github.ref_name, 'workspace@') && needs.publish.outputs.libtmux_version != ''
@@ -165,21 +165,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BRANCH: ${{ github.event.repository.default_branch }}
-          VERSION: v${{ needs.publish.outputs.libtmux_version }}
-        run: |
-          set -euo pipefail
-          tag="libtmux@$VERSION"
-          dispatch() {
-            gh workflow run docs.yml --ref "$BRANCH" -f source-ref="$tag" -f publish=true "$@"
-          }
-          if [[ "${VERSION#v}" =~ [A-Za-z] ]]; then
-            dispatch -f version="$VERSION" -f version-kind=tag -f is-default=false
-            dispatch -f version=next -f version-kind=alias -f resolves-to="$VERSION"
-          else
-            tags=$(git ls-remote --tags --refs "https://github.com/$GH_REPO" 'refs/tags/libtmux@v*' \
-              | sed 's#.*refs/tags/libtmux@v##')
-            newest=$(printf '%s\n' "$tags" "${VERSION#v}" | { grep -v '[A-Za-z]' || true; } | sort -V | tail -n 1)
-            default=false
-            [[ "${VERSION#v}" == "$newest" ]] && default=true
-            dispatch -f version="$VERSION" -f version-kind=tag -f is-default="$default"
-          fi
+        run: gh workflow run docs.yml --ref "$BRANCH" -f source-ref="$BRANCH" -f publish=true
