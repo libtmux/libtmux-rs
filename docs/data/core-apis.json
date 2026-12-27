@@ -1,0 +1,67 @@
+{
+  "typed-graph": [
+    "libtmux.tokio.Server",
+    "libtmux.tokio.Server.builder",
+    "libtmux.tokio.ServerBuilder.build",
+    "libtmux.tokio.Server.new_session",
+    "libtmux.tokio.Server.inspect_session",
+    "libtmux.tokio.Session.active_window",
+    "libtmux.tokio.Window.rename",
+    "libtmux.tokio.Window.active_pane",
+    "libtmux.tokio.Pane.split",
+    [
+      {
+        "id": "libtmux_core.SplitPane",
+        "alias": "libtmux.tokio.SplitOptions"
+      }
+    ],
+    "libtmux_core.SplitDirection",
+    "libtmux.tokio.Session.new_window",
+    "libtmux.tokio.Pane.send_line",
+    "libtmux.tokio.Pane.wait_for_text",
+    "libtmux_core.PaneWait",
+    "libtmux.tokio.Pane.select",
+    "libtmux.tokio.Window.link",
+    "libtmux.tokio.WindowLink.select",
+    "libtmux.tokio.Server.sessions",
+    "libtmux.tokio.Session.name",
+    "libtmux.tokio.Session.windows",
+    "libtmux.tokio.Window.name",
+    "libtmux.tokio.Window.index",
+    "libtmux.tokio.Window.panes",
+    "libtmux.tokio.Pane.id",
+    "libtmux.tokio.Pane.window",
+    "libtmux.tokio.Window.session",
+    "libtmux.tokio.Server.kill",
+    "libtmux.tokio.Server.shutdown"
+  ],
+  "create-windows": [
+    "libtmux.tokio.Server",
+    "libtmux.tokio.Server.try_with_temporary",
+    "libtmux_core.NewSession",
+    "libtmux.tokio.Server.new_session",
+    "libtmux.tokio.Server.inspect_session",
+    "libtmux.tokio.Session.new_window",
+    "libtmux_core.NewWindow",
+    "libtmux.tokio.Window.split",
+    "libtmux_core.SplitPane",
+    "libtmux_core.SplitDirection",
+    "libtmux.tokio.Pane.split",
+    "libtmux.tokio.Session.windows",
+    "libtmux.tokio.Window.panes",
+    "libtmux.tokio.Server.panes"
+  ],
+  "send-keys": [
+    "libtmux.tokio.Server",
+    "libtmux.tokio.Server.try_with_temporary",
+    "libtmux_core.NewSession",
+    "libtmux.tokio.Server.new_session",
+    "libtmux.tokio.Server.inspect_session",
+    "libtmux.tokio.Session.panes",
+    "libtmux.tokio.Pane.wait_for_text",
+    "libtmux_core.PaneWait",
+    "libtmux.tokio.Pane.send_keys",
+    "libtmux.tokio.Pane.send_key_names",
+    "libtmux.tokio.Pane.wait_until"
+  ]
+}

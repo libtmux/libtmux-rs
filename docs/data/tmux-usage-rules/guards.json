@@ -1,0 +1,30 @@
+[
+  {
+    "port": "rs",
+    "name": "guard_command",
+    "owner": "WindowLinkSnapshot",
+    "purpose": "refuses a command on a window link that was removed, moved or replaced since the handle observed it",
+    "evidence": [
+      {
+        "at": "crates/libtmux-core/src/window_link.rs",
+        "has": [
+          "pub fn guard_command(&self) -> Command"
+        ]
+      },
+      {
+        "at": "crates/libtmux-core/src/window_link.rs",
+        "has": [
+          "Command::new(\"if-shell\")"
+        ],
+        "within": "guard_command"
+      },
+      {
+        "at": "crates/libtmux/src/tokio/window/link.rs",
+        "has": [
+          "let queue = CommandChain::new(self.snapshot.guard_command())"
+        ],
+        "within": "move_with"
+      }
+    ]
+  }
+]

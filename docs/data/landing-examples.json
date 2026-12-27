@@ -1,0 +1,15 @@
+{
+  "mcp": {
+    "file": "crates/tmux-mcp/examples/readonly.rs",
+    "lang": "rust",
+    "from": "::Server;",
+    "to": "=}",
+    "ci": {
+      "workflow": ".github/workflows/verify.yml",
+      "command": "just examples"
+    }
+  },
+  "workspace": {
+    "missing": "No Rust program that builds a workspace is an example its CI runs without the repository's test server. The CI-run program, crates/tmux-workspace/examples/build.rs, starts its tmux through libtmux::test::TestServer, which a reader's program does not have. The port must supply a standalone program that its CI runs."
+  }
+}

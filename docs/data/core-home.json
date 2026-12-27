@@ -1,0 +1,23 @@
+{
+  "objects": {
+    "server": "libtmux.blocking.Server",
+    "session": "libtmux.blocking.Session",
+    "window": "libtmux.blocking.Window",
+    "pane": "libtmux.blocking.Pane"
+  },
+  "capabilities": {
+    "objects": "libtmux.blocking.Pane",
+    "ids": "libtmux_core.PaneId",
+    "queries": "libtmux_core.query.FilterExpr",
+    "errors": "libtmux_core.driver.Error",
+    "traversal": "libtmux.blocking.Server.panes",
+    "version-gate": "libtmux_core.driver.Error.UnsupportedCapability",
+    "current-pane": "libtmux.blocking.Pane.from_env",
+    "test-fixtures": "libtmux.blocking.test.TestServer",
+    "async": "libtmux.tokio.Server.new_session",
+    "servers": "libtmux.blocking.Server",
+    "send-keys": "libtmux.blocking.Pane.send_keys",
+    "control-mode": "libtmux.blocking.control.ControlMode",
+    "capture": "libtmux.blocking.Pane.capture"
+  }
+}
