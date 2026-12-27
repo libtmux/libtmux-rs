@@ -12,7 +12,7 @@
 # libtmux for Rust
 
 [![CI]][actions] [![libtmux]][libtmux-crate]
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/rs/)
 [![License]][license] [![MSRV]][rust-1.85]
 
 [CI]: https://github.com/libtmux/libtmux-rs/actions/workflows/ci.yml/badge.svg
@@ -740,69 +740,69 @@ Earlier versions need the [exit notification fix][pane-exit-fix].
 
 [pane-exit-fix]: crates/libtmux/docs/findings.md#delayed-pane-exit-reports
 
-[Documentation](https://libtmux.org/en/rs/) ·
+[Documentation](https://libtmux.org/rs/) ·
 [API reference][libtmux-api] ·
 [docs.rs][libtmux-docsrs] ·
 [Design notes](crates/libtmux/docs/design.md) ·
 [Changelog](CHANGELOG.md) ·
 [Contributing](.github/CONTRIBUTING.md) ·
-[AI policy](https://libtmux.org/en/meta/ai-policy/)
+[AI policy](https://libtmux.org/meta/ai-policy/)
 
 Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [libtmux.org](https://libtmux.org/) family alongside
 [Python libtmux](https://github.com/tmux-python/libtmux).
 
-[libtmux-api]: https://libtmux.org/en/rs/latest/reference/
+[libtmux-api]: https://libtmux.org/rs/reference/
 [libtmux-docsrs]: https://docs.rs/libtmux/latest/libtmux/
 [libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md
 [libtmux-examples]: https://github.com/libtmux/libtmux-rs/tree/master/crates/libtmux/examples
 [macros-docsrs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
 [macros-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux-macros/README.md#quick-start
-[workspace-cli]: https://libtmux.org/en/rs/latest/workspace/cli/
-[workspace-cli-load]: https://libtmux.org/en/rs/latest/workspace/cli/load/
-[workspace-cli-freeze]: https://libtmux.org/en/rs/latest/workspace/cli/freeze/
-[workspace-cli-import]: https://libtmux.org/en/rs/latest/workspace/cli/import/
-[workspace-api]: https://libtmux.org/en/rs/latest/workspace/reference/
+[workspace-cli]: https://libtmux.org/rs/workspace/cli/
+[workspace-cli-load]: https://libtmux.org/rs/workspace/cli/load/
+[workspace-cli-freeze]: https://libtmux.org/rs/workspace/cli/freeze/
+[workspace-cli-import]: https://libtmux.org/rs/workspace/cli/import/
+[workspace-api]: https://libtmux.org/rs/workspace/reference/
 [workspace-docsrs]: https://docs.rs/tmux-workspace/latest/tmux_workspace/
 [workspace-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-workspace/README.md
-[mcp-tools]: https://libtmux.org/en/rs/latest/mcp/tools/
-[mcp-api]: https://libtmux.org/en/rs/latest/mcp/reference/
+[mcp-tools]: https://libtmux.org/rs/mcp/tools/
+[mcp-api]: https://libtmux.org/rs/mcp/reference/
 [mcp-docsrs]: https://docs.rs/tmux-mcp/latest/tmux_mcp/
-[mcp-connect]: https://libtmux.org/en/rs/latest/mcp/guides/connect-client/
+[mcp-connect]: https://libtmux.org/rs/mcp/guides/connect-client/
 [mcp-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/README.md
-[tmux-support]: https://libtmux.org/en/tmux/guides/tmux-support/
-[tmux-rc]: https://libtmux.org/en/tmux/guides/tmux-support/#release-candidates
+[tmux-support]: https://libtmux.org/tmux/guides/tmux-support/
+[tmux-rc]: https://libtmux.org/tmux/guides/tmux-support/#release-candidates
 
-[Typed field handles]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
-[Three switches]: https://libtmux.org/en/rs/latest/concepts/transports/
-[Folding]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-folding/
-[`Window::refresh`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window-refresh/
-[`Window::refreshed`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window-refreshed/
-[`Session`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session/
-[`Pane`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane/
-[`Planner::explain`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-explain/
-[`Planner::Sequential`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-sequential/
-[`Planner::Folding`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-plan-planner-folding/
-[`ControlMode::attach`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlmode-attach/
-[`ControlSender::subscribe`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlsender-subscribe/
-[`Server::over_control_mode`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-over_control_mode/
-[Control mode]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-control-controlmode/
-[`Filterable`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
-[`libtmux::tokio::test::TestServer`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-test-testserver/
-[`Filterable::filter_fields`]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable-filter_fields/
-[`Pane::send_line`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-send_line/
-[`Window::split`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window-split/
-[`Pane::split`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-split/
-[`Pane::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-kill/
-[`Pane::resize`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-resize/
-[`Window::resize`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window-resize/
-[`Pane::capture`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-capture/
-[`Pane::capture_with`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-pane-capture_with/
-[`Window::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-window-kill/
-[`Session::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-kill/
-[`Server::kill`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-server-kill/
-[`Session::set_option`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-set_option/
-[`Session::typed_option`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-typed_option/
-[`Session::set_hook`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-session-set_hook/
-[`SessionTree`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-sessiontree/
-[`WindowTree`]: https://libtmux.org/en/rs/latest/reference/libtmux-tokio-windowtree/
+[Typed field handles]: https://libtmux.org/rs/reference/libtmux_core-query-filterable-filter_fields/
+[Three switches]: https://libtmux.org/rs/concepts/transports/
+[Folding]: https://libtmux.org/rs/reference/libtmux_core-plan-planner-folding/
+[`Window::refresh`]: https://libtmux.org/rs/reference/libtmux-tokio-window-refresh/
+[`Window::refreshed`]: https://libtmux.org/rs/reference/libtmux-tokio-window-refreshed/
+[`Session`]: https://libtmux.org/rs/reference/libtmux-tokio-session/
+[`Pane`]: https://libtmux.org/rs/reference/libtmux-tokio-pane/
+[`Planner::explain`]: https://libtmux.org/rs/reference/libtmux_core-plan-planner-explain/
+[`Planner::Sequential`]: https://libtmux.org/rs/reference/libtmux_core-plan-planner-sequential/
+[`Planner::Folding`]: https://libtmux.org/rs/reference/libtmux_core-plan-planner-folding/
+[`ControlMode::attach`]: https://libtmux.org/rs/reference/libtmux-tokio-control-controlmode-attach/
+[`ControlSender::subscribe`]: https://libtmux.org/rs/reference/libtmux-tokio-control-controlsender-subscribe/
+[`Server::over_control_mode`]: https://libtmux.org/rs/reference/libtmux-tokio-server-over_control_mode/
+[Control mode]: https://libtmux.org/rs/reference/libtmux-tokio-control-controlmode/
+[`Filterable`]: https://libtmux.org/rs/reference/libtmux_core-query-filterable/
+[`libtmux::tokio::test::TestServer`]: https://libtmux.org/rs/reference/libtmux-tokio-test-testserver/
+[`Filterable::filter_fields`]: https://libtmux.org/rs/reference/libtmux_core-query-filterable-filter_fields/
+[`Pane::send_line`]: https://libtmux.org/rs/reference/libtmux-tokio-pane-send_line/
+[`Window::split`]: https://libtmux.org/rs/reference/libtmux-tokio-window-split/
+[`Pane::split`]: https://libtmux.org/rs/reference/libtmux-tokio-pane-split/
+[`Pane::kill`]: https://libtmux.org/rs/reference/libtmux-tokio-pane-kill/
+[`Pane::resize`]: https://libtmux.org/rs/reference/libtmux-tokio-pane-resize/
+[`Window::resize`]: https://libtmux.org/rs/reference/libtmux-tokio-window-resize/
+[`Pane::capture`]: https://libtmux.org/rs/reference/libtmux-tokio-pane-capture/
+[`Pane::capture_with`]: https://libtmux.org/rs/reference/libtmux-tokio-pane-capture_with/
+[`Window::kill`]: https://libtmux.org/rs/reference/libtmux-tokio-window-kill/
+[`Session::kill`]: https://libtmux.org/rs/reference/libtmux-tokio-session-kill/
+[`Server::kill`]: https://libtmux.org/rs/reference/libtmux-tokio-server-kill/
+[`Session::set_option`]: https://libtmux.org/rs/reference/libtmux-tokio-session-set_option/
+[`Session::typed_option`]: https://libtmux.org/rs/reference/libtmux-tokio-session-typed_option/
+[`Session::set_hook`]: https://libtmux.org/rs/reference/libtmux-tokio-session-set_hook/
+[`SessionTree`]: https://libtmux.org/rs/reference/libtmux-tokio-sessiontree/
+[`WindowTree`]: https://libtmux.org/rs/reference/libtmux-tokio-windowtree/

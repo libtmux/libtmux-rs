@@ -16,7 +16,7 @@ files and save running sessions as YAML. The native loader runs without
 Python. The Python shell, plugins and custom builders use tmuxp.
 
 [![tmux-workspace](https://img.shields.io/crates/v/tmux-workspace.svg?label=tmux-workspace)](https://crates.io/crates/tmux-workspace)
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/latest/workspace/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/rs/workspace/)
 
 </div>
 
@@ -408,36 +408,36 @@ Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE)
 or [MIT license](LICENSE-MIT) at your option.
 
 [changelog]: CHANGELOG.md
-[cli-manual]: https://libtmux.org/en/rs/latest/workspace/cli/
-[cli-load]: https://libtmux.org/en/rs/latest/workspace/cli/load/
-[cli-freeze]: https://libtmux.org/en/rs/latest/workspace/cli/freeze/
-[cli-convert]: https://libtmux.org/en/rs/latest/workspace/cli/convert/
-[cli-import]: https://libtmux.org/en/rs/latest/workspace/cli/import/
-[cli-import-tmuxinator]: https://libtmux.org/en/rs/latest/workspace/cli/import-tmuxinator/
-[cli-import-teamocil]: https://libtmux.org/en/rs/latest/workspace/cli/import-teamocil/
-[cli-edit]: https://libtmux.org/en/rs/latest/workspace/cli/edit/
-[cli-ls]: https://libtmux.org/en/rs/latest/workspace/cli/ls/
-[cli-search]: https://libtmux.org/en/rs/latest/workspace/cli/search/
-[cli-completion]: https://libtmux.org/en/rs/latest/workspace/cli/completion/
-[cli-debug-info]: https://libtmux.org/en/rs/latest/workspace/cli/debug-info/
-[api-reference]: https://libtmux.org/en/rs/latest/workspace/reference/
+[cli-manual]: https://libtmux.org/rs/workspace/cli/
+[cli-load]: https://libtmux.org/rs/workspace/cli/load/
+[cli-freeze]: https://libtmux.org/rs/workspace/cli/freeze/
+[cli-convert]: https://libtmux.org/rs/workspace/cli/convert/
+[cli-import]: https://libtmux.org/rs/workspace/cli/import/
+[cli-import-tmuxinator]: https://libtmux.org/rs/workspace/cli/import-tmuxinator/
+[cli-import-teamocil]: https://libtmux.org/rs/workspace/cli/import-teamocil/
+[cli-edit]: https://libtmux.org/rs/workspace/cli/edit/
+[cli-ls]: https://libtmux.org/rs/workspace/cli/ls/
+[cli-search]: https://libtmux.org/rs/workspace/cli/search/
+[cli-completion]: https://libtmux.org/rs/workspace/cli/completion/
+[cli-debug-info]: https://libtmux.org/rs/workspace/cli/debug-info/
+[api-reference]: https://libtmux.org/rs/workspace/reference/
 [docs-rs]: https://docs.rs/tmux-workspace/latest/tmux_workspace/
 [libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/README.md
 [mcp-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/tmux-mcp/README.md
-[output]: https://libtmux.org/en/rs/latest/workspace/reference/output/
+[output]: https://libtmux.org/rs/workspace/reference/output/
 
-[`.tmuxp.yaml`]: https://libtmux.org/en/rs/latest/workspace/configuration/directories/
-[`before_script`]: https://libtmux.org/en/rs/latest/workspace/configuration/hooks/
-[`layout`]: https://libtmux.org/en/rs/latest/workspace/configuration/layouts/
-[`session_name`]: https://libtmux.org/en/rs/latest/workspace/configuration/session/
-[`plugins`]: https://libtmux.org/en/rs/latest/workspace/configuration/hooks/
-[`--json`]: https://libtmux.org/en/rs/latest/workspace/reference/output/
-[`--ndjson`]: https://libtmux.org/en/rs/latest/workspace/reference/output/
-[`TMUX_WORKSPACE_PYTHON`]: https://libtmux.org/en/rs/latest/workspace/reference/compatibility/
-[`Workspace`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-config-workspace/
-[`Workspace::from_yaml`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-config-workspace-from_yaml/
-[`unsupported_keys`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-config-workspace-unsupported_keys/
-[`WorkspaceBuilder`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-workspacebuilder/
-[`WorkspaceBuilder::plan`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-workspacebuilder-plan/
-[`WorkspaceBuilder::build`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-workspacebuilder-build/
-[`freeze`]: https://libtmux.org/en/rs/latest/workspace/reference/tmux_workspace-freeze-freeze/
+[`.tmuxp.yaml`]: https://libtmux.org/rs/workspace/configuration/directories/
+[`before_script`]: https://libtmux.org/rs/workspace/configuration/hooks/
+[`layout`]: https://libtmux.org/rs/workspace/configuration/layouts/
+[`session_name`]: https://libtmux.org/rs/workspace/configuration/session/
+[`plugins`]: https://libtmux.org/rs/workspace/configuration/hooks/
+[`--json`]: https://libtmux.org/rs/workspace/reference/output/
+[`--ndjson`]: https://libtmux.org/rs/workspace/reference/output/
+[`TMUX_WORKSPACE_PYTHON`]: https://libtmux.org/rs/workspace/reference/compatibility/
+[`Workspace`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-config-workspace/
+[`Workspace::from_yaml`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-config-workspace-from_yaml/
+[`unsupported_keys`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-config-workspace-unsupported_keys/
+[`WorkspaceBuilder`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-workspacebuilder/
+[`WorkspaceBuilder::plan`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-workspacebuilder-plan/
+[`WorkspaceBuilder::build`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-workspacebuilder-build/
+[`freeze`]: https://libtmux.org/rs/workspace/reference/tmux_workspace-freeze-freeze/
