@@ -344,22 +344,22 @@ left out, whose message names the settings that offer it.
 - `partial_effect` means tmux accepted part of a multi-step call before a
   later step failed. Inspect the current state before choosing another action.
 
-[call_read_tools_batch]: https://libtmux.org/en/rs/latest/mcp/tools/call_read_tools_batch/
-[capture_pane]: https://libtmux.org/en/rs/latest/mcp/tools/capture_pane/
-[capture_since]: https://libtmux.org/en/rs/latest/mcp/tools/capture_since/
-[clear_pane_scrollback]: https://libtmux.org/en/rs/latest/mcp/tools/clear_pane_scrollback/
-[get_tmux_variables]: https://libtmux.org/en/rs/latest/mcp/tools/get_tmux_variables/
-[paste_text]: https://libtmux.org/en/rs/latest/mcp/tools/paste_text/
-[respawn_pane]: https://libtmux.org/en/rs/latest/mcp/tools/respawn_pane/
-[run_shell_command]: https://libtmux.org/en/rs/latest/mcp/tools/run_shell_command/
-[select_layout]: https://libtmux.org/en/rs/latest/mcp/tools/select_layout/
-[send_keys]: https://libtmux.org/en/rs/latest/mcp/tools/send_keys/
-[send_keys_batch]: https://libtmux.org/en/rs/latest/mcp/tools/send_keys_batch/
-[set_history_limit]: https://libtmux.org/en/rs/latest/mcp/tools/set_history_limit/
-[set_synchronize_panes]: https://libtmux.org/en/rs/latest/mcp/tools/set_synchronize_panes/
-[show_environment]: https://libtmux.org/en/rs/latest/mcp/tools/show_environment/
-[wait_for_text]: https://libtmux.org/en/rs/latest/mcp/tools/wait_for_text/
-[`LIBTMUX_TOOLSETS`]: https://libtmux.org/en/rs/latest/mcp/reference/mcp-policy-toolsets_env/
-[`LIBTMUX_TOOLS`]: https://libtmux.org/en/rs/latest/mcp/reference/mcp-policy-tools_env/
-[`LIBTMUX_EXCLUDE_TOOLS`]: https://libtmux.org/en/rs/latest/mcp/reference/mcp-policy-exclude_tools_env/
-[`LIBTMUX_ENVIRONMENT_VALUES`]: https://libtmux.org/en/rs/latest/mcp/reference/mcp-policy-environment_values_env/
+[call_read_tools_batch]: https://libtmux.org/rs/mcp/tools/call_read_tools_batch/
+[capture_pane]: https://libtmux.org/rs/mcp/tools/capture_pane/
+[capture_since]: https://libtmux.org/rs/mcp/tools/capture_since/
+[clear_pane_scrollback]: https://libtmux.org/rs/mcp/tools/clear_pane_scrollback/
+[get_tmux_variables]: https://libtmux.org/rs/mcp/tools/get_tmux_variables/
+[paste_text]: https://libtmux.org/rs/mcp/tools/paste_text/
+[respawn_pane]: https://libtmux.org/rs/mcp/tools/respawn_pane/
+[run_shell_command]: https://libtmux.org/rs/mcp/tools/run_shell_command/
+[select_layout]: https://libtmux.org/rs/mcp/tools/select_layout/
+[send_keys]: https://libtmux.org/rs/mcp/tools/send_keys/
+[send_keys_batch]: https://libtmux.org/rs/mcp/tools/send_keys_batch/
+[set_history_limit]: https://libtmux.org/rs/mcp/tools/set_history_limit/
+[set_synchronize_panes]: https://libtmux.org/rs/mcp/tools/set_synchronize_panes/
+[show_environment]: https://libtmux.org/rs/mcp/tools/show_environment/
+[wait_for_text]: https://libtmux.org/rs/mcp/tools/wait_for_text/
+[`LIBTMUX_TOOLSETS`]: https://libtmux.org/rs/mcp/reference/mcp-policy-toolsets_env/
+[`LIBTMUX_TOOLS`]: https://libtmux.org/rs/mcp/reference/mcp-policy-tools_env/
+[`LIBTMUX_EXCLUDE_TOOLS`]: https://libtmux.org/rs/mcp/reference/mcp-policy-exclude_tools_env/
+[`LIBTMUX_ENVIRONMENT_VALUES`]: https://libtmux.org/rs/mcp/reference/mcp-policy-environment_values_env/

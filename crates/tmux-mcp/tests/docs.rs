@@ -738,7 +738,7 @@ fn the_readme_checks_find_what_they_report_and_refuse_what_the_binary_refuses() 
 }
 
 /// Where libtmux.org publishes one page per tool.
-const TOOL_PAGE: &str = "https://libtmux.org/en/rs/latest/mcp/tools/";
+const TOOL_PAGE: &str = "https://libtmux.org/rs/mcp/tools/";
 
 /// Every tool the registry offers, with the toolset it belongs to.
 fn registered_tools() -> TestResult<Vec<(String, String)>> {

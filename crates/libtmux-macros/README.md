@@ -15,7 +15,7 @@
 own structs the same [typed query grammar] `libtmux` uses for tmux objects.
 
 [![libtmux-macros](https://img.shields.io/crates/v/libtmux-macros.svg?label=libtmux-macros)](https://crates.io/crates/libtmux-macros)
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/rs/)
 
 </div>
 
@@ -179,7 +179,7 @@ with the same expressions.
   [main changelog](https://github.com/libtmux/libtmux-rs/blob/master/CHANGELOG.md) holds what spans crates
 
 [derive-docs]: https://docs.rs/libtmux-macros/latest/libtmux_macros/derive.Filterable.html
-[query-reference]: https://libtmux.org/en/rs/latest/reference/libtmux_core-query-filterable/
+[query-reference]: https://libtmux.org/rs/reference/libtmux_core-query-filterable/
 [libtmux-guide]: https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/tokio.md#filtering
 
 ## License
@@ -187,4 +187,4 @@ with the same expressions.
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE)
 or [MIT license](LICENSE-MIT) at your option.
 
-[typed query grammar]: https://libtmux.org/en/rs/latest/concepts/queries/
+[typed query grammar]: https://libtmux.org/rs/concepts/queries/

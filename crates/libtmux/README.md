@@ -12,7 +12,7 @@
 # libtmux
 
 [![crates.io]][crate] [![docs.rs]][docs] [![MSRV]][rust-1.85]
-[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/en/rs/)
+[![libtmux.org](https://img.shields.io/badge/docs-libtmux.org-0b7285)](https://libtmux.org/rs/)
 
 [crates.io]: https://img.shields.io/crates/v/libtmux.svg?label=libtmux
 [crate]: https://crates.io/crates/libtmux
@@ -156,7 +156,7 @@ Both clients accept either result's `session_key()` in `Server::session_by_key`.
 
 [Architecture decisions](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/adr/0002-one-application-crate.md) ·
 [Migration guide](https://github.com/libtmux/libtmux-rs/blob/master/crates/libtmux/docs/migration.md) ·
-[Versioned Rust guide](https://libtmux.org/en/rs/)
+[Versioned Rust guide](https://libtmux.org/rs/)
 
 > Before `1.0.0`, breaking changes land only on minor releases (`0.x.0`);
 > patch releases (`0.x.N`) stay backwards-compatible within the same minor
