@@ -36,7 +36,7 @@ jobs:
   # A pull request builds the pages without publishing them; this port has no
   # preview role.
   build:
-    uses: libtmux/docs/.github/workflows/port-docs.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
+    uses: libtmux/docs/.github/workflows/port-docs.yml@83123f0af7c73dfe462ff688a87e9c613dc32501
     with:
       port: rs
       source-ref: ${{ inputs.source-ref }}
@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: libtmux/docs
-          ref: 1010a994972b4cfe39be5ca33076357ed38e6ed7
+          ref: 83123f0af7c73dfe462ff688a87e9c613dc32501
           path: verifier
           sparse-checkout: |
             scripts/verify-rust-archives.mjs
@@ -149,7 +149,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@1010a994972b4cfe39be5ca33076357ed38e6ed7
+    uses: libtmux/docs/.github/workflows/reusable-deploy.yml@83123f0af7c73dfe462ff688a87e9c613dc32501
     with:
       path-prefix: ${{ matrix.tree }}
       artifact: docs-rs-${{ matrix.version }}
