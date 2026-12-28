@@ -1,0 +1,65 @@
+{
+  "workspace": {
+    "repo": "libtmux/libtmux-rs",
+    "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db",
+    "verbs": [
+      "load",
+      "freeze",
+      "convert"
+    ],
+    "formats": [
+      "YAML",
+      "JSON"
+    ],
+    "checks": [
+      {
+        "path": "crates/tmux-workspace/src/cli/args.rs",
+        "find": [
+          {
+            "text": "Command::new(\"load\")",
+            "line": 608
+          },
+          {
+            "text": "Command::new(\"freeze\")",
+            "line": 532
+          },
+          {
+            "text": "Command::new(\"convert\")",
+            "line": 494
+          }
+        ],
+        "absent": []
+      },
+      {
+        "path": "crates/tmux-workspace/src/cli/discovery.rs",
+        "find": [
+          {
+            "text": "const EXTENSIONS: [&str; 3] = [\"yaml\", \"yml\", \"json\"];",
+            "line": 8
+          }
+        ],
+        "absent": []
+      }
+    ]
+  },
+  "mcp": {
+    "repo": "libtmux/libtmux-rs",
+    "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db",
+    "sdk": {
+      "name": "rmcp",
+      "href": "https://github.com/modelcontextprotocol/rust-sdk"
+    },
+    "checks": [
+      {
+        "path": "crates/tmux-mcp/Cargo.toml",
+        "find": [
+          {
+            "text": "rmcp = {",
+            "line": 36
+          }
+        ],
+        "absent": []
+      }
+    ]
+  }
+}

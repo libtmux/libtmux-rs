@@ -1,0 +1,141 @@
+{
+  "create-windows": {
+    "file": [
+      "crates/libtmux-tokio/examples/api_creation.rs",
+      "crates/libtmux/examples/api_creation.rs"
+    ],
+    "lang": "rust",
+    "ci": {
+      "workflow": ".github/workflows/verify.yml",
+      "job": "test",
+      "command": "just examples"
+    },
+    "checkedBy": [
+      {
+        "file": [
+          "crates/libtmux-tokio/examples/api_creation.rs",
+          "crates/libtmux/examples/api_creation.rs"
+        ],
+        "contains": "\"expected four panes on server\""
+      },
+      {
+        "file": [
+          "scripts/run-examples/run_examples.py",
+          "scripts/run-examples.sh"
+        ],
+        "contains": [
+          "libtmux | api_creation | tokio,query | | | creation: 2 windows, 4 panes",
+          "libtmux-tokio | api_creation | query | | | creation: 2 windows, 4 panes",
+          "libtmux  | api_creation | query | | | creation: 2 windows, 4 panes"
+        ]
+      },
+      {
+        "file": "justfile",
+        "contains": [
+          "examples:\n    uv run scripts/run-examples/run_examples.py",
+          "examples:\n    bash scripts/run-examples.sh"
+        ]
+      },
+      {
+        "file": "justfile",
+        "contains": [
+          "api-examples examples example-tables",
+          "script-env examples example-tables"
+        ]
+      },
+      {
+        "file": [
+          "scripts/run-examples/run_examples.py",
+          "scripts/run-examples.sh"
+        ],
+        "contains": [
+          "expected and expected not in out.read_text(errors=\"replace\")",
+          "row.expect not in out.read_text(errors=\"replace\")",
+          "! grep -qF \"$expect\" \"$out\""
+        ]
+      },
+      {
+        "file": [
+          "scripts/run-examples/run_examples.py",
+          "scripts/run-examples.sh"
+        ],
+        "contains": [
+          "return code == 0",
+          "return child.returncode == 0",
+          "set -euo pipefail"
+        ]
+      }
+    ]
+  },
+  "send-keys": {
+    "file": [
+      "crates/libtmux-tokio/examples/api_input.rs",
+      "crates/libtmux/examples/api_input.rs"
+    ],
+    "lang": "rust",
+    "ci": {
+      "workflow": ".github/workflows/verify.yml",
+      "job": "test",
+      "command": "just examples"
+    },
+    "checkedBy": [
+      {
+        "file": [
+          "crates/libtmux-tokio/examples/api_input.rs",
+          "crates/libtmux/examples/api_input.rs"
+        ],
+        "contains": [
+          "lines.iter().any(|line| line == \"C-c is text\")",
+          "lines.iter().any(|line| line.as_bytes() == b\"C-c is text\")"
+        ]
+      },
+      {
+        "file": [
+          "scripts/run-examples/run_examples.py",
+          "scripts/run-examples.sh"
+        ],
+        "contains": [
+          "libtmux | api_input | tokio,query | | | input: C-c is text",
+          "libtmux-tokio | api_input | query | | | input: C-c is text",
+          "libtmux  | api_input | query | | | input: C-c is text"
+        ]
+      },
+      {
+        "file": "justfile",
+        "contains": [
+          "examples:\n    uv run scripts/run-examples/run_examples.py",
+          "examples:\n    bash scripts/run-examples.sh"
+        ]
+      },
+      {
+        "file": "justfile",
+        "contains": [
+          "api-examples examples example-tables",
+          "script-env examples example-tables"
+        ]
+      },
+      {
+        "file": [
+          "scripts/run-examples/run_examples.py",
+          "scripts/run-examples.sh"
+        ],
+        "contains": [
+          "expected and expected not in out.read_text(errors=\"replace\")",
+          "row.expect not in out.read_text(errors=\"replace\")",
+          "! grep -qF \"$expect\" \"$out\""
+        ]
+      },
+      {
+        "file": [
+          "scripts/run-examples/run_examples.py",
+          "scripts/run-examples.sh"
+        ],
+        "contains": [
+          "return code == 0",
+          "return child.returncode == 0",
+          "set -euo pipefail"
+        ]
+      }
+    ]
+  }
+}
