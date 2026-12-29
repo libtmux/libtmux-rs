@@ -1,0 +1,146 @@
+[
+  {
+    "port": "rs",
+    "symbol": "libtmux.tokio.Server.delete_buffer",
+    "command": "delete-buffer",
+    "scope": null,
+    "when": "except before tmux 3.4",
+    "evidence": [
+      {
+        "at": "crates/libtmux/src/tokio/server/operations.rs",
+        "has": [
+          "Command::buffer(\"delete-buffer\", Some(name.as_ref()))"
+        ],
+        "within": "delete_buffer"
+      },
+      {
+        "at": "crates/libtmux-core/src/command.rs",
+        "has": [
+          "Some(bytes) => command.arg(\"-b\")"
+        ],
+        "within": "buffer"
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/feature_policy.rs",
+        "has": [
+          "if native(name, b\"delete-buffer\", b\"deleteb\", 3) {"
+        ],
+        "within": "require"
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/feature_policy.rs",
+        "has": [
+          "version.require(\"exact named-buffer deletion\", BUFFER_DELETE_NAMED.since)?;"
+        ],
+        "within": "require"
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/capabilities.rs",
+        "has": [
+          "pub(crate) const BUFFER_DELETE_NAMED: Capability = Capability {",
+          "since: since::NAMED_BUFFER_IDENTITY,"
+        ],
+        "span": 5
+      },
+      {
+        "at": "crates/libtmux-core/src/version.rs",
+        "has": [
+          "pub const NAMED_BUFFER_IDENTITY: ReleaseVersion =",
+          "ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL)"
+        ],
+        "span": 2
+      },
+      {
+        "at": "crates/libtmux/src/tokio/command.rs",
+        "has": [
+          "crate::tokio::internal::feature_policy::require(command, version)?;"
+        ],
+        "within": "require_features"
+      },
+      {
+        "at": "crates/libtmux/src/tokio/internal/support/versions.rs",
+        "has": [
+          "request.require_features(&version)?;"
+        ]
+      },
+      {
+        "at": "crates/libtmux-core/src/version.rs",
+        "has": [
+          "pub const MIN_SUPPORTED: ReleaseVersion = ReleaseVersion::new(3, 3, ReleaseSuffix::PATCH_A);"
+        ]
+      }
+    ]
+  },
+  {
+    "port": "rs",
+    "symbol": "libtmux.blocking.Server.delete_buffer",
+    "command": "delete-buffer",
+    "scope": null,
+    "when": "except before tmux 3.4",
+    "evidence": [
+      {
+        "at": "crates/libtmux/src/blocking/server/operations.rs",
+        "has": [
+          "Command::buffer(\"delete-buffer\", Some(name.as_ref()))"
+        ],
+        "within": "delete_buffer"
+      },
+      {
+        "at": "crates/libtmux-core/src/command.rs",
+        "has": [
+          "Some(bytes) => command.arg(\"-b\")"
+        ],
+        "within": "buffer"
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/feature_policy.rs",
+        "has": [
+          "if native(name, b\"delete-buffer\", b\"deleteb\", 3) {"
+        ],
+        "within": "require"
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/feature_policy.rs",
+        "has": [
+          "version.require(\"exact named-buffer deletion\", BUFFER_DELETE_NAMED.since)?;"
+        ],
+        "within": "require"
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/capabilities.rs",
+        "has": [
+          "pub(crate) const BUFFER_DELETE_NAMED: Capability = Capability {",
+          "since: since::NAMED_BUFFER_IDENTITY,"
+        ],
+        "span": 5
+      },
+      {
+        "at": "crates/libtmux-core/src/version.rs",
+        "has": [
+          "pub const NAMED_BUFFER_IDENTITY: ReleaseVersion =",
+          "ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL)"
+        ],
+        "span": 2
+      },
+      {
+        "at": "crates/libtmux/src/blocking/internal/core.rs",
+        "has": [
+          "feature_policy::require_command(member, &version)?;"
+        ]
+      },
+      {
+        "at": "crates/libtmux-core/src/driver/feature_policy.rs",
+        "has": [
+          "require(&command.logical_words().collect::<Vec<_>>(), version)"
+        ],
+        "within": "require_command"
+      },
+      {
+        "at": "crates/libtmux-core/src/version.rs",
+        "has": [
+          "pub const MIN_SUPPORTED: ReleaseVersion = ReleaseVersion::new(3, 3, ReleaseSuffix::PATCH_A);"
+        ]
+      }
+    ]
+  }
+]

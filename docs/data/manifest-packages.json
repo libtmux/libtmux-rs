@@ -1,0 +1,42 @@
+{
+  "repo": "libtmux/libtmux-rs",
+  "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db",
+  "distributions": [
+    {
+      "name": "libtmux",
+      "version": "0.4.8",
+      "manifest": "crates/libtmux/Cargo.toml",
+      "repo": "libtmux/libtmux-rs",
+      "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db"
+    },
+    {
+      "name": "libtmux-core",
+      "version": "0.4.8",
+      "manifest": "crates/libtmux-core/Cargo.toml",
+      "repo": "libtmux/libtmux-rs",
+      "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db"
+    },
+    {
+      "name": "libtmux-macros",
+      "version": "0.4.8",
+      "manifest": "crates/libtmux-macros/Cargo.toml",
+      "repo": "libtmux/libtmux-rs",
+      "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db"
+    },
+    {
+      "name": "tmux-mcp",
+      "version": "0.4.8",
+      "manifest": "crates/tmux-mcp/Cargo.toml",
+      "repo": "libtmux/libtmux-rs",
+      "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db"
+    },
+    {
+      "name": "tmux-workspace",
+      "version": "0.4.8",
+      "manifest": "crates/tmux-workspace/Cargo.toml",
+      "repo": "libtmux/libtmux-rs",
+      "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db"
+    }
+  ],
+  "units": []
+}

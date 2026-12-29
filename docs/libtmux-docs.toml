@@ -1,0 +1,117 @@
+schema = 1
+
+[ports.rs]
+projectName = "libtmux-rs"
+logoLanguage = "rust"
+shortName = "Rs"
+workspaceCli = "tmux-workspace load"
+workspaceCliAvailability = "published"
+name = "Rust"
+language = "Rust"
+packageName = "libtmux"
+repo = "libtmux/libtmux-rs"
+checkout = "~/work/libtmux/libtmux-rs"
+worktree = "~/work/libtmux/libtmux-rs-docs"
+tagGrammar = "semver"
+tagPrefix = "libtmux@"
+renderer = "astro"
+generator = ""
+
+[[ports.rs.packages]]
+id = "workspace"
+name = "tmux-workspace"
+registry = "https://crates.io/crates/tmux-workspace"
+reference = "https://docs.rs/tmux-workspace"
+executable = "tmux-workspace"
+
+[ports.rs.packages.source]
+path = "crates/tmux-workspace"
+ref = "master"
+
+[[ports.rs.packages.installs]]
+label = "cargo"
+target = "Terminal"
+lang = "console"
+code = "cargo install --locked tmux-workspace"
+note = "Needs Rust 1.85 or newer. This builds and installs the native CLI; run tmux-workspace --help afterward."
+
+[[ports.rs.packages]]
+id = "mcp"
+name = "tmux-mcp"
+registry = "https://crates.io/crates/tmux-mcp"
+reference = "https://docs.rs/tmux-mcp"
+
+[ports.rs.packages.source]
+path = "crates/tmux-mcp"
+ref = "master"
+
+[ports.rs.docsDispatch]
+workflow = "docs.yml"
+
+[ports.rs.ecosystemHost]
+name = "docs.rs"
+url = "https://docs.rs/libtmux"
+rationale = "Rust API documentation for published crate versions on docs.rs."
+
+[ports.rs.clientModes]
+crate = "libtmux"
+defaultFeatures = [ "blocking", "query" ]
+hiddenFeatures = [ "default", "full", "test-support", "unstable-fuzzing", "conformance" ]
+
+[[ports.rs.clientModes.clients]]
+id = "blocking"
+label = "Blocking"
+feature = "blocking"
+
+[[ports.rs.clientModes.clients]]
+id = "tokio"
+label = "Tokio"
+feature = "tokio"
+
+[ports.rs.clientModes.featureDescriptions]
+blocking = "Call tmux synchronously."
+tokio = "Await tmux calls on a Tokio runtime."
+control-mode = "Subscribe to tmux events and pane output."
+derive = "Derive Filterable for your own types."
+plan = "Record commands to run later."
+query = "Filter lists of sessions, windows and panes."
+schema = "Generate JSON schemas for plans and filters."
+serde = "Serialize and deserialize plans and filters."
+tracing = "Trace tmux commands."
+
+[ports.rs.clientModes.moduleFeatures]
+control = "control-mode"
+plan = "plan"
+query = "query"
+test = "test-support"
+
+[ports.rs.clientModes.featureImplies]
+derive = [ "query" ]
+schema = [ "serde" ]
+
+[[ports.rs.installs]]
+label = "cargo"
+target = "Terminal"
+lang = "console"
+code = "cargo add libtmux"
+
+[ports.rs.registry]
+name = "crates.io"
+url = "https://crates.io/crates/libtmux"
+icon = "crates"
+
+[ports.rs.initProject]
+code = "cargo init"
+lang = "console"
+
+[ports.rs.installForms.release]
+code = "cargo add libtmux"
+lang = "console"
+
+[ports.rs.installForms.prerelease]
+code = "cargo add libtmux@{version}"
+lang = "console"
+
+[ports.rs.installForms.git]
+code = "cargo add libtmux --git https://github.com/libtmux/libtmux-rs --tag {tag}"
+lang = "console"

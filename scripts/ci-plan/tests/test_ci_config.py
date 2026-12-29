@@ -317,11 +317,14 @@ def test_ci_uses_the_reusable_verify_workflow_for_the_check_rollup() -> None:
     assert ci["jobs"]["check"]["needs"] == ["verify"]
 
 
-def test_docs_installed_examples_has_no_polling_sleep_loop() -> None:
+def test_docs_builds_with_one_full_commit_of_the_action() -> None:
     docs = yaml.safe_load((WORKFLOWS / "docs.yml").read_text(encoding="utf-8"))
-    for step in docs["jobs"]["installed-examples"]["steps"]:
-        script = step.get("run", "")
-        assert "sleep " not in script
+    [action] = [
+        step["uses"]
+        for step in docs["jobs"]["docs"]["steps"]
+        if step.get("uses", "").startswith("libtmux/docs")
+    ]
+    assert re.fullmatch(r"libtmux/docs@[0-9a-f]{40}", action)
 
 
 def test_binaries_workflow_skips_dependabot_pull_requests() -> None:
@@ -374,9 +377,15 @@ def test_a_workspace_release_dispatches_the_libtmux_docs() -> None:
     assert docs["permissions"] == {"actions": "write"}
     assert "startsWith(github.ref_name, 'workspace@')" in docs["if"]
     assert "needs.publish.outputs.libtmux_version != ''" in docs["if"]
+    assert docs["steps"][0]["run"] == 'gh workflow run docs.yml --ref "$BRANCH" -f publish=true'
     docs_workflow = yaml.safe_load((WORKFLOWS / "docs.yml").read_text(encoding="utf-8"))
-    inputs = docs_workflow[True]["workflow_dispatch"]["inputs"]
-    assert set(inputs) == {"source-ref", "publish"}
-    assert docs["steps"][0]["run"] == (
-        'gh workflow run docs.yml --ref "$BRANCH" -f source-ref="$BRANCH" -f publish=true'
-    )
+    publish = docs_workflow[True]["workflow_dispatch"]["inputs"]["publish"]
+    assert publish["type"] == "boolean"
+    assert publish["default"] is False
+    # A push publishes, and so does the dispatch a release makes. A pull request never does.
+    allowed = "github.event_name == 'push' || inputs.publish"
+    job = docs_workflow["jobs"]["docs"]
+    assert job["environment"] == f"${{{{ ({allowed}) && 'docs' || '' }}}}"
+    # Both publish the newest master, whatever commit started them.
+    assert job["steps"][0]["with"]["ref"] == f"${{{{ ({allowed}) && 'master' || '' }}}}"
+    assert job["steps"][-1]["with"]["publish"] == f"${{{{ {allowed} == true }}}}"

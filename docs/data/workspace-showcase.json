@@ -1,0 +1,645 @@
+{
+  "repo": "libtmux/libtmux-rs",
+  "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db",
+  "support": {
+    "presets": {
+      "2-pane-synchronized": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "2-pane-vertical": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "3-pane": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "4-pane": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "blank-panes": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "env-variables": {
+        "supported": "caveat",
+        "reason": "`$VAR` in a command is left to the pane shell, so `$PWD` is the pane's directory. An expanded session name with `.` or `:` is refused.",
+        "tested": "identical"
+      },
+      "focus-window-and-panes": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "main-pane-height-percentage": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "main-pane-height": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "minimal": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "options": {
+        "supported": "caveat",
+        "reason": "A window option listed under the session's `options` applies to every window.",
+        "tested": "identical"
+      },
+      "pane-shell": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "plugin-system": {
+        "supported": "caveat",
+        "reason": "A non-empty `plugins` runs through a tmuxp Python bridge.",
+        "tested": "missing"
+      },
+      "session-environment": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "shorthands": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "skip-send-pane-level": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "skip-send": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "sleep-pane-level": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "sleep-virtualenv": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "sleep": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "start-directory": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "suppress-history": {
+        "supported": "yes",
+        "tested": "identical"
+      },
+      "window-index": {
+        "supported": "yes",
+        "tested": "identical"
+      }
+    },
+    "defaultLayout": {
+      "layout": "tiled",
+      "cite": {
+        "path": "crates/tmux-workspace/docs/cli.md",
+        "find": "A window that names no `layout` is tiled",
+        "line": 131
+      }
+    }
+  },
+  "examples": [
+    {
+      "topic": "shorthand",
+      "also": [],
+      "tmuxp": "shorthands",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/shorthands.yaml"
+      },
+      "yaml": "session_name: shorthands\nwindows:\n  - window_name: long form\n    panes:\n      - shell_command:\n          - echo 'did you know'\n          - echo 'you can inline'\n      - shell_command: echo 'single commands'\n      - echo 'for panes'",
+      "sha256": "81efab71a4013c5ac15d1d1479ded76cea8e15f5d3ab91f722e4a1595612fac6",
+      "json": "{\n  \"session_name\": \"shorthands\",\n  \"windows\": [\n    {\n      \"window_name\": \"long form\",\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo 'did you know'\",\n            \"echo 'you can inline'\"\n          ]\n        },\n        {\n          \"shell_command\": \"echo 'single commands'\"\n        },\n        \"echo 'for panes'\"\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "two-pane",
+      "also": [],
+      "tmuxp": "2-pane-vertical",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/2-pane-vertical.yaml"
+      },
+      "yaml": "session_name: 2-pane-vertical\nwindows:\n  - window_name: my test window\n    panes:\n      - echo hello\n      - echo hello",
+      "sha256": "6662b24e292831a8ceb423d095a93c3b6362f9055822f23f7b261056e6812a88",
+      "json": "{\n  \"session_name\": \"2-pane-vertical\",\n  \"windows\": [\n    {\n      \"window_name\": \"my test window\",\n      \"panes\": [\n        \"echo hello\",\n        \"echo hello\"\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "three-pane",
+      "also": [
+        "shell-command-before"
+      ],
+      "tmuxp": "3-pane",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/3-pane.yaml"
+      },
+      "yaml": "session_name: 3-panes\nwindows:\n  - window_name: dev window\n    layout: main-vertical\n    shell_command_before:\n      - cd ~/\n    panes:\n      - shell_command:\n          - cd /var/log\n          - ls -al | grep \\.log\n      - echo hello\n      - echo hello",
+      "sha256": "5e62b2989cf7874573ad0e6bbedcbcb5cd716a0aef5766b6da3faedf39caada2",
+      "json": "{\n  \"session_name\": \"3-panes\",\n  \"windows\": [\n    {\n      \"window_name\": \"dev window\",\n      \"layout\": \"main-vertical\",\n      \"shell_command_before\": [\n        \"cd ~/\"\n      ],\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"cd /var/log\",\n            \"ls -al | grep \\\\.log\"\n          ]\n        },\n        \"echo hello\",\n        \"echo hello\"\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "four-pane",
+      "also": [
+        "tiled"
+      ],
+      "tmuxp": "4-pane",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/4-pane.yaml"
+      },
+      "yaml": "session_name: 4-pane-split\nwindows:\n  - window_name: dev window\n    layout: tiled\n    shell_command_before:\n      - cd ~/\n    panes:\n      - shell_command:\n          - cd /var/log\n          - ls -al | grep \\.log\n      - echo hello\n      - echo hello\n      - echo hello",
+      "sha256": "d6602c95663737398020a289f4e16a52992143b910a6389d719f2ec044bba75d",
+      "json": "{\n  \"session_name\": \"4-pane-split\",\n  \"windows\": [\n    {\n      \"window_name\": \"dev window\",\n      \"layout\": \"tiled\",\n      \"shell_command_before\": [\n        \"cd ~/\"\n      ],\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"cd /var/log\",\n            \"ls -al | grep \\\\.log\"\n          ]\n        },\n        \"echo hello\",\n        \"echo hello\",\n        \"echo hello\"\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "main-horizontal",
+      "also": [
+        "three-pane"
+      ],
+      "tmuxp": "main-pane-height",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/main-pane-height.yaml"
+      },
+      "yaml": "session_name: main-pane-height\nstart_directory: \"~\"\nwindows:\n  - layout: main-horizontal\n    options:\n      main-pane-height: 30\n    panes:\n      - shell_command:\n          - top\n        start_directory: \"~\"\n      - shell_command:\n          - echo \"hey\"\n      - shell_command:\n          - echo \"moo\"\n    window_name: my window name",
+      "sha256": "2459e4ba0b9ff7232a4a3fd48b7ff5942d7aa52ee349a038763596eba6c9e42e",
+      "json": "{\n  \"session_name\": \"main-pane-height\",\n  \"start_directory\": \"~\",\n  \"windows\": [\n    {\n      \"layout\": \"main-horizontal\",\n      \"options\": {\n        \"main-pane-height\": 30\n      },\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"top\"\n          ],\n          \"start_directory\": \"~\"\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"hey\\\"\"\n          ]\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"moo\\\"\"\n          ]\n        }\n      ],\n      \"window_name\": \"my window name\"\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "environment",
+      "also": [],
+      "tmuxp": "session-environment",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/session-environment.yaml"
+      },
+      "yaml": "session_name: Environment variables test\nenvironment:\n  EDITOR: /usr/bin/vim\n  DJANGO_SETTINGS_MODULE: my_app.settings.local\n  SERVER_PORT: \"8009\"\nwindows:\n  - window_name: Django project\n    panes:\n      - ./manage.py runserver 0.0.0.0:${SERVER_PORT}\n  - window_name: Another Django project\n    environment:\n      DJANGO_SETTINGS_MODULE: my_app.settings.local\n      SERVER_PORT: \"8010\"\n    panes:\n      - ./manage.py runserver 0.0.0.0:${SERVER_PORT}\n      - environment:\n          DJANGO_SETTINGS_MODULE: my_app.settings.local-testing\n          SERVER_PORT: \"8011\"\n        shell_command: ./manage.py runserver 0.0.0.0:${SERVER_PORT}",
+      "sha256": "049667c802bc6ba3dc8e5cd80370ae599eca29112d820b572379b2385327371b",
+      "json": "{\n  \"session_name\": \"Environment variables test\",\n  \"environment\": {\n    \"EDITOR\": \"/usr/bin/vim\",\n    \"DJANGO_SETTINGS_MODULE\": \"my_app.settings.local\",\n    \"SERVER_PORT\": \"8009\"\n  },\n  \"windows\": [\n    {\n      \"window_name\": \"Django project\",\n      \"panes\": [\n        \"./manage.py runserver 0.0.0.0:${SERVER_PORT}\"\n      ]\n    },\n    {\n      \"window_name\": \"Another Django project\",\n      \"environment\": {\n        \"DJANGO_SETTINGS_MODULE\": \"my_app.settings.local\",\n        \"SERVER_PORT\": \"8010\"\n      },\n      \"panes\": [\n        \"./manage.py runserver 0.0.0.0:${SERVER_PORT}\",\n        {\n          \"environment\": {\n            \"DJANGO_SETTINGS_MODULE\": \"my_app.settings.local-testing\",\n            \"SERVER_PORT\": \"8011\"\n          },\n          \"shell_command\": \"./manage.py runserver 0.0.0.0:${SERVER_PORT}\"\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "start-directory",
+      "also": [],
+      "tmuxp": "start-directory",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/start-directory.yaml"
+      },
+      "yaml": "session_name: start directory\nstart_directory: /var/\nwindows:\n  - window_name: should be /var/\n    panes:\n      - shell_command:\n          - echo \"\\033c\n          - it trickles down from session-level\"\n      - echo hello\n  - window_name: should be /var/log\n    start_directory: log\n    panes:\n      - shell_command:\n          - echo '\\033c\n          - window start_directory concatenates to session start_directory\n          - if it is not absolute'\n      - echo hello\n  - window_name: should be ~\n    start_directory: \"~\"\n    panes:\n      - shell_command:\n          - 'echo \\\\033c ~ has precedence. note: remember to quote ~ in YAML'\n      - echo hello\n  - window_name: should be /bin\n    start_directory: /bin\n    panes:\n      - echo '\\033c absolute paths also have precedence.'\n      - echo hello\n  - window_name: should be workspace file's dir\n\n    start_directory: ./\n    panes:\n      - shell_command:\n          - echo '\\033c\n          - ./ is relative to workspace file location\n          - ../ will be parent of workspace file\n          - ./test will be \\\"test\\\" dir inside dir of workspace file'\n      - shell_command:\n          - echo '\\033c\n          - This way you can load up workspaces from projects and maintain\n          - relative paths.'",
+      "sha256": "66197ef11629617afa291ea351ec051b7f9ed382d980bd43fd04cb88c772b431",
+      "json": "{\n  \"session_name\": \"start directory\",\n  \"start_directory\": \"/var/\",\n  \"windows\": [\n    {\n      \"window_name\": \"should be /var/\",\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo \\\"\\\\033c\",\n            \"it trickles down from session-level\\\"\"\n          ]\n        },\n        \"echo hello\"\n      ]\n    },\n    {\n      \"window_name\": \"should be /var/log\",\n      \"start_directory\": \"log\",\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo '\\\\033c\",\n            \"window start_directory concatenates to session start_directory\",\n            \"if it is not absolute'\"\n          ]\n        },\n        \"echo hello\"\n      ]\n    },\n    {\n      \"window_name\": \"should be ~\",\n      \"start_directory\": \"~\",\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo \\\\\\\\033c ~ has precedence. note: remember to quote ~ in YAML\"\n          ]\n        },\n        \"echo hello\"\n      ]\n    },\n    {\n      \"window_name\": \"should be /bin\",\n      \"start_directory\": \"/bin\",\n      \"panes\": [\n        \"echo '\\\\033c absolute paths also have precedence.'\",\n        \"echo hello\"\n      ]\n    },\n    {\n      \"window_name\": \"should be workspace file's dir\",\n      \"start_directory\": \"./\",\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo '\\\\033c\",\n            \"./ is relative to workspace file location\",\n            \"../ will be parent of workspace file\",\n            \"./test will be \\\\\\\"test\\\\\\\" dir inside dir of workspace file'\"\n          ]\n        },\n        {\n          \"shell_command\": [\n            \"echo '\\\\033c\",\n            \"This way you can load up workspaces from projects and maintain\",\n            \"relative paths.'\"\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "tmuxp_start_directory_example_builds_where_tmuxp_does",
+          "line": 1783,
+          "via": "library",
+          "checks": "Builds the file on a real tmux server and checks the directory of each window's first pane."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "2-pane-synchronized",
+      "also": [],
+      "tmuxp": "2-pane-synchronized",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/2-pane-synchronized.yaml"
+      },
+      "yaml": "session_name: 2-pane-synchronized\nwindows:\n  - window_name: Two synchronized panes\n    panes:\n      - ssh server1\n      - ssh server2\n    options_after:\n      synchronize-panes: on",
+      "sha256": "e93c75770e86caf5e6d9ad70091734097e373a3d11ff0e155cb8eafcad946ce4",
+      "json": "{\n  \"session_name\": \"2-pane-synchronized\",\n  \"windows\": [\n    {\n      \"window_name\": \"Two synchronized panes\",\n      \"panes\": [\n        \"ssh server1\",\n        \"ssh server2\"\n      ],\n      \"options_after\": {\n        \"synchronize-panes\": \"on\"\n      }\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "blank-panes",
+      "also": [
+        "start-directory"
+      ],
+      "tmuxp": "blank-panes",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/blank-panes.yaml"
+      },
+      "yaml": "session_name: Blank pane test\nwindows:\n  # Emptiness will simply open a blank pane, if no shell_command_before.\n  # All these are equivalent\n  - window_name: Blank pane test\n    panes:\n      -\n      - pane\n      - blank\n  - window_name: More blank panes\n    panes:\n      - null\n      - shell_command:\n      - shell_command:\n          -\n  # an empty string will be treated as a carriage return\n  - window_name: Empty string (return)\n    panes:\n      - \"\"\n      - shell_command: \"\"\n      - shell_command:\n          - \"\"\n  # a pane can have other options but still be blank\n  - window_name: Blank with options\n    panes:\n      - focus: true\n      - start_directory: /tmp",
+      "sha256": "3a5e77e368c4d71179bb770e031c3ddab51c074f61a25d2d324a2c20aa94a640",
+      "json": "{\n  \"session_name\": \"Blank pane test\",\n  \"windows\": [\n    {\n      \"window_name\": \"Blank pane test\",\n      \"panes\": [\n        null,\n        \"pane\",\n        \"blank\"\n      ]\n    },\n    {\n      \"window_name\": \"More blank panes\",\n      \"panes\": [\n        null,\n        {\n          \"shell_command\": null\n        },\n        {\n          \"shell_command\": [\n            null\n          ]\n        }\n      ]\n    },\n    {\n      \"window_name\": \"Empty string (return)\",\n      \"panes\": [\n        \"\",\n        {\n          \"shell_command\": \"\"\n        },\n        {\n          \"shell_command\": [\n            \"\"\n          ]\n        }\n      ]\n    },\n    {\n      \"window_name\": \"Blank with options\",\n      \"panes\": [\n        {\n          \"focus\": true\n        },\n        {\n          \"start_directory\": \"/tmp\"\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "tmuxp_blank_pane_examples_build",
+          "line": 1467,
+          "via": "library",
+          "checks": "Builds the minimal and blank-pane examples on a real tmux server."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "env-variables",
+      "also": [
+        "start-directory"
+      ],
+      "tmuxp": "env-variables",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/env-variables.yaml"
+      },
+      "yaml": "start_directory: \"${PWD}/test\"\nshell_command_before: \"echo ${PWD}\"\nbefore_script: \"${MY_ENV_VAR}/test3.sh\"\nsession_name: session - ${USER} (${MY_ENV_VAR})\nwindows:\n  - window_name: editor\n    panes:\n      - shell_command:\n          - tail -F /var/log/syslog\n    start_directory: /var/log\n  - window_name: logging for ${USER}\n    options:\n      automatic-rename: true\n    panes:\n      - shell_command:\n          - htop\n          - ls $PWD",
+      "sha256": "633f1c92fce1a00b4387141cd37768144e625e15f9c0ef3b98793e0eec3b96f3",
+      "json": "{\n  \"start_directory\": \"${PWD}/test\",\n  \"shell_command_before\": \"echo ${PWD}\",\n  \"before_script\": \"${MY_ENV_VAR}/test3.sh\",\n  \"session_name\": \"session - ${USER} (${MY_ENV_VAR})\",\n  \"windows\": [\n    {\n      \"window_name\": \"editor\",\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"tail -F /var/log/syslog\"\n          ]\n        }\n      ],\n      \"start_directory\": \"/var/log\"\n    },\n    {\n      \"window_name\": \"logging for ${USER}\",\n      \"options\": {\n        \"automatic-rename\": true\n      },\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"htop\",\n            \"ls $PWD\"\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "focus-window-and-panes",
+      "also": [
+        "shell-command-before"
+      ],
+      "tmuxp": "focus-window-and-panes",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/focus-window-and-panes.yaml"
+      },
+      "yaml": "session_name: focus\nwindows:\n  - window_name: attached window\n    focus: true\n    panes:\n      - shell_command:\n          - echo hello\n          - echo 'this pane should be selected on load'\n        focus: true\n      - shell_command:\n          - cd /var/log\n          - echo hello\n  - window_name: second window\n    shell_command_before: cd /var/log\n    panes:\n      - pane\n      - shell_command:\n          - echo 'this pane should be focused, when window switched to first time'\n        focus: true\n      - pane",
+      "sha256": "e42b3241333acd36324225dcfd1efeef4159bbb2bd71f0c5244fab4eeac4584d",
+      "json": "{\n  \"session_name\": \"focus\",\n  \"windows\": [\n    {\n      \"window_name\": \"attached window\",\n      \"focus\": true,\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo hello\",\n            \"echo 'this pane should be selected on load'\"\n          ],\n          \"focus\": true\n        },\n        {\n          \"shell_command\": [\n            \"cd /var/log\",\n            \"echo hello\"\n          ]\n        }\n      ]\n    },\n    {\n      \"window_name\": \"second window\",\n      \"shell_command_before\": \"cd /var/log\",\n      \"panes\": [\n        \"pane\",\n        {\n          \"shell_command\": [\n            \"echo 'this pane should be focused, when window switched to first time'\"\n          ],\n          \"focus\": true\n        },\n        \"pane\"\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "a_blank_pane_is_a_pane_without_a_command",
+          "line": 1411,
+          "via": "library",
+          "checks": "Parses the example and checks the panes it declares."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "main-pane-height-percentage",
+      "also": [
+        "three-pane",
+        "main-horizontal",
+        "start-directory"
+      ],
+      "tmuxp": "main-pane-height-percentage",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/main-pane-height-percentage.yaml"
+      },
+      "yaml": "session_name: main-pane-height\nstart_directory: \"~\"\nwindows:\n  - layout: main-horizontal\n    options:\n      main-pane-height: 67%\n    panes:\n      - shell_command:\n          - top\n        start_directory: \"~\"\n      - shell_command:\n          - echo \"hey\"\n      - shell_command:\n          - echo \"moo\"\n    window_name: my window name",
+      "sha256": "7858350579d1fa5a1b5da01da205c9a3888d52c1eab289e4c2246f12addb5b24",
+      "json": "{\n  \"session_name\": \"main-pane-height\",\n  \"start_directory\": \"~\",\n  \"windows\": [\n    {\n      \"layout\": \"main-horizontal\",\n      \"options\": {\n        \"main-pane-height\": \"67%\"\n      },\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"top\"\n          ],\n          \"start_directory\": \"~\"\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"hey\\\"\"\n          ]\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"moo\\\"\"\n          ]\n        }\n      ],\n      \"window_name\": \"my window name\"\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "minimal",
+      "also": [],
+      "tmuxp": "minimal",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/minimal.yaml"
+      },
+      "yaml": "session_name: My tmux session\nwindows:\n  - panes:\n      -",
+      "sha256": "3f407ac5e0dcc13771db5d16d04eec2bf4ae8ca45891162a841cb6dbef21385e",
+      "json": "{\n  \"session_name\": \"My tmux session\",\n  \"windows\": [\n    {\n      \"panes\": [\n        null\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "tmuxp_blank_pane_examples_build",
+          "line": 1467,
+          "via": "library",
+          "checks": "Builds the minimal and blank-pane examples on a real tmux server."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "options",
+      "also": [
+        "main-horizontal",
+        "three-pane",
+        "start-directory"
+      ],
+      "tmuxp": "options",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/options.yaml"
+      },
+      "yaml": "session_name: test window options\nstart_directory: \"~\"\nglobal_options:\n  default-shell: /bin/sh\n  default-command: /bin/sh\noptions:\n  main-pane-height: ${MAIN_PANE_HEIGHT} # works with env variables\nwindows:\n  - layout: main-horizontal\n    options:\n      automatic-rename: on\n    panes:\n      - shell_command:\n          - man echo\n        start_directory: \"~\"\n      - shell_command:\n          - echo \"hey\"\n      - shell_command:\n          - echo \"moo\"",
+      "sha256": "05be92570cfb02b27a5b42a71ebeb791bf498684a31ffab7fef02ca078956ede",
+      "json": "{\n  \"session_name\": \"test window options\",\n  \"start_directory\": \"~\",\n  \"global_options\": {\n    \"default-shell\": \"/bin/sh\",\n    \"default-command\": \"/bin/sh\"\n  },\n  \"options\": {\n    \"main-pane-height\": \"${MAIN_PANE_HEIGHT}\"\n  },\n  \"windows\": [\n    {\n      \"layout\": \"main-horizontal\",\n      \"options\": {\n        \"automatic-rename\": \"on\"\n      },\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"man echo\"\n          ],\n          \"start_directory\": \"~\"\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"hey\\\"\"\n          ]\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"moo\\\"\"\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "pane-shell",
+      "also": [],
+      "tmuxp": "pane-shell",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/pane-shell.yaml"
+      },
+      "yaml": "session_name: Pane shell example\nwindows:\n  - window_name: first\n    window_shell: /usr/bin/python2\n    layout: even-vertical\n    suppress_history: false\n    options:\n      remain-on-exit: true\n    panes:\n      - shell: /usr/bin/python3\n        shell_command:\n          - print('This is python 3')\n      - shell: /usr/bin/vim -u none\n        shell_command:\n          - iAll panes have the `remain-on-exit` setting on.\n          - When you exit out of the shell or application, the panes will remain.\n          - Use tmux command `:kill-pane` to remove the pane.\n          - Use tmux command `:respawn-pane` to restart the shell in the pane.\n          - Use <Escape> and then `:q!` to get out of this vim window. :-)\n      - shell_command:\n          - print('Hello World 2')\n      - shell: /usr/bin/top",
+      "sha256": "d984ad631a74ce41beba7dee76b41342617e3cab1e814d2a501c9b822f90acb9",
+      "json": "{\n  \"session_name\": \"Pane shell example\",\n  \"windows\": [\n    {\n      \"window_name\": \"first\",\n      \"window_shell\": \"/usr/bin/python2\",\n      \"layout\": \"even-vertical\",\n      \"suppress_history\": false,\n      \"options\": {\n        \"remain-on-exit\": true\n      },\n      \"panes\": [\n        {\n          \"shell\": \"/usr/bin/python3\",\n          \"shell_command\": [\n            \"print('This is python 3')\"\n          ]\n        },\n        {\n          \"shell\": \"/usr/bin/vim -u none\",\n          \"shell_command\": [\n            \"iAll panes have the `remain-on-exit` setting on.\",\n            \"When you exit out of the shell or application, the panes will remain.\",\n            \"Use tmux command `:kill-pane` to remove the pane.\",\n            \"Use tmux command `:respawn-pane` to restart the shell in the pane.\",\n            \"Use <Escape> and then `:q!` to get out of this vim window. :-)\"\n          ]\n        },\n        {\n          \"shell_command\": [\n            \"print('Hello World 2')\"\n          ]\n        },\n        {\n          \"shell\": \"/usr/bin/top\"\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "skip-send",
+      "also": [],
+      "tmuxp": "skip-send",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/skip-send.yaml"
+      },
+      "yaml": "session_name: Skip command execution (command-level)\nwindows:\n  - panes:\n      - shell_command:\n          # You can see this\n          - echo \"___$((11 + 1))___\"\n          # This is skipped\n          - cmd: echo \"___$((1 + 3))___\"\n            enter: false",
+      "sha256": "aa8157e1be52862ad4e7fcb9a0c3450ba5ac1ed42d2956a782771bde035ba2ad",
+      "json": "{\n  \"session_name\": \"Skip command execution (command-level)\",\n  \"windows\": [\n    {\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo \\\"___$((11 + 1))___\\\"\",\n            {\n              \"cmd\": \"echo \\\"___$((1 + 3))___\\\"\",\n              \"enter\": false\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "a_command_may_carry_its_own_settings",
+          "line": 1492,
+          "via": "library",
+          "checks": "Parses the example and checks the enter and sleep settings of each command."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "skip-send-pane-level",
+      "also": [],
+      "tmuxp": "skip-send-pane-level",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/skip-send-pane-level.yaml"
+      },
+      "yaml": "session_name: Skip command execution (pane-level)\nwindows:\n  - panes:\n      - shell_command: echo \"___$((1 + 3))___\"\n        enter: false\n      - shell_command:\n          - echo \"___$((1 + 3))___\"\\;\n          - echo \"___$((1 + 3))___\"\n        enter: false",
+      "sha256": "4b69a17bc9f25d23477f0e354da278024f0b5edfb8bc772533ef569835a54347",
+      "json": "{\n  \"session_name\": \"Skip command execution (pane-level)\",\n  \"windows\": [\n    {\n      \"panes\": [\n        {\n          \"shell_command\": \"echo \\\"___$((1 + 3))___\\\"\",\n          \"enter\": false\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"___$((1 + 3))___\\\"\\\\;\",\n            \"echo \\\"___$((1 + 3))___\\\"\"\n          ],\n          \"enter\": false\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "a_command_may_carry_its_own_settings",
+          "line": 1492,
+          "via": "library",
+          "checks": "Parses the example and checks the enter and sleep settings of each command."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "sleep",
+      "also": [],
+      "tmuxp": "sleep",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/sleep.yaml"
+      },
+      "yaml": "session_name: Pause / skip command execution (command-level)\nwindows:\n  - panes:\n      - shell_command:\n          # Executes immediately\n          - echo \"___$((11 + 1))___\"\n          # Delays before sending 2 seconds\n          - cmd: echo \"___$((1 + 3))___\"\n            sleep_before: 2\n          # Executes immediately\n          - cmd: echo \"___$((1 + 3))___\"\n          # Pauses 2 seconds after\n          - cmd: echo \"Stuff rendering here!\"\n            sleep_after: 2\n          # Executes after earlier commands (after 2 sec)\n          - cmd: echo \"2 seconds later\"",
+      "sha256": "3db452425606fb9794bc2b311d46a0d58544ed77bfa13b2df6d62c1069e92153",
+      "json": "{\n  \"session_name\": \"Pause / skip command execution (command-level)\",\n  \"windows\": [\n    {\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo \\\"___$((11 + 1))___\\\"\",\n            {\n              \"cmd\": \"echo \\\"___$((1 + 3))___\\\"\",\n              \"sleep_before\": 2\n            },\n            {\n              \"cmd\": \"echo \\\"___$((1 + 3))___\\\"\"\n            },\n            {\n              \"cmd\": \"echo \\\"Stuff rendering here!\\\"\",\n              \"sleep_after\": 2\n            },\n            {\n              \"cmd\": \"echo \\\"2 seconds later\\\"\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "a_command_may_carry_its_own_settings",
+          "line": 1492,
+          "via": "library",
+          "checks": "Parses the example and checks the enter and sleep settings of each command."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "sleep-pane-level",
+      "also": [],
+      "tmuxp": "sleep-pane-level",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/sleep-pane-level.yaml"
+      },
+      "yaml": "session_name: Pause / skip command execution (pane-level)\nwindows:\n  - panes:\n      - # Wait 2 seconds before sending all commands in this pane\n        sleep_before: 2\n        shell_command:\n          - echo \"___$((11 + 1))___\"\n          - cmd: echo \"___$((1 + 3))___\"\n          - cmd: echo \"___$((1 + 3))___\"\n          - cmd: echo \"Stuff rendering here!\"\n          - cmd: echo \"2 seconds later\"",
+      "sha256": "dc545b51ad9633395369768ce2c9126932873c576d5cd13957ed299e5499f04f",
+      "json": "{\n  \"session_name\": \"Pause / skip command execution (pane-level)\",\n  \"windows\": [\n    {\n      \"panes\": [\n        {\n          \"sleep_before\": 2,\n          \"shell_command\": [\n            \"echo \\\"___$((11 + 1))___\\\"\",\n            {\n              \"cmd\": \"echo \\\"___$((1 + 3))___\\\"\"\n            },\n            {\n              \"cmd\": \"echo \\\"___$((1 + 3))___\\\"\"\n            },\n            {\n              \"cmd\": \"echo \\\"Stuff rendering here!\\\"\"\n            },\n            {\n              \"cmd\": \"echo \\\"2 seconds later\\\"\"\n            }\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "a_command_may_carry_its_own_settings",
+          "line": 1492,
+          "via": "library",
+          "checks": "Parses the example and checks the enter and sleep settings of each command."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "sleep-virtualenv",
+      "also": [
+        "shell-command-before"
+      ],
+      "tmuxp": "sleep-virtualenv",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/sleep-virtualenv.yaml"
+      },
+      "yaml": "session_name: virtualenv\nshell_command_before:\n  # - cmd: source $(poetry env info --path)/bin/activate\n  # - cmd: source `pipenv --venv`/bin/activate\n  - cmd: source .venv/bin/activate\n    sleep_before: 1\n    sleep_after: 1\nwindows:\n  - panes:\n      - shell_command:\n          - ./manage.py runserver",
+      "sha256": "a2086337118dbdd30aaae135d85497680d8bd08f74ca89ebda940b56a351d733",
+      "json": "{\n  \"session_name\": \"virtualenv\",\n  \"shell_command_before\": [\n    {\n      \"cmd\": \"source .venv/bin/activate\",\n      \"sleep_before\": 1,\n      \"sleep_after\": 1\n    }\n  ],\n  \"windows\": [\n    {\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"./manage.py runserver\"\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "a_command_may_carry_its_own_settings",
+          "line": 1492,
+          "via": "library",
+          "checks": "Parses the example and checks the enter and sleep settings of each command."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "suppress-history",
+      "also": [],
+      "tmuxp": "suppress-history",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/suppress-history.yaml"
+      },
+      "yaml": "session_name: suppress\nsuppress_history: false\nwindows:\n  - window_name: appended\n    focus: true\n    suppress_history: false\n    panes:\n      - echo \"window in the history!\"\n\n  - window_name: suppressed\n    suppress_history: true\n    panes:\n      - echo \"window not in the history!\"\n\n  - window_name: default\n    panes:\n      - echo \"session in the history!\"\n\n  - window_name: mixed\n    suppress_history: false\n    panes:\n      - shell_command:\n          - echo \"command in the history!\"\n        suppress_history: false\n      - shell_command:\n          - echo \"command not in the history!\"\n        suppress_history: true\n      - shell_command:\n          - echo \"window in the history!\"",
+      "sha256": "b0f827925310757a67a67e77b6bbcbe7783be2b0534b15700fea49c8258e2b9b",
+      "json": "{\n  \"session_name\": \"suppress\",\n  \"suppress_history\": false,\n  \"windows\": [\n    {\n      \"window_name\": \"appended\",\n      \"focus\": true,\n      \"suppress_history\": false,\n      \"panes\": [\n        \"echo \\\"window in the history!\\\"\"\n      ]\n    },\n    {\n      \"window_name\": \"suppressed\",\n      \"suppress_history\": true,\n      \"panes\": [\n        \"echo \\\"window not in the history!\\\"\"\n      ]\n    },\n    {\n      \"window_name\": \"default\",\n      \"panes\": [\n        \"echo \\\"session in the history!\\\"\"\n      ]\n    },\n    {\n      \"window_name\": \"mixed\",\n      \"suppress_history\": false,\n      \"panes\": [\n        {\n          \"shell_command\": [\n            \"echo \\\"command in the history!\\\"\"\n          ],\n          \"suppress_history\": false\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"command not in the history!\\\"\"\n          ],\n          \"suppress_history\": true\n        },\n        {\n          \"shell_command\": [\n            \"echo \\\"window in the history!\\\"\"\n          ]\n        }\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "commands_stay_out_of_history_unless_the_file_says_otherwise",
+          "line": 1308,
+          "via": "library",
+          "checks": "Builds the example and checks which commands reach the shell history."
+        },
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    },
+    {
+      "topic": "window-index",
+      "also": [],
+      "tmuxp": "window-index",
+      "source": {
+        "path": "crates/tmux-workspace/tests/fixtures/tmuxp/window-index.yaml"
+      },
+      "yaml": "session_name: Window index example\nwindows:\n  - window_name: zero\n    panes:\n      - echo \"this window's index will be zero\"\n  - window_name: five\n    panes:\n      - echo \"this window's index will be five\"\n    window_index: 5\n  - window_name: one\n    panes:\n      - echo \"this window's index will be one\"",
+      "sha256": "69b91312381a4ba3c0ab61ca1c3416e8a6038ba07d538c361e7cf1af8bd43c3a",
+      "json": "{\n  \"session_name\": \"Window index example\",\n  \"windows\": [\n    {\n      \"window_name\": \"zero\",\n      \"panes\": [\n        \"echo \\\"this window's index will be zero\\\"\"\n      ]\n    },\n    {\n      \"window_name\": \"five\",\n      \"panes\": [\n        \"echo \\\"this window's index will be five\\\"\"\n      ],\n      \"window_index\": 5\n    },\n    {\n      \"window_name\": \"one\",\n      \"panes\": [\n        \"echo \\\"this window's index will be one\\\"\"\n      ]\n    }\n  ]\n}",
+      "tests": [
+        {
+          "path": "crates/tmux-workspace/tests/integration/build.rs",
+          "name": "every_tmuxp_example_parses",
+          "line": 1392,
+          "via": "library",
+          "checks": "Parses every fixture in the directory."
+        }
+      ]
+    }
+  ]
+}

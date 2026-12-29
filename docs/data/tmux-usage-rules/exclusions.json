@@ -1,0 +1,56 @@
+[
+  {
+    "port": "rs",
+    "owner": "Pane",
+    "names": [
+      "send_key_names"
+    ],
+    "commands": [
+      "if-shell"
+    ],
+    "why": "send_key_names checks a key in the daemon locale with if-shell only for a Unicode key name on tmux 3.3a, the one supported release before 3.4; a default call sends only send-keys.",
+    "evidence": [
+      {
+        "at": "crates/libtmux/src/tokio/pane.rs",
+        "has": [
+          "let locale_version = if unicode.peek().is_some() {"
+        ],
+        "within": "send_key_names"
+      },
+      {
+        "at": "crates/libtmux/src/blocking/pane.rs",
+        "has": [
+          "let locale_version = if unicode.peek().is_some() {"
+        ],
+        "within": "send_key_names"
+      },
+      {
+        "at": "crates/libtmux/src/tokio/internal/core.rs",
+        "has": [
+          "Ok(version.needs_key_locale_probe().then_some(version))"
+        ],
+        "within": "key_locale_version"
+      },
+      {
+        "at": "crates/libtmux/src/blocking/internal/core.rs",
+        "has": [
+          "Ok(version.needs_key_locale_probe().then_some(version))"
+        ],
+        "within": "key_locale_version"
+      },
+      {
+        "at": "crates/libtmux-core/src/version.rs",
+        "has": [
+          "const UNICODE_FALLBACK: ReleaseVersion = ReleaseVersion::new(3, 4, ReleaseSuffix::FINAL);"
+        ],
+        "within": "needs_key_locale_probe"
+      },
+      {
+        "at": "crates/libtmux-core/src/version.rs",
+        "has": [
+          "pub const MIN_SUPPORTED: ReleaseVersion = ReleaseVersion::new(3, 3, ReleaseSuffix::PATCH_A);"
+        ]
+      }
+    ]
+  }
+]

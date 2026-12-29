@@ -1,0 +1,114 @@
+{
+  "repo": "libtmux/libtmux-rs",
+  "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db",
+  "tools": {
+    "capture_pane": {
+      "call": "libtmux.tokio.Pane.capture_with",
+      "source": "crates/tmux-mcp/src/tools/inspect.rs:277"
+    },
+    "clear_pane_scrollback": {
+      "call": "libtmux.tokio.Pane.clear_history",
+      "source": "crates/tmux-mcp/src/tools/control.rs:608"
+    },
+    "create_session": {
+      "call": "libtmux.tokio.Server.new_session_handle",
+      "source": "crates/tmux-mcp/src/tools/control.rs:289"
+    },
+    "create_window": {
+      "call": "libtmux.tokio.Session.new_window",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:959"
+    },
+    "get_server_info": {
+      "call": "libtmux.tokio.Server.hierarchy",
+      "source": "crates/tmux-mcp/src/tools/inspect.rs:196"
+    },
+    "get_tmux_variables": {
+      "call": "libtmux.tokio.Server.format",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:698"
+    },
+    "kill_pane": {
+      "call": "libtmux.tokio.Pane.kill",
+      "source": "crates/tmux-mcp/src/tools/control.rs:250"
+    },
+    "kill_session": {
+      "call": "libtmux.tokio.Session.kill",
+      "source": "crates/tmux-mcp/src/tools/control.rs:320"
+    },
+    "kill_window": {
+      "call": "libtmux.tokio.Window.kill",
+      "source": "crates/tmux-mcp/src/tools/control.rs:228"
+    },
+    "list_panes": {
+      "call": "libtmux.tokio.Server.unique_panes",
+      "source": "crates/tmux-mcp/src/tools/inspect.rs:180"
+    },
+    "list_sessions": {
+      "call": "libtmux.tokio.Server.sessions",
+      "source": "crates/tmux-mcp/src/tools/inspect.rs:143"
+    },
+    "list_windows": {
+      "call": "libtmux.tokio.Server.window_links",
+      "source": "crates/tmux-mcp/src/tools/inspect.rs:162"
+    },
+    "move_window": {
+      "call": "libtmux.tokio.WindowLink.move_to",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:812"
+    },
+    "paste_text": {
+      "call": "libtmux.tokio.Pane.paste_buffer",
+      "source": "crates/tmux-mcp/src/tools/control.rs:730"
+    },
+    "rename_session": {
+      "call": "libtmux.tokio.Session.rename",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:730"
+    },
+    "rename_window": {
+      "call": "libtmux.tokio.Window.rename",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:762"
+    },
+    "resize_pane": {
+      "call": "libtmux.tokio.Pane.resize_by",
+      "source": "crates/tmux-mcp/src/tools/control.rs:351"
+    },
+    "resize_window": {
+      "call": "libtmux.tokio.Window.resize",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:785"
+    },
+    "respawn_pane": {
+      "call": "libtmux.tokio.Pane.respawn",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:1039"
+    },
+    "select_layout": {
+      "call": "libtmux.tokio.Window.select_layout",
+      "source": "crates/tmux-mcp/src/tools/control.rs:584"
+    },
+    "select_window": {
+      "call": "libtmux.tokio.WindowLink.select",
+      "source": "crates/tmux-mcp/src/tools/control.rs:501"
+    },
+    "set_pane_title": {
+      "call": "libtmux.tokio.Pane.set_title",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:858"
+    },
+    "set_synchronize_panes": {
+      "call": "libtmux.tokio.Window.set_typed_option",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:1069"
+    },
+    "signal_channel": {
+      "call": "libtmux.tokio.Server.signal_channel",
+      "source": "crates/tmux-mcp/src/tools/control.rs:760"
+    },
+    "split_window": {
+      "call": "libtmux.tokio.Pane.split",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:1014"
+    },
+    "swap_pane": {
+      "call": "libtmux.tokio.Pane.swap_with",
+      "source": "crates/tmux-mcp/src/tools/contract.rs:835"
+    },
+    "wait_for_channel": {
+      "call": "libtmux.tokio.Server.wait_for_channel",
+      "source": "crates/tmux-mcp/src/tools/observe.rs:517"
+    }
+  }
+}

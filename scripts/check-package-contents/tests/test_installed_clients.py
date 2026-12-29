@@ -635,17 +635,6 @@ def test_native_workflows_share_the_recorder_pin_and_keep_the_proof_artifact() -
     assert upload["if"] == "always()"
     assert upload["with"]["path"] == "artifacts/native-clients"
     assert "native-clients" in workflow["jobs"]["required"]["needs"]
-    docs = yaml.safe_load((clients.ROOT / ".github/workflows/docs.yml").read_text())
-    for job, name in [("build", "port-docs"), ("publish", "reusable-deploy")]:
-        assert docs["jobs"][job]["uses"] == (
-            f"libtmux/docs/.github/workflows/{name}.yml@{clients.RECORDER_REVISION}"
-        )
-    [verifier] = [
-        step
-        for step in docs["jobs"]["installed-examples"]["steps"]
-        if step.get("with", {}).get("repository") == "libtmux/docs"
-    ]
-    assert verifier["with"]["ref"] == clients.RECORDER_REVISION
 
 
 def test_install_preserves_external_lockfile_checksums_and_versions() -> None:

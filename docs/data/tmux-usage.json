@@ -1,0 +1,4607 @@
+{
+  "commands": [
+    "attach-session",
+    "bind-key",
+    "break-pane",
+    "capture-pane",
+    "choose-buffer",
+    "choose-client",
+    "choose-tree",
+    "clear-history",
+    "clear-prompt-history",
+    "clock-mode",
+    "command-prompt",
+    "confirm-before",
+    "copy-mode",
+    "customize-mode",
+    "delete-buffer",
+    "detach-client",
+    "display-menu",
+    "display-message",
+    "display-panes",
+    "display-popup",
+    "find-window",
+    "has-session",
+    "if-shell",
+    "join-pane",
+    "kill-pane",
+    "kill-server",
+    "kill-session",
+    "kill-window",
+    "last-pane",
+    "last-window",
+    "link-window",
+    "list-buffers",
+    "list-clients",
+    "list-commands",
+    "list-keys",
+    "list-panes",
+    "list-sessions",
+    "list-windows",
+    "load-buffer",
+    "lock-client",
+    "lock-server",
+    "lock-session",
+    "move-pane",
+    "move-window",
+    "new-pane",
+    "new-session",
+    "new-window",
+    "next-layout",
+    "next-window",
+    "paste-buffer",
+    "pipe-pane",
+    "previous-layout",
+    "previous-window",
+    "refresh-client",
+    "rename-session",
+    "rename-window",
+    "resize-pane",
+    "resize-window",
+    "respawn-pane",
+    "respawn-window",
+    "rotate-window",
+    "run-shell",
+    "save-buffer",
+    "select-layout",
+    "select-pane",
+    "select-window",
+    "send-keys",
+    "send-prefix",
+    "server-access",
+    "set-buffer",
+    "set-environment",
+    "set-hook",
+    "set-option",
+    "set-window-option",
+    "show-buffer",
+    "show-environment",
+    "show-hooks",
+    "show-messages",
+    "show-options",
+    "show-prompt-history",
+    "show-window-options",
+    "source-file",
+    "split-window",
+    "start-server",
+    "suspend-client",
+    "swap-pane",
+    "swap-window",
+    "switch-client",
+    "unbind-key",
+    "unlink-window",
+    "wait-for"
+  ],
+  "port": "rs",
+  "repo": "libtmux/libtmux-rs",
+  "revision": "7927ba91d7566a7613fa2910993ac7a46c9f73db",
+  "schemaVersion": 1,
+  "symbols": {
+    "libtmux.blocking.Client.detach": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/client.rs:385"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Client.lock": [
+      {
+        "command": "lock-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/client.rs:436"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Client.redraw": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/client.rs:455"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Client.refresh": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/client.rs:216",
+          "crates/libtmux/src/blocking/client.rs:185"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Client.suspend": [
+      {
+        "command": "suspend-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/client.rs:409"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Client.switch_to": [
+      {
+        "command": "switch-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/client.rs:473"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.control.ControlSender.pause_after": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/control/operations.rs:194"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.control.ControlSender.run_plan": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/blocking/server/capture.rs:49",
+          "crates/libtmux/src/blocking/server/capture.rs:30",
+          "crates/libtmux/src/blocking/server/capture.rs:14",
+          "crates/libtmux/src/blocking/server/capture.rs:84",
+          "crates/libtmux/src/blocking/plan/run.rs:472",
+          "crates/libtmux/src/blocking/plan/run.rs:899",
+          "crates/libtmux/src/blocking/plan/run.rs:898",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a capture-pane step"
+      },
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/panes.rs:700",
+          "crates/libtmux-core/src/plan.rs:1092",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-pane step"
+      },
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/windows.rs:377",
+          "crates/libtmux-core/src/plan.rs:1093",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-window step"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/control/operations.rs:39",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/blocking/control/operations.rs:38",
+          "crates/libtmux/src/blocking/plan/run.rs:855",
+          "crates/libtmux/src/blocking/plan/run.rs:853",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-session step"
+      },
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/plan/ops/windows.rs:180",
+          "crates/libtmux-core/src/plan.rs:1068",
+          "crates/libtmux-core/src/plan.rs:1053",
+          "crates/libtmux/src/blocking/plan/run.rs:603",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:520",
+          "crates/libtmux/src/blocking/plan/run.rs:521",
+          "crates/libtmux/src/blocking/creation.rs:196",
+          "crates/libtmux/src/blocking/plan/run.rs:863",
+          "crates/libtmux/src/blocking/plan/run.rs:860",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-window step"
+      },
+      {
+        "command": "rename-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/windows.rs:314",
+          "crates/libtmux-core/src/plan.rs:1087",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a rename-window step"
+      },
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/windows.rs:450",
+          "crates/libtmux-core/src/plan.rs:1090",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-layout step"
+      },
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/panes.rs:562",
+          "crates/libtmux-core/src/plan.rs:1085",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-pane step"
+      },
+      {
+        "command": "select-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/windows.rs:250",
+          "crates/libtmux-core/src/plan.rs:1086",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-window step"
+      },
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/panes.rs:476",
+          "crates/libtmux-core/src/plan.rs:1084",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a send-keys step"
+      },
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/options.rs:244",
+          "crates/libtmux-core/src/plan.rs:1089",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-environment step"
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:905",
+          "crates/libtmux-core/src/plan/ops/options.rs:135",
+          "crates/libtmux-core/src/plan.rs:1088",
+          "crates/libtmux/src/blocking/plan/run.rs:885",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-option step"
+      },
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/plan/ops/panes.rs:316",
+          "crates/libtmux-core/src/plan.rs:1069",
+          "crates/libtmux-core/src/plan.rs:1054",
+          "crates/libtmux/src/blocking/plan/run.rs:603",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:520",
+          "crates/libtmux/src/blocking/plan/run.rs:521",
+          "crates/libtmux/src/blocking/creation.rs:196",
+          "crates/libtmux/src/blocking/plan/run.rs:863",
+          "crates/libtmux/src/blocking/plan/run.rs:860",
+          "crates/libtmux/src/blocking/plan/run.rs:337"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a split-window step"
+      }
+    ],
+    "libtmux.blocking.control.ControlSender.subscribe": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/control/operations.rs:161"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.control.ControlSender.unsubscribe": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/control/operations.rs:181"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.control.ControlSender.watch_only": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/blocking/control/operations.rs:206",
+          "crates/libtmux/src/blocking/control/operations.rs:207",
+          "crates/libtmux/src/blocking/control/operations.rs:208",
+          "crates/libtmux/src/blocking/control/operations.rs:235",
+          "crates/libtmux/src/blocking/control/operations.rs:263"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.blocking.Pane.append_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/pane/settings.rs:138"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.break_out": [
+      {
+        "command": "break-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1335"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.capture": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/blocking/server/capture.rs:49",
+          "crates/libtmux/src/blocking/pane/observe.rs:195",
+          "crates/libtmux/src/blocking/pane/observe.rs:192",
+          "crates/libtmux-core/src/pane_values.rs:117",
+          "crates/libtmux/src/blocking/pane/observe.rs:174",
+          "crates/libtmux/src/blocking/pane/observe.rs:129"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:104",
+          "crates/libtmux-core/src/ordinary_read.rs:263",
+          "crates/libtmux/src/blocking/server/capture.rs:96",
+          "crates/libtmux/src/blocking/server/capture.rs:44",
+          "crates/libtmux/src/blocking/pane/observe.rs:195",
+          "crates/libtmux/src/blocking/pane/observe.rs:192",
+          "crates/libtmux-core/src/pane_values.rs:117",
+          "crates/libtmux/src/blocking/pane/observe.rs:174",
+          "crates/libtmux/src/blocking/pane/observe.rs:129"
+        ],
+        "incidental": true,
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.capture_lines": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/blocking/server/capture.rs:49",
+          "crates/libtmux/src/blocking/pane/observe.rs:195",
+          "crates/libtmux/src/blocking/pane/observe.rs:192",
+          "crates/libtmux/src/blocking/pane/observe.rs:174",
+          "crates/libtmux/src/blocking/pane/observe.rs:313",
+          "crates/libtmux-core/src/pane_values.rs:204",
+          "crates/libtmux/src/blocking/pane/observe.rs:193",
+          "crates/libtmux-core/src/pane_values.rs:235",
+          "crates/libtmux-core/src/pane_values.rs:247",
+          "crates/libtmux-core/src/version.rs:1156",
+          "crates/libtmux-core/src/version.rs:439"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "except before tmux 3.7"
+      }
+    ],
+    "libtmux.blocking.Pane.capture_with": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/blocking/server/capture.rs:49",
+          "crates/libtmux/src/blocking/pane/observe.rs:195",
+          "crates/libtmux/src/blocking/pane/observe.rs:192",
+          "crates/libtmux/src/blocking/pane/observe.rs:174"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.clear_history": [
+      {
+        "command": "clear-history",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1138"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.clock_mode": [
+      {
+        "command": "clock-mode",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1453"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.copy_mode": [
+      {
+        "command": "copy-mode",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1413"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.display": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1095"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.exit_mode": [
+      {
+        "command": "copy-mode",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1437"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1061"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.join_into": [
+      {
+        "command": "join-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1401"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.kill": [
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:982"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.paste_buffer": [
+      {
+        "command": "paste-buffer",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1160"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.pipe": [
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1186"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.resize": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:956"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.resize_by": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:791"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.respawn": [
+      {
+        "command": "respawn-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1259",
+          "crates/libtmux/src/blocking/pane.rs:1258",
+          "crates/libtmux/src/blocking/pane.rs:1252",
+          "crates/libtmux/src/blocking/pane.rs:1214"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.respawn_program": [
+      {
+        "command": "respawn-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1259",
+          "crates/libtmux/src/blocking/pane.rs:1258",
+          "crates/libtmux/src/blocking/pane.rs:1252",
+          "crates/libtmux/src/blocking/pane.rs:1244"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.select": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:937"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.send_key_names": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:928",
+          "crates/libtmux/src/blocking/pane.rs:910",
+          "crates/libtmux-core/src/command.rs:146"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.send_keys": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:867"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.send_line": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:888",
+          "crates/libtmux/src/blocking/pane.rs:891",
+          "crates/libtmux/src/blocking/pane.rs:286"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.send_prefix": [
+      {
+        "command": "send-prefix",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1468"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:304",
+          "crates/libtmux/src/blocking/pane/settings.rs:168"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/pane/settings.rs:84"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.set_title": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1117"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/internal/options.rs:251",
+          "crates/libtmux/src/blocking/pane/settings.rs:120"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:173",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:141",
+          "crates/libtmux/src/blocking/creation.rs:145",
+          "crates/libtmux/src/blocking/creation.rs:116",
+          "crates/libtmux/src/blocking/pane.rs:748"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.stop_pipe": [
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1186",
+          "crates/libtmux/src/blocking/pane.rs:1179",
+          "crates/libtmux/src/blocking/pane.rs:1198"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.swap_with": [
+      {
+        "command": "swap-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:1273"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.toggle_zoom": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/pane.rs:840"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:324",
+          "crates/libtmux/src/blocking/pane/settings.rs:181"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:264",
+          "crates/libtmux/src/blocking/pane/settings.rs:151"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Pane.wait_for_exit": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:104",
+          "crates/libtmux-core/src/ordinary_read.rs:263",
+          "crates/libtmux-core/src/ordinary_read.rs:257",
+          "crates/libtmux/src/blocking/pane/observe.rs:440",
+          "crates/libtmux/src/blocking/pane/observe.rs:441"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.access_rules": [
+      {
+        "command": "server-access",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:506"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.append_array_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/server/settings.rs:434"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.bind_key": [
+      {
+        "command": "bind-key",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:267"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.buffer": [
+      {
+        "command": "show-buffer",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:199"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.buffer_names": [
+      {
+        "command": "list-buffers",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:218"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.clear_prompt_history": [
+      {
+        "command": "clear-prompt-history",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:463"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.command_prompt": [
+      {
+        "command": "command-prompt",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/interactive.rs:124"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.delete_buffer": [
+      {
+        "command": "delete-buffer",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:249"
+        ],
+        "scope": null,
+        "when": "except before tmux 3.4"
+      }
+    ],
+    "libtmux.blocking.Server.display_menu": [
+      {
+        "command": "display-menu",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/interactive.rs:88"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.display_panes": [
+      {
+        "command": "display-panes",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/interactive.rs:190"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.display_popup": [
+      {
+        "command": "display-popup",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/interactive.rs:55"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.find_or_create_session": [
+      {
+        "command": "if-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507",
+          "crates/libtmux/src/blocking/mod.rs:492"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:123",
+          "crates/libtmux-core/src/ordinary_creation.rs:135",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507",
+          "crates/libtmux/src/blocking/mod.rs:492"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "a session already has the name"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:131",
+          "crates/libtmux-core/src/command.rs:249",
+          "crates/libtmux-core/src/ordinary_creation.rs:136",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507",
+          "crates/libtmux/src/blocking/mod.rs:492"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "no session has the name yet"
+      },
+      {
+        "command": "start-server",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:138",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507",
+          "crates/libtmux/src/blocking/mod.rs:492"
+        ],
+        "incidental": true,
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.find_or_create_session_with": [
+      {
+        "command": "if-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:123",
+          "crates/libtmux-core/src/ordinary_creation.rs:135",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "a session already has the name"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:131",
+          "crates/libtmux-core/src/command.rs:249",
+          "crates/libtmux-core/src/ordinary_creation.rs:136",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "no session has the name yet"
+      },
+      {
+        "command": "start-server",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:138",
+          "crates/libtmux/src/blocking/mod.rs:518",
+          "crates/libtmux/src/blocking/mod.rs:521",
+          "crates/libtmux/src/blocking/mod.rs:507"
+        ],
+        "incidental": true,
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.find_window": [
+      {
+        "command": "find-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/interactive.rs:167",
+          "crates/libtmux/src/blocking/server/interactive.rs:170",
+          "crates/libtmux/src/blocking/server/interactive.rs:25",
+          "crates/libtmux/src/blocking/server/interactive.rs:165"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:371"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.grant_access": [
+      {
+        "command": "server-access",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:525"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.key_bindings": [
+      {
+        "command": "list-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:316"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.kill": [
+      {
+        "command": "kill-server",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/operation.rs:113",
+          "crates/libtmux/src/blocking/internal/operation.rs:92",
+          "crates/libtmux/src/blocking/internal/operation.rs:111",
+          "crates/libtmux/src/blocking/server/operations.rs:95"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.kill_created_pane": [
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/mutations.rs:37"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.kill_created_session": [
+      {
+        "command": "kill-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:44"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.kill_created_window": [
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/mutations.rs:20"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.load_buffer": [
+      {
+        "command": "load-buffer",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:132"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.lock_all": [
+      {
+        "command": "lock-server",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:85"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.lock_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/channels.rs:28",
+          "crates/libtmux/src/blocking/server/channels.rs:41",
+          "crates/libtmux/src/blocking/server/channels.rs:96",
+          "crates/libtmux/src/blocking/server/channels.rs:195",
+          "crates/libtmux/src/blocking/server/channels.rs:196",
+          "crates/libtmux/src/blocking/server/channels.rs:213",
+          "crates/libtmux/src/blocking/server/channels.rs:245"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.new_session": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/blocking/mod.rs:570",
+          "crates/libtmux/src/blocking/mod.rs:547",
+          "crates/libtmux/src/blocking/mod.rs:456"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.new_session_handle": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/blocking/mod.rs:570",
+          "crates/libtmux/src/blocking/mod.rs:547",
+          "crates/libtmux/src/blocking/mod.rs:456",
+          "crates/libtmux/src/blocking/server/operations.rs:729"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.new_session_with": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/blocking/mod.rs:570",
+          "crates/libtmux/src/blocking/mod.rs:547",
+          "crates/libtmux/src/blocking/mod.rs:536"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.new_window": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/new_window.rs:179",
+          "crates/libtmux-core/src/new_window.rs:181",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:45",
+          "crates/libtmux/src/blocking/creation.rs:49",
+          "crates/libtmux/src/blocking/creation.rs:20"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.new_window_with": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/new_window.rs:179",
+          "crates/libtmux-core/src/new_window.rs:181",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:45",
+          "crates/libtmux/src/blocking/creation.rs:49",
+          "crates/libtmux/src/blocking/creation.rs:35"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/listing.rs:310",
+          "crates/libtmux/src/blocking/internal/listing.rs:303",
+          "crates/libtmux/src/blocking/internal/listing.rs:61",
+          "crates/libtmux/src/blocking/server/discovery.rs:93"
+        ],
+        "reviewed": true,
+        "scope": "server"
+      }
+    ],
+    "libtmux.blocking.Server.prompt_history": [
+      {
+        "command": "show-prompt-history",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:430"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.revoke_access": [
+      {
+        "command": "server-access",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:546"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.run_plan": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/blocking/server/capture.rs:49",
+          "crates/libtmux/src/blocking/server/capture.rs:30",
+          "crates/libtmux/src/blocking/server/capture.rs:14",
+          "crates/libtmux/src/blocking/server/capture.rs:84",
+          "crates/libtmux/src/blocking/plan/run.rs:472",
+          "crates/libtmux/src/blocking/plan/run.rs:389",
+          "crates/libtmux/src/blocking/plan/run.rs:383",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a capture-pane step"
+      },
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/panes.rs:700",
+          "crates/libtmux-core/src/plan.rs:1092",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-pane step"
+      },
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/windows.rs:377",
+          "crates/libtmux-core/src/plan.rs:1093",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-window step"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/mod.rs:589",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/blocking/mod.rs:570",
+          "crates/libtmux/src/blocking/mod.rs:567",
+          "crates/libtmux/src/blocking/mod.rs:547",
+          "crates/libtmux/src/blocking/mod.rs:456",
+          "crates/libtmux/src/blocking/plan/run.rs:369",
+          "crates/libtmux/src/blocking/plan/run.rs:367",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-session step"
+      },
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/plan/ops/windows.rs:180",
+          "crates/libtmux-core/src/plan.rs:1068",
+          "crates/libtmux-core/src/plan.rs:1053",
+          "crates/libtmux/src/blocking/plan/run.rs:603",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:520",
+          "crates/libtmux/src/blocking/plan/run.rs:521",
+          "crates/libtmux/src/blocking/creation.rs:196",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-window step"
+      },
+      {
+        "command": "rename-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/windows.rs:314",
+          "crates/libtmux-core/src/plan.rs:1087",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a rename-window step"
+      },
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/timing.rs:78",
+          "crates/libtmux-core/src/plan.rs:1094",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a Pause step"
+      },
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/windows.rs:450",
+          "crates/libtmux-core/src/plan.rs:1090",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-layout step"
+      },
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/panes.rs:562",
+          "crates/libtmux-core/src/plan.rs:1085",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-pane step"
+      },
+      {
+        "command": "select-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/windows.rs:250",
+          "crates/libtmux-core/src/plan.rs:1086",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-window step"
+      },
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/panes.rs:476",
+          "crates/libtmux-core/src/plan.rs:1084",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a send-keys step"
+      },
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/options.rs:244",
+          "crates/libtmux-core/src/plan.rs:1089",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-environment step"
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/plan/run.rs:532",
+          "crates/libtmux-core/src/plan/ops/options.rs:135",
+          "crates/libtmux-core/src/plan.rs:1088",
+          "crates/libtmux/src/blocking/plan/run.rs:604",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-option step"
+      },
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/plan/ops/panes.rs:316",
+          "crates/libtmux-core/src/plan.rs:1069",
+          "crates/libtmux-core/src/plan.rs:1054",
+          "crates/libtmux/src/blocking/plan/run.rs:603",
+          "crates/libtmux/src/blocking/plan/run.rs:504",
+          "crates/libtmux/src/blocking/plan/run.rs:520",
+          "crates/libtmux/src/blocking/plan/run.rs:521",
+          "crates/libtmux/src/blocking/creation.rs:196",
+          "crates/libtmux/src/blocking/plan/run.rs:394",
+          "crates/libtmux/src/blocking/plan/run.rs:319"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a split-window step"
+      }
+    ],
+    "libtmux.blocking.Server.run_shell": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:842"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.save_buffer": [
+      {
+        "command": "save-buffer",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:171"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_array_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/server/settings.rs:411"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_buffer": [
+      {
+        "command": "set-buffer",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:114"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/environment.rs:47",
+          "crates/libtmux/src/blocking/server/settings.rs:289"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_global_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/server/settings.rs:151"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_global_window_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/server/settings.rs:464"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:304",
+          "crates/libtmux/src/blocking/server/settings.rs:506"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_hooks": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:616",
+          "crates/libtmux/src/blocking/server/settings.rs:571"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/server/settings.rs:106"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_typed_global_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/internal/options.rs:251",
+          "crates/libtmux/src/blocking/server/settings.rs:229"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_typed_global_window_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/internal/options.rs:251",
+          "crates/libtmux/src/blocking/server/settings.rs:494"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/internal/options.rs:251",
+          "crates/libtmux/src/blocking/server/settings.rs:130"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.signal_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/channels.rs:116",
+          "crates/libtmux/src/blocking/server/channels.rs:119",
+          "crates/libtmux/src/blocking/server/channels.rs:41"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.source_file": [
+      {
+        "command": "source-file",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:563"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.spawn_shell": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:877"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.split_pane": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:173",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:141",
+          "crates/libtmux/src/blocking/creation.rs:145",
+          "crates/libtmux/src/blocking/creation.rs:116"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.split_pane_with": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:173",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:141",
+          "crates/libtmux/src/blocking/creation.rs:145",
+          "crates/libtmux/src/blocking/creation.rs:131"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.split_window": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:184",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:93",
+          "crates/libtmux/src/blocking/creation.rs:97",
+          "crates/libtmux/src/blocking/creation.rs:68"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.split_window_with": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:184",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:93",
+          "crates/libtmux/src/blocking/creation.rs:97",
+          "crates/libtmux/src/blocking/creation.rs:83"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.start": [
+      {
+        "command": "start-server",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:893"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.try_with_channel_lock": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/channels.rs:28",
+          "crates/libtmux/src/blocking/server/channels.rs:41",
+          "crates/libtmux/src/blocking/server/channels.rs:96",
+          "crates/libtmux/src/blocking/server/channels.rs:195",
+          "crates/libtmux/src/blocking/server/channels.rs:196",
+          "crates/libtmux/src/blocking/server/channels.rs:213",
+          "crates/libtmux/src/blocking/server/channels.rs:289"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.typed_key_bindings": [
+      {
+        "command": "list-keys",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/keys.rs:163"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unbind_key": [
+      {
+        "command": "unbind-key",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/operations.rs:285"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unlink_window": [
+      {
+        "command": "unlink-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/mutations.rs:79",
+          "crates/libtmux/src/blocking/mutations.rs:81",
+          "crates/libtmux-core/src/window_link.rs:87"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unlock_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/channels.rs:254",
+          "crates/libtmux/src/blocking/server/channels.rs:257",
+          "crates/libtmux/src/blocking/server/channels.rs:41"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unset_array_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:264",
+          "crates/libtmux/src/blocking/server/settings.rs:449"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unset_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/environment.rs:74",
+          "crates/libtmux/src/blocking/server/settings.rs:346"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:324",
+          "crates/libtmux/src/blocking/server/settings.rs:515"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:264",
+          "crates/libtmux/src/blocking/server/settings.rs:139"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.wait_for_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/channels.rs:28",
+          "crates/libtmux/src/blocking/server/channels.rs:41",
+          "crates/libtmux/src/blocking/server/channels.rs:96",
+          "crates/libtmux/src/blocking/server/channels.rs:157",
+          "crates/libtmux/src/blocking/server/channels.rs:164"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Server.with_channel_lock": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/blocking/server/channels.rs:28",
+          "crates/libtmux/src/blocking/server/channels.rs:41",
+          "crates/libtmux/src/blocking/server/channels.rs:96",
+          "crates/libtmux/src/blocking/server/channels.rs:195",
+          "crates/libtmux/src/blocking/server/channels.rs:196",
+          "crates/libtmux/src/blocking/server/channels.rs:213",
+          "crates/libtmux/src/blocking/server/channels.rs:289",
+          "crates/libtmux/src/blocking/server/channels.rs:273"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.append_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/session/settings.rs:165"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.detach_clients": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:872"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.display": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:786"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:752"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.kill": [
+      {
+        "command": "kill-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:678"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.last_window": [
+      {
+        "command": "last-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:516"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.lock": [
+      {
+        "command": "lock-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:829"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.new_window": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/new_window.rs:179",
+          "crates/libtmux-core/src/new_window.rs:181",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:45",
+          "crates/libtmux/src/blocking/creation.rs:49",
+          "crates/libtmux/src/blocking/creation.rs:20",
+          "crates/libtmux/src/blocking/session.rs:638"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.next_window": [
+      {
+        "command": "next-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:493"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/listing.rs:310",
+          "crates/libtmux/src/blocking/internal/listing.rs:303",
+          "crates/libtmux/src/blocking/internal/listing.rs:63",
+          "crates/libtmux/src/blocking/session.rs:568"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.blocking.Session.previous_window": [
+      {
+        "command": "previous-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:504"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.rename": [
+      {
+        "command": "rename-session",
+        "evidence": [
+          "crates/libtmux/src/blocking/session.rs:654"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.search_windows": [
+      {
+        "command": "list-windows",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/listing.rs:228",
+          "crates/libtmux/src/blocking/internal/listing.rs:221",
+          "crates/libtmux/src/blocking/internal/listing.rs:62",
+          "crates/libtmux/src/blocking/session.rs:414",
+          "crates/libtmux/src/blocking/session.rs:457"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.blocking.Session.set_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/environment.rs:47",
+          "crates/libtmux/src/blocking/session/settings.rs:350"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:304",
+          "crates/libtmux/src/blocking/session/settings.rs:201"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.set_hooks": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:616",
+          "crates/libtmux/src/blocking/session/settings.rs:268"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/session/settings.rs:89"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/internal/options.rs:251",
+          "crates/libtmux/src/blocking/session/settings.rs:147"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.unset_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/environment.rs:74",
+          "crates/libtmux/src/blocking/session/settings.rs:509"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:324",
+          "crates/libtmux/src/blocking/session/settings.rs:214"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:264",
+          "crates/libtmux/src/blocking/session/settings.rs:184"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Session.windows": [
+      {
+        "command": "list-windows",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/listing.rs:228",
+          "crates/libtmux/src/blocking/internal/listing.rs:221",
+          "crates/libtmux/src/blocking/internal/listing.rs:62",
+          "crates/libtmux/src/blocking/session.rs:414"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.blocking.Window.append_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/window/settings.rs:141"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.display": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:953"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.focus_direction": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/navigation.rs:127"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:919"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.kill": [
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:843"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.last_pane": [
+      {
+        "command": "last-pane",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/navigation.rs:181"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.link_to": [
+      {
+        "command": "link-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:1169",
+          "crates/libtmux/src/blocking/window.rs:1173",
+          "crates/libtmux/src/blocking/window.rs:1126"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.link_to_detached": [
+      {
+        "command": "link-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:1169",
+          "crates/libtmux/src/blocking/window.rs:1173",
+          "crates/libtmux/src/blocking/window.rs:1153"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.next_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:772",
+          "crates/libtmux/src/blocking/window.rs:758"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/listing.rs:310",
+          "crates/libtmux/src/blocking/internal/listing.rs:303",
+          "crates/libtmux/src/blocking/internal/listing.rs:62",
+          "crates/libtmux/src/blocking/window/navigation.rs:25"
+        ],
+        "reviewed": true,
+        "scope": "window"
+      }
+    ],
+    "libtmux.blocking.Window.previous_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:772",
+          "crates/libtmux/src/blocking/window.rs:767"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.rename": [
+      {
+        "command": "rename-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:550"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.resize": [
+      {
+        "command": "resize-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:1208"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.resize_by": [
+      {
+        "command": "resize-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:1070"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.respawn": [
+      {
+        "command": "respawn-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:742",
+          "crates/libtmux/src/blocking/window.rs:741",
+          "crates/libtmux/src/blocking/window.rs:735",
+          "crates/libtmux/src/blocking/window.rs:697"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.respawn_program": [
+      {
+        "command": "respawn-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:742",
+          "crates/libtmux/src/blocking/window.rs:741",
+          "crates/libtmux/src/blocking/window.rs:735",
+          "crates/libtmux/src/blocking/window.rs:727"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.rotate": [
+      {
+        "command": "rotate-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:824"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.search_panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/listing.rs:310",
+          "crates/libtmux/src/blocking/internal/listing.rs:303",
+          "crates/libtmux/src/blocking/internal/listing.rs:62",
+          "crates/libtmux/src/blocking/window/navigation.rs:25",
+          "crates/libtmux/src/blocking/window/navigation.rs:68"
+        ],
+        "reviewed": true,
+        "scope": "window"
+      }
+    ],
+    "libtmux.blocking.Window.select_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/blocking/window.rs:615"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:304",
+          "crates/libtmux/src/blocking/window/settings.rs:177"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.set_hooks": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:616",
+          "crates/libtmux/src/blocking/window/settings.rs:248"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/window/settings.rs:87"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:218",
+          "crates/libtmux/src/blocking/internal/options.rs:251",
+          "crates/libtmux/src/blocking/window/settings.rs:123"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/creation.rs:223",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:184",
+          "crates/libtmux/src/blocking/creation.rs:169",
+          "crates/libtmux/src/blocking/creation.rs:171",
+          "crates/libtmux/src/blocking/creation.rs:93",
+          "crates/libtmux/src/blocking/creation.rs:97",
+          "crates/libtmux/src/blocking/creation.rs:68",
+          "crates/libtmux/src/blocking/window.rs:532"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:324",
+          "crates/libtmux/src/blocking/window/settings.rs:190"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.Window.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/blocking/internal/options.rs:264",
+          "crates/libtmux/src/blocking/window/settings.rs:160"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.WindowLink.move_to": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/link.rs:127",
+          "crates/libtmux/src/blocking/window/link.rs:118",
+          "crates/libtmux/src/blocking/window/link.rs:122",
+          "crates/libtmux/src/blocking/window/link.rs:69"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.WindowLink.move_to_detached": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/link.rs:127",
+          "crates/libtmux/src/blocking/window/link.rs:118",
+          "crates/libtmux/src/blocking/window/link.rs:122",
+          "crates/libtmux/src/blocking/window/link.rs:98"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.WindowLink.select": [
+      {
+        "command": "select-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/link.rs:38"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.WindowLink.swap_with": [
+      {
+        "command": "swap-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/link.rs:156"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.blocking.WindowLink.unlink": [
+      {
+        "command": "unlink-window",
+        "evidence": [
+          "crates/libtmux/src/blocking/window/link.rs:175",
+          "crates/libtmux/src/blocking/window/link.rs:177",
+          "crates/libtmux-core/src/window_link.rs:87"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Client.detach": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/client.rs:399"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Client.lock": [
+      {
+        "command": "lock-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/client.rs:452"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Client.redraw": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/client.rs:472"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Client.refresh": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/client.rs:221",
+          "crates/libtmux/src/tokio/client.rs:188"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Client.suspend": [
+      {
+        "command": "suspend-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/client.rs:424"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Client.switch_to": [
+      {
+        "command": "switch-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/client.rs:491"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.mute_pane": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:954",
+          "crates/libtmux/src/tokio/control.rs:643"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.pause_after": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:832"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.resume_pane": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:705",
+          "crates/libtmux/src/tokio/control.rs:694"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.run_plan": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/tokio/server/capture.rs:49",
+          "crates/libtmux/src/tokio/server/capture.rs:29",
+          "crates/libtmux/src/tokio/server/capture.rs:12",
+          "crates/libtmux/src/tokio/server/capture.rs:85",
+          "crates/libtmux/src/tokio/plan/run.rs:488",
+          "crates/libtmux/src/tokio/plan/run.rs:918",
+          "crates/libtmux/src/tokio/plan/run.rs:917",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a capture-pane step"
+      },
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/panes.rs:700",
+          "crates/libtmux-core/src/plan.rs:1092",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-pane step"
+      },
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/windows.rs:377",
+          "crates/libtmux-core/src/plan.rs:1093",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-window step"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:387",
+          "crates/libtmux-core/src/command.rs:249",
+          "crates/libtmux/src/tokio/control.rs:375",
+          "crates/libtmux/src/tokio/control.rs:376",
+          "crates/libtmux/src/tokio/plan/run.rs:872",
+          "crates/libtmux/src/tokio/plan/run.rs:870",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-session step"
+      },
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/plan/ops/windows.rs:180",
+          "crates/libtmux-core/src/plan.rs:1068",
+          "crates/libtmux-core/src/plan.rs:1053",
+          "crates/libtmux/src/tokio/plan/run.rs:616",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:537",
+          "crates/libtmux/src/tokio/plan/run.rs:539",
+          "crates/libtmux/src/tokio/plan/run.rs:881",
+          "crates/libtmux/src/tokio/plan/run.rs:878",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-window step"
+      },
+      {
+        "command": "rename-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/windows.rs:314",
+          "crates/libtmux-core/src/plan.rs:1087",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a rename-window step"
+      },
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/windows.rs:450",
+          "crates/libtmux-core/src/plan.rs:1090",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-layout step"
+      },
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/panes.rs:562",
+          "crates/libtmux-core/src/plan.rs:1085",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-pane step"
+      },
+      {
+        "command": "select-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/windows.rs:250",
+          "crates/libtmux-core/src/plan.rs:1086",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-window step"
+      },
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/panes.rs:476",
+          "crates/libtmux-core/src/plan.rs:1084",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a send-keys step"
+      },
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/options.rs:244",
+          "crates/libtmux-core/src/plan.rs:1089",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-environment step"
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:925",
+          "crates/libtmux-core/src/plan/ops/options.rs:135",
+          "crates/libtmux-core/src/plan.rs:1088",
+          "crates/libtmux/src/tokio/plan/run.rs:904",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-option step"
+      },
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/plan/ops/panes.rs:316",
+          "crates/libtmux-core/src/plan.rs:1069",
+          "crates/libtmux-core/src/plan.rs:1054",
+          "crates/libtmux/src/tokio/plan/run.rs:616",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:537",
+          "crates/libtmux/src/tokio/plan/run.rs:539",
+          "crates/libtmux/src/tokio/plan/run.rs:881",
+          "crates/libtmux/src/tokio/plan/run.rs:878",
+          "crates/libtmux/src/tokio/plan/run.rs:344"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a split-window step"
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.subscribe": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:790"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.unmute_pane": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:705",
+          "crates/libtmux/src/tokio/control.rs:677"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.unsubscribe": [
+      {
+        "command": "refresh-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:813"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.control.ControlSender.watch_only": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/tokio/control.rs:871",
+          "crates/libtmux/src/tokio/control.rs:872",
+          "crates/libtmux/src/tokio/control.rs:873",
+          "crates/libtmux/src/tokio/control.rs:866"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.tokio.Pane.append_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/pane/settings.rs:146"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.break_out": [
+      {
+        "command": "break-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1406"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.capture": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/tokio/server/capture.rs:49",
+          "crates/libtmux/src/tokio/pane/observe.rs:209",
+          "crates/libtmux/src/tokio/pane/observe.rs:205",
+          "crates/libtmux-core/src/pane_values.rs:117",
+          "crates/libtmux/src/tokio/pane/observe.rs:187",
+          "crates/libtmux/src/tokio/pane/observe.rs:138"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:105",
+          "crates/libtmux-core/src/ordinary_read.rs:263",
+          "crates/libtmux/src/tokio/server/capture.rs:96",
+          "crates/libtmux/src/tokio/server/capture.rs:44",
+          "crates/libtmux/src/tokio/pane/observe.rs:209",
+          "crates/libtmux/src/tokio/pane/observe.rs:205",
+          "crates/libtmux-core/src/pane_values.rs:117",
+          "crates/libtmux/src/tokio/pane/observe.rs:187",
+          "crates/libtmux/src/tokio/pane/observe.rs:138"
+        ],
+        "incidental": true,
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.capture_lines": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/tokio/server/capture.rs:49",
+          "crates/libtmux/src/tokio/pane/observe.rs:209",
+          "crates/libtmux/src/tokio/pane/observe.rs:205",
+          "crates/libtmux/src/tokio/pane/observe.rs:187",
+          "crates/libtmux/src/tokio/pane/observe.rs:339",
+          "crates/libtmux-core/src/pane_values.rs:204",
+          "crates/libtmux/src/tokio/pane/observe.rs:206",
+          "crates/libtmux-core/src/pane_values.rs:235",
+          "crates/libtmux-core/src/pane_values.rs:247",
+          "crates/libtmux-core/src/version.rs:1156",
+          "crates/libtmux-core/src/version.rs:439"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "except before tmux 3.7"
+      }
+    ],
+    "libtmux.tokio.Pane.capture_with": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/tokio/server/capture.rs:49",
+          "crates/libtmux/src/tokio/pane/observe.rs:209",
+          "crates/libtmux/src/tokio/pane/observe.rs:205",
+          "crates/libtmux/src/tokio/pane/observe.rs:187"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.clear_history": [
+      {
+        "command": "clear-history",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1199"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.clock_mode": [
+      {
+        "command": "clock-mode",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1533"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.copy_mode": [
+      {
+        "command": "copy-mode",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1491"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.display": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1153"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.exit_mode": [
+      {
+        "command": "copy-mode",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1516"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1117"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.join_into": [
+      {
+        "command": "join-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1478"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.kill": [
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1026"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.paste_buffer": [
+      {
+        "command": "paste-buffer",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1222"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.pipe": [
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1248"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.resize": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:998"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.resize_by": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:816"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.respawn": [
+      {
+        "command": "respawn-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1323",
+          "crates/libtmux/src/tokio/pane.rs:1322",
+          "crates/libtmux/src/tokio/pane.rs:1316",
+          "crates/libtmux/src/tokio/pane.rs:1276"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.respawn_program": [
+      {
+        "command": "respawn-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1323",
+          "crates/libtmux/src/tokio/pane.rs:1322",
+          "crates/libtmux/src/tokio/pane.rs:1316",
+          "crates/libtmux/src/tokio/pane.rs:1307"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.select": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:977"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.send_key_names": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:968",
+          "crates/libtmux/src/tokio/pane.rs:950",
+          "crates/libtmux-core/src/command.rs:146"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.send_keys": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:900"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.send_line": [
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:927",
+          "crates/libtmux/src/tokio/pane.rs:930",
+          "crates/libtmux/src/tokio/pane.rs:286"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.send_prefix": [
+      {
+        "command": "send-prefix",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1549"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:315",
+          "crates/libtmux/src/tokio/pane/settings.rs:176"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/pane/settings.rs:86"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.set_title": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1176"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/internal/options.rs:256",
+          "crates/libtmux/src/tokio/pane/settings.rs:127"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:173",
+          "crates/libtmux/src/tokio/server/creation.rs:100",
+          "crates/libtmux/src/tokio/pane.rs:769"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.stop_pipe": [
+      {
+        "command": "pipe-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1248",
+          "crates/libtmux/src/tokio/pane.rs:1241",
+          "crates/libtmux/src/tokio/pane.rs:1260"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.swap_with": [
+      {
+        "command": "swap-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:1338"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.toggle_zoom": [
+      {
+        "command": "resize-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/pane.rs:871"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:336",
+          "crates/libtmux/src/tokio/pane/settings.rs:189"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:274",
+          "crates/libtmux/src/tokio/pane/settings.rs:159"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Pane.wait_for_exit": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:105",
+          "crates/libtmux-core/src/ordinary_read.rs:263",
+          "crates/libtmux-core/src/ordinary_read.rs:257",
+          "crates/libtmux/src/tokio/pane/observe.rs:481",
+          "crates/libtmux/src/tokio/pane/observe.rs:482"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.access_rules": [
+      {
+        "command": "server-access",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:538"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.append_array_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/server/settings.rs:460"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.bind_key": [
+      {
+        "command": "bind-key",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:283"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.buffer": [
+      {
+        "command": "show-buffer",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:211"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.buffer_names": [
+      {
+        "command": "list-buffers",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:232"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.check_alive": [
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:1189"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.clear_prompt_history": [
+      {
+        "command": "clear-prompt-history",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:490"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.command_prompt": [
+      {
+        "command": "command-prompt",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/interactive.rs:122"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.delete_buffer": [
+      {
+        "command": "delete-buffer",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:264"
+        ],
+        "scope": null,
+        "when": "except before tmux 3.4"
+      }
+    ],
+    "libtmux.tokio.Server.display_menu": [
+      {
+        "command": "display-menu",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/interactive.rs:86"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.display_panes": [
+      {
+        "command": "display-panes",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/interactive.rs:189"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.display_popup": [
+      {
+        "command": "display-popup",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/interactive.rs:53"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.find_or_create_session": [
+      {
+        "command": "if-shell",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/tokio/server.rs:892",
+          "crates/libtmux/src/tokio/server.rs:893"
+        ],
+        "reviewed": true,
+        "scope": null
+      },
+      {
+        "command": "list-sessions",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:123",
+          "crates/libtmux-core/src/ordinary_creation.rs:135",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/tokio/server.rs:892",
+          "crates/libtmux/src/tokio/server.rs:893"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "a session already has the name"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:131",
+          "crates/libtmux-core/src/command.rs:249",
+          "crates/libtmux-core/src/ordinary_creation.rs:136",
+          "crates/libtmux-core/src/ordinary_creation.rs:132",
+          "crates/libtmux-core/src/ordinary_creation.rs:139",
+          "crates/libtmux/src/tokio/server.rs:892",
+          "crates/libtmux/src/tokio/server.rs:893"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "no session has the name yet"
+      },
+      {
+        "command": "start-server",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:138",
+          "crates/libtmux/src/tokio/server.rs:892",
+          "crates/libtmux/src/tokio/server.rs:893"
+        ],
+        "incidental": true,
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.find_window": [
+      {
+        "command": "find-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/interactive.rs:165",
+          "crates/libtmux/src/tokio/server/interactive.rs:168",
+          "crates/libtmux/src/tokio/server/interactive.rs:23",
+          "crates/libtmux/src/tokio/server/interactive.rs:163"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:390"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.grant_access": [
+      {
+        "command": "server-access",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:557"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.key_bindings": [
+      {
+        "command": "list-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:334"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.kill": [
+      {
+        "command": "kill-server",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/core.rs:587",
+          "crates/libtmux/src/tokio/internal/core.rs:570",
+          "crates/libtmux/src/tokio/server/operations.rs:93"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.kill_created_pane": [
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:189"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.kill_created_session": [
+      {
+        "command": "kill-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:41"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.kill_created_window": [
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:161"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.load_buffer": [
+      {
+        "command": "load-buffer",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:138"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.lock_all": [
+      {
+        "command": "lock-server",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:83"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.lock_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/wait_for.rs:405",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:496",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:399",
+          "crates/libtmux/src/tokio/server/channels.rs:26",
+          "crates/libtmux/src/tokio/server/channels.rs:174"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.new_session": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/tokio/server.rs:906",
+          "crates/libtmux/src/tokio/server.rs:849"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.new_session_handle": [
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/tokio/server.rs:906",
+          "crates/libtmux/src/tokio/server.rs:849",
+          "crates/libtmux/src/tokio/server/operations.rs:815"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.new_window": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/new_window.rs:179",
+          "crates/libtmux-core/src/new_window.rs:181",
+          "crates/libtmux/src/tokio/server/creation.rs:34",
+          "crates/libtmux/src/tokio/server/creation.rs:32"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/listing.rs:312",
+          "crates/libtmux/src/tokio/internal/listing.rs:305",
+          "crates/libtmux/src/tokio/internal/listing.rs:59",
+          "crates/libtmux/src/tokio/server/discovery.rs:92"
+        ],
+        "reviewed": true,
+        "scope": "server"
+      }
+    ],
+    "libtmux.tokio.Server.prompt_history": [
+      {
+        "command": "show-prompt-history",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:456"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.revoke_access": [
+      {
+        "command": "server-access",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:579"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.run_plan": [
+      {
+        "command": "capture-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/capture.rs:56",
+          "crates/libtmux-core/src/ordinary_read.rs:547",
+          "crates/libtmux/src/tokio/server/capture.rs:49",
+          "crates/libtmux/src/tokio/server/capture.rs:29",
+          "crates/libtmux/src/tokio/server/capture.rs:12",
+          "crates/libtmux/src/tokio/server/capture.rs:85",
+          "crates/libtmux/src/tokio/plan/run.rs:488",
+          "crates/libtmux/src/tokio/plan/run.rs:403",
+          "crates/libtmux/src/tokio/plan/run.rs:397",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a capture-pane step"
+      },
+      {
+        "command": "kill-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/panes.rs:700",
+          "crates/libtmux-core/src/plan.rs:1092",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-pane step"
+      },
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/windows.rs:377",
+          "crates/libtmux-core/src/plan.rs:1093",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a kill-window step"
+      },
+      {
+        "command": "new-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/server.rs:926",
+          "crates/libtmux-core/src/ordinary_creation.rs:162",
+          "crates/libtmux/src/tokio/server.rs:906",
+          "crates/libtmux/src/tokio/server.rs:849",
+          "crates/libtmux/src/tokio/plan/run.rs:381",
+          "crates/libtmux/src/tokio/plan/run.rs:379",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-session step"
+      },
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/plan/ops/windows.rs:180",
+          "crates/libtmux-core/src/plan.rs:1068",
+          "crates/libtmux-core/src/plan.rs:1053",
+          "crates/libtmux/src/tokio/plan/run.rs:616",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:537",
+          "crates/libtmux/src/tokio/plan/run.rs:539",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a new-window step"
+      },
+      {
+        "command": "rename-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/windows.rs:314",
+          "crates/libtmux-core/src/plan.rs:1087",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a rename-window step"
+      },
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/timing.rs:78",
+          "crates/libtmux-core/src/plan.rs:1094",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a Pause step"
+      },
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/windows.rs:450",
+          "crates/libtmux-core/src/plan.rs:1090",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-layout step"
+      },
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/panes.rs:562",
+          "crates/libtmux-core/src/plan.rs:1085",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-pane step"
+      },
+      {
+        "command": "select-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/windows.rs:250",
+          "crates/libtmux-core/src/plan.rs:1086",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a select-window step"
+      },
+      {
+        "command": "send-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/panes.rs:476",
+          "crates/libtmux-core/src/plan.rs:1084",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a send-keys step"
+      },
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/options.rs:244",
+          "crates/libtmux-core/src/plan.rs:1089",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-environment step"
+      },
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/plan/run.rs:545",
+          "crates/libtmux-core/src/plan/ops/options.rs:135",
+          "crates/libtmux-core/src/plan.rs:1088",
+          "crates/libtmux/src/tokio/plan/run.rs:617",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a set-option step"
+      },
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/plan/ops/panes.rs:316",
+          "crates/libtmux-core/src/plan.rs:1069",
+          "crates/libtmux-core/src/plan.rs:1054",
+          "crates/libtmux/src/tokio/plan/run.rs:616",
+          "crates/libtmux/src/tokio/plan/run.rs:521",
+          "crates/libtmux/src/tokio/plan/run.rs:537",
+          "crates/libtmux/src/tokio/plan/run.rs:539",
+          "crates/libtmux/src/tokio/plan/run.rs:409",
+          "crates/libtmux/src/tokio/plan/run.rs:321"
+        ],
+        "reviewed": true,
+        "scope": null,
+        "when": "the plan has a split-window step"
+      }
+    ],
+    "libtmux.tokio.Server.run_shell": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:945"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.save_buffer": [
+      {
+        "command": "save-buffer",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:182"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_array_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/server/settings.rs:436"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_buffer": [
+      {
+        "command": "set-buffer",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:116"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/environment.rs:45",
+          "crates/libtmux/src/tokio/server/settings.rs:312"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_global_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/server/settings.rs:159"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_global_window_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/server/settings.rs:491"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:315",
+          "crates/libtmux/src/tokio/server/settings.rs:533"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_hooks": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:636",
+          "crates/libtmux/src/tokio/server/settings.rs:611"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/server/settings.rs:106"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_typed_global_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/internal/options.rs:256",
+          "crates/libtmux/src/tokio/server/settings.rs:243"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_typed_global_window_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/internal/options.rs:256",
+          "crates/libtmux/src/tokio/server/settings.rs:521"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/internal/options.rs:256",
+          "crates/libtmux/src/tokio/server/settings.rs:134"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.source_file": [
+      {
+        "command": "source-file",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:597"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.spawn_shell": [
+      {
+        "command": "run-shell",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:981"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.split_pane": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:173",
+          "crates/libtmux/src/tokio/server/creation.rs:100",
+          "crates/libtmux/src/tokio/server/creation.rs:98"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.split_window": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:184",
+          "crates/libtmux/src/tokio/server/creation.rs:67",
+          "crates/libtmux/src/tokio/server/creation.rs:65"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.start": [
+      {
+        "command": "start-server",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:998"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.try_with_channel_lock": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/wait_for.rs:405",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:496",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:399",
+          "crates/libtmux/src/tokio/server/channels.rs:26",
+          "crates/libtmux/src/tokio/server/channels.rs:138"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.typed_key_bindings": [
+      {
+        "command": "list-keys",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/keys.rs:166"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.unbind_key": [
+      {
+        "command": "unbind-key",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/operations.rs:302"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.unlock_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/wait_for.rs:487",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:487",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:496",
+          "crates/libtmux/src/tokio/server/channels.rs:187"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.unset_array_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:274",
+          "crates/libtmux/src/tokio/server/settings.rs:476"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.unset_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/environment.rs:78",
+          "crates/libtmux/src/tokio/server/settings.rs:369"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:336",
+          "crates/libtmux/src/tokio/server/settings.rs:542"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:274",
+          "crates/libtmux/src/tokio/server/settings.rs:143"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.wait_for_channel": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/wait_for.rs:379",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:496",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:352",
+          "crates/libtmux/src/tokio/server/channels.rs:296"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Server.with_channel_lock": [
+      {
+        "command": "wait-for",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/wait_for.rs:405",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:496",
+          "crates/libtmux/src/tokio/internal/wait_for.rs:399",
+          "crates/libtmux/src/tokio/server/channels.rs:26",
+          "crates/libtmux/src/tokio/server/channels.rs:138",
+          "crates/libtmux/src/tokio/server/channels.rs:105"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.append_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/session/settings.rs:177"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.detach_clients": [
+      {
+        "command": "detach-client",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:919"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.display": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:823"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:787"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.kill": [
+      {
+        "command": "kill-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:701"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.last_window": [
+      {
+        "command": "last-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:533"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.lock": [
+      {
+        "command": "lock-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:871"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.new_window": [
+      {
+        "command": "new-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/new_window.rs:140",
+          "crates/libtmux-core/src/new_window.rs:179",
+          "crates/libtmux-core/src/new_window.rs:181",
+          "crates/libtmux/src/tokio/server/creation.rs:34",
+          "crates/libtmux/src/tokio/session.rs:659"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.next_window": [
+      {
+        "command": "next-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:510"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/listing.rs:312",
+          "crates/libtmux/src/tokio/internal/listing.rs:305",
+          "crates/libtmux/src/tokio/internal/listing.rs:61",
+          "crates/libtmux/src/tokio/session.rs:588"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.tokio.Session.previous_window": [
+      {
+        "command": "previous-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:521"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.rename": [
+      {
+        "command": "rename-session",
+        "evidence": [
+          "crates/libtmux/src/tokio/session.rs:675"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.search_windows": [
+      {
+        "command": "list-windows",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/listing.rs:227",
+          "crates/libtmux/src/tokio/internal/listing.rs:220",
+          "crates/libtmux/src/tokio/internal/listing.rs:60",
+          "crates/libtmux/src/tokio/session.rs:423",
+          "crates/libtmux/src/tokio/session.rs:470"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.tokio.Session.set_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/environment.rs:45",
+          "crates/libtmux/src/tokio/session/settings.rs:389"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:315",
+          "crates/libtmux/src/tokio/session/settings.rs:214"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.set_hooks": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:636",
+          "crates/libtmux/src/tokio/session/settings.rs:294"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/session/settings.rs:91"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/internal/options.rs:256",
+          "crates/libtmux/src/tokio/session/settings.rs:158"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.unset_environment": [
+      {
+        "command": "set-environment",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/environment.rs:78",
+          "crates/libtmux/src/tokio/session/settings.rs:563"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:336",
+          "crates/libtmux/src/tokio/session/settings.rs:227"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:274",
+          "crates/libtmux/src/tokio/session/settings.rs:197"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Session.windows": [
+      {
+        "command": "list-windows",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/listing.rs:227",
+          "crates/libtmux/src/tokio/internal/listing.rs:220",
+          "crates/libtmux/src/tokio/internal/listing.rs:60",
+          "crates/libtmux/src/tokio/session.rs:423"
+        ],
+        "reviewed": true,
+        "scope": "session"
+      }
+    ],
+    "libtmux.tokio.Window.append_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/window/settings.rs:149"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.display": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:997"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.focus_direction": [
+      {
+        "command": "select-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/navigation.rs:133"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.format": [
+      {
+        "command": "display-message",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:961"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.kill": [
+      {
+        "command": "kill-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:873"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.last_pane": [
+      {
+        "command": "last-pane",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/navigation.rs:193"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.link_to": [
+      {
+        "command": "link-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:1242",
+          "crates/libtmux/src/tokio/window.rs:1246",
+          "crates/libtmux/src/tokio/window.rs:1193"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.link_to_detached": [
+      {
+        "command": "link-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:1242",
+          "crates/libtmux/src/tokio/window.rs:1246",
+          "crates/libtmux/src/tokio/window.rs:1225"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.next_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:795",
+          "crates/libtmux/src/tokio/window.rs:781"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/listing.rs:312",
+          "crates/libtmux/src/tokio/internal/listing.rs:305",
+          "crates/libtmux/src/tokio/internal/listing.rs:60",
+          "crates/libtmux/src/tokio/window/navigation.rs:23"
+        ],
+        "reviewed": true,
+        "scope": "window"
+      }
+    ],
+    "libtmux.tokio.Window.previous_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:795",
+          "crates/libtmux/src/tokio/window.rs:790"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.rename": [
+      {
+        "command": "rename-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:557"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.resize": [
+      {
+        "command": "resize-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:1286"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.resize_by": [
+      {
+        "command": "resize-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:1131"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.respawn": [
+      {
+        "command": "respawn-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:764",
+          "crates/libtmux/src/tokio/window.rs:763",
+          "crates/libtmux/src/tokio/window.rs:757",
+          "crates/libtmux/src/tokio/window.rs:717"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.respawn_program": [
+      {
+        "command": "respawn-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:764",
+          "crates/libtmux/src/tokio/window.rs:763",
+          "crates/libtmux/src/tokio/window.rs:757",
+          "crates/libtmux/src/tokio/window.rs:748"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.rotate": [
+      {
+        "command": "rotate-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:853"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.search_panes": [
+      {
+        "command": "list-panes",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/listing.rs:312",
+          "crates/libtmux/src/tokio/internal/listing.rs:305",
+          "crates/libtmux/src/tokio/internal/listing.rs:60",
+          "crates/libtmux/src/tokio/window/navigation.rs:23",
+          "crates/libtmux/src/tokio/window/navigation.rs:70"
+        ],
+        "reviewed": true,
+        "scope": "window"
+      }
+    ],
+    "libtmux.tokio.Window.select_layout": [
+      {
+        "command": "select-layout",
+        "evidence": [
+          "crates/libtmux/src/tokio/window.rs:633"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.set_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:315",
+          "crates/libtmux/src/tokio/window/settings.rs:186"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.set_hooks": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:636",
+          "crates/libtmux/src/tokio/window/settings.rs:270"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.set_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/window/settings.rs:89"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.set_typed_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:222",
+          "crates/libtmux/src/tokio/internal/options.rs:256",
+          "crates/libtmux/src/tokio/window/settings.rs:130"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.split": [
+      {
+        "command": "split-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/server/creation.rs:128",
+          "crates/libtmux-core/src/split_pane.rs:133",
+          "crates/libtmux-core/src/split_pane.rs:195",
+          "crates/libtmux-core/src/split_pane.rs:184",
+          "crates/libtmux/src/tokio/server/creation.rs:67",
+          "crates/libtmux/src/tokio/window.rs:539"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.unset_hook": [
+      {
+        "command": "set-hook",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:336",
+          "crates/libtmux/src/tokio/window/settings.rs:199"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.Window.unset_option": [
+      {
+        "command": "set-option",
+        "evidence": [
+          "crates/libtmux/src/tokio/internal/options.rs:274",
+          "crates/libtmux/src/tokio/window/settings.rs:169"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.WindowLink.move_to": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/link.rs:133",
+          "crates/libtmux/src/tokio/window/link.rs:124",
+          "crates/libtmux/src/tokio/window/link.rs:128",
+          "crates/libtmux/src/tokio/window/link.rs:69"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.WindowLink.move_to_detached": [
+      {
+        "command": "move-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/link.rs:133",
+          "crates/libtmux/src/tokio/window/link.rs:124",
+          "crates/libtmux/src/tokio/window/link.rs:128",
+          "crates/libtmux/src/tokio/window/link.rs:103"
+        ],
+        "reviewed": true,
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.WindowLink.select": [
+      {
+        "command": "select-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/link.rs:36"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.WindowLink.swap_with": [
+      {
+        "command": "swap-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/link.rs:164"
+        ],
+        "scope": null
+      }
+    ],
+    "libtmux.tokio.WindowLink.unlink": [
+      {
+        "command": "unlink-window",
+        "evidence": [
+          "crates/libtmux/src/tokio/window/link.rs:185",
+          "crates/libtmux/src/tokio/window/link.rs:187",
+          "crates/libtmux-core/src/window_link.rs:87"
+        ],
+        "scope": null
+      }
+    ]
+  }
+}
