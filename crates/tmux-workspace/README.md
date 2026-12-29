@@ -49,8 +49,8 @@ $ cargo install tmux-workspace --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a
-prebuilt binary for Linux or macOS when the release carries one, and builds
-from source when it does not:
+prebuilt binary for Linux when the release carries one, and builds from source
+otherwise:
 
 ```console
 $ cargo binstall tmux-workspace
@@ -381,8 +381,7 @@ Lets an MCP client read the sessions a workspace built, as
   the same minor series. The [changelog][changelog] lists each change.
 - **tmux 3.3a or newer**, on `PATH`, and **Rust 1.85** to build.
 - **Linux, including WSL.** macOS is best-effort.
-- **Prebuilt binaries** for Linux and macOS come with a release when it
-  carries them.
+- **Prebuilt binaries** for Linux come with a release when it carries them.
 
 ## Documentation
 

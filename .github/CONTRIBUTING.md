@@ -517,9 +517,9 @@ These gates are **not** in `just check` and run only in CI:
 | `just fuzz <target>` | Needs nightly and a sanitizer; runs weekly |
 | `just bench`, `just bench-waits`, `just bench-compare` | Timing on a shared runner; runs weekly against the previous week, failing past 2x |
 
-CI does not run macOS tests. macOS is supported on a best-effort basis; the
-release workflow builds the macOS binaries. On a pull request, `fuzz parsers`
-and `benchmarks` report as skipping. That is the design, not a failure.
+CI neither tests nor builds on macOS, which is supported on a best-effort
+basis. On a pull request, `fuzz parsers` and `benchmarks` report as skipping.
+That is the design, not a failure.
 
 `just examples` runs every shipped example against a server it owns and
 fails when one exits nonzero or leaves a socket in `/tmp/libtmux-rs-dev/`.
@@ -808,12 +808,11 @@ the gate rather than trusting the tag because a crates.io version is
 immutable: it is the one build that cannot be taken back.
 
 For `tmux-workspace` and `tmux-mcp` it then builds the command for Linux
-(musl, x86_64 and aarch64) and macOS (arm64 and x86_64), attests the archives
-and attaches them to the same release, through `binaries.yml`. `cargo
-binstall` finds them by the `pkg-url` in each crate's
-`[package.metadata.binstall]`, so the archive names and that template change
-together. A pull request touching either manifest, the lockfile or the
-workflow builds all eight without uploading.
+(musl, x86_64 and aarch64), attests the archives and attaches them to the same
+release, through `binaries.yml`. `cargo binstall` finds them by the `pkg-url`
+in each crate's `[package.metadata.binstall]`, so the archive names and that
+template change together. A pull request touching either manifest, the lockfile
+or the workflow builds all four without uploading.
 
 A workspace release then dispatches `docs.yml`, because a tag the workflow
 pushes starts no workflow. The site holds one copy of these docs, built from

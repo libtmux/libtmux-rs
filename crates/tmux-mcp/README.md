@@ -57,7 +57,8 @@ $ cargo install tmux-mcp --locked
 ```
 
 [`cargo binstall`](https://github.com/cargo-bins/cargo-binstall) fetches a
-prebuilt binary for Linux or macOS instead, when the release carries one:
+prebuilt binary for Linux instead, when the release carries one, and builds
+from source elsewhere:
 
 ```console
 $ cargo binstall tmux-mcp
