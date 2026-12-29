@@ -140,19 +140,30 @@ impl Fixture {
     }
 
     fn isolated_client(&self, reported_version: Option<&str>) -> OsString {
-        use std::os::unix::ffi::OsStrExt as _;
-
-        let executable = self.root.path().join("ordinary-client");
-        std::fs::write(
-            self.root.path().join("tmux-path"),
-            self.executable.as_bytes(),
-        )
-        .unwrap();
         if let Some(version) = reported_version {
             std::fs::write(self.root.path().join("version"), version).unwrap();
         }
-        std::fs::write(&executable, b"#!/usr/bin/env python3\nimport os,sys\nfrom pathlib import Path\nroot=Path(__file__).parent\nif (root/'count').exists():\n with (root/'count').open('ab') as count: count.write(b'x')\nif '-V' in sys.argv[1:] and (root/'version').exists():\n print('tmux '+(root/'version').read_text()); sys.exit(0)\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nos.execvp(program,[program,'-f','/dev/null',*sys.argv[1:]])\n").unwrap();
-        std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+        self.python_client("ordinary-client", b"import os,sys\nfrom pathlib import Path\nroot=Path(__file__).parent\nif (root/'count').exists():\n with (root/'count').open('ab') as count: count.write(b'x')\nif '-V' in sys.argv[1:] and (root/'version').exists():\n print('tmux '+(root/'version').read_text()); sys.exit(0)\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nos.execvp(program,[program,'-f','/dev/null',*sys.argv[1:]])\n")
+    }
+
+    /// Install a Python tmux client that can run once this returns.
+    ///
+    /// The installer adds a shell readiness guard, so a shell launcher starts
+    /// the program stored beside it.
+    fn python_client(&self, name: &str, program: &[u8]) -> OsString {
+        let executable = self.root.path().join(name);
+        std::fs::write(
+            self.root.path().join("tmux-path"),
+            self.executable.as_encoded_bytes(),
+        )
+        .unwrap();
+        std::fs::write(executable.with_extension("py"), program).unwrap();
+        crate::blocking::executable_fixture::install(
+            &executable,
+            b"#!/bin/sh\nexec python3 \"$0.py\" \"$@\"\n",
+            Duration::from_secs(5),
+        )
+        .expect("the client is executable");
         executable.into_os_string()
     }
 }
@@ -1112,15 +1123,8 @@ fn cancelling_after_native_window_output_retains_the_receipt() {
         .server
         .new_session(NewSession::new("cancelled"))
         .unwrap();
-    let wrapper = fixture.root.path().join("delayed-window");
+    let wrapper = fixture.python_client("delayed-window", b"import os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif 'new-window' not in sys.argv[1:]: os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'native-window-returned').write_text(str(result.returncode))\nwhile True: time.sleep(1)\n");
     let witness = fixture.root.path().join("native-window-returned");
-    std::fs::write(
-        fixture.root.path().join("tmux-path"),
-        fixture.executable.as_encoded_bytes(),
-    )
-    .unwrap();
-    std::fs::write(&wrapper, b"#!/usr/bin/env python3\nimport os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif 'new-window' not in sys.argv[1:]: os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'native-window-returned').write_text(str(result.returncode))\nwhile True: time.sleep(1)\n").unwrap();
-    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o700)).unwrap();
     let server = fixture.server.clone().with_executable(wrapper);
     let cancellation = CancellationToken::default();
     let options = RequestOptions::default().cancellation(cancellation.clone());
@@ -1526,14 +1530,7 @@ fn failed_scope_acquisition_refuses_a_replacement(window_scope: bool) {
 
     let fixture = Fixture::new();
     let original = fixture.server.new_session("original").unwrap();
-    let executable = fixture.root.path().join("scope-client");
-    std::fs::write(
-        fixture.root.path().join("tmux-path"),
-        fixture.executable.as_encoded_bytes(),
-    )
-    .unwrap();
-    std::fs::write(&executable, b"#!/usr/bin/env python3\nimport os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif not any(arg in sys.argv[1:] for arg in ('new-window','split-window')):\n os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'created').write_text(str(result.returncode))\nwhile not (root/'release').exists(): time.sleep(0.001)\nsys.exit(result.returncode)\n").unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let executable = fixture.python_client("scope-client", b"import os,sys,subprocess,time\nfrom pathlib import Path\nroot=Path(__file__).parent\nprogram=os.fsdecode((root/'tmux-path').read_bytes())\nif not any(arg in sys.argv[1:] for arg in ('new-window','split-window')):\n os.execvp(program,[program,*sys.argv[1:]])\nresult=subprocess.run([program,*sys.argv[1:]])\n(root/'created').write_text(str(result.returncode))\nwhile not (root/'release').exists(): time.sleep(0.001)\nsys.exit(result.returncode)\n");
     let client = Server::at(fixture.server.socket_path())
         .unwrap()
         .with_executable(executable);
