@@ -5,9 +5,17 @@ use std::time::{Duration, Instant};
 
 use libtmux_core::{CommandKind, Error, NewSession, PaneKey};
 
+#[cfg(feature = "test-support")]
+use crate::blocking::test::scaled;
 use crate::blocking::{
     CancellationToken, DispatchLimits, OutputLimits, RequestOptions, RequestTimeout, Server,
 };
+
+/// These tests also build without `test-support`, which owns the scale.
+#[cfg(not(feature = "test-support"))]
+const fn scaled(base: Duration) -> Duration {
+    base
+}
 
 pub(super) struct Fixture {
     root: tempfile::TempDir,
@@ -1129,7 +1137,7 @@ fn cancelling_after_native_window_output_retains_the_receipt() {
     let cancellation = CancellationToken::default();
     let options = RequestOptions::default().cancellation(cancellation.clone());
     let cancel = std::thread::spawn(move || {
-        let end = Instant::now() + Duration::from_secs(4);
+        let end = Instant::now() + scaled(Duration::from_secs(4));
         while !witness.exists() {
             assert!(Instant::now() < end, "native creation did not return");
             std::thread::sleep(Duration::from_millis(5));
@@ -1559,7 +1567,7 @@ fn failed_scope_acquisition_refuses_a_replacement(window_scope: bool) {
                 )
             }
         });
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + scaled(Duration::from_secs(3));
         while !fixture.root.path().join("created").exists() {
             if Instant::now() >= deadline {
                 std::fs::write(fixture.root.path().join("release"), b"go").unwrap();
