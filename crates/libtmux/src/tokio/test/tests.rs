@@ -530,9 +530,8 @@ async fn a_retry_deadline_widens_with_the_load_scale() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_busy_executable_is_waited_for_not_reported() {
-    let directory = std::env::temp_dir().join(super::unique_name("busy-executable"));
-    fs::create_dir(&directory).unwrap();
-    let path = directory.join("tool");
+    let directory = crate::fixture::directory().unwrap();
+    let path = directory.path().join("tool");
     let mut writer = fs::File::create(&path).unwrap();
     writer
         .write_all(b"#!/bin/sh\n[ -n \"$LIBTMUX_EXECUTABLE_READY\" ] && exit 0\nexit 3\n")
@@ -561,7 +560,6 @@ fn a_busy_executable_is_waited_for_not_reported() {
 
     let error = super::install_executable(&path, "exit 0\n").unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
-    fs::remove_dir_all(&directory).unwrap();
 }
 
 #[test]
