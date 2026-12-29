@@ -128,12 +128,17 @@ fn builder_output_limits_apply_to_their_own_streams() {
 
 #[test]
 fn default_public_requests_use_the_builders_output_limits() {
-    use std::os::unix::fs::PermissionsExt as _;
-
     let fixture = fixture::Fixture::new();
     let executable = fixture.path("tmux-budget");
-    std::fs::write(&executable, b"#!/bin/sh\nprintf abcde >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700)).unwrap();
+    // Keep a writer on the original inode, as a concurrent fork could.
+    #[cfg(target_os = "linux")]
+    let _writer = std::fs::File::create(&executable).unwrap();
+    crate::blocking::executable_fixture::install(
+        &executable,
+        b"#!/bin/sh\nprintf abcde >&2\nexit 1\n",
+        Duration::from_secs(5),
+    )
+    .expect("the limited client is executable");
     let server = Server::builder()
         .socket_path(fixture.path("socket"))
         .tmux_executable(executable)
