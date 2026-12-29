@@ -46,6 +46,12 @@ series. The changelog marks each break.
   `libtmux@v0.2.0` started `docs.yml`, and libtmux.org stayed on 0.1.2.
   (#473)
 
+### Removed
+
+- Releases of `tmux-workspace` and `tmux-mcp` no longer carry prebuilt macOS
+  binaries, and CI no longer builds them. On macOS, `cargo install` and
+  `cargo binstall` build both commands from source. (#491)
+
 ## 0.4.8 - 2026-12-19
 
 Patch release across all five crates adding `Server::new_session_handle`,

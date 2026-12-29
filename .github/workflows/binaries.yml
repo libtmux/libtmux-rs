@@ -43,23 +43,12 @@ jobs:
         target:
           - x86_64-unknown-linux-musl
           - aarch64-unknown-linux-musl
-          - aarch64-apple-darwin
-          - x86_64-apple-darwin
         include:
           # musl, so one Linux binary runs on any distribution's libc.
           - target: x86_64-unknown-linux-musl
             os: ubuntu-latest
-            native: true
           - target: aarch64-unknown-linux-musl
             os: ubuntu-24.04-arm
-            native: true
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            native: true
-          # Cross-built on the arm64 runner, which cannot run it.
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            native: false
     steps:
       - uses: actions/checkout@v7
 
@@ -71,7 +60,6 @@ jobs:
         run: rustup target add "$TARGET"
 
       - name: Install the musl toolchain
-        if: runner.os == 'Linux'
         uses: libtmux/.github/actions/apt-get@30f81842b1e639ea4e25f93f1f2543504178e228
         with:
           update: "true"
@@ -98,7 +86,6 @@ jobs:
         run: uv run scripts/package-binary/package_binary.py "$PACKAGE" "$TARGET" "$VERSION"
 
       - name: Print the version
-        if: matrix.native
         env:
           NAME: ${{ steps.archive.outputs.name }}
           PACKAGE: ${{ matrix.package }}
@@ -106,7 +93,7 @@ jobs:
           "$NAME/$PACKAGE" --version
 
       - name: Print the help of the load command
-        if: matrix.native && matrix.package == 'tmux-workspace'
+        if: matrix.package == 'tmux-workspace'
         env:
           NAME: ${{ steps.archive.outputs.name }}
           PACKAGE: ${{ matrix.package }}
