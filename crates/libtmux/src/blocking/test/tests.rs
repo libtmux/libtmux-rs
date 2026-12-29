@@ -598,9 +598,11 @@ fn executable_selection_preserves_nonblank_os_strings() {
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt as _;
 
-    assert_eq!(super::default_executable(None), "tmux");
+    // The harness runs the program behind a `mise` shim, not the shim.
+    let tmux = crate::fixture_cleanup::resolve_tmux_past_shims("tmux".as_ref());
+    assert_eq!(super::default_executable(None), tmux);
     for blank in ["", " \t\n", "\u{2002}"] {
-        assert_eq!(super::default_executable(Some(blank.into())), "tmux");
+        assert_eq!(super::default_executable(Some(blank.into())), tmux);
     }
     for name in [OsString::from(" tmux "), OsString::from_vec(vec![0xff])] {
         assert_eq!(super::default_executable(Some(name.clone())), name);
