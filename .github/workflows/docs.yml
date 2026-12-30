@@ -46,7 +46,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.pins.outputs.rust }}
-      - uses: libtmux/docs@dfd299261c447a126000ddc68dec57538dd56fbd
+      - uses: libtmux/docs@f8e2cfe0274252812281f9c9c09c2a3820e9c235
         with:
           port: rs
           publish: ${{ github.event_name == 'push' || inputs.publish == true }}
