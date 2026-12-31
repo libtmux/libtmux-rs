@@ -10,6 +10,16 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Added
+
+- `ProgramOutput`, `ProgramOutputLimits`, `ProgramReport` and `ProgramStop`
+  hold the bounded output, the exit and the stop request of a program that
+  `libtmux` runs in a window of its own. (#498)
+- `capabilities.json` lists `program-argv` and `program-owned`, the IDs that
+  [libtmux/central#32](https://github.com/libtmux/central/pull/32) defines.
+  Both start at tmux 3.3a, so `Error::UnsupportedTmuxVersion` is their only
+  refusal. (#498)
+
 ## 0.4.8 - 2026-12-19
 
 ### Added

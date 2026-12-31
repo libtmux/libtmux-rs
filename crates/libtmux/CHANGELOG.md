@@ -16,6 +16,18 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `Session::run_program` runs a `PaneProgram` in a window of its own, waits
+  for it, and returns a `ProgramReport` with its exit status or signal and the
+  newest lines it left on its terminal. `Session::with_program` and
+  `Session::try_with_program` lend the running `Program` to an operation, and
+  `Program::wait`, `Program::output` and `Program::terminate` wait for the
+  exit, read output within `ProgramOutputLimits`, and send `SIGTERM`. The
+  window is removed when the operation ends, and the session's other windows
+  stay. The end of the output can be missing when the program exits right
+  after writing it; the exit status and the signal are exact. (#498)
+
 ## 0.4.8 - 2026-12-19
 
 ### Added
