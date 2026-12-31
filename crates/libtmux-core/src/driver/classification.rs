@@ -58,7 +58,10 @@ impl Error {
             // captured from the previous one names something that is not
             // there. That is the same decision as a missing object, and the
             // same branch a caller already writes for one.
-            Self::ObjectGone { .. } | Self::ServerGenerationChanged { .. } => ErrorKind::ObjectGone,
+            // A replaced program leaves the pane and is itself gone.
+            Self::ObjectGone { .. }
+            | Self::ProgramReplaced { .. }
+            | Self::ServerGenerationChanged { .. } => ErrorKind::ObjectGone,
             // Not `ObjectGone`: the object may still exist, so a caller must
             // not read this as a reason to drop the handle.
             Self::LinkGone { .. } => ErrorKind::Refused,
@@ -317,6 +320,7 @@ impl Error {
             }
             | Self::SupervisorLost { .. }
             | Self::ObjectGone { .. }
+            | Self::ProgramReplaced { .. }
             | Self::LinkGone { .. }
             | Self::UnrecognizedLayout
             | Self::AmbiguousLayout { .. }
@@ -398,6 +402,7 @@ mod tests {
     fn kind_predicates_match_error_kind_across_wrappers() {
         let samples = vec![
             Error::from_object_gone(ObjectKind::Pane, "%1".to_owned()),
+            Error::from_program_replaced("%1".to_owned()),
             Error::ServerGone {
                 command: "list-sessions",
                 kind: ServerGoneKind::NotRunning,

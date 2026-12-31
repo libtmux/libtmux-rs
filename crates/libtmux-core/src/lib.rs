@@ -84,6 +84,8 @@ pub use pane_values::{CaptureOptions, CapturedLine, PaneExit, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;
 pub use placement::{OptionScope, SplitDirection};
+#[doc(hidden)]
+pub use program::ProgramPane;
 pub use program::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 pub use receipt::{
     Capture, CreatedPane, CreatedSession, CreatedWindow, CreationKind, CreationReceipt, ObjectKey,

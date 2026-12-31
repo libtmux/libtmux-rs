@@ -887,6 +887,20 @@ pub enum Error {
         id: String,
     },
 
+    /// An owned program's pane holds a program its scope did not start.
+    ///
+    /// Something else respawned the pane, for example with `respawn-pane`.
+    /// What the pane shows, its exit and its process then belong to that
+    /// program. The scope leaves the pane alone when it ends.
+    ///
+    /// [`Self::is_object_gone`] answers `true`: the pane is still there, and
+    /// the program the handle stands for is not in it.
+    #[non_exhaustive]
+    ProgramReplaced {
+        /// The tmux identity of the pane.
+        pane: String,
+    },
+
     /// A target found nothing, which does not prove the object is gone.
     ///
     /// Distinct from [`Self::ObjectGone`], and the distinction decides whether
@@ -1855,6 +1869,10 @@ impl fmt::Debug for Error {
                 .field("kind", kind)
                 .field("id", id)
                 .finish(),
+            Self::ProgramReplaced { pane } => formatter
+                .debug_struct("ProgramReplaced")
+                .field("pane", pane)
+                .finish(),
             Self::ServerGone { command, kind } => formatter
                 .debug_struct("ServerGone")
                 .field("command", command)
@@ -1885,6 +1903,12 @@ impl Error {
     #[must_use]
     pub fn from_object_gone(kind: ObjectKind, id: String) -> Self {
         Self::ObjectGone { kind, id }
+    }
+
+    #[doc(hidden)]
+    #[must_use]
+    pub fn from_program_replaced(pane: String) -> Self {
+        Self::ProgramReplaced { pane }
     }
 
     #[doc(hidden)]

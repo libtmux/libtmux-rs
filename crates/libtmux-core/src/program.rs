@@ -1,6 +1,6 @@
 //! What an owned program hands back: its output, its limits and how a stop went.
 
-use crate::{CaptureOptions, PaneExit, TmuxText};
+use crate::{CaptureOptions, Command, PaneExit, PaneId, TmuxText};
 
 /// How much of an owned program's output one read keeps.
 ///
@@ -251,10 +251,107 @@ impl ProgramReport {
     }
 }
 
+/// The pane a program scope created, and how tmux tells what it holds.
+///
+/// `pane_pid` names the program for as long as tmux reports one. tmux 3.8
+/// reports none once the pane's terminal is closed, and
+/// `pane_start_command` then stands in for it. Both are recorded in options
+/// of the pane as the program starts. tmux can then make the comparison in
+/// the command that acts on the answer, also for a scope that was cancelled
+/// before it learned the program's process ID.
+#[doc(hidden)]
+#[derive(Clone, Copy, Debug)]
+pub struct ProgramPane<'a>(&'a PaneId);
+
+impl<'a> ProgramPane<'a> {
+    /// What runs in the new pane until the program replaces it.
+    ///
+    /// tmux removes a pane whose process ends while `remain-on-exit` is off,
+    /// and the exit status goes with it. The option can only be set on a pane
+    /// that exists, so the pane starts with something that does not end.
+    pub const PLACEHOLDER: [&'static str; 2] = ["sleep", "2147483647"];
+
+    const PROCESS: &'static str = "@libtmux-program-pid";
+    const START_COMMAND: &'static str = "@libtmux-program-start";
+
+    /// Name the pane by its ID, which it keeps wherever it is moved.
+    #[must_use]
+    pub const fn new(pane: &'a PaneId) -> Self {
+        Self(pane)
+    }
+
+    /// Record what the pane holds now as the program.
+    ///
+    /// Send these in one sequence with the `respawn-pane` that starts it.
+    pub fn record(self) -> [Command; 2] {
+        [
+            (Self::PROCESS, "#{pane_pid}"),
+            (Self::START_COMMAND, "#{pane_start_command}"),
+        ]
+        .map(|(option, value)| {
+            Command::new("set-option")
+                .arg("-p")
+                .arg("-F")
+                .arg("-t")
+                .arg(self.0.as_ref())
+                .arg(option)
+                .arg(value)
+        })
+    }
+
+    /// Remove the pane if it holds the program, or the placeholder before it.
+    ///
+    /// tmux checks and removes in one step. A refusal exits with status 1 and
+    /// says nothing of the cause: tmux gives up on a condition 100 ms after
+    /// it began, and what is left of it reads as false.
+    pub fn remove(self) -> Command {
+        Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(self.0.as_ref())
+            .arg(self.condition())
+            .arg(format!("kill-pane -t {}", self.0))
+            .arg("run-shell -C libtmux-program-kept")
+    }
+
+    /// The format that is true while the pane holds what the scope put there.
+    pub(crate) fn condition(self) -> String {
+        let process = format!("#{{{}}}", Self::PROCESS);
+        let start_command = format!("#{{{}}}", Self::START_COMMAND);
+        let reported = both("#{!=:#{pane_pid},}", &equal("#{pane_pid}", &process));
+        let unreported = both(
+            &equal("#{pane_pid}", ""),
+            &equal("#{pane_start_command}", &start_command),
+        );
+        let waiting = both(
+            &equal(&start_command, ""),
+            &equal("#{pane_start_command}", &Self::PLACEHOLDER.join(" ")),
+        );
+        // A target that is gone can resolve to another pane.
+        both(
+            &equal("#{pane_id}", self.0.as_ref()),
+            &either(&reported, &either(&unreported, &waiting)),
+        )
+    }
+}
+
+fn equal(left: &str, right: &str) -> String {
+    format!("#{{==:{left},{right}}}")
+}
+
+fn both(left: &str, right: &str) -> String {
+    format!("#{{&&:{left},{right}}}")
+}
+
+fn either(left: &str, right: &str) -> String {
+    format!("#{{||:{left},{right}}}")
+}
+
 /// What came of asking an owned program to stop.
 ///
 /// A signal that was refused or not sent is an outcome and not an error. The
-/// scope closes the program's terminal after each of these.
+/// scope closes the program's terminal after each of these, and leaves a pane
+/// that something else respawned.
 ///
 /// # Examples
 ///
@@ -277,8 +374,9 @@ pub enum ProgramStop {
     /// program running as another user gets.
     Refused,
     /// The pane's process could not be identified as the one the scope
-    /// started, so nothing was sent. Something else respawned the pane, or
-    /// tmux reported no process ID and the scope holds no pidfd.
+    /// started, so nothing was sent. Something else respawned the pane, whose
+    /// process may have ended since, or tmux reported no process ID and the
+    /// scope holds no pidfd.
     Unidentified,
 }
 
@@ -288,6 +386,25 @@ mod tests {
 
     fn rows(lines: &[&str]) -> Vec<TmuxText> {
         lines.iter().map(|line| TmuxText::from(*line)).collect()
+    }
+
+    #[test]
+    fn a_program_pane_is_removed_only_by_a_condition_on_what_it_holds() {
+        let pane = "%7".parse().unwrap();
+        let mut argv = Vec::new();
+        ProgramPane::new(&pane).remove().extend_argv(&mut argv);
+        assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
+        assert_eq!(
+            argv[4],
+            "#{&&:#{==:#{pane_id},%7},#{||:\
+             #{&&:#{!=:#{pane_pid},},#{==:#{pane_pid},#{@libtmux-program-pid}}},#{||:\
+             #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command},#{@libtmux-program-start}}},\
+             #{&&:#{==:#{@libtmux-program-start},},#{==:#{pane_start_command},sleep 2147483647}}}}}"
+        );
+        assert_eq!(
+            argv[5..],
+            ["kill-pane -t %7", "run-shell -C libtmux-program-kept"]
+        );
     }
 
     #[test]

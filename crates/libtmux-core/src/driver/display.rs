@@ -238,6 +238,10 @@ impl fmt::Display for Error {
                 "tmux supervisor was lost for request {request_id} ({command})"
             ),
             Self::ObjectGone { kind, id } => write!(formatter, "tmux no longer has {kind} {id}"),
+            Self::ProgramReplaced { pane } => write!(
+                formatter,
+                "pane {pane} was respawned and holds a program its scope did not start"
+            ),
             Self::LinkGone { kind, target } => write!(formatter, "tmux has no {kind} at {target}"),
             Self::ClientSuspended { name } => {
                 write!(formatter, "client {name} is suspended, not gone")

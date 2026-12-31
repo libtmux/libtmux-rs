@@ -4,8 +4,8 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use crate::{
-    CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, TmuxText,
-    TmuxVersion, parse_number,
+    CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, ProgramPane,
+    TmuxText, TmuxVersion, parse_number,
 };
 
 /// Reads the PID and whole-second start time of a running daemon.
@@ -218,6 +218,7 @@ pub struct OrdinaryPaneProbe {
     marker: String,
     nonce: CreationNonce,
     include_exit: bool,
+    include_program: bool,
 }
 
 impl std::fmt::Debug for OrdinaryPaneProbe {
@@ -238,6 +239,7 @@ impl OrdinaryPaneProbe {
             marker: format!("libtmux-pane:{}:", nonce.encoded()),
             nonce,
             include_exit: false,
+            include_program: false,
         }
     }
 
@@ -250,10 +252,28 @@ impl OrdinaryPaneProbe {
         self
     }
 
+    /// Request, with the exit, whether the pane holds the program a scope started.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn with_program(self) -> Self {
+        let probe = self.with_exit();
+        Self {
+            include_program: true,
+            marker: format!("libtmux-pane:program:{}:", probe.nonce.encoded()),
+            ..probe
+        }
+    }
+
     /// Encode an ordinary, non-starting client with an exact pane target.
     #[must_use]
     pub fn arguments(&self) -> Vec<OsString> {
-        let extra = if self.include_exit {
+        let program = if self.include_program {
+            let condition = ProgramPane::new(&self.pane).condition();
+            format!(",#{{pane_pid}},#{{?{condition},1,0}}")
+        } else {
+            String::new()
+        };
+        let exit = if self.include_exit {
             ",#{pane_dead_status},#{q:pane_dead_signal}"
         } else {
             ""
@@ -265,7 +285,7 @@ impl OrdinaryPaneProbe {
             "-t",
             self.pane.as_ref(),
             &format!(
-                "{}#{{pid}},#{{start_time}},#{{pane_id}},#{{pane_height}},#{{version}},#{{history_size}},#{{pane_dead}}{extra}",
+                "{}#{{pid}},#{{start_time}},#{{pane_id}},#{{pane_height}},#{{version}},#{{history_size}},#{{pane_dead}}{program}{exit}",
                 self.marker
             ),
         ]
@@ -339,6 +359,12 @@ impl OrdinaryPaneProbe {
             (report, None)
         };
         let report = std::str::from_utf8(metadata).map_err(|_| Error::InvalidKey)?;
+        let (report, program) = if self.include_program {
+            let (report, program) = split_program(report)?;
+            (report, Some(program))
+        } else {
+            (report, None)
+        };
         let fields: Vec<_> = report.split(',').collect();
         let [pid, started, pane, height, version, history, dead] = fields.as_slice() else {
             return Err(Error::InvalidKey);
@@ -382,6 +408,7 @@ impl OrdinaryPaneProbe {
             history,
             dead,
             exit,
+            program,
             version: (*version).to_owned(),
             nonce: self.nonce,
         })
@@ -407,6 +434,29 @@ fn split_exit(report: &[u8]) -> Result<(&[u8], Option<PaneExit>), Error> {
         _ => return Err(Error::InvalidKey),
     };
     Ok((metadata, exit))
+}
+
+/// What a probe found out about the program a scope started in the pane.
+#[derive(Clone, Copy, Debug)]
+struct ProgramSight {
+    /// Whether tmux reported a process ID for the pane.
+    named: bool,
+    /// Whether the pane holds the program, or `None` when tmux gave up on the comparison.
+    held: Option<bool>,
+}
+
+fn split_program(report: &str) -> Result<(&str, ProgramSight), Error> {
+    let mut fields = report.rsplitn(3, ',');
+    let held = match fields.next() {
+        Some("1") => Some(true),
+        Some("0") => Some(false),
+        // tmux gives up 100 ms after it began a format, and the choice is then empty.
+        Some("") => None,
+        _ => return Err(Error::InvalidKey),
+    };
+    let named = fields.next().is_some_and(|process| !process.is_empty());
+    let metadata = fields.next().ok_or(Error::InvalidKey)?;
+    Ok((metadata, ProgramSight { named, held }))
 }
 
 /// A pane generation and viewport extent verified by an ordinary metadata probe.
@@ -435,6 +485,7 @@ pub struct OrdinaryPaneObservation {
     history: u32,
     dead: bool,
     exit: Option<PaneExit>,
+    program: Option<ProgramSight>,
     version: String,
     nonce: CreationNonce,
 }
@@ -460,7 +511,35 @@ impl OrdinaryPaneObservation {
         if self.dead { self.exit } else { None }
     }
 
+    /// Whether tmux has collected the pane's process and recorded how it ended.
+    ///
+    /// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
+    /// terminal is closed, and the process can still be running.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn has_exit_report(&self) -> bool {
+        self.exit.is_some()
+    }
+
+    /// Whether the pane holds the program a scope started in it.
+    ///
+    /// `None` means the probe did not ask, or tmux gave up on the comparison.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn holds_program(&self) -> Option<bool> {
+        self.program.and_then(|program| program.held)
+    }
+
+    /// Whether tmux reported a process ID, which 3.8 does not once the terminal is closed.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn names_process(&self) -> bool {
+        self.program.is_some_and(|program| program.named)
+    }
+
     /// Encode a same-queue generation and height check followed by capture.
+    ///
+    /// An observation of an owned program checks that the pane still holds it.
     ///
     /// # Errors
     ///
@@ -523,6 +602,12 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
+        let predicate = if self.holds_program() == Some(true) {
+            let held = ProgramPane::new(&key.id()).condition();
+            format!("#{{&&:{predicate},{held}}}")
+        } else {
+            predicate
+        };
         let mut arguments = [
             "-N", "if-shell", "-F", "-t", &pane, &predicate, "", "}", ";",
         ]
@@ -749,6 +834,52 @@ mod tests {
             exit_report(b"1,37,", true),
             Err(Error::LateObservation { .. })
         ));
+    }
+
+    fn program_report(fields: &str) -> Result<OrdinaryPaneObservation, Error> {
+        let probe = probe().with_program();
+        let report = format!(
+            "unknown command: {}123,456,%7,24,3.8,0,{fields}\n",
+            probe.marker
+        );
+        probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false)
+    }
+
+    #[test]
+    fn a_program_report_says_whether_the_pane_still_holds_the_program() {
+        for (fields, held, named, exited) in [
+            ("0,4242,1,,", Some(true), true, false),
+            ("0,,1,,", Some(true), false, false),
+            ("1,,1,7,", Some(true), false, true),
+            ("1,4242,0,42,", Some(false), true, true),
+            // tmux gave up on the comparison, which is no answer.
+            ("0,4242,,,", None, true, false),
+        ] {
+            let observed = program_report(fields).unwrap();
+            assert_eq!(observed.holds_program(), held, "{fields}");
+            assert_eq!(observed.names_process(), named, "{fields}");
+            assert_eq!(observed.has_exit_report(), exited, "{fields}");
+        }
+        for fields in ["0,4242,2,,", "0,1,,", "0,,,"] {
+            assert!(
+                matches!(program_report(fields), Err(Error::InvalidKey)),
+                "{fields}"
+            );
+        }
+        // Another probe did not ask, and its report does not say.
+        assert_eq!(exit_report(b"0,,", false).unwrap().holds_program(), None);
+    }
+
+    #[test]
+    fn a_capture_of_a_program_checks_what_the_pane_holds() {
+        let held = ProgramPane::new(&"%7".parse().unwrap()).condition();
+        let guard = |observed: &OrdinaryPaneObservation| {
+            let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
+            arguments.unwrap()[5].to_str().unwrap().to_owned()
+        };
+        let program = program_report("0,4242,1,,").unwrap();
+        assert!(guard(&program).ends_with(&format!(",{held}}}")));
+        assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
     }
 
     #[test]
