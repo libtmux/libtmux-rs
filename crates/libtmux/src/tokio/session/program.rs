@@ -284,8 +284,8 @@ impl Program {
     /// and the program is left running. [`PaneExit::Gone`] means something
     /// else removed the pane.
     ///
-    /// tmux reports a pane as ended once its process has exited and every
-    /// descendant holding the terminal has closed it. This is
+    /// tmux records the exit when the program's own process ends, and does
+    /// not wait for processes that one started. This is
     /// [`Pane::wait_for_exit`] on the program's pane, and reads the pane every
     /// 120 ms as that does. The exit is the pane's: when something else
     /// respawns the pane, this reports how the process it started ended.

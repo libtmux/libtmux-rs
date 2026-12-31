@@ -50,6 +50,10 @@ const NOT_ASCII: &str = "h\u{e9}llo \u{2713} \u{65e5}\u{672c}\u{8a9e}";
 const CLOSES_ITS_TERMINAL: &str =
     r#"trap '' HUP; echo $$ > "$1"; exec </dev/null >/dev/null 2>&1; exec sleep 120"#;
 
+/// Exits 7 and leaves a process that holds the terminal. The process ignores
+/// the hangup, and its ID is recorded.
+const LEAVES_A_PROCESS: &str = r#"trap '' HUP; sleep 120 & echo $! > "$1"; exit 7"#;
+
 /// Prints fifty numbered lines, which is more than a pane shows, then waits.
 const FIFTY_LINES: &str =
     r#"i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done; exec sleep 600"#;
@@ -655,6 +659,44 @@ fn blocking_terminate_reaches_a_program_that_closed_its_terminal() -> TestResult
 #[tokio::test]
 async fn tokio_terminate_reaches_a_program_that_closed_its_terminal() -> TestResult {
     stops_a_program_that_closed_its_terminal!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! reports_an_exit_that_leaves_a_process {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let session = fixture.session("owner")$(.$wait)??;
+        let record = fixture.socket_path().with_file_name(concat!(stringify!($client), "-left"));
+
+        let program = PaneProgram::new("sh")?.args(["-c", LEAVES_A_PROCESS, "sh"]);
+        let within = scaled(Duration::from_secs(10));
+        let report = session.run_program(program.arg(&record), within)$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::Exited(7));
+
+        // The signal is delivered, so the process was running when the exit was reported.
+        let left = std::fs::read_to_string(&record)?.trim().parse()?;
+        let left = rustix::process::Pid::from_raw(left).ok_or("no process recorded")?;
+        rustix::process::kill_process(left, rustix::process::Signal::TERM)?;
+        std::fs::remove_file(&record)?;
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_an_exit_is_reported_while_a_process_it_left_runs() -> TestResult {
+    reports_an_exit_that_leaves_a_process!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_an_exit_is_reported_while_a_process_it_left_runs() -> TestResult {
+    reports_an_exit_that_leaves_a_process!(tokio.await);
     Ok(())
 }
 
