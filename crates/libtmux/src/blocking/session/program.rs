@@ -36,6 +36,50 @@ const DRAIN: &str = "exec cat >/dev/null";
 /// How many times a read is tried while the program moves its scrollback.
 const OUTPUT_ATTEMPTS: u8 = 3;
 
+/// The process behind an ID, held so that the ID can be reused without harm.
+///
+/// A Linux pidfd names one process for as long as it is open.
+#[cfg(target_os = "linux")]
+type HeldProcess = Result<rustix::fd::OwnedFd, Errno>;
+
+/// Other platforms have nothing to hold, and the ID is all there is.
+#[cfg(not(target_os = "linux"))]
+type HeldProcess = ();
+
+#[cfg(target_os = "linux")]
+fn hold_process(process: Pid) -> HeldProcess {
+    rustix::process::pidfd_open(process, rustix::process::PidfdFlags::empty())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn hold_process(_process: Pid) -> HeldProcess {}
+
+/// Send `SIGTERM` to a process tmux reported alive after it was held.
+#[cfg(target_os = "linux")]
+fn stop_process(process: Pid, held: HeldProcess) -> ProgramStop {
+    let sent = match held {
+        Ok(held) => rustix::process::pidfd_send_signal(&held, Signal::TERM),
+        // tmux reports a process this client cannot see, so the ID is not shared.
+        Err(Errno::SRCH) => return ProgramStop::Unidentified,
+        // This kernel or this moment has no handle to give.
+        Err(_) => kill_process(process, Signal::TERM),
+    };
+    stop_outcome(sent)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn stop_process(process: Pid, (): HeldProcess) -> ProgramStop {
+    stop_outcome(kill_process(process, Signal::TERM))
+}
+
+fn stop_outcome(sent: Result<(), Errno>) -> ProgramStop {
+    match sent {
+        Ok(()) => ProgramStop::Requested,
+        Err(Errno::SRCH) => ProgramStop::AlreadyEnded,
+        Err(_) => ProgramStop::Refused,
+    }
+}
+
 /// A program running in a window that one scope created and will remove.
 ///
 /// [`Session::with_program`] and [`Session::try_with_program`] lend one to
@@ -80,6 +124,9 @@ const OUTPUT_ATTEMPTS: u8 = 3;
 #[derive(Clone, Debug)]
 pub struct Program {
     pane: Pane,
+    /// The process tmux reported for the pane once the program had replaced
+    /// the placeholder.
+    process: Option<Pid>,
     window: libtmux_core::CreatedWindow,
     server: crate::blocking::Server,
 }
@@ -102,8 +149,14 @@ impl Program {
         pane.set_option("remain-on-exit-format", "")?;
         pane.pipe(Some(DRAIN))?;
         pane.respawn_program(program, Respawn::Replacing)?;
+        // The respawn read the pane again, so this is the program and not the placeholder.
+        let process = pane
+            .pid()
+            .and_then(|process| i32::try_from(process).ok())
+            .and_then(Pid::from_raw);
         Ok(Self {
             pane,
+            process,
             window,
             server,
         })
@@ -160,7 +213,8 @@ impl Program {
     /// tmux reports a pane as ended once its process has exited and every
     /// descendant holding the terminal has closed it. This is
     /// [`Pane::wait_for_exit`] on the program's pane, and reads the pane every
-    /// 120 ms as that does.
+    /// 120 ms as that does. The exit is the pane's: when something else
+    /// respawns the pane, this reports how the process it started ended.
     ///
     /// # Errors
     ///
@@ -243,18 +297,30 @@ impl Program {
 
     /// Ask the program to stop by sending it `SIGTERM`.
     ///
-    /// The signal goes to the process tmux started in the pane, and not to
-    /// anything that process started. Follow it with [`Self::wait`]: a
+    /// The signal goes to the process tmux started for the program, and not
+    /// to anything that process started. Follow it with [`Self::wait`]: a
     /// program that ends on the signal is reported as
     /// [`PaneExit::Signalled`], and one that handles it and exits is reported
     /// as [`PaneExit::Exited`]. A program that ignores the signal keeps
     /// running until the scope closes its terminal.
     ///
-    /// The process is found by the ID tmux reports for it, so this client and
-    /// the tmux server must share a host and a process namespace. The pane is
-    /// read immediately before the signal is sent, and a process that ends in
-    /// between is reported as [`ProgramStop::AlreadyEnded`] unless its ID has
-    /// been given to another process by then.
+    /// The process is the one the pane reported when the program started.
+    /// The pane is read again before anything is sent. A pane that has ended
+    /// is [`ProgramStop::AlreadyEnded`]. A pane that reports another process,
+    /// because something else respawned it, is [`ProgramStop::Unidentified`],
+    /// and that process gets no signal.
+    ///
+    /// On Linux the process is held through a pidfd opened before that read,
+    /// so the signal cannot reach a process that was given the same ID
+    /// later. On other platforms, and where the kernel gives no pidfd, the
+    /// signal goes to the ID: a program that ends between the read and the
+    /// signal, and whose ID is given to another process in that time, leaves
+    /// that process with the signal.
+    ///
+    /// This client and the tmux server must share a host and a process
+    /// namespace, which is not checked. A pane that something else respawns
+    /// before this scope has read the program's process is not detected
+    /// either.
     ///
     /// # Errors
     ///
@@ -280,18 +346,18 @@ impl Program {
     /// # }
     /// ```
     pub fn terminate(&self) -> Result<ProgramStop, Error> {
+        // Held before the pane is read, so that the read vouches for what is held.
+        let started = self.process.map(|process| (process, hold_process(process)));
         let pane = self.pane.refreshed()?;
         if pane.is_dead() {
             return Ok(ProgramStop::AlreadyEnded);
         }
-        let process = pane
-            .pid()
-            .and_then(|pid| i32::try_from(pid).ok())
-            .and_then(Pid::from_raw);
-        Ok(match process.map(|pid| kill_process(pid, Signal::TERM)) {
-            Some(Ok(())) => ProgramStop::Requested,
-            Some(Err(Errno::SRCH)) => ProgramStop::AlreadyEnded,
-            Some(Err(_)) | None => ProgramStop::Refused,
+        let reported = pane.pid().and_then(|process| i32::try_from(process).ok());
+        Ok(match started {
+            Some((process, held)) if reported == Some(process.as_raw_nonzero().get()) => {
+                stop_process(process, held)
+            }
+            _ => ProgramStop::Unidentified,
         })
     }
 }

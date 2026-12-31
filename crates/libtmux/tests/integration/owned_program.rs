@@ -443,6 +443,56 @@ async fn tokio_a_removed_program_pane_is_gone_and_no_other_pane_is_touched() -> 
     Ok(())
 }
 
+macro_rules! spares_a_process_it_did_not_start {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let server = fixture.server();
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let idle = PaneProgram::new("sleep")?.arg("600");
+        let (stop, exit, replacement, after) = session
+            .with_program(sleeper, $($async)? |program| {
+                // Something else puts a process of its own in the program's pane.
+                let found = server.pane_by_id(program.pane().id())$(.$wait)??;
+                let mut other = found.expect("the program's pane is listed");
+                other.respawn_program(idle, Respawn::Replacing)$(.$wait)??;
+                let replacement = other.pid();
+
+                let stop = program.terminate()$(.$wait)??;
+                // A signal would end the other process well within this.
+                let exit = other.wait_for_exit(Duration::from_millis(500))$(.$wait)??;
+                let after = other.refreshed()$(.$wait)??;
+                Ok((stop, exit, replacement, (after.is_dead(), after.pid())))
+            })
+            $(.$wait)??;
+        assert_eq!(stop, ProgramStop::Unidentified);
+        assert_eq!(exit, PaneExit::TimedOut, "the other process was signalled");
+        assert_eq!(after, (false, replacement), "the other process still runs");
+        assert_eq!(session.windows()$(.$wait)??.len(), 1, "{within:?}");
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_terminate_spares_a_process_the_scope_did_not_start() -> TestResult {
+    spares_a_process_it_did_not_start!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_terminate_spares_a_process_the_scope_did_not_start() -> TestResult {
+    spares_a_process_it_did_not_start!(tokio.await async);
+    Ok(())
+}
+
 macro_rules! refuses_an_older_daemon {
     ($client:ident $(.$wait:ident $async:ident)?) => {{
         use libtmux::$client::test::{TestServer, scaled};

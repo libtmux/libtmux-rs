@@ -227,9 +227,8 @@ impl ProgramReport {
 
 /// What came of asking an owned program to stop.
 ///
-/// A refused signal is an outcome and not an error, because the caller does
-/// the same thing after each of these: wait for the exit, then let the scope
-/// close the program's terminal.
+/// A signal that was refused or not sent is an outcome and not an error. The
+/// scope closes the program's terminal after each of these.
 ///
 /// # Examples
 ///
@@ -240,7 +239,7 @@ impl ProgramReport {
 /// ```
 ///
 /// versionadded: 0.4.9
-#[must_use = "the program is still running after Requested or Refused"]
+#[must_use = "the program may still be running after Requested, Refused or Unidentified"]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]
 pub enum ProgramStop {
@@ -251,6 +250,10 @@ pub enum ProgramStop {
     /// The operating system would not deliver the signal, which is what a
     /// program running as another user gets.
     Refused,
+    /// The pane's process could not be identified as the one the scope
+    /// started, so nothing was sent. Something else respawned the pane, or
+    /// tmux reported no process ID for the program.
+    Unidentified,
 }
 
 #[cfg(test)]
