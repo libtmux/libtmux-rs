@@ -174,10 +174,36 @@ impl ProgramOutput {
         self.lines
     }
 
-    /// Whether older output was left out to fit the limits.
+    /// Whether output was left out.
+    ///
+    /// Older lines are left out to fit the limits. [`Self::incomplete`] marks
+    /// output that was cut short for another reason.
     #[must_use]
     pub const fn is_truncated(&self) -> bool {
         self.truncated
+    }
+
+    /// Mark the output as missing lines the limits did not leave out.
+    ///
+    /// `Session::run_program` returns a report even when the program's
+    /// scrollback could not be read. It then keeps what the screen showed, or
+    /// nothing, and marks the output this way.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use libtmux_core::ProgramOutput;
+    ///
+    /// let unread = ProgramOutput::default().incomplete();
+    /// assert!(unread.lines().is_empty());
+    /// assert!(unread.is_truncated());
+    /// ```
+    #[must_use]
+    pub fn incomplete(self) -> Self {
+        Self {
+            truncated: true,
+            ..self
+        }
     }
 }
 
@@ -335,5 +361,14 @@ mod tests {
         assert_eq!(report.output(), &output);
         assert_eq!(output.clone().into_lines(), rows(&["done"]));
         assert_eq!(report.into_parts(), (PaneExit::Exited(0), output));
+    }
+
+    #[test]
+    fn incomplete_output_keeps_its_lines_and_reads_as_truncated() {
+        let whole = ProgramOutput::bounded(rows(&["done"]), ProgramOutputLimits::default());
+        assert!(!whole.is_truncated());
+        let cut = whole.clone().incomplete();
+        assert_eq!(cut.lines(), whole.lines());
+        assert!(cut.is_truncated());
     }
 }

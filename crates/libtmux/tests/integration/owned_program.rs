@@ -31,6 +31,15 @@ const LISTINGS: [&[&str]; 3] = [
 /// A space, a dollar sign, an empty argument and a trailing semicolon.
 const ARGS: &[&str] = &["two words", "$HOME", "", "tail;"];
 
+/// Prints three thousand lines, which is more than a read keeps, and goes on
+/// printing with a pause too short to read the pane in.
+const KEEPS_PRINTING: &str = r#"i=0
+while [ "$i" -lt 3000 ]; do echo "tick $i"; i=$((i + 1)); done
+while :; do
+    echo "tick $i"; i=$((i + 1))
+    j=0; while [ "$j" -lt 100 ]; do j=$((j + 1)); done
+done"#;
+
 /// Prints fifty numbered lines, which is more than a pane shows, then waits.
 const FIFTY_LINES: &str =
     r#"i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done; exec sleep 600"#;
@@ -490,6 +499,76 @@ fn blocking_terminate_spares_a_process_the_scope_did_not_start() -> TestResult {
 #[tokio::test]
 async fn tokio_terminate_spares_a_process_the_scope_did_not_start() -> TestResult {
     spares_a_process_it_did_not_start!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! reports_a_program_that_keeps_printing {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::Error;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let server = fixture.server();
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        // The scrollback keeps growing for as long as the test reads it.
+        let roomy = Command::new("set-option")
+            .arg("-t")
+            .arg(session.id().to_string())
+            .arg("history-limit")
+            .arg("500000");
+        assert!(server.cmd(roomy)$(.$wait)??.success());
+
+        // The wait ends first, and the report comes back with what the screen showed.
+        let printer = PaneProgram::new("sh")?.args(["-c", KEEPS_PRINTING]);
+        let report = session.run_program(printer, Duration::from_millis(300))$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::TimedOut);
+        let shown = lines(report.output());
+        assert!(shown.iter().any(|line| line.starts_with("tick ")), "{shown:?}");
+        assert!(report.output().is_truncated());
+        assert_eq!(session.windows()$(.$wait)??.len(), 1);
+
+        // A read of the scrollback is tried three times, with a pause before each retry.
+        let printer = PaneProgram::new("sh")?.args(["-c", KEEPS_PRINTING]);
+        let refused = session
+            .with_program(printer, $($async)? |program| {
+                let seen = program.pane().wait_for_text("tick ", within)$(.$wait)??;
+                assert_eq!(seen, PaneWait::Arrived);
+                // A printer that stalls under load lets a read through, so a few are made.
+                let mut refused = None;
+                for _ in 0..5 {
+                    let started = Instant::now();
+                    match program.output(ProgramOutputLimits::default())$(.$wait)? {
+                        Err(Error::CaptureRangeChanged) => {
+                            refused = Some(started.elapsed());
+                            break;
+                        }
+                        read => read.map(drop)?,
+                    }
+                }
+                Ok(refused)
+            })
+            $(.$wait)??;
+        if let Some(took) = refused {
+            assert!(took >= Duration::from_millis(240), "three reads took {took:?}");
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_program_that_keeps_printing_is_still_reported() -> TestResult {
+    reports_a_program_that_keeps_printing!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_program_that_keeps_printing_is_still_reported() -> TestResult {
+    reports_a_program_that_keeps_printing!(tokio.await async);
     Ok(())
 }
 

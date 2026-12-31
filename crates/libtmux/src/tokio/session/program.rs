@@ -9,8 +9,9 @@ use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process};
 
 use crate::tokio::internal::scoped;
+use crate::tokio::internal::time::sleep;
 use crate::tokio::pane::Pane;
-use crate::tokio::{Error, NewWindow, ObjectKind, PaneExit, PaneProgram, Respawn};
+use crate::tokio::{CaptureOptions, Error, NewWindow, ObjectKind, PaneExit, PaneProgram, Respawn};
 
 use super::Session;
 
@@ -31,6 +32,9 @@ const DRAIN: &str = "exec cat >/dev/null";
 
 /// How many times a read is tried while the program moves its scrollback.
 const OUTPUT_ATTEMPTS: u8 = 3;
+
+/// How long a read waits before it is tried again, which is one look of a wait.
+const OUTPUT_PAUSE: Duration = Duration::from_millis(120);
 
 /// The process behind an ID, held so that the ID can be reused without harm.
 ///
@@ -263,7 +267,7 @@ impl Program {
     ///
     /// Returns an error when the pane is gone or tmux refuses the capture.
     /// [`Error::CaptureRangeChanged`] means the program moved its scrollback
-    /// during each of three reads.
+    /// during each of three reads, which are 120 ms apart.
     ///
     /// # Examples
     ///
@@ -289,10 +293,28 @@ impl Program {
         let mut attempts = OUTPUT_ATTEMPTS;
         loop {
             match self.pane.capture_with(limits.capture()).await {
-                Err(Error::CaptureRangeChanged) if attempts > 1 => attempts -= 1,
+                Err(Error::CaptureRangeChanged) if attempts > 1 => {
+                    attempts -= 1;
+                    sleep(OUTPUT_PAUSE).await;
+                }
                 rows => return rows.map(|rows| ProgramOutput::bounded(rows, limits)),
             }
         }
+    }
+
+    /// Read the output for a report, which is returned whether or not the read works.
+    async fn output_for_report(&self) -> ProgramOutput {
+        let limits = ProgramOutputLimits::default();
+        let read = match self.output(limits).await {
+            // A program still printing moves its scrollback, and its screen can be read anyway.
+            Err(Error::CaptureRangeChanged) => self
+                .pane
+                .capture_with(CaptureOptions::visible())
+                .await
+                .map(|rows| ProgramOutput::bounded(rows, limits).incomplete()),
+            read => read,
+        };
+        read.unwrap_or_else(|_| ProgramOutput::default().incomplete())
     }
 
     /// Ask the program to stop by sending it `SIGTERM`.
@@ -377,6 +399,11 @@ impl Session {
     /// the window then closes its terminal. Use [`Self::with_program`] to
     /// stop a program first, to choose other limits, or to send it input.
     ///
+    /// The report is returned even when the output cannot be read. A program
+    /// that is still printing moves its scrollback, and the report then holds
+    /// what its screen showed. When that cannot be read either, it holds no
+    /// lines. [`ProgramOutput::is_truncated`] is true in both cases.
+    ///
     /// This needs tmux 3.6 or newer, as [`Self::with_program`] describes.
     ///
     /// # Errors
@@ -428,7 +455,7 @@ impl Session {
             let output = if exit == PaneExit::Gone {
                 ProgramOutput::default()
             } else {
-                program.output(ProgramOutputLimits::default()).await?
+                program.output_for_report().await
             };
             Ok(ProgramReport::new(exit, output))
         })
