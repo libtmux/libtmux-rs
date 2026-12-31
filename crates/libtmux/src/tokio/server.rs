@@ -25,6 +25,7 @@ mod discovery;
 mod inspect;
 mod interactive;
 mod operations;
+mod program;
 pub use interactive::MenuItem;
 mod keys;
 #[cfg(feature = "unstable-fuzzing")]

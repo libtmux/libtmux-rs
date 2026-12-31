@@ -13,6 +13,7 @@ mod capture;
 mod channels;
 mod inspect;
 mod operations;
+mod program;
 pub use operations::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
 
 impl Server {

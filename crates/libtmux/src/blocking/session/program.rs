@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
+use libtmux_core::{CreatedWindow, ProgramPane};
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::fd::OwnedFd;
 use rustix::io::Errno;
@@ -22,13 +23,6 @@ use crate::blocking::{
 };
 
 use super::Session;
-
-/// What runs in the new pane until the program replaces it.
-///
-/// tmux removes a pane whose process ends while `remain-on-exit` is off, and
-/// the exit status goes with it. The option can only be set on a pane that
-/// exists, so the pane starts with something that does not end.
-const PLACEHOLDER: [&str; 2] = ["sleep", "2147483647"];
 
 /// What reads the pane's pipe and discards it.
 ///
@@ -59,17 +53,6 @@ impl ProgramProcess {
     fn hold(id: Pid) -> Self {
         let held = open_process(id).map(Arc::new);
         Self { id, held }
-    }
-
-    /// Whether tmux still has this process to collect, as far as `pane` tells.
-    ///
-    /// tmux 3.8 reports no process for a pane whose terminal is closed.
-    fn runs_in(&self, pane: &Pane) -> bool {
-        !has_exit_report(pane) && pane.pid().is_none_or(|reported| self.is(reported))
-    }
-
-    fn is(&self, reported: u32) -> bool {
-        u32::try_from(self.id.as_raw_nonzero().get()) == Ok(reported)
     }
 
     /// Send `SIGTERM`, by ID only when there is no pidfd and tmux `named` the ID.
@@ -109,15 +92,6 @@ const fn signal_process(_held: &OwnedFd) -> Result<(), Errno> {
     Err(Errno::NOSYS)
 }
 
-/// Whether tmux has collected the pane's process and recorded how it ended.
-///
-/// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
-/// terminal is closed, and the process can still be running.
-fn has_exit_report(pane: &Pane) -> bool {
-    let pane = pane.snapshot();
-    pane.pane_dead_status().available().is_some() || pane.pane_dead_signal().available().is_some()
-}
-
 /// Find a pane's process in rows of `#{pane_id} #{pane_pid}`.
 fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
     let process = rows.split(|&byte| byte == b'\n').find_map(|row| {
@@ -134,6 +108,14 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// their operation. tmux keeps the pane after the program ends, so its exit
 /// and what it left on its terminal can be read at any point before the scope
 /// returns.
+///
+/// The scope reads and signals its program and no other. When something else
+/// respawns the pane, [`Self::wait`] and [`Self::output`] return
+/// [`Error::ProgramReplaced`], and [`Self::terminate`] sends nothing. The
+/// program is known by its process ID. tmux 3.8 reports none once the pane's
+/// terminal is closed, and the command the pane was started with is compared
+/// instead. A respawn with the same command, or with none, is therefore taken
+/// for the program on tmux 3.8 once its terminal is closed.
 ///
 /// The program's input, output and error are the pane's terminal. It runs as
 /// the tmux server's user, with the server's access to files and processes.
@@ -173,7 +155,7 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 pub struct Program {
     pane: Pane,
     process: Option<ProgramProcess>,
-    window: libtmux_core::CreatedWindow,
+    window: CreatedWindow,
     server: crate::blocking::Server,
 }
 
@@ -184,7 +166,7 @@ impl Program {
     /// program has started it may end before the next command reaches tmux.
     fn start(
         server: crate::blocking::Server,
-        window: libtmux_core::CreatedWindow,
+        window: CreatedWindow,
         program: PaneProgram,
     ) -> Result<Self, Error> {
         let mut pane = server.pane_by_key(window.pane())?.ok_or_else(|| {
@@ -210,8 +192,8 @@ impl Program {
         program: PaneProgram,
     ) -> Result<Option<ProgramProcess>, Error> {
         let target = pane.id().to_string();
-        // One queue: tmux runs both before it looks at the program again, so the process is the
-        // program's even when it ends or closes its terminal at once.
+        // One queue: tmux runs all of it before it looks at the program again, so what is recorded
+        // and reported is the program's even when it ends or closes its terminal at once.
         let respawn = Command::new("respawn-pane")
             .arg("-k")
             .arg("-t")
@@ -222,7 +204,12 @@ impl Program {
             .arg(&target)
             .arg("-F")
             .arg("#{pane_id} #{pane_pid}");
-        let result = server.chain(CommandChain::new(respawn).then(report))?;
+        let [process, start_command] = ProgramPane::new(pane.id()).record();
+        let started = CommandChain::new(respawn)
+            .then(process)
+            .then(start_command)
+            .then(report);
+        let result = server.chain(started)?;
         if !result.success() {
             let target = Some(OsStr::new(&target));
             return Err(mutation_failure("respawn-pane", &result, target));
@@ -232,7 +219,12 @@ impl Program {
         // that was given its ID.
         pane.refresh()
             .map_err(|error| error.after_effect("respawn-pane"))?;
-        Ok(process.filter(|process| process.runs_in(pane)))
+        match server.observe_program(pane.id()) {
+            Ok(observed) => Ok(process.filter(|_| !observed.has_exit_report())),
+            // The first call that needs the program says so.
+            Err(Error::ProgramReplaced { .. }) => Ok(None),
+            Err(error) => Err(error.after_effect("respawn-pane")),
+        }
     }
 
     /// Remove the window, whatever state the program is in.
@@ -284,14 +276,14 @@ impl Program {
     /// else removed the pane.
     ///
     /// tmux records the exit when the program's own process ends, and does
-    /// not wait for processes that one started. This is
-    /// [`Pane::wait_for_exit`] on the program's pane, and reads the pane every
-    /// 120 ms as that does. The exit is the pane's: when something else
-    /// respawns the pane, this reports how the process it started ended.
+    /// not wait for processes that one started. This reads the pane every
+    /// 120 ms, as [`Pane::wait_for_exit`] does.
     ///
     /// # Errors
     ///
-    /// Returns an error if the daemon disappears or changes, or a read fails.
+    /// Returns [`Error::ProgramReplaced`] when something else respawned the
+    /// pane, whether or not the process it started has ended. Returns another
+    /// error if the daemon disappears or changes, or a read fails.
     ///
     /// # Examples
     ///
@@ -314,7 +306,7 @@ impl Program {
     /// # }
     /// ```
     pub fn wait(&self, within: Duration) -> Result<PaneExit, Error> {
-        self.pane.wait_for_exit(within)
+        self.pane.wait_for_program_exit(within)
     }
 
     /// Read the newest lines the program has left on its terminal.
@@ -335,7 +327,8 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// Returns an error when the pane is gone or tmux refuses the capture.
+    /// Returns an error when the pane is gone or tmux refuses the capture, and
+    /// [`Error::ProgramReplaced`] when something else respawned the pane.
     /// [`Error::CaptureRangeChanged`] means the program moved its scrollback
     /// during each of three reads, which are 120 ms apart.
     ///
@@ -362,7 +355,7 @@ impl Program {
     pub fn output(&self, limits: ProgramOutputLimits) -> Result<ProgramOutput, Error> {
         let mut attempts = OUTPUT_ATTEMPTS;
         loop {
-            match self.pane.capture_with(limits.capture()) {
+            match self.pane.capture_program(limits.capture()) {
                 Err(Error::CaptureRangeChanged) if attempts > 1 => {
                     attempts -= 1;
                     sleep(OUTPUT_PAUSE);
@@ -372,18 +365,23 @@ impl Program {
         }
     }
 
-    /// Read the output for a report, which is returned whether or not the read works.
-    fn output_for_report(&self) -> ProgramOutput {
+    /// Read the output for a report, which is returned when the read fails too.
+    ///
+    /// Only a pane that holds another program is refused.
+    fn output_for_report(&self) -> Result<ProgramOutput, Error> {
         let limits = ProgramOutputLimits::default();
         let read = match self.output(limits) {
             // A program still printing moves its scrollback, and its screen can be read anyway.
             Err(Error::CaptureRangeChanged) => self
                 .pane
-                .capture_with(CaptureOptions::visible())
+                .capture_program(CaptureOptions::visible())
                 .map(|rows| ProgramOutput::bounded(rows, limits).incomplete()),
             read => read,
         };
-        read.unwrap_or_else(|_| ProgramOutput::default().incomplete())
+        match read {
+            Err(error @ Error::ProgramReplaced { .. }) => Err(error),
+            read => Ok(read.unwrap_or_else(|_| ProgramOutput::default().incomplete())),
+        }
     }
 
     /// Ask the program to stop by sending it `SIGTERM`.
@@ -397,12 +395,10 @@ impl Program {
     /// terminal too.
     ///
     /// The process is the one tmux reported as it started the program. The
-    /// pane is read again before anything is sent. A pane that reports another
-    /// process, because something else respawned it, is
-    /// [`ProgramStop::Unidentified`], and that process gets no signal. A pane
-    /// for which tmux has recorded an exit is [`ProgramStop::AlreadyEnded`].
-    /// The exit is the pane's, as for [`Self::wait`], so it can be that of a
-    /// process something else put there.
+    /// pane is read again before anything is sent. A pane that something else
+    /// respawned is [`ProgramStop::Unidentified`], and nothing gets a signal:
+    /// not the process it started, and not the program. A program for which
+    /// tmux has recorded an exit is [`ProgramStop::AlreadyEnded`].
     ///
     /// On Linux the process is held through a pidfd opened as the program
     /// starts, so the signal cannot reach a process that was given the same
@@ -442,13 +438,16 @@ impl Program {
     /// # }
     /// ```
     pub fn terminate(&self) -> Result<ProgramStop, Error> {
-        let pane = self.pane.refreshed()?;
-        if has_exit_report(&pane) {
+        let observed = match self.server.observe_program(self.pane.id()) {
+            Err(Error::ProgramReplaced { .. }) => return Ok(ProgramStop::Unidentified),
+            observed => observed?,
+        };
+        if observed.has_exit_report() {
             return Ok(ProgramStop::AlreadyEnded);
         }
         Ok(match &self.process {
-            Some(process) if process.runs_in(&pane) => process.stop(pane.pid().is_some()),
-            _ => ProgramStop::Unidentified,
+            Some(process) => process.stop(observed.names_process()),
+            None => ProgramStop::Unidentified,
         })
     }
 }
@@ -479,9 +478,11 @@ impl Session {
     ///
     /// Returns [`Error::UnsupportedCapability`] on a tmux older than 3.6, or
     /// [`Error::UnsupportedTmuxVersion`] on one older than this crate
-    /// supports; nothing is created on either. Returns another [`Error`] when
-    /// the window cannot be created, the program cannot be started or
-    /// observed, or the window cannot be removed.
+    /// supports; nothing is created on either. Returns
+    /// [`Error::ProgramReplaced`] when something else respawned the pane
+    /// before the report was complete. Returns another [`Error`] when the
+    /// window cannot be created, the program cannot be started or observed, or
+    /// the window cannot be removed.
     ///
     /// # Examples
     ///
@@ -530,7 +531,7 @@ impl Session {
             let output = if exit == PaneExit::Gone {
                 ProgramOutput::default()
             } else {
-                program.output_for_report()
+                program.output_for_report()?
             };
             Ok(ProgramReport::new(exit, output))
         })
@@ -662,9 +663,10 @@ impl Session {
         let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
         // Refused before the window is asked for, so an older daemon keeps nothing.
         server.require(PROGRAM_OWNED.id(), PROGRAM_OWNED.since())?;
-        let placeholder = PaneProgram::new(PLACEHOLDER[0])
+        let [waiting, seconds] = ProgramPane::PLACEHOLDER;
+        let placeholder = PaneProgram::new(waiting)
             .map_err(|_| Error::from(libtmux_core::Error::InvalidSessionOperand))?
-            .arg(PLACEHOLDER[1]);
+            .arg(seconds);
         let created = server.new_window(self.key(), NewWindow::unnamed().program(placeholder));
         let window = match created {
             Ok(window) => window,

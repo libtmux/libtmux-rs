@@ -178,6 +178,37 @@ impl Pane {
         Ok(split_lines(&bytes))
     }
 
+    /// Capture rows while the pane holds the program a scope started here.
+    pub(in crate::blocking) fn capture_program(
+        &self,
+        options: CaptureOptions,
+    ) -> Result<Vec<TmuxText>, Error> {
+        let deadline = self.core.operation_deadline();
+        let version = self.capture_version_until(deadline)?;
+        let command = options.lower(self.id().as_ref(), &version)?;
+        let (start, end) = options.range_arguments();
+        let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
+        let observed = server.observe_program_until(self.id(), deadline)?;
+        let read = server.capture_observed_until(
+            &observed,
+            self.key(),
+            &command,
+            (start.as_deref(), end.as_deref()),
+            false,
+            deadline,
+        );
+        match read {
+            Err(error) if !matches!(error, Error::CaptureRangeChanged) => {
+                // tmux does not say that it refused the read because of what the pane holds.
+                match server.observe_program_until(self.id(), deadline) {
+                    Err(changed) if changed.is_object_gone() => Err(changed),
+                    _ => Err(error),
+                }
+            }
+            read => read.map(|bytes| split_lines(&bytes)),
+        }
+    }
+
     fn capture_version_until(&self, deadline: Option<Instant>) -> Result<TmuxVersion, Error> {
         self.core.format_version_until(deadline)
     }
@@ -429,18 +460,36 @@ impl Pane {
     /// # }
     /// ```
     pub fn wait_for_exit(&self, within: Duration) -> Result<PaneExit, Error> {
+        self.wait_for_exit_of(false, within)
+    }
+
+    /// Wait for the program a scope started here, and refuse another's exit.
+    pub(in crate::blocking) fn wait_for_program_exit(
+        &self,
+        within: Duration,
+    ) -> Result<PaneExit, Error> {
+        self.wait_for_exit_of(true, within)
+    }
+
+    fn wait_for_exit_of(&self, program: bool, within: Duration) -> Result<PaneExit, Error> {
         let wait = PollDeadline::new(within);
         let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
         loop {
             let limit = wait.look_limit(self);
-            let probe = libtmux_core::OrdinaryPaneProbe::new(
-                self.id().clone(),
-                crate::blocking::internal::operation::nonce()?,
-            )
-            .with_exit();
-            let exit = match server.probe_pane_until(probe, limit) {
+            let look = if program {
+                server.observe_program_until(self.id(), limit)
+            } else {
+                let probe = libtmux_core::OrdinaryPaneProbe::new(
+                    self.id().clone(),
+                    crate::blocking::internal::operation::nonce()?,
+                )
+                .with_exit();
+                server.probe_pane_until(probe, limit)
+            };
+            let exit = match look {
                 Ok(observed) if observed.key() == self.key() => observed.into_exit(),
                 Ok(_) => return Err(libtmux_core::Error::InvalidKey.into()),
+                Err(Error::ObjectGone { .. }) => Some(PaneExit::Gone),
                 Err(Error::CoreOperation { source }) if core_is_gone(&source) => {
                     Some(PaneExit::Gone)
                 }
