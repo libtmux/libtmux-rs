@@ -219,10 +219,10 @@ were measured before `Session::run_program` required tmux 3.6.
 | 3.8 | yes | 0 of 200 | 2 of 100 |
 
 A later measurement ran `sh -c 'seq 1 5000; exit 7'` through
-`Session::run_program`, with the pipe, in batches of 60. The last line was
-missing in 2 of 360 runs on 3.6b, in 1 of 360 on 3.7, and in none of 120 on
-each of 3.6 and 3.8. No batch lost more than one, and the status was 7 in
-every run.
+`Session::run_program`, with the pipe, in batches of 60 on a loaded machine.
+The last line was missing in 5 of 540 runs on 3.6b, in 5 of 540 on 3.7, and in
+none of 120 on each of 3.6 and 3.8. The status was 7 in every run. With the
+pipe, 3.7 did no better than 3.6b.
 
 The pipe costs one `cat` process for each program, on every release, and
 `Pane::is_piped` is true for the pane while the program runs. tmux 3.8 closes
