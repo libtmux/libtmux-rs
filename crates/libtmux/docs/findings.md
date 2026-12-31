@@ -174,6 +174,16 @@ nothing
 ([`server-fn.c`](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L348-L361)),
 so `Program::output` returns only what the program printed.
 
+The exit is read from `pane_dead_status` and `pane_dead_signal`, so the
+program run needs tmux 3.6, which is `since::PROGRAM_OWNED`. Before 3.6 a tmux
+built with `libutempter` can leave both empty for a program that has ended
+([Delayed pane exit reports](#delayed-pane-exit-reports)), and the program
+would read as one still running. `Session::run_program`,
+`Session::with_program` and `Session::try_with_program` compare the daemon's
+release before they ask for the window. An older daemon gets
+`Error::UnsupportedCapability` and keeps the sessions, windows and panes it
+had.
+
 The end of a program's output can be missing from the kept pane when the
 program exits right after writing it. That happened on every release tested,
 3.3a through 3.8, and more often before 3.7. The exit status and the signal
@@ -196,7 +206,8 @@ placeholder runs, and `respawn-pane` keeps the pipe. That makes the loss rarer
 before 3.7 and does not end it on any release. One Linux machine under load
 ran two programs through `Session::run_program`, each on a private server:
 `sh -c 'printf "LAST-%s" "$1"; exit 7' sh N` 200 times and `seq 1 5000` 100
-times. The table counts the runs whose last line was missing.
+times. The table counts the runs whose last line was missing. The 3.3a rows
+were measured before `Session::run_program` required tmux 3.6.
 
 | tmux | Pipe | Short line | End of `seq 1 5000` |
 | --- | --- | --- | --- |
