@@ -87,8 +87,8 @@ fn stop_outcome(sent: Result<(), Errno>) -> ProgramStop {
 /// and what it left on its terminal can be read at any point before the scope
 /// returns.
 ///
-/// The program has a terminal and nothing else. It runs as the tmux server's
-/// user, with the server's access to files and processes.
+/// The program's input, output and error are the pane's terminal. It runs as
+/// the tmux server's user, with the server's access to files and processes.
 ///
 /// While the program runs, its pane has a pipe open to a process that
 /// discards what it reads, and [`Pane::is_piped`] reports it. The pipe makes
@@ -261,7 +261,8 @@ impl Program {
     ///
     /// The end of the output can be missing when the program exits right
     /// after writing it. That was seen on tmux 3.7c and 3.8. The exit status
-    /// and the signal are exact either way.
+    /// and the signal do not depend on the output: they are what tmux
+    /// recorded for the pane.
     ///
     /// # Errors
     ///
@@ -422,14 +423,23 @@ impl Session {
     ///
     /// # Examples
     ///
-    /// ```no_run
-    /// use libtmux::tokio::{PaneExit, PaneProgram, Session};
+    /// ```
+    /// # let result: Result<(), Box<dyn std::error::Error>> = (|| {
+    /// # let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    /// # runtime.block_on(async {
+    /// # let name = format!("doc-session-run-program-{}", std::process::id());
+    /// # let server = &libtmux::tokio::Server::builder().socket_name(name.as_str()).build()?;
+    /// # server.try_with_session(libtmux::tokio::NewSession::new(name).size(120, 40), async |session| {
+    /// # let needed = libtmux::tokio::since::PROGRAM_OWNED;
+    /// # if !server.daemon_version().await?.has_behavior(&needed) {
+    /// #     return Ok(());
+    /// # }
+    /// use libtmux::tokio::{PaneExit, PaneProgram};
     /// use std::time::Duration;
     ///
-    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
-    /// // Each argument reaches `grep` as written: no shell reads `$HOME` or the space.
-    /// let search = PaneProgram::new("grep")?.args(["-rn", "$HOME is unset", "build logs"]);
-    /// let report = session.run_program(search, Duration::from_secs(30)).await?;
+    /// // Each argument reaches `sh` as written: no other shell reads the quotes.
+    /// let check = PaneProgram::new("sh")?.args(["-c", "test 'two words' = \"$1\"", "sh", "two words"]);
+    /// let report = session.run_program(check, Duration::from_secs(30)).await?;
     ///
     /// match report.exit() {
     ///     PaneExit::Exited(0) => {
@@ -437,11 +447,17 @@ impl Session {
     ///             println!("{}", line.display_lossy());
     ///         }
     ///     }
-    ///     PaneExit::Exited(1) => println!("no match"),
-    ///     other => println!("grep did not finish: {other:?}"),
+    ///     other => return Err(format!("the check did not pass: {other:?}").into()),
     /// }
+    /// assert_eq!(session.windows().await?.len(), 1);
+    /// #     let done: Result<(), Box<dyn std::error::Error>> = Ok(());
+    /// #     done
+    /// # }).await?;
+    /// # server.shutdown().await?;
     /// # Ok(())
-    /// # }
+    /// # })
+    /// # })();
+    /// # assert!(result.is_ok(), "{result:?}");
     /// ```
     ///
     /// versionadded: 0.4.9
