@@ -541,6 +541,63 @@ async fn tokio_terminate_spares_a_process_the_scope_did_not_start() -> TestResul
     Ok(())
 }
 
+macro_rules! reads_an_ended_pane_as_ended {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let server = fixture.server();
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        // tmux 3.8 reports no process for an exited pane, and 3.6 the old one.
+        let quick = PaneProgram::new("sh")?.args(["-c", "exit 7"]);
+        let (exit, stop) = session
+            .with_program(quick, $($async)? |program| {
+                let exit = program.wait(within)$(.$wait)??;
+                Ok((exit, program.terminate()$(.$wait)??))
+            })
+            $(.$wait)??;
+        assert_eq!(exit, PaneExit::Exited(7));
+        assert_eq!(stop, ProgramStop::AlreadyEnded);
+
+        // Something else respawns the pane, and its process exits too.
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let brief = PaneProgram::new("sh")?.args(["-c", "exit 5"]);
+        let (theirs, stop, exit) = session
+            .with_program(sleeper, $($async)? |program| {
+                let found = server.pane_by_id(program.pane().id())$(.$wait)??;
+                let mut other = found.expect("the program's pane is listed");
+                other.respawn_program(brief, Respawn::Replacing)$(.$wait)??;
+                let theirs = other.wait_for_exit(within)$(.$wait)??;
+                let stop = program.terminate()$(.$wait)??;
+                Ok((theirs, stop, program.wait(within)$(.$wait)??))
+            })
+            $(.$wait)??;
+        assert_eq!(theirs, PaneExit::Exited(5));
+        assert_eq!(stop, ProgramStop::AlreadyEnded);
+        assert_eq!(exit, PaneExit::Exited(5), "the exit is the pane's");
+        assert_eq!(session.windows()$(.$wait)??.len(), 1);
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_terminate_reads_an_ended_pane_as_ended() -> TestResult {
+    reads_an_ended_pane_as_ended!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_terminate_reads_an_ended_pane_as_ended() -> TestResult {
+    reads_an_ended_pane_as_ended!(tokio.await async);
+    Ok(())
+}
+
 macro_rules! reports_a_program_that_keeps_printing {
     ($client:ident $(.$wait:ident $async:ident)?) => {{
         use libtmux::$client::Error;
