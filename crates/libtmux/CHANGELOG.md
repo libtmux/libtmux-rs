@@ -26,7 +26,9 @@ which a published crate cannot link by a relative path.
   exit, read output within `ProgramOutputLimits`, and send `SIGTERM`. The
   window is removed when the operation ends, and the session's other windows
   stay. The end of the output can be missing when the program exits right
-  after writing it; the exit status and the signal are exact. (#498)
+  after writing it; the exit status and the signal are exact. The three
+  `Session` methods need tmux 3.6 or newer. On an older daemon they return
+  `Error::UnsupportedCapability` and create nothing. (#498)
 
 ## 0.4.8 - 2026-12-19
 

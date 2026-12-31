@@ -15,10 +15,14 @@ series. The changelog marks each break.
 - `ProgramOutput`, `ProgramOutputLimits`, `ProgramReport` and `ProgramStop`
   hold the bounded output, the exit and the stop request of a program that
   `libtmux` runs in a window of its own. (#498)
+- `since::PROGRAM_OWNED` is tmux 3.6, the first release `libtmux` runs a
+  program on in a window of its own. An older tmux built with `libutempter`
+  can leave a program that has ended without an exit status. (#498)
 - `capabilities.json` lists `program-argv` and `program-owned`, the IDs that
   [libtmux/central#32](https://github.com/libtmux/central/pull/32) defines.
-  Both start at tmux 3.3a, so `Error::UnsupportedTmuxVersion` is their only
-  refusal. (#498)
+  `program-argv` starts at tmux 3.3a and lists the creation and respawn APIs
+  that take a `PaneProgram`. `program-owned` starts at tmux 3.6 and is
+  refused below it with `Error::UnsupportedCapability`. (#498)
 
 ## 0.4.8 - 2026-12-19
 
