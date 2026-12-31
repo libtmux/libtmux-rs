@@ -60,6 +60,7 @@ ARENA_PREFIX = "LIBTMUX_ARENA_EVIDENCE="
 # control acquisition, `pane` for one that reads `$TMUX` as a process inside a
 # pane does and is handed this script's server by name, and `socket` for one
 # that takes the fixture socket as a command-line argument. `copied` runs the example binary retained at build time.
+# `program` is for one that runs an owned program, which needs tmux 3.6.
 #
 # The output column names what the example must print. A leak check alone
 # cannot tell whether an example addressed the fixture or demonstrated its API.
@@ -94,6 +95,7 @@ libtmux | recover  | tokio |    |               | is_object_gone: false
 libtmux | api_mixed | blocking,tokio | | | mixed runtime | copied
 libtmux | first_script | blocking | | | pane printed: ready | copied
 libtmux | first_service | tokio | | | pane printed: ready | copied
+libtmux | run_program | blocking | | | program exited with status 3 after printing: checking | program
 libtmux | stream_output | blocking,control-mode | | | received | copied control
 libtmux | stream_output_tokio | tokio,control-mode | | | received | copied control
 libtmux | native_workflow | blocking,plan | | | native workflow | copied
@@ -157,8 +159,10 @@ class Row:
     def needs_word(self, word: str) -> bool:
         return word in self.needs.split()
 
-    def expected_output(self, *, control: bool) -> str | None:
-        """Skip examples that require control, but check watch's fallback."""
+    def expected_output(self, *, control: bool, program: bool = True) -> str | None:
+        """Skip examples the daemon is too old for, but check watch's fallback."""
+        if self.needs_word("program") and not program:
+            return None
         if control or not self.needs_word("control"):
             return self.expect
         if self.key == "libtmux|watch":
@@ -227,13 +231,27 @@ def control_qualified(version: str) -> bool:
     >>> [control_qualified(v) for v in ("3.8", "3.7", "3.7b", "3.7-rc1", "next-3.7", "next-3.9", "3.6b")]
     [True, True, True, False, False, True, False]
     """
+    return ranks_at_or_above(version, (3, 7))
+
+
+def program_qualified(version: str) -> bool:
+    """Whether a daemon ranks at or above 3.6 final, as `since::PROGRAM_OWNED` says.
+
+    >>> [program_qualified(v) for v in ("3.8", "3.6", "3.6b", "3.6-rc1", "next-3.6", "next-3.7", "3.5a")]
+    [True, True, True, False, False, True, False]
+    """
+    return ranks_at_or_above(version, (3, 6))
+
+
+def ranks_at_or_above(version: str, floor: tuple[int, int]) -> bool:
+    """Whether `version` is the final release `floor`, or anything that ranks above it."""
     match = VERSION.fullmatch(version.strip())
     if match is None:
         return False
     development, major, minor, suffix = match.groups()
     release = (int(major), int(minor))
-    return release > (3, 7) or (
-        release == (3, 7) and not development and not (suffix or "").startswith("-rc")
+    return release > floor or (
+        release == floor and not development and not (suffix or "").startswith("-rc")
     )
 
 
@@ -699,6 +717,7 @@ def main() -> int:
     try:
         fixture.start()
         qualified = control_qualified(fixture.version)
+        runs_programs = program_qualified(fixture.version)
         challenge = secrets.token_hex(32)
         fixture.tmux("set-option", "-g", "@libtmux_arena_challenge", challenge)
 
@@ -733,7 +752,10 @@ def main() -> int:
 
         for row in rows:
             print(f"\n=== example {row.crate}/{row.example}")
-            expected = row.expected_output(control=qualified)
+            expected = row.expected_output(control=qualified, program=runs_programs)
+            if expected is None and row.needs_word("program") and not runs_programs:
+                print("owned program example requires a daemon ranking at or above tmux 3.6")
+                continue
             if expected is None:
                 print("positive control example requires a daemon ranking at or above tmux 3.7")
                 continue

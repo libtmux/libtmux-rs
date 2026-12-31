@@ -179,6 +179,10 @@ name = "first_service"
 required-features = ["tokio"]
 
 [[example]]
+name = "run_program"
+required-features = ["blocking"]
+
+[[example]]
 name = "stream_output"
 test = true
 required-features = ["blocking", "control-mode"]

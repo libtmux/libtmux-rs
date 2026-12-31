@@ -246,6 +246,34 @@ def test_control_examples_need_tmux_3_7_or_later(version: str, qualified: bool) 
     assert run_examples.control_qualified(version) is qualified
 
 
+@pytest.mark.parametrize(
+    ("version", "qualified"),
+    [
+        ("3.5a", False),
+        ("3.6-rc1", False),
+        ("next-3.6", False),
+        ("3.6", True),
+        ("3.6b", True),
+        ("next-3.7", True),
+        ("3.8", True),
+        ("garbage", False),
+    ],
+)
+def test_program_examples_need_tmux_3_6_or_later(version: str, qualified: bool) -> None:
+    assert run_examples.program_qualified(version) is qualified
+
+
+def test_a_program_example_is_skipped_on_an_older_daemon() -> None:
+    rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
+    program = rows["libtmux|run_program"]
+    assert program.expected_output(control=False, program=False) is None
+    assert program.expected_output(control=False, program=True) == (
+        "program exited with status 3 after printing: checking"
+    )
+    scratch = rows["libtmux|scratch"]
+    assert scratch.expected_output(control=False, program=False) == "hello from tmux"
+
+
 def test_watch_explains_why_older_daemons_cannot_attach() -> None:
     rows = {row.key: row for row in run_examples.parse_table(run_examples.TABLE)}
     watch = rows["libtmux|watch"]
