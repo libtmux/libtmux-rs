@@ -11,5 +11,7 @@ error[E0308]: mismatched types
 note: method defined here
   --> $WORKSPACE/crates/libtmux-core/src/query/fields.rs
    |
+   | impl<From, To> OneRelation<From, To> {
+...
    |     pub fn is(self, expression: FilterExpr<To>) -> FilterExpr<From> {
    |            ^^

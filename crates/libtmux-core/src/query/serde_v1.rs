@@ -570,14 +570,12 @@ impl RawNode {
             true
         } else if self.has_only_args_members() {
             Self::validate_args(self.args.as_deref())
-        } else if self.has_only_expression_members()
-            || (self.has_only_relation_members()
-                && Self::validate_string(self.field.as_ref())
-                && Self::validate_string(self.quantifier.as_ref()))
-        {
-            Self::validate_nested(self.expression.as_deref())
         } else {
-            false
+            (self.has_only_expression_members()
+                || (self.has_only_relation_members()
+                    && Self::validate_string(self.field.as_ref())
+                    && Self::validate_string(self.quantifier.as_ref())))
+                && Self::validate_nested(self.expression.as_deref())
         }
     }
 

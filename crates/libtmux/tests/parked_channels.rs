@@ -3,6 +3,7 @@
 #![cfg(feature = "test-support")]
 #![expect(
     clippy::expect_used,
+    clippy::panic,
     reason = "integration test helpers assert fixture invariants rather than propagate errors"
 )]
 

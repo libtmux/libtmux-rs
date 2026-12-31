@@ -53,44 +53,6 @@ pub(crate) enum InputSink {
     NestedTool,
 }
 
-#[cfg(test)]
-mod input_sink_tests {
-    use std::collections::BTreeSet;
-
-    use super::InputSink;
-
-    #[test]
-    fn wire_vocabulary_is_exact() {
-        let error = serde_json::from_str::<InputSink>(r#""not-a-sink""#)
-            .expect_err("the sentinel must not be a valid input sink")
-            .to_string();
-        let (_, expected) = error
-            .split_once("expected ")
-            .expect("serde lists the accepted wire variants");
-        let (expected, _) = expected
-            .split_once(" at line ")
-            .expect("serde reports the JSON location");
-        let actual: BTreeSet<_> = expected
-            .trim_start_matches("one of ")
-            .split(", ")
-            .map(|name| name.trim_matches('`'))
-            .collect();
-        let shared = BTreeSet::from([
-            "nested-tool",
-            "none",
-            "pane-input",
-            "process-argv",
-            "regex",
-            "shell-command",
-            "tmux-format",
-            "tmux-lookup",
-            "tmux-state",
-        ]);
-
-        assert_eq!(actual, shared);
-    }
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum InputLiteralization {
@@ -963,4 +925,42 @@ macro_rules! capability_meta {
             $always_load,
         )
     }};
+}
+
+#[cfg(test)]
+mod input_sink_tests {
+    use std::collections::BTreeSet;
+
+    use super::InputSink;
+
+    #[test]
+    fn wire_vocabulary_is_exact() {
+        let error = serde_json::from_str::<InputSink>(r#""not-a-sink""#)
+            .expect_err("the sentinel must not be a valid input sink")
+            .to_string();
+        let (_, expected) = error
+            .split_once("expected ")
+            .expect("serde lists the accepted wire variants");
+        let (expected, _) = expected
+            .split_once(" at line ")
+            .expect("serde reports the JSON location");
+        let actual: BTreeSet<_> = expected
+            .trim_start_matches("one of ")
+            .split(", ")
+            .map(|name| name.trim_matches('`'))
+            .collect();
+        let shared = BTreeSet::from([
+            "nested-tool",
+            "none",
+            "pane-input",
+            "process-argv",
+            "regex",
+            "shell-command",
+            "tmux-format",
+            "tmux-lookup",
+            "tmux-state",
+        ]);
+
+        assert_eq!(actual, shared);
+    }
 }

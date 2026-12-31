@@ -11,6 +11,8 @@ error[E0308]: mismatched types
 note: method defined here
   --> $WORKSPACE/crates/libtmux-core/src/query/fields.rs
    |
+   | impl<From, To> ManyRelation<From, To> {
+...
    |     pub fn any(self, expression: FilterExpr<To>) -> FilterExpr<From> {
    |            ^^^
 note: the `any` call is resolved to the method in `libtmux::query::ManyRelation<From, To>`, shadowing the method of the same name on trait `std::iter::Iterator`
