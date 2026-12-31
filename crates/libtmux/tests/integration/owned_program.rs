@@ -13,7 +13,7 @@ use libtmux::blocking::test::install_executable;
 use libtmux::tokio::test::install_executable;
 use libtmux::{
     Command, PaneExit, PaneProgram, PaneWait, ProgramOutput, ProgramOutputLimits, ProgramStop,
-    Respawn, since,
+    ReleaseSuffix, ReleaseVersion, Respawn, since,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -44,6 +44,11 @@ done"#;
 
 /// A line with an accent, a symbol and three wide characters.
 const NOT_ASCII: &str = "h\u{e9}llo \u{2713} \u{65e5}\u{672c}\u{8a9e}";
+
+/// Records its process ID, closes its terminal and runs on. It ignores the
+/// hangup tmux causes when it then closes its own side.
+const CLOSES_ITS_TERMINAL: &str =
+    r#"trap '' HUP; echo $$ > "$1"; exec </dev/null >/dev/null 2>&1; exec sleep 120"#;
 
 /// Prints fifty numbered lines, which is more than a pane shows, then waits.
 const FIFTY_LINES: &str =
@@ -538,6 +543,118 @@ fn blocking_terminate_spares_a_process_the_scope_did_not_start() -> TestResult {
 #[tokio::test]
 async fn tokio_terminate_spares_a_process_the_scope_did_not_start() -> TestResult {
     spares_a_process_it_did_not_start!(tokio.await async);
+    Ok(())
+}
+
+/// Wait until tmux shows that a pane's process has closed the terminal.
+///
+/// tmux 3.6 calls the pane dead, and 3.8 reports no process for it. 3.7 shows
+/// nothing, so there this returns once the process has recorded its ID.
+macro_rules! terminal_closed {
+    ($client:ident, $pane:expr, $record:expr, $version:expr, $within:expr $(, .$wait:ident)?) => {{
+        let hidden = $version.has_behavior(&ReleaseVersion::new(3, 7, ReleaseSuffix::FINAL))
+            && !$version.has_behavior(&ReleaseVersion::new(3, 8, ReleaseSuffix::FINAL));
+        let limit = Instant::now() + $within;
+        loop {
+            let pane = $pane.refreshed()$(.$wait)??;
+            assert_eq!(pane.snapshot().pane_dead_status().available(), None);
+            assert_eq!(pane.snapshot().pane_dead_signal().available(), None);
+            let shown = hidden || pane.is_dead() || pane.pid().is_none();
+            let recorded = std::fs::read_to_string($record).unwrap_or_default();
+            if let (true, Ok(process)) = (shown, recorded.trim().parse::<i32>()) {
+                break rustix::process::Pid::from_raw(process).ok_or("no process recorded")?;
+            }
+            assert!(Instant::now() < limit, "the terminal stayed open: {recorded:?}");
+            pause!($client, Duration::from_millis(20));
+        }
+    }};
+}
+
+macro_rules! pause {
+    (blocking, $time:expr) => {
+        std::thread::sleep($time)
+    };
+    (tokio, $time:expr) => {
+        tokio::time::sleep($time).await
+    };
+}
+
+macro_rules! stops_a_program_that_closed_its_terminal {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        // Elsewhere nothing but tmux names the process, and tmux 3.8 does not.
+        if !cfg!(target_os = "linux") {
+            return Ok(());
+        }
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let server = fixture.server();
+        let version = server.daemon_version()$(.$wait)??;
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        let record = fixture.socket_path().with_file_name(concat!(stringify!($client), "-pid"));
+        let closes = || -> io::Result<PaneProgram> {
+            let program = PaneProgram::new("sh")?.args(["-c", CLOSES_ITS_TERMINAL, "sh"]);
+            Ok(program.arg(&record))
+        };
+
+        let (stop, exit, again) = session
+            .try_with_program(closes()?, $($async)? |program| {
+                terminal_closed!($client, program.pane(), &record, version, within $(, .$wait)?);
+                let stop = program.terminate()$(.$wait)??;
+                let exit = program.wait(within)$(.$wait)??;
+                Ok::<_, Box<dyn std::error::Error>>((stop, exit, program.terminate()$(.$wait)??))
+            })
+            $(.$wait)??;
+        assert_eq!(stop, ProgramStop::Requested);
+        assert!(matches!(&exit, PaneExit::Signalled(signal) if is_sigterm(signal)), "{exit:?}");
+        assert_eq!(again, ProgramStop::AlreadyEnded);
+        std::fs::remove_file(&record)?;
+
+        // The process something else put in the pane closes its terminal, and is left alone.
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let theirs = closes()?;
+        let (stop, spared) = session
+            .try_with_program(sleeper, $($async)? |program| {
+                let found = server.pane_by_id(program.pane().id())$(.$wait)??;
+                let mut other = found.ok_or("the program's pane is not listed")?;
+                other.respawn_program(theirs, Respawn::Replacing)$(.$wait)??;
+                let process =
+                    terminal_closed!($client, other, &record, version, within $(, .$wait)?);
+                let stop = program.terminate()$(.$wait)??;
+                pause!($client, Duration::from_millis(200));
+                let spared = other.refreshed()$(.$wait)??;
+                let spared = spared.snapshot().pane_dead_signal().available().is_none();
+                if spared {
+                    // Nothing else ends it: it ignores the hangup.
+                    rustix::process::kill_process(process, rustix::process::Signal::TERM)?;
+                }
+                Ok::<_, Box<dyn std::error::Error>>((stop, spared))
+            })
+            $(.$wait)??;
+        assert!(
+            matches!(stop, ProgramStop::Unidentified | ProgramStop::AlreadyEnded),
+            "{stop:?}"
+        );
+        assert!(spared, "terminate signalled a process the scope did not start");
+        std::fs::remove_file(&record)?;
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_terminate_reaches_a_program_that_closed_its_terminal() -> TestResult {
+    stops_a_program_that_closed_its_terminal!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_terminate_reaches_a_program_that_closed_its_terminal() -> TestResult {
+    stops_a_program_that_closed_its_terminal!(tokio.await async);
     Ok(())
 }
 

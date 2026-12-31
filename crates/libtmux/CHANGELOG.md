@@ -30,9 +30,10 @@ which a published crate cannot link by a relative path.
   for the pane, and do not depend on the output. The three `Session` methods
   need tmux 3.6 or newer. On an older daemon they return
   `Error::UnsupportedCapability` and create nothing. (#498)
-- `Program::terminate` signals only the process the program's pane reported
-  when the program started, through a pidfd on Linux. A pane that something
-  else respawned gets no signal and is `ProgramStop::Unidentified`. (#498)
+- `Program::terminate` signals only the process tmux started for the program,
+  through a pidfd on Linux. A pane that something else respawned gets no
+  signal and is `ProgramStop::Unidentified`. On Linux the signal also reaches
+  a program that has closed its terminal and keeps running. (#498)
 - `Session::run_program` returns its report when the output cannot be read.
   For a program that is still printing after the wait, the report holds what
   the screen showed and `ProgramOutput::is_truncated` is true. (#498)

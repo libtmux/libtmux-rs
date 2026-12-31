@@ -250,16 +250,41 @@ sends `SIGTERM` itself. When something else removes the pane, `Program::wait`
 returns `PaneExit::Gone`, and `Program::terminate` and `Program::output`
 return `Error::ObjectGone`.
 
-`Program::terminate` signals the process the pane reported when the program
-started. It reads the pane again first. A pane that reports another process,
-because something else respawned it, gets no signal, and the call returns
-`ProgramStop::Unidentified`. The dead flag is checked before the process is
-compared: tmux 3.8 reports no `pane_pid` for a pane whose process has ended,
-and 3.6 keeps reporting the old one. On Linux the process is held through a
-pidfd opened before that read, so a process given the same ID afterwards
-cannot receive the signal. On other platforms the signal goes to the ID.
-`Program::wait` and `Program::output` read the pane and not the process, so
-after a respawn by something else they report the process it started.
+`Program::terminate` signals the process tmux started for the program.
+`respawn-pane` and the `list-panes` that reports `pane_pid` go to tmux as one
+command sequence, so the ID is known even for a program that ends or closes
+its terminal at once. On Linux the client opens a pidfd for that ID and then
+reads the pane again. It keeps the pidfd only if tmux has recorded no exit and
+names no other process, so a process given the same ID later cannot receive
+the signal. On other platforms the signal goes to the ID, and only while the
+pane reports it.
+
+`Program::terminate` reads the pane before it signals. A pane that reports
+another process, because something else respawned it, is
+`ProgramStop::Unidentified`. A pane with `pane_dead_status` or
+`pane_dead_signal` is `ProgramStop::AlreadyEnded`: tmux has collected its
+process, which can be one that something else put there. `Program::wait` and
+`Program::output` read the pane and not the process, so after such a respawn
+they report the process it started.
+
+`pane_dead` and `pane_pid` do not say whether a process has ended. A program
+that ignores `SIGHUP`, closes its terminal and keeps running has no recorded
+exit, and tmux reports it in three ways:
+
+| tmux | `pane_dead` | `pane_pid` |
+| --- | --- | --- |
+| 3.6, 3.6b | 1 | the program's |
+| 3.7, 3.7c | 0 | the program's |
+| 3.8 | 0 | empty |
+
+Through 3.6b a closed terminal is enough for `pane_dead`
+([3.6b `format.c`](https://github.com/tmux/tmux/blob/3.6b/format.c#L1996-L2005)),
+3.7 also asks for the exit
+([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L2071-L2082)), and
+3.8 reports no process once the terminal is closed
+([3.8 `format.c`](https://github.com/tmux/tmux/blob/3.8/format.c#L2579-L2585)).
+The pidfd reaches such a program on every release. Removing its window does
+not end it.
 
 A program that is still printing moves its scrollback between the probe and
 the capture of one read, and the read is then refused as

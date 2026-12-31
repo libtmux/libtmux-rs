@@ -278,7 +278,7 @@ pub enum ProgramStop {
     Refused,
     /// The pane's process could not be identified as the one the scope
     /// started, so nothing was sent. Something else respawned the pane, or
-    /// tmux reported no process ID for the program.
+    /// tmux reported no process ID and the scope holds no pidfd.
     Unidentified,
 }
 

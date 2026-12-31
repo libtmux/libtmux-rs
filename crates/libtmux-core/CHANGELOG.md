@@ -15,9 +15,9 @@ series. The changelog marks each break.
 - `ProgramOutput`, `ProgramOutputLimits`, `ProgramReport` and `ProgramStop`
   hold the bounded output, the exit and the stop request of a program that
   `libtmux` runs in a window of its own. `ProgramStop::Unidentified` is a
-  stop that sent nothing because the pane no longer reported the process the
-  program started as. `ProgramOutput::incomplete` marks output that is
-  missing lines for a reason other than its limits. (#498)
+  stop that sent nothing because the pane's process could not be identified
+  as the program. `ProgramOutput::incomplete` marks output that is missing
+  lines for a reason other than its limits. (#498)
 - `since::PROGRAM_OWNED` is tmux 3.6, the first release `libtmux` runs a
   program on in a window of its own. An older tmux built with `libutempter`
   can leave a program that has ended without an exit status. (#498)
