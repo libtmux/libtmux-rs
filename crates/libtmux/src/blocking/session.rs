@@ -4,7 +4,10 @@
 
 pub use libtmux_core::EnvironmentEntry;
 
+mod program;
 mod settings;
+
+pub use program::{Program, ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -91,6 +94,16 @@ use crate::blocking::{Command, CommandResult, ObjectError as Error, ObjectKind, 
 /// - Session: [`rename`], [`kill`]
 /// - Clients: [`lock`], [`detach_clients`]
 ///
+/// **Running a program.** Run a program in a window made for it and removed
+/// afterwards. The executable and its arguments are a
+/// [`PaneProgram`](crate::blocking::PaneProgram), which no shell reads.
+/// `run_program` waits for the program and returns its exit and its output.
+/// [`with_program`] lends the running [`Program`] to an operation that
+/// waits for it, reads its output or asks it to stop, and [`try_with_program`]
+/// keeps the operation's own error type.
+///
+/// [`run_program`], [`with_program`], [`try_with_program`]
+///
 /// **Options and hooks.** Read and set options at this session's scope:
 /// listings report what this session has set, not what it inherits, and
 /// `typed_option` reads `Ok(None)` for an option that holds nothing here.
@@ -151,6 +164,9 @@ use crate::blocking::{Command, CommandResult, ObjectError as Error, ObjectKind, 
 /// [`new_window`]: Session::new_window
 /// [`with_window`]: Session::with_window
 /// [`try_with_window`]: Session::try_with_window
+/// [`run_program`]: Session::run_program
+/// [`with_program`]: Session::with_program
+/// [`try_with_program`]: Session::try_with_program
 /// [`rename`]: Session::rename
 /// [`kill`]: Session::kill
 /// [`lock`]: Session::lock

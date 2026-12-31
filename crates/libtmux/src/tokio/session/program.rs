@@ -1,0 +1,517 @@
+//! Programs a session runs in a window of their own and removes afterwards.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
+use rustix::io::Errno;
+use rustix::process::{Pid, Signal, kill_process};
+
+use crate::tokio::internal::scoped;
+use crate::tokio::pane::Pane;
+use crate::tokio::{Error, NewWindow, ObjectKind, PaneExit, PaneProgram, Respawn};
+
+use super::Session;
+
+/// What runs in the new pane until the program replaces it.
+///
+/// tmux removes a pane whose process ends while `remain-on-exit` is off, and
+/// the exit status goes with it. The option can only be set on a pane that
+/// exists, so the pane starts with something that does not end.
+const PLACEHOLDER: [&str; 2] = ["sleep", "2147483647"];
+
+/// What reads the pane's pipe and discards it.
+///
+/// tmux before 3.7 closes a pane's terminal when it collects the pane's
+/// process, and looks for unread output first only when the pane has a pipe
+/// open. The pipe makes lost output rarer on those releases. It does not end
+/// it, on those releases or on later ones.
+const DRAIN: &str = "exec cat >/dev/null";
+
+/// How many times a read is tried while the program moves its scrollback.
+const OUTPUT_ATTEMPTS: u8 = 3;
+
+/// A program running in a window that one scope created and will remove.
+///
+/// [`Session::with_program`] and [`Session::try_with_program`] lend one to
+/// their operation. tmux keeps the pane after the program ends, so its exit
+/// and what it left on its terminal can be read at any point before the scope
+/// returns.
+///
+/// The program has a terminal and nothing else. It runs as the tmux server's
+/// user, with the server's access to files and processes.
+///
+/// While the program runs, its pane has a pipe open to a process that
+/// discards what it reads, and [`Pane::is_piped`] reports it. The pipe makes
+/// tmux before 3.7 look for unread output when the program ends, which
+/// [`Program::output`] describes. [`Pane::pipe`] replaces the pipe with
+/// another, which serves as well, and [`Pane::stop_pipe`] removes it.
+///
+/// # Examples
+///
+/// ```no_run
+/// use libtmux::tokio::{PaneExit, PaneProgram, ProgramOutputLimits, ProgramStop, Session};
+/// use std::time::Duration;
+///
+/// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+/// let server = PaneProgram::new("python3")?.args(["-m", "http.server", "8000"]);
+/// session.with_program(server, async |program| {
+///     // Use the server, then ask it to stop and read what it logged.
+///     if program.terminate().await? == ProgramStop::Requested {
+///         let exit = program.wait(Duration::from_secs(5)).await?;
+///         assert!(matches!(exit, PaneExit::Signalled(_) | PaneExit::Exited(_)));
+///     }
+///     let log = program.output(ProgramOutputLimits::default().max_lines(20)).await?;
+///     for line in log.lines() {
+///         println!("{}", line.display_lossy());
+///     }
+///     Ok(())
+/// }).await?;
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone, Debug)]
+pub struct Program {
+    pane: Pane,
+    window: libtmux_core::CreatedWindow,
+    server: crate::tokio::Server,
+}
+
+impl Program {
+    /// Put the program in the pane of a window this scope created.
+    ///
+    /// Retention and the pipe are set while the placeholder runs. Once the
+    /// program has started it may end before the next command reaches tmux.
+    async fn start(
+        server: crate::tokio::Server,
+        window: libtmux_core::CreatedWindow,
+        program: PaneProgram,
+    ) -> Result<Self, Error> {
+        let mut pane = server.pane_by_key(window.pane()).await?.ok_or_else(|| {
+            Error::from_object_gone(ObjectKind::Pane, window.pane().id().to_string())
+        })?;
+        pane.set_option("remain-on-exit", "on").await?;
+        // tmux writes a note into a pane it keeps, which the program did not print.
+        pane.set_option("remain-on-exit-format", "").await?;
+        pane.pipe(Some(DRAIN)).await?;
+        pane.respawn_program(program, Respawn::Replacing).await?;
+        Ok(Self {
+            pane,
+            window,
+            server,
+        })
+    }
+
+    /// Remove the window, whatever state the program is in.
+    async fn remove(self) -> Result<(), Error> {
+        match self.server.kill_created_window(&self.window).await {
+            // Something else removed the window, which is where this was going.
+            Err(error) if error.is_object_gone() => Ok(()),
+            outcome => outcome,
+        }
+    }
+
+    /// The pane the program runs in.
+    ///
+    /// The handle's snapshot was taken as the program started, and
+    /// [`Pane::refreshed`] reads the pane again. The handle reaches everything
+    /// a pane offers, such as sending keys to the program or resizing it.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneProgram, PaneWait, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let reader = PaneProgram::new("cat")?;
+    /// session.with_program(reader, async |program| {
+    ///     // `cat` writes back each line it reads.
+    ///     let pane = program.pane();
+    ///     pane.send_line("ping").await?;
+    ///     let echoed = pane.wait_for_text("ping", Duration::from_secs(5)).await?;
+    ///     assert_eq!(echoed, PaneWait::Arrived);
+    ///     Ok(())
+    /// }).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub const fn pane(&self) -> &Pane {
+        &self.pane
+    }
+
+    /// Wait for the program to end and report how.
+    ///
+    /// [`PaneExit::Exited`] holds the exit status. [`PaneExit::Signalled`]
+    /// holds the signal as tmux spells it: the number on Linux, such as `15`,
+    /// and the name where the platform names signals, such as `TERM`.
+    /// [`PaneExit::TimedOut`] means the program had not ended within `within`,
+    /// and the program is left running. [`PaneExit::Gone`] means something
+    /// else removed the pane.
+    ///
+    /// tmux reports a pane as ended once its process has exited and every
+    /// descendant holding the terminal has closed it. This is
+    /// [`Pane::wait_for_exit`] on the program's pane, and reads the pane every
+    /// 120 ms as that does. tmux before 3.6 built with `libutempter` can hold
+    /// the report until another of its child processes exits, and a program
+    /// that has ended is then reported as [`PaneExit::TimedOut`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the daemon disappears or changes, or a read fails.
+    ///
+    /// # Cancel safety
+    ///
+    /// Dropping the wait stops reading and leaves the program running.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneExit, PaneProgram, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let build = PaneProgram::new("make")?.arg("test");
+    /// let exit = session.with_program(build, async |program| {
+    ///     program.wait(Duration::from_secs(600)).await
+    /// }).await?;
+    /// match exit {
+    ///     PaneExit::Exited(0) => println!("passed"),
+    ///     PaneExit::Exited(status) => println!("failed with status {status}"),
+    ///     PaneExit::Signalled(signal) => println!("ended by signal {}", signal.display_lossy()),
+    ///     _ => println!("still running after ten minutes"),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn wait(&self, within: Duration) -> Result<PaneExit, Error> {
+        self.pane.wait_for_exit(within).await
+    }
+
+    /// Read the newest lines the program has left on its terminal.
+    ///
+    /// This is the pane's scrollback and screen, read with `capture-pane`:
+    /// standard output and standard error together, wrapped at the pane's
+    /// width, and no older than the pane's `history-limit` allows. A program
+    /// that draws on the alternate screen leaves what it last drew. The read
+    /// works while the program runs and after it has ended.
+    ///
+    /// `limits` bounds what is kept, and
+    /// [`ProgramOutput::is_truncated`] says whether older output was left out.
+    ///
+    /// The end of the output can be missing when the program exits right
+    /// after writing it. That was seen on every tmux release tested, 3.3a
+    /// through 3.8, and more often before 3.7. The exit status and the signal
+    /// are exact either way.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the pane is gone or tmux refuses the capture.
+    /// [`Error::CaptureRangeChanged`] means the program moved its scrollback
+    /// during each of three reads.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneProgram, ProgramOutputLimits, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let listing = PaneProgram::new("ls")?.arg("-la");
+    /// let (exit, output) = session.with_program(listing, async |program| {
+    ///     let exit = program.wait(Duration::from_secs(10)).await?;
+    ///     let output = program.output(ProgramOutputLimits::default().max_lines(100)).await?;
+    ///     Ok((exit, output))
+    /// }).await?;
+    /// println!("{exit:?}");
+    /// if output.is_truncated() {
+    ///     println!("showing the last {} lines", output.lines().len());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn output(&self, limits: ProgramOutputLimits) -> Result<ProgramOutput, Error> {
+        let mut attempts = OUTPUT_ATTEMPTS;
+        loop {
+            match self.pane.capture_with(limits.capture()).await {
+                Err(Error::CaptureRangeChanged) if attempts > 1 => attempts -= 1,
+                rows => return rows.map(|rows| ProgramOutput::bounded(rows, limits)),
+            }
+        }
+    }
+
+    /// Ask the program to stop by sending it `SIGTERM`.
+    ///
+    /// The signal goes to the process tmux started in the pane, and not to
+    /// anything that process started. Follow it with [`Self::wait`]: a
+    /// program that ends on the signal is reported as
+    /// [`PaneExit::Signalled`], and one that handles it and exits is reported
+    /// as [`PaneExit::Exited`]. A program that ignores the signal keeps
+    /// running until the scope closes its terminal.
+    ///
+    /// The process is found by the ID tmux reports for it, so this client and
+    /// the tmux server must share a host and a process namespace. The pane is
+    /// read immediately before the signal is sent, and a process that ends in
+    /// between is reported as [`ProgramStop::AlreadyEnded`] unless its ID has
+    /// been given to another process by then.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the pane cannot be read, including
+    /// [`Error::ObjectGone`] for a pane something else removed. A signal the
+    /// operating system refuses is [`ProgramStop::Refused`], not an error.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneExit, PaneProgram, ProgramStop, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let watcher = PaneProgram::new("tail")?.args(["-f", "build log"]);
+    /// session.with_program(watcher, async |program| {
+    ///     assert_eq!(program.terminate().await?, ProgramStop::Requested);
+    ///     let exit = program.wait(Duration::from_secs(5)).await?;
+    ///     assert!(matches!(exit, PaneExit::Signalled(_)));
+    ///     Ok(())
+    /// }).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn terminate(&self) -> Result<ProgramStop, Error> {
+        let pane = self.pane.refreshed().await?;
+        if pane.is_dead() {
+            return Ok(ProgramStop::AlreadyEnded);
+        }
+        let process = pane
+            .pid()
+            .and_then(|pid| i32::try_from(pid).ok())
+            .and_then(Pid::from_raw);
+        Ok(match process.map(|pid| kill_process(pid, Signal::TERM)) {
+            Some(Ok(())) => ProgramStop::Requested,
+            Some(Err(Errno::SRCH)) => ProgramStop::AlreadyEnded,
+            Some(Err(_)) | None => ProgramStop::Refused,
+        })
+    }
+}
+
+impl Session {
+    /// Run a program to its end and return its exit and its output.
+    ///
+    /// The program starts in a new window of this session, which is not made
+    /// the current window and is removed before this returns. The report
+    /// holds how the program ended and the newest lines it left on its
+    /// terminal, within the default [`ProgramOutputLimits`]. The end of the
+    /// output can be missing when the program exits right after writing it,
+    /// as [`Program::output`] describes.
+    ///
+    /// A program still running after `within` is reported as
+    /// [`PaneExit::TimedOut`] with the output it had produced, and removing
+    /// the window then closes its terminal. [`Program::wait`] says when tmux
+    /// reports an exit late. Use [`Self::with_program`] to stop a program
+    /// first, to choose other limits, or to send it input.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when the window cannot be created, the program
+    /// cannot be started or observed, or the window cannot be removed.
+    /// [`Error::UnsupportedTmuxVersion`] means the daemon is older than this
+    /// crate supports, and nothing was created on it.
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts to remove an
+    /// acknowledged window even when the caller drops the future or panics.
+    /// The `tracing` feature records cleanup failures when the caller is gone.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneExit, PaneProgram, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// // Each argument reaches `grep` as written: no shell reads `$HOME` or the space.
+    /// let search = PaneProgram::new("grep")?.args(["-rn", "$HOME is unset", "build logs"]);
+    /// let report = session.run_program(search, Duration::from_secs(30)).await?;
+    ///
+    /// match report.exit() {
+    ///     PaneExit::Exited(0) => {
+    ///         for line in report.output().lines() {
+    ///             println!("{}", line.display_lossy());
+    ///         }
+    ///     }
+    ///     PaneExit::Exited(1) => println!("no match"),
+    ///     other => println!("grep did not finish: {other:?}"),
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn run_program(
+        &self,
+        program: PaneProgram,
+        within: Duration,
+    ) -> Result<ProgramReport, Error> {
+        self.with_program(program, async move |program| {
+            let exit = program.wait(within).await?;
+            let output = if exit == PaneExit::Gone {
+                ProgramOutput::default()
+            } else {
+                program.output(ProgramOutputLimits::default()).await?
+            };
+            Ok(ProgramReport::new(exit, output))
+        })
+        .await
+    }
+
+    /// Start a program, run an operation with it, then remove its window.
+    ///
+    /// The program starts in a new window of this session, which is not made
+    /// the current window. The executable and each argument reach the program
+    /// as written, with no shell reading them. The operation borrows the
+    /// [`Program`] to wait for it, read its output or ask it to stop.
+    ///
+    /// tmux starts the program inside the pane. An executable that cannot be
+    /// started is therefore an exit with a status other than zero, and not an
+    /// error from this call.
+    ///
+    /// When the operation returns, the window is removed and nothing else is:
+    /// the session and its other windows stay. Removing the window closes the
+    /// program's terminal, which ends a program that has not already ended. A
+    /// program that ignores the hangup, or has left the terminal's session,
+    /// can outlive it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error`] when the window cannot be created, the program
+    /// cannot be started, the operation fails, or the window cannot be
+    /// removed. Cleanup errors carry [`Error::AfterEffect`] because creation
+    /// succeeded. [`Error::UnsupportedTmuxVersion`] means the daemon is older
+    /// than this crate supports, and nothing was created on it. Use
+    /// [`Self::try_with_program`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts to remove an
+    /// acknowledged window even when the caller drops the future or panics.
+    /// The `tracing` feature records cleanup failures when the caller is gone.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneProgram, PaneWait, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let server = PaneProgram::new("python3")?.args(["-m", "http.server", "8000"]);
+    /// session.with_program(server, async |program| {
+    ///     let pane = program.pane();
+    ///     let ready = pane.wait_for_text("Serving HTTP", Duration::from_secs(10)).await?;
+    ///     assert_eq!(ready, PaneWait::Arrived);
+    ///     // Use the server here. Its window is removed when this returns.
+    ///     Ok(())
+    /// }).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn with_program<T>(
+        &self,
+        program: PaneProgram,
+        operation: impl AsyncFnOnce(&Program) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        self.try_with_program(program, operation)
+            .await
+            .map_err(crate::tokio::ScopeError::into_error)
+    }
+
+    /// Start a program, run a custom-error operation, then remove its window.
+    ///
+    /// [`crate::tokio::ScopeError`] retains creation, operation and cleanup
+    /// failures separately. If operation and cleanup both fail, both original
+    /// errors are returned. Cleanup errors carry [`Error::AfterEffect`]
+    /// because creation succeeded. See [`Self::with_program`] for what is
+    /// created and removed.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::tokio::ScopeError`] when creation, the operation, or
+    /// cleanup fails. The operation's error needs no conversion into
+    /// [`Error`].
+    ///
+    /// When the program cannot be started in a window that was created, the
+    /// window is removed. If that also fails, `ScopeError::Creation` holds
+    /// [`Error::OperationAndCleanup`] with both original errors. An
+    /// interrupted creation without a receipt may have an unknown effect and
+    /// leave an unidentified window; no cleanup by ID is attempted.
+    ///
+    /// # Cancel safety
+    ///
+    /// While the runtime is alive, a supervisor attempts to remove an
+    /// acknowledged window even when the caller drops the future or panics.
+    /// The `tracing` feature records cleanup failures when the caller is gone.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use libtmux::tokio::{PaneExit, PaneProgram, ScopeError, Session};
+    /// use std::time::Duration;
+    ///
+    /// # async fn example(session: &Session) -> Result<(), Box<dyn std::error::Error>> {
+    /// let check = PaneProgram::new("cargo")?.arg("check");
+    /// let checked = session.try_with_program(check, async |program| {
+    ///     match program.wait(Duration::from_secs(300)).await {
+    ///         Ok(PaneExit::Exited(0)) => Ok(()),
+    ///         Ok(_) => Err("cargo check did not pass"),
+    ///         Err(_) => Err("tmux could not be read"),
+    ///     }
+    /// }).await;
+    /// if let Err(ScopeError::Operation(reason)) = checked {
+    ///     println!("{reason}");
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn try_with_program<T, E>(
+        &self,
+        program: PaneProgram,
+        operation: impl AsyncFnOnce(&Program) -> Result<T, E>,
+    ) -> Result<T, crate::tokio::ScopeError<T, E>> {
+        let session = self.clone();
+        scoped::run(
+            "with-program",
+            async move { session.start_program(program).await },
+            Program::remove,
+            operation,
+        )
+        .await
+    }
+
+    /// Create the window and start the program in it, or leave nothing behind.
+    async fn start_program(&self, program: PaneProgram) -> Result<Program, Error> {
+        let placeholder = PaneProgram::new(PLACEHOLDER[0])
+            .map_err(|_| Error::from(libtmux_core::Error::InvalidSessionOperand))?
+            .arg(PLACEHOLDER[1]);
+        let server = crate::tokio::Server::from_core(Arc::clone(&self.core));
+        let created = server
+            .new_window(self.key(), NewWindow::unnamed().program(placeholder))
+            .await;
+        let window = match created {
+            Ok(window) => window,
+            Err(primary) => {
+                let Some(window) = primary.created_window() else {
+                    return Err(primary);
+                };
+                let cleanup = server.kill_created_window(window).await;
+                return Error::after_cleanup(Err(primary), cleanup);
+            }
+        };
+        let started = Program::start(server.clone(), window.clone(), program).await;
+        let Err(primary) = started else {
+            return started;
+        };
+        let cleanup = server.kill_created_window(&window).await;
+        Error::after_cleanup(Err(primary), cleanup)
+    }
+}

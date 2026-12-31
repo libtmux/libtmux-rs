@@ -296,6 +296,48 @@
       ]
     },
     {
+      "id": "closure-session-with-program",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Session::with_program: fn<T>(&self, program: libtmux::PaneProgram, operation: impl FnOnce(&libtmux::blocking::Program) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Session::with_program: async fn<T>(&self, program: libtmux::PaneProgram, operation: impl AsyncFnOnce(&libtmux::tokio::Program) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/session/program.rs",
+          "contains": "pub fn with_program"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/session/program.rs",
+          "contains": "pub async fn with_program"
+        }
+      ]
+    },
+    {
+      "id": "closure-session-try-with-program",
+      "kind": "closure-adapter",
+      "blocking": [
+        "function libtmux::blocking::Session::try_with_program: fn<T, E>(&self, program: libtmux::PaneProgram, operation: impl FnOnce(&libtmux::blocking::Program) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "tokio": [
+        "function libtmux::tokio::Session::try_with_program: async fn<T, E>(&self, program: libtmux::PaneProgram, operation: impl AsyncFnOnce(&libtmux::tokio::Program) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>"
+      ],
+      "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+      "evidence": [
+        {
+          "source": "crates/libtmux/src/blocking/session/program.rs",
+          "contains": "pub fn try_with_program"
+        },
+        {
+          "source": "crates/libtmux/src/tokio/session/program.rs",
+          "contains": "pub async fn try_with_program"
+        }
+      ]
+    },
+    {
       "id": "closure-window-with-pane",
       "kind": "closure-adapter",
       "blocking": [

@@ -1,0 +1,438 @@
+//! Both native clients run a program they own, from its first argument to cleanup.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::time::{Duration, Instant};
+
+#[cfg(feature = "blocking")]
+use libtmux::blocking::test::install_executable;
+#[cfg(all(not(feature = "blocking"), feature = "tokio"))]
+use libtmux::tokio::test::install_executable;
+use libtmux::{
+    Command, PaneExit, PaneProgram, PaneWait, ProgramOutput, ProgramOutputLimits, ProgramStop,
+    ReleaseSuffix, ReleaseVersion, Respawn,
+};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+/// tmux before 3.6 built with libutempter can hold an exit report until
+/// another of the server's children exits.
+const PROMPT_EXIT_REPORT: ReleaseVersion = ReleaseVersion::new(3, 6, ReleaseSuffix::FINAL);
+
+/// A space, a dollar sign, an empty argument and a trailing semicolon.
+const ARGS: &[&str] = &["two words", "$HOME", "", "tail;"];
+
+/// Prints fifty numbered lines, which is more than a pane shows, then waits.
+const FIFTY_LINES: &str =
+    r#"i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done; exec sleep 600"#;
+
+/// A script that records the arguments it was started with, then exits 7.
+///
+/// tmux can miss what a program writes as it exits. The script asks for the
+/// cursor position after its line, and tmux answers once it has read the
+/// line, so the script stays until its output is on the screen.
+struct Recorder {
+    executable: PathBuf,
+}
+
+impl Recorder {
+    fn install(socket: &Path, label: &str) -> io::Result<Self> {
+        let executable = socket.with_file_name(format!("{label} recorder"));
+        install_executable(
+            &executable,
+            r#"#!/bin/sh
+{
+    printf '%s\n' "$#"
+    for argument; do printf '%s\000' "$argument"; done
+} > "$0.argv" || exit 1
+printf 'recorded %s\n' "$#"
+stty -icanon -echo
+printf '\033[6n'
+while [ "$(dd bs=1 count=1 2>/dev/null)" != R ]; do :; done
+exit 7
+"#,
+        )?;
+        Ok(Self { executable })
+    }
+
+    fn program(&self, arguments: &[&str]) -> io::Result<PaneProgram> {
+        Ok(PaneProgram::new(&self.executable)?.args(arguments))
+    }
+
+    fn recording(&self) -> PathBuf {
+        let mut record = self.executable.as_os_str().to_owned();
+        record.push(".argv");
+        record.into()
+    }
+
+    /// Compare the count and the NUL-ended arguments the script wrote.
+    fn assert_recorded(&self, arguments: &[&str]) -> io::Result<()> {
+        let mut expected = format!("{}\n", arguments.len());
+        for argument in arguments {
+            expected.push_str(argument);
+            expected.push('\0');
+        }
+        let recorded = std::fs::read(self.recording())?;
+        assert_eq!(String::from_utf8_lossy(&recorded), expected);
+        std::fs::remove_file(self.recording())
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.executable);
+        let _ = std::fs::remove_file(self.recording());
+    }
+}
+
+/// A control-mode client that stays attached to a session until it is dropped.
+///
+/// `if-shell`, `run-shell` and `display-message` do not fail on a target that
+/// is gone. With a client attached, the first two read the client's active
+/// pane instead.
+struct AttachedClient(Child);
+
+impl AttachedClient {
+    fn attach(socket: &Path, session: &str) -> io::Result<Self> {
+        let tmux = std::env::var_os("LIBTMUX_TEST_TMUX")
+            .filter(|configured| !configured.is_empty())
+            .unwrap_or_else(|| "tmux".into());
+        std::process::Command::new(tmux)
+            .arg("-S")
+            .arg(socket)
+            .args(["-C", "attach-session", "-t", session])
+            .env_remove("TMUX")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map(Self)
+    }
+}
+
+impl Drop for AttachedClient {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// The kept lines as text, so a failed comparison shows what the pane held.
+fn lines(output: &ProgramOutput) -> Vec<String> {
+    let text = |line: &libtmux::TmuxText| line.to_string_lossy().into_owned();
+    output.lines().iter().map(text).collect()
+}
+
+fn is_sigterm(signal: &libtmux::TmuxText) -> bool {
+    // tmux prints the number on Linux and the name where the platform has one.
+    signal == "15" || signal.to_string_lossy().eq_ignore_ascii_case("term")
+}
+
+/// Queue server children whose exits release an exit report tmux is holding.
+macro_rules! release_held_reports {
+    ($server:expr, $prompt:expr $(, .$wait:ident)?) => {
+        if !$prompt {
+            for delay in ["1", "3"] {
+                let job = Command::new("run-shell").arg("-b").arg(format!("sleep {delay}"));
+                assert!($server.cmd(job)$(.$wait)??.success());
+            }
+        }
+    };
+}
+
+macro_rules! wait_nudged {
+    ($program:expr, $server:expr, $within:expr, $prompt:expr $(, .$wait:ident)?) => {{
+        let outcome = $program.wait($within)$(.$wait)??;
+        if outcome == PaneExit::TimedOut
+            && !$prompt
+            && $program.pane().refreshed()$(.$wait)??.is_dead()
+        {
+            assert!($server.cmd(Command::new("run-shell").arg("true"))$(.$wait)??.success());
+            $program.wait($within)$(.$wait)??
+        } else {
+            outcome
+        }
+    }};
+}
+
+macro_rules! runs_to_a_report {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let prompt = server.daemon_version()$(.$wait)??.has_behavior(&PROMPT_EXIT_REPORT);
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        let recorder = Recorder::install(fixture.socket_path(), stringify!($client))?;
+
+        // Each argument reaches the program as written, and so does none at all.
+        for arguments in [ARGS, &[][..]] {
+            release_held_reports!(server, prompt $(, .$wait)?);
+            let report = session.run_program(recorder.program(arguments)?, within)$(.$wait)??;
+            assert_eq!(report.exit(), &PaneExit::Exited(7), "{arguments:?}");
+            assert_eq!(
+                lines(report.output()),
+                [format!("recorded {}", arguments.len())],
+                "{arguments:?}"
+            );
+            assert!(!report.output().is_truncated());
+            recorder.assert_recorded(arguments)?;
+        }
+
+        // A program that has ended before the first read is still reported.
+        for (name, status) in [("true", 0), ("false", 1)] {
+            release_held_reports!(server, prompt $(, .$wait)?);
+            let report = session.run_program(PaneProgram::new(name)?, within)$(.$wait)??;
+            assert_eq!(report.exit(), &PaneExit::Exited(status), "{name}");
+            assert_eq!(lines(report.output()), [""; 0], "{name}");
+        }
+
+        // tmux starts the program, so one that cannot start is an exit and not an error.
+        for arguments in [&["argument"][..], &[][..]] {
+            release_held_reports!(server, prompt $(, .$wait)?);
+            let missing = PaneProgram::new(fixture.socket_path().with_file_name("missing"))?;
+            let report = session.run_program(missing.args(arguments), within)$(.$wait)??;
+            assert!(
+                matches!(report.exit(), PaneExit::Exited(status) if *status != 0),
+                "{arguments:?}: {report:?}"
+            );
+        }
+
+        // A program that outlasts the wait is reported as running, then removed.
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let report = session.run_program(sleeper, Duration::from_millis(300))$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::TimedOut);
+        assert_eq!(session.windows()$(.$wait)??.len(), 1);
+
+        drop(recorder);
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_run_program_reports_status_output_and_literal_argv() -> TestResult {
+    runs_to_a_report!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_run_program_reports_status_output_and_literal_argv() -> TestResult {
+    runs_to_a_report!(tokio.await);
+    Ok(())
+}
+
+macro_rules! terminates_with_a_signal {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let prompt = server.daemon_version()$(.$wait)??.has_behavior(&PROMPT_EXIT_REPORT);
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let (stop, exit, again) = session
+            .with_program(sleeper, $($async)? |program| {
+                assert_eq!(program.wait(Duration::ZERO)$(.$wait)??, PaneExit::TimedOut);
+                let stop = program.terminate()$(.$wait)??;
+                let exit = wait_nudged!(program, server, within, prompt $(, .$wait)?);
+                let again = program.terminate()$(.$wait)??;
+                Ok((stop, exit, again))
+            })
+            $(.$wait)??;
+        assert_eq!(stop, ProgramStop::Requested);
+        let PaneExit::Signalled(signal) = &exit else {
+            return Err(format!("the program was not ended by a signal: {exit:?}").into());
+        };
+        assert!(is_sigterm(signal), "{}", signal.display_lossy());
+        assert_eq!(again, ProgramStop::AlreadyEnded);
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_terminate_ends_the_program_and_the_signal_is_reported() -> TestResult {
+    terminates_with_a_signal!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_terminate_ends_the_program_and_the_signal_is_reported() -> TestResult {
+    terminates_with_a_signal!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! removes_only_its_window {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::TestServer;
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let keeper = fixture.session("keeper")$(.$wait)??;
+        let session = fixture.session("owner")$(.$wait)??;
+        let first = session.windows()$(.$wait)??.remove(0);
+
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let (pane, windows, active) = session
+            .with_program(sleeper, $($async)? |program| {
+                let windows = session.windows()$(.$wait)??.len();
+                let active = session.active_window()$(.$wait)??.map(|window| window.id().clone());
+                Ok((program.pane().id().clone(), windows, active))
+            })
+            $(.$wait)??;
+        assert_eq!(windows, 2, "the program ran in a window of its own");
+        assert_eq!(active.as_ref(), Some(first.id()), "the session's window stayed current");
+
+        assert!(server.pane_by_id(&pane)$(.$wait)??.is_none(), "the program's pane is gone");
+        let left = session.windows()$(.$wait)??;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id(), first.id());
+        let sessions = server.sessions()$(.$wait)??;
+        assert_eq!(sessions.len(), 2);
+        assert!(sessions.iter().any(|found| found.id() == keeper.id()));
+        assert_eq!(keeper.windows()$(.$wait)??.len(), 1);
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_cleanup_removes_the_program_window_and_nothing_else() -> TestResult {
+    removes_only_its_window!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_cleanup_removes_the_program_window_and_nothing_else() -> TestResult {
+    removes_only_its_window!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! bounds_its_output {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let prompt = server.daemon_version()$(.$wait)??.has_behavior(&PROMPT_EXIT_REPORT);
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        let limits = ProgramOutputLimits::default();
+
+        let printer = PaneProgram::new("sh")?.args(["-c", FIFTY_LINES]);
+        let (all, last, small, after) = session
+            .with_program(printer, $($async)? |program| {
+                let seen = program.pane().wait_for_text("line-50", within)$(.$wait)??;
+                assert_eq!(seen, PaneWait::Arrived);
+                // tmux before 3.7 looks for unread output only in a piped pane.
+                assert!(program.pane().refreshed()$(.$wait)??.is_piped());
+                let all = program.output(limits)$(.$wait)??;
+                let last = program.output(limits.max_lines(5))$(.$wait)??;
+                // Two rows of seven bytes and a newline each.
+                let small = program.output(limits.max_bytes(16))$(.$wait)??;
+                assert_eq!(program.terminate()$(.$wait)??, ProgramStop::Requested);
+                let exit = wait_nudged!(program, server, within, prompt $(, .$wait)?);
+                assert!(matches!(exit, PaneExit::Signalled(_)), "{exit:?}");
+                let after = program.output(limits)$(.$wait)??;
+                Ok((all, last, small, after))
+            })
+            $(.$wait)??;
+
+        let expected: Vec<String> = (1..=50).map(|line| format!("line-{line}")).collect();
+        assert_eq!(lines(&all), expected);
+        assert!(!all.is_truncated());
+        assert_eq!(lines(&last), &expected[45..]);
+        assert!(last.is_truncated());
+        assert_eq!(lines(&small), &expected[48..]);
+        assert!(small.is_truncated());
+        assert_eq!(lines(&after), expected, "a kept pane holds what the program printed");
+        assert!(!after.is_truncated());
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_output_keeps_the_newest_lines_within_its_limits() -> TestResult {
+    bounds_its_output!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_output_keeps_the_newest_lines_within_its_limits() -> TestResult {
+    bounds_its_output!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! reports_a_removed_pane_as_gone {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let keeper = fixture.session("keeper")$(.$wait)??;
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        // The attached client's active pane runs something a signal would end.
+        let mut bystander = keeper.panes()$(.$wait)??.remove(0);
+        let idle = PaneProgram::new("sleep")?.arg("600");
+        bystander.respawn_program(idle, Respawn::Replacing)$(.$wait)??;
+        let running = bystander.refreshed()$(.$wait)??.pid();
+        let _client = AttachedClient::attach(fixture.socket_path(), "keeper")?;
+        let attached = Instant::now() + within;
+        while server.clients()$(.$wait)??.is_empty() {
+            assert!(Instant::now() < attached, "the control client did not attach");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+
+        let sleeper = PaneProgram::new("sleep")?.arg("600");
+        let (exit, stop, output) = session
+            .with_program(sleeper, $($async)? |program| {
+                let remove = Command::new("kill-pane").arg("-t").arg(program.pane().id().to_string());
+                assert!(server.cmd(remove)$(.$wait)??.success());
+                let exit = program.wait(within)$(.$wait)??;
+                let stop = program.terminate()$(.$wait)?;
+                let output = program.output(ProgramOutputLimits::default())$(.$wait)?;
+                Ok((exit, stop, output))
+            })
+            $(.$wait)??;
+        assert_eq!(exit, PaneExit::Gone);
+        let survivor = server.pane_by_id(bystander.id())$(.$wait)??;
+        assert!(
+            survivor.is_some_and(|pane| !pane.is_dead() && pane.pid() == running),
+            "the attached client's pane still runs its program"
+        );
+        assert_eq!(server.sessions()$(.$wait)??.len(), 2);
+        assert!(stop.as_ref().is_err_and(|error| error.is_object_gone()), "{stop:?}");
+        assert!(output.as_ref().is_err_and(|error| error.is_object_gone()), "{output:?}");
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_removed_program_pane_is_gone_and_no_other_pane_is_touched() -> TestResult {
+    reports_a_removed_pane_as_gone!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_removed_program_pane_is_gone_and_no_other_pane_is_touched() -> TestResult {
+    reports_a_removed_pane_as_gone!(tokio.await async);
+    Ok(())
+}

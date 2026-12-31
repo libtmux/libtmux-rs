@@ -15,7 +15,7 @@ use std::process::{Command as ProcessCommand, Output};
 use std::time::Duration;
 
 use libtmux::tokio::test::TestServer;
-use libtmux::tokio::{Command, CommandChain, Error, Server};
+use libtmux::tokio::{Command, CommandChain, Error, NewSession, PaneProgram, Server};
 use libtmux_core::Effect;
 
 /// Read the variable that gates a real-tmux case.
@@ -326,6 +326,44 @@ async fn real_tmux_compat_unpatched_3_3_is_below_the_floor() {
     guard.shutdown().await.expect("fixture shuts down");
 }
 
+/// The owned program's capabilities start at the floor, so the version check
+/// is the only thing that refuses it. A daemon one release older runs nothing.
+#[tokio::test]
+async fn real_tmux_compat_unpatched_3_3_runs_no_owned_program() {
+    let Some(binary) = optional_binary("LIBTMUX_TEST_BOUNDARY_TMUX") else {
+        return;
+    };
+    let guard = TestServer::builder()
+        .tmux_executable(&binary)
+        .start()
+        .await
+        .expect("3.3 daemon starts");
+    let ran = guard.socket_path().with_file_name("program ran");
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(current_binary())
+        .build()
+        .expect("client configured");
+    let program = PaneProgram::new("touch").expect("a program").arg(&ran);
+    let error = server
+        .with_session(NewSession::new("owner"), async |session| {
+            session.run_program(program, Duration::from_secs(5)).await
+        })
+        .await
+        .expect_err("3.3 is below 3.3a");
+    assert_unsupported(&error, "3.3");
+    for listing in [
+        &[OsStr::new("list-sessions")][..],
+        &[OsStr::new("list-panes"), OsStr::new("-a")][..],
+    ] {
+        let output = native(&binary, guard.socket_path(), listing);
+        assert!(output.stdout.is_empty(), "{listing:?}: {output:?}");
+    }
+    assert!(!ran.exists(), "the program never started");
+    server.shutdown().await.expect("client shuts down");
+    guard.shutdown().await.expect("fixture shuts down");
+}
+
 #[tokio::test]
 async fn real_tmux_compat_minimum_daemon_accepts_newer_clients() {
     let Some(binary) = optional_binary("LIBTMUX_TEST_MINIMUM_TMUX") else {
@@ -566,6 +604,44 @@ async fn a_daemon_older_than_the_probe_is_refused_as_unsupported() {
     );
     assert!(!marker.exists(), "nothing was sent to the daemon");
     server.shutdown().await.expect("client shuts down");
+}
+
+/// The owned program's capabilities start at the floor, so the version check
+/// is the only thing that refuses it. Below the floor no command is sent: not
+/// the session, not the window and not the program.
+#[tokio::test]
+async fn an_owned_program_is_refused_below_the_floor_before_tmux_is_asked() {
+    for version in ["3.3", "3.2a"] {
+        let directory = fixture::directory().expect("owned fixture directory");
+        let sent = directory.path().join("sent");
+        let executable = wrapper(
+            directory.path(),
+            &format!(
+                "case \"$*\" in *libtmux-version-*) {};; *) printf '%s\\n' \"$*\" >> {}; exit 0;; esac",
+                probe_report(version),
+                shell_quote(sent.as_os_str())
+            ),
+        );
+        let server = Server::builder()
+            .socket_path(directory.path().join("s"))
+            .tmux_executable(executable)
+            .build()
+            .expect("client configured");
+        let program = PaneProgram::new("true").expect("a program");
+        let error = server
+            .with_session(NewSession::new("owner"), async |session| {
+                session.run_program(program, Duration::from_secs(5)).await
+            })
+            .await
+            .expect_err("a daemon below the floor runs no program");
+        assert_unsupported(&error, version);
+        assert!(
+            !sent.exists(),
+            "{version}: {:?} reached tmux",
+            std::fs::read_to_string(&sent)
+        );
+        server.shutdown().await.expect("client shuts down");
+    }
 }
 
 /// A pre-3.2 daemon that holds the client's stdout open is refused at once.

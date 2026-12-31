@@ -29,6 +29,8 @@ mod generation;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod named_keys;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
+mod owned_program;
+#[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod pane_exit;
 #[cfg(all(feature = "test-support", any(feature = "blocking", feature = "tokio")))]
 mod pane_program;

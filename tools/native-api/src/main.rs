@@ -13,6 +13,7 @@ const MODULES: &[&str] = &[
     "client.rs",
     "session.rs",
     "session/settings.rs",
+    "session/program.rs",
     "window.rs",
     "window/link.rs",
     "window/navigation.rs",
