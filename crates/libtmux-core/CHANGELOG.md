@@ -28,6 +28,9 @@ series. The changelog marks each break.
   refused below it with `Error::UnsupportedCapability`. Its commands include
   the `run-shell`, `if-shell` and `list-panes` that reading a program sends.
   (#498)
+- `control::require_shared_control` accepts `#{pane_pid}` in an output format,
+  so a program started from a handle on a control connection is started over
+  that connection. (#498)
 
 ## 0.4.8 - 2026-12-19
 
