@@ -4,15 +4,16 @@
 //! what libtmux does below it, and the public API that needs it. Operations
 //! checked from a command's arguments read their floors and intervals from
 //! this table, and the rest name the [`crate::since`] constant the entry
-//! reuses, so the table and the refusals cannot disagree. The docs site reads
-//! the same table through `capabilities.json` at the workspace root, which a
-//! test keeps equal to it.
+//! reuses, so the table and the refusals cannot disagree. A capability every
+//! supported release has names [`TmuxVersion::MIN_SUPPORTED`], the release the
+//! version check refuses below. The docs site reads the same table through
+//! `capabilities.json` at the workspace root, which a test keeps equal to it.
 //!
 //! A quirk is not a capability. A release-specific defect libtmux works
 //! around is listed apart, as a workaround with the exact releases it covers.
 
 use crate::since;
-use crate::{ReleaseSuffix, ReleaseVersion};
+use crate::{ReleaseSuffix, ReleaseVersion, TmuxVersion};
 
 pub use crate::WorkaroundDefinition as Workaround;
 use crate::{CapabilityDefinition as Capability, CapabilityHandling as Handling};
@@ -26,6 +27,11 @@ const BREAK_BROKEN: ReleaseVersion = ReleaseVersion::new(3, 7, ReleaseSuffix::FI
 const BREAK_FIXED: ReleaseVersion = ReleaseVersion::new(3, 7, ReleaseSuffix::PATCH_A);
 
 const UNSUPPORTED: &str = "libtmux_core.driver.Error.UnsupportedCapability";
+
+/// What a daemon older than the floor is refused with, before any command
+/// reaches it. A capability that starts at the floor has no later release to
+/// refuse on, so this is the only refusal it has.
+const BELOW_FLOOR: &str = "libtmux_core.driver.Error.UnsupportedTmuxVersion";
 
 /// Dispatch of an arbitrary command: the checks run on every command a
 /// caller builds, not on one named method.
@@ -207,6 +213,69 @@ pub(crate) const CLIPBOARD_QUERY: Capability = Capability {
     commands: &[("refresh-client", &["-l"])],
 };
 
+pub(crate) const PROGRAM_ARGV: Capability = Capability {
+    id: "program-argv",
+    name: "Programs with literal arguments",
+    summary: "Start a pane's program from an executable and its arguments, with no shell reading them.",
+    since: TmuxVersion::MIN_SUPPORTED,
+    handling: Handling::Refuse,
+    error: BELOW_FLOOR,
+    apis: &[
+        "libtmux_core.PaneProgram",
+        "libtmux_core.NewSession.program",
+        "libtmux_core.NewWindow.program",
+        "libtmux_core.SplitPane.program",
+        "libtmux.blocking.Pane.respawn_program",
+        "libtmux.tokio.Pane.respawn_program",
+        "libtmux.blocking.Window.respawn_program",
+        "libtmux.tokio.Window.respawn_program",
+        "libtmux.blocking.Session.run_program",
+        "libtmux.tokio.Session.run_program",
+        "libtmux.blocking.Session.with_program",
+        "libtmux.tokio.Session.with_program",
+        "libtmux.blocking.Session.try_with_program",
+        "libtmux.tokio.Session.try_with_program",
+    ],
+    commands: &[
+        ("new-session", &[]),
+        ("new-window", &[]),
+        ("split-window", &[]),
+        ("respawn-pane", &[]),
+        ("respawn-window", &[]),
+    ],
+};
+
+pub(crate) const PROGRAM_OWNED: Capability = Capability {
+    id: "program-owned",
+    name: "Owned programs",
+    summary: "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards.",
+    since: TmuxVersion::MIN_SUPPORTED,
+    handling: Handling::Refuse,
+    error: BELOW_FLOOR,
+    apis: &[
+        "libtmux.blocking.Session.run_program",
+        "libtmux.tokio.Session.run_program",
+        "libtmux.blocking.Session.with_program",
+        "libtmux.tokio.Session.with_program",
+        "libtmux.blocking.Session.try_with_program",
+        "libtmux.tokio.Session.try_with_program",
+        "libtmux.blocking.Program.wait",
+        "libtmux.tokio.Program.wait",
+        "libtmux.blocking.Program.output",
+        "libtmux.tokio.Program.output",
+        "libtmux.blocking.Program.terminate",
+        "libtmux.tokio.Program.terminate",
+    ],
+    commands: &[
+        ("new-window", &["-d"]),
+        ("set-option", &["-p"]),
+        ("pipe-pane", &[]),
+        ("respawn-pane", &["-k"]),
+        ("capture-pane", &["-S"]),
+        ("kill-window", &[]),
+    ],
+};
+
 pub(crate) const CAPABILITIES: &[&Capability] = &[
     &CONTROL_MODE,
     &CONTROL_PANE_OFF,
@@ -220,6 +289,8 @@ pub(crate) const CAPABILITIES: &[&Capability] = &[
     &LIST_KEYS_FORMAT,
     &PANE_BORDER_STYLE_PER_PANE,
     &CLIPBOARD_QUERY,
+    &PROGRAM_ARGV,
+    &PROGRAM_OWNED,
 ];
 
 pub(crate) const BREAK_PANE_MISNAMES_WINDOWS: Workaround = Workaround {

@@ -238,6 +238,101 @@
       "name": "Clipboard query",
       "since": "3.6a",
       "summary": "Ask an attached client's terminal for its clipboard with refresh-client -l. Before 3.6a, the server exits when the client leaves or does not answer."
+    },
+    {
+      "apis": [
+        "libtmux_core.PaneProgram",
+        "libtmux_core.NewSession.program",
+        "libtmux_core.NewWindow.program",
+        "libtmux_core.SplitPane.program",
+        "libtmux.blocking.Pane.respawn_program",
+        "libtmux.tokio.Pane.respawn_program",
+        "libtmux.blocking.Window.respawn_program",
+        "libtmux.tokio.Window.respawn_program",
+        "libtmux.blocking.Session.run_program",
+        "libtmux.tokio.Session.run_program",
+        "libtmux.blocking.Session.with_program",
+        "libtmux.tokio.Session.with_program",
+        "libtmux.blocking.Session.try_with_program",
+        "libtmux.tokio.Session.try_with_program"
+      ],
+      "commands": [
+        {
+          "command": "new-session"
+        },
+        {
+          "command": "new-window"
+        },
+        {
+          "command": "split-window"
+        },
+        {
+          "command": "respawn-pane"
+        },
+        {
+          "command": "respawn-window"
+        }
+      ],
+      "error": "libtmux_core.driver.Error.UnsupportedTmuxVersion",
+      "handling": "refuse",
+      "id": "program-argv",
+      "name": "Programs with literal arguments",
+      "since": "3.3a",
+      "summary": "Start a pane's program from an executable and its arguments, with no shell reading them."
+    },
+    {
+      "apis": [
+        "libtmux.blocking.Session.run_program",
+        "libtmux.tokio.Session.run_program",
+        "libtmux.blocking.Session.with_program",
+        "libtmux.tokio.Session.with_program",
+        "libtmux.blocking.Session.try_with_program",
+        "libtmux.tokio.Session.try_with_program",
+        "libtmux.blocking.Program.wait",
+        "libtmux.tokio.Program.wait",
+        "libtmux.blocking.Program.output",
+        "libtmux.tokio.Program.output",
+        "libtmux.blocking.Program.terminate",
+        "libtmux.tokio.Program.terminate"
+      ],
+      "commands": [
+        {
+          "command": "new-window",
+          "flags": [
+            "-d"
+          ]
+        },
+        {
+          "command": "set-option",
+          "flags": [
+            "-p"
+          ]
+        },
+        {
+          "command": "pipe-pane"
+        },
+        {
+          "command": "respawn-pane",
+          "flags": [
+            "-k"
+          ]
+        },
+        {
+          "command": "capture-pane",
+          "flags": [
+            "-S"
+          ]
+        },
+        {
+          "command": "kill-window"
+        }
+      ],
+      "error": "libtmux_core.driver.Error.UnsupportedTmuxVersion",
+      "handling": "refuse",
+      "id": "program-owned",
+      "name": "Owned programs",
+      "since": "3.3a",
+      "summary": "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards."
     }
   ],
   "floor": {
