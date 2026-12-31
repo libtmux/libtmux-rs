@@ -26,9 +26,16 @@ which a published crate cannot link by a relative path.
   exit, read output within `ProgramOutputLimits`, and send `SIGTERM`. The
   window is removed when the operation ends, and the session's other windows
   stay. The end of the output can be missing when the program exits right
-  after writing it; the exit status and the signal are exact. The three
-  `Session` methods need tmux 3.6 or newer. On an older daemon they return
+  after writing it; the exit status and the signal are the ones tmux recorded
+  for the pane, and do not depend on the output. The three `Session` methods
+  need tmux 3.6 or newer. On an older daemon they return
   `Error::UnsupportedCapability` and create nothing. (#498)
+- `Program::terminate` signals only the process the program's pane reported
+  when the program started, through a pidfd on Linux. A pane that something
+  else respawned gets no signal and is `ProgramStop::Unidentified`. (#498)
+- `Session::run_program` returns its report when the output cannot be read.
+  For a program that is still printing after the wait, the report holds what
+  the screen showed and `ProgramOutput::is_truncated` is true. (#498)
 
 ## 0.4.8 - 2026-12-19
 
