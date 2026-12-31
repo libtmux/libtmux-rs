@@ -22,7 +22,9 @@ series. The changelog marks each break.
   [libtmux/central#32](https://github.com/libtmux/central/pull/32) defines.
   `program-argv` starts at tmux 3.3a and lists the creation and respawn APIs
   that take a `PaneProgram`. `program-owned` starts at tmux 3.6 and is
-  refused below it with `Error::UnsupportedCapability`. (#498)
+  refused below it with `Error::UnsupportedCapability`. Its commands include
+  the `run-shell`, `if-shell` and `list-panes` that reading a program sends.
+  (#498)
 
 ## 0.4.8 - 2026-12-19
 

@@ -234,12 +234,35 @@ With a client attached, the first two then expand formats for that client's
 active pane
 ([`format.c`](https://github.com/tmux/tmux/blob/3.8/format.c#L7015-L7020)),
 so a `#{pane_pid}` in them can name another pane's process. `Program` sends
-none of the three with a pane target. It reads the pane with `list-panes` and
-keeps the row whose `pane_id` is its own, sends `SIGTERM` itself to the
-process in that row, and reads output with `capture-pane`, which fails for a
-pane that is gone. When something else removes the pane, `Program::wait`
+two of the three with a pane target, and neither can act on another pane.
+`Program::wait` sends `run-shell -C -t <pane>` with a format that prints
+`#{pane_id}`, and a reply that names another pane is read as the pane being
+gone. `Program::output` sends that probe, then `if-shell -F -t <pane>` with a
+condition that compares `#{pane_id}`, then `capture-pane -t <pane>`, which
+fails for a pane that is gone. `Program::terminate` sends neither. It reads
+the pane with `list-panes`, keeps the row whose `pane_id` is its own, and
+sends `SIGTERM` itself. When something else removes the pane, `Program::wait`
 returns `PaneExit::Gone`, and `Program::terminate` and `Program::output`
 return `Error::ObjectGone`.
+
+`Program::terminate` signals the process the pane reported when the program
+started. It reads the pane again first. A pane that reports another process,
+because something else respawned it, gets no signal, and the call returns
+`ProgramStop::Unidentified`. The dead flag is checked before the process is
+compared: tmux 3.8 reports no `pane_pid` for a pane whose process has ended,
+and 3.6 keeps reporting the old one. On Linux the process is held through a
+pidfd opened before that read, so a process given the same ID afterwards
+cannot receive the signal. On other platforms the signal goes to the ID.
+`Program::wait` and `Program::output` read the pane and not the process, so
+after a respawn by something else they report the process it started.
+
+A program that is still printing moves its scrollback between the probe and
+the capture of one read, and the read is then refused as
+`Error::CaptureRangeChanged`. `Program::output` tries three times, 120 ms
+apart. `Session::run_program` returns its report anyway: it reads the screen
+alone, which has no scrollback to compare, and sets
+`ProgramOutput::is_truncated`. When that read fails too, the report holds the
+exit and no lines.
 
 `pane_dead_signal` is a number on Linux, such as `15`, and a name such as
 `TERM` where the platform has `sys_signame`

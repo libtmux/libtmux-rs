@@ -312,6 +312,26 @@
           ]
         },
         {
+          "command": "list-panes",
+          "flags": [
+            "-F"
+          ]
+        },
+        {
+          "command": "run-shell",
+          "flags": [
+            "-C",
+            "-t"
+          ]
+        },
+        {
+          "command": "if-shell",
+          "flags": [
+            "-F",
+            "-t"
+          ]
+        },
+        {
           "command": "capture-pane",
           "flags": [
             "-S"
