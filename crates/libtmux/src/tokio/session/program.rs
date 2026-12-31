@@ -324,9 +324,9 @@ impl Program {
     /// [`ProgramOutput::is_truncated`] says whether older output was left out.
     ///
     /// The end of the output can be missing when the program exits right
-    /// after writing it. That was seen on tmux 3.7c and 3.8. The exit status
-    /// and the signal do not depend on the output: they are what tmux
-    /// recorded for the pane.
+    /// after writing it. That was seen on tmux 3.6b, 3.7, 3.7c and 3.8. The
+    /// exit status and the signal do not depend on the output: they are what
+    /// tmux recorded for the pane.
     ///
     /// # Errors
     ///
