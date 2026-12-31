@@ -98,7 +98,7 @@ use crate::tokio::{Command, CommandResult, Error, ObjectKind, TmuxArg};
 /// `run_program` waits for the program and returns its exit and its output.
 /// [`with_program`] lends the running [`Program`] to an operation that
 /// waits for it, reads its output or asks it to stop, and [`try_with_program`]
-/// keeps the operation's own error type.
+/// keeps the operation's own error type. All three need tmux 3.6 or newer.
 ///
 /// [`run_program`], [`with_program`], [`try_with_program`]
 ///

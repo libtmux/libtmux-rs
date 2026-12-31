@@ -326,8 +326,8 @@ async fn real_tmux_compat_unpatched_3_3_is_below_the_floor() {
     guard.shutdown().await.expect("fixture shuts down");
 }
 
-/// The owned program's capabilities start at the floor, so the version check
-/// is the only thing that refuses it. A daemon one release older runs nothing.
+/// The version check refuses a daemon below the floor before the owned
+/// program's own release is compared. A daemon one release older runs nothing.
 #[tokio::test]
 async fn real_tmux_compat_unpatched_3_3_runs_no_owned_program() {
     let Some(binary) = optional_binary("LIBTMUX_TEST_BOUNDARY_TMUX") else {
@@ -606,9 +606,9 @@ async fn a_daemon_older_than_the_probe_is_refused_as_unsupported() {
     server.shutdown().await.expect("client shuts down");
 }
 
-/// The owned program's capabilities start at the floor, so the version check
-/// is the only thing that refuses it. Below the floor no command is sent: not
-/// the session, not the window and not the program.
+/// The version check refuses a daemon below the floor before the owned
+/// program's own release is compared. No command is sent: not the session, not
+/// the window and not the program.
 #[tokio::test]
 async fn an_owned_program_is_refused_below_the_floor_before_tmux_is_asked() {
     for version in ["3.3", "3.2a"] {

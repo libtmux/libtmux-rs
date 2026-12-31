@@ -1216,6 +1216,20 @@ pub mod since {
     ///
     /// 3.8 dumps JSON and 3.7c does not.
     pub const JSON_LAYOUTS: ReleaseVersion = ReleaseVersion::new(3, 8, ReleaseSuffix::FINAL);
+
+    /// A program's exit read from the pane tmux keeps for it, and so
+    /// `Session::run_program`, `Session::with_program` and
+    /// `Session::try_with_program`.
+    ///
+    /// Below this release a tmux built with `libutempter` can report a kept
+    /// pane as dead while `pane_dead_status` and `pane_dead_signal` are both
+    /// empty, until another child of the server exits. A program that has
+    /// ended would then read as one still running. From this release tmux
+    /// checks for exited children after it removes the pane's terminal
+    /// record.
+    ///
+    /// versionadded: 0.4.9
+    pub const PROGRAM_OWNED: ReleaseVersion = ReleaseVersion::new(3, 6, ReleaseSuffix::FINAL);
 }
 
 #[cfg(test)]

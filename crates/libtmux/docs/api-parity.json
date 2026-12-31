@@ -1041,7 +1041,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "2be92e20741ddd21d030cf17ae694adac285e451727edc447b59f37e945dfcc0"
+    "sha256": "e5b066e30306bec974cec848ad08924122ff0c44f16c9ccd021f0b88b9c3d674"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1051,7 +1051,7 @@
   },
   "coverage": {
     "libtmux": 135,
-    "libtmux-core": 3269,
+    "libtmux-core": 3270,
     "libtmux::blocking": 787,
     "libtmux::tokio": 706
   },
@@ -14170,6 +14170,7 @@
         "constant libtmux_core::since::MIRRORED_LAYOUTS: libtmux_core::ReleaseVersion",
         "constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion",
         "constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion",
+        "constant libtmux_core::since::PROGRAM_OWNED: libtmux_core::ReleaseVersion",
         "enum libtmux_core::Availability<T>",
         "enum libtmux_core::CapabilityHandling",
         "enum libtmux_core::CapabilitySupport",
@@ -15961,8 +15962,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3269,
-      "sha256": "69b2952557c806577279a6b28ee66b6f9e2495cdbf162ffdd6e22ce13763cbd4"
+      "records": 3270,
+      "sha256": "e52896ef732be440f5a78a1a2a03205657545532c2ac4bb895471a498f00a690"
     }
   },
   "mapping_policy": {

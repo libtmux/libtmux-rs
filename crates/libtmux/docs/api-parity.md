@@ -21,7 +21,7 @@ need individual positive mappings.
 
 | Inventory scope | Public records |
 | --- | ---: |
-| `libtmux-core` | 3269 |
+| `libtmux-core` | 3270 |
 | `libtmux` | 135 |
 | `libtmux::blocking` | 787 |
 | `libtmux::tokio` | 706 |
@@ -86,7 +86,7 @@ counts that surface once.
 | plans | 483 | 1 | 0 | 0 | 0 |
 | query-and-schema | 349 | 5 | 0 | 0 | 0 |
 | server-operations | 0 | 1 | 0 | 10 | 0 |
-| shared-and-other-types | 1359 | 91 | 0 | 0 | 0 |
+| shared-and-other-types | 1360 | 91 | 0 | 0 | 0 |
 | snapshots-and-identities | 181 | 10 | 0 | 0 | 0 |
 | test-support | 0 | 0 | 0 | 0 | 0 |
 

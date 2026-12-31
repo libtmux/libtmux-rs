@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use libtmux_core::driver::capabilities::PROGRAM_OWNED;
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process};
@@ -159,9 +160,7 @@ impl Program {
     /// tmux reports a pane as ended once its process has exited and every
     /// descendant holding the terminal has closed it. This is
     /// [`Pane::wait_for_exit`] on the program's pane, and reads the pane every
-    /// 120 ms as that does. tmux before 3.6 built with `libutempter` can hold
-    /// the report until another of its child processes exits, and a program
-    /// that has ended is then reported as [`PaneExit::TimedOut`].
+    /// 120 ms as that does.
     ///
     /// # Errors
     ///
@@ -203,9 +202,8 @@ impl Program {
     /// [`ProgramOutput::is_truncated`] says whether older output was left out.
     ///
     /// The end of the output can be missing when the program exits right
-    /// after writing it. That was seen on every tmux release tested, 3.3a
-    /// through 3.8, and more often before 3.7. The exit status and the signal
-    /// are exact either way.
+    /// after writing it. That was seen on tmux 3.7c and 3.8. The exit status
+    /// and the signal are exact either way.
     ///
     /// # Errors
     ///
@@ -310,16 +308,17 @@ impl Session {
     ///
     /// A program still running after `within` is reported as
     /// [`PaneExit::TimedOut`] with the output it had produced, and removing
-    /// the window then closes its terminal. [`Program::wait`] says when tmux
-    /// reports an exit late. Use [`Self::with_program`] to stop a program
-    /// first, to choose other limits, or to send it input.
+    /// the window then closes its terminal. Use [`Self::with_program`] to
+    /// stop a program first, to choose other limits, or to send it input.
+    ///
+    /// This needs tmux 3.6 or newer, as [`Self::with_program`] describes.
     ///
     /// # Errors
     ///
-    /// Returns [`Error`] when the window cannot be created, the program
-    /// cannot be started or observed, or the window cannot be removed.
-    /// [`Error::UnsupportedTmuxVersion`] means the daemon is older than this
-    /// crate supports, and nothing was created on it.
+    /// Returns [`Error::UnsupportedCapability`] below tmux 3.6, where nothing
+    /// is created. Returns another [`Error`] when the window cannot be
+    /// created, the program cannot be started or observed, or the window
+    /// cannot be removed.
     ///
     /// # Examples
     ///
@@ -379,15 +378,19 @@ impl Session {
     /// program that ignores the hangup, or has left the terminal's session,
     /// can outlive it.
     ///
+    /// This needs tmux 3.6 or newer, which is
+    /// [`since::PROGRAM_OWNED`](crate::blocking::since::PROGRAM_OWNED).
+    /// An older daemon is refused, and nothing is created on it.
+    ///
     /// # Errors
     ///
-    /// Returns [`Error`] when the window cannot be created, the program
-    /// cannot be started, the operation fails, or the window cannot be
-    /// removed. Cleanup errors carry [`Error::AfterEffect`] because creation
-    /// succeeded. [`Error::UnsupportedTmuxVersion`] means the daemon is older
-    /// than this crate supports, and nothing was created on it. Use
-    /// [`Self::try_with_program`] when returning a custom error type `E` or
-    /// recovering `T` after a cleanup failure.
+    /// Returns [`Error::UnsupportedCapability`] below tmux 3.6, where nothing
+    /// is created. Returns another [`Error`] when the window cannot be
+    /// created, the program cannot be started, the operation fails, or the
+    /// window cannot be removed. Cleanup errors carry [`Error::AfterEffect`]
+    /// because creation succeeded. Use [`Self::try_with_program`] when
+    /// returning a custom error type `E` or recovering `T` after a cleanup
+    /// failure.
     ///
     /// # Examples
     ///
@@ -430,7 +433,8 @@ impl Session {
     ///
     /// Returns [`crate::blocking::ScopeError`] when creation, the operation, or
     /// cleanup fails. The operation's error needs no conversion into
-    /// [`Error`].
+    /// [`Error`]. Below tmux 3.6 nothing is created, and
+    /// `ScopeError::Creation` holds [`Error::UnsupportedCapability`].
     ///
     /// When the program cannot be started in a window that was created, the
     /// window is removed. If that also fails, `ScopeError::Creation` holds
@@ -477,10 +481,12 @@ impl Session {
 
     /// Create the window and start the program in it, or leave nothing behind.
     fn start_program(&self, program: PaneProgram) -> Result<Program, Error> {
+        let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
+        // Refused before the window is asked for, so an older daemon keeps nothing.
+        server.require(PROGRAM_OWNED.id(), PROGRAM_OWNED.since())?;
         let placeholder = PaneProgram::new(PLACEHOLDER[0])
             .map_err(|_| Error::from(libtmux_core::Error::InvalidSessionOperand))?
             .arg(PLACEHOLDER[1]);
-        let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
         let created = server.new_window(self.key(), NewWindow::unnamed().program(placeholder));
         let window = match created {
             Ok(window) => window,

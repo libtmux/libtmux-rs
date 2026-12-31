@@ -248,13 +248,7 @@
         "libtmux.blocking.Pane.respawn_program",
         "libtmux.tokio.Pane.respawn_program",
         "libtmux.blocking.Window.respawn_program",
-        "libtmux.tokio.Window.respawn_program",
-        "libtmux.blocking.Session.run_program",
-        "libtmux.tokio.Session.run_program",
-        "libtmux.blocking.Session.with_program",
-        "libtmux.tokio.Session.with_program",
-        "libtmux.blocking.Session.try_with_program",
-        "libtmux.tokio.Session.try_with_program"
+        "libtmux.tokio.Window.respawn_program"
       ],
       "commands": [
         {
@@ -327,12 +321,12 @@
           "command": "kill-window"
         }
       ],
-      "error": "libtmux_core.driver.Error.UnsupportedTmuxVersion",
+      "error": "libtmux_core.driver.Error.UnsupportedCapability",
       "handling": "refuse",
       "id": "program-owned",
       "name": "Owned programs",
-      "since": "3.3a",
-      "summary": "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards."
+      "since": "3.6",
+      "summary": "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards. Before 3.6, a tmux built with libutempter can leave a program that has ended without an exit status."
     }
   ],
   "floor": {

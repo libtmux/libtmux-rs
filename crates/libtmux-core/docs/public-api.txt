@@ -304,6 +304,7 @@ constant libtmux_core::since::LIST_KEYS_FORMAT: libtmux_core::ReleaseVersion
 constant libtmux_core::since::MIRRORED_LAYOUTS: libtmux_core::ReleaseVersion
 constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion
 constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion
+constant libtmux_core::since::PROGRAM_OWNED: libtmux_core::ReleaseVersion
 enum libtmux_core::Availability<T>
 enum libtmux_core::CapabilityHandling
 enum libtmux_core::CapabilitySupport

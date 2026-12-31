@@ -27,6 +27,9 @@ fn feature_decisions_follow_patch_and_prerelease_boundaries() {
         ("layout-json", "3.8", CapabilitySupport::Available),
         ("layout-json", "next-3.9", CapabilitySupport::Available),
         ("layout-json", "master", CapabilitySupport::Available),
+        ("program-argv", "3.3a", CapabilitySupport::Available),
+        ("program-owned", "3.5a", CapabilitySupport::Unavailable),
+        ("program-owned", "3.6", CapabilitySupport::Available),
     ] {
         let definition = CapabilityDefinition::find(id).unwrap();
         assert_eq!(definition.support(&version(raw)), expected, "{id} on {raw}");

@@ -229,12 +229,6 @@ pub(crate) const PROGRAM_ARGV: Capability = Capability {
         "libtmux.tokio.Pane.respawn_program",
         "libtmux.blocking.Window.respawn_program",
         "libtmux.tokio.Window.respawn_program",
-        "libtmux.blocking.Session.run_program",
-        "libtmux.tokio.Session.run_program",
-        "libtmux.blocking.Session.with_program",
-        "libtmux.tokio.Session.with_program",
-        "libtmux.blocking.Session.try_with_program",
-        "libtmux.tokio.Session.try_with_program",
     ],
     commands: &[
         ("new-session", &[]),
@@ -245,13 +239,14 @@ pub(crate) const PROGRAM_ARGV: Capability = Capability {
     ],
 };
 
-pub(crate) const PROGRAM_OWNED: Capability = Capability {
+/// The native clients refuse the program run from this entry.
+pub const PROGRAM_OWNED: Capability = Capability {
     id: "program-owned",
     name: "Owned programs",
-    summary: "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards.",
-    since: TmuxVersion::MIN_SUPPORTED,
+    summary: "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards. Before 3.6, a tmux built with libutempter can leave a program that has ended without an exit status.",
+    since: since::PROGRAM_OWNED,
     handling: Handling::Refuse,
-    error: BELOW_FLOOR,
+    error: UNSUPPORTED,
     apis: &[
         "libtmux.blocking.Session.run_program",
         "libtmux.tokio.Session.run_program",
@@ -367,7 +362,7 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{CAPABILITIES, Command, WORKAROUNDS};
+    use super::{CAPABILITIES, Command, PROGRAM_ARGV, PROGRAM_OWNED, WORKAROUNDS};
     use crate::ReleaseVersion;
     use crate::TmuxVersion;
 
@@ -470,6 +465,16 @@ mod tests {
             committed, expected,
             "capabilities.json drifted from the registry; run with LIBTMUX_EMIT_CAPABILITIES=1"
         );
+    }
+
+    /// `program-argv` holds from the floor, so it lists no API that
+    /// `program-owned` refuses on an older release.
+    #[test]
+    fn floor_program_apis_are_not_owned_program_apis() {
+        assert!(PROGRAM_ARGV.since < PROGRAM_OWNED.since);
+        for api in PROGRAM_ARGV.apis {
+            assert!(!PROGRAM_OWNED.apis.contains(api), "{api}");
+        }
     }
 
     #[test]

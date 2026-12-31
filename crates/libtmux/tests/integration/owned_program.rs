@@ -1,4 +1,4 @@
-//! Both native clients run a program they own, from its first argument to cleanup.
+//! Both native clients run a program they own, and refuse a tmux older than 3.6.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -11,14 +11,22 @@ use libtmux::blocking::test::install_executable;
 use libtmux::tokio::test::install_executable;
 use libtmux::{
     Command, PaneExit, PaneProgram, PaneWait, ProgramOutput, ProgramOutputLimits, ProgramStop,
-    ReleaseSuffix, ReleaseVersion, Respawn,
+    Respawn, since,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// tmux before 3.6 built with libutempter can hold an exit report until
-/// another of the server's children exits.
-const PROMPT_EXIT_REPORT: ReleaseVersion = ReleaseVersion::new(3, 6, ReleaseSuffix::FINAL);
+/// What tmux lists for every session, window and pane.
+const LISTINGS: [&[&str]; 3] = [
+    &["list-sessions", "-F", "#{session_id} #{session_name}"],
+    &["list-windows", "-a", "-F", "#{session_id} #{window_id}"],
+    &[
+        "list-panes",
+        "-a",
+        "-F",
+        "#{window_id} #{pane_id} #{pane_pid}",
+    ],
+];
 
 /// A space, a dollar sign, an empty argument and a trailing semicolon.
 const ARGS: &[&str] = &["two words", "$HOME", "", "tail;"];
@@ -129,30 +137,32 @@ fn is_sigterm(signal: &libtmux::TmuxText) -> bool {
     signal == "15" || signal.to_string_lossy().eq_ignore_ascii_case("term")
 }
 
-/// Queue server children whose exits release an exit report tmux is holding.
-macro_rules! release_held_reports {
-    ($server:expr, $prompt:expr $(, .$wait:ident)?) => {
-        if !$prompt {
-            for delay in ["1", "3"] {
-                let job = Command::new("run-shell").arg("-b").arg(format!("sleep {delay}"));
-                assert!($server.cmd(job)$(.$wait)??.success());
-            }
+/// Leave a test on a daemon older than the program run needs.
+///
+/// The refusal tests run there instead.
+macro_rules! needs_the_program_run {
+    ($fixture:expr $(, .$wait:ident)?) => {
+        let version = $fixture.server().daemon_version()$(.$wait)??;
+        if !version.has_behavior(&since::PROGRAM_OWNED) {
+            $fixture.shutdown()$(.$wait)??;
+            return Ok(());
         }
     };
 }
 
-macro_rules! wait_nudged {
-    ($program:expr, $server:expr, $within:expr, $prompt:expr $(, .$wait:ident)?) => {{
-        let outcome = $program.wait($within)$(.$wait)??;
-        if outcome == PaneExit::TimedOut
-            && !$prompt
-            && $program.pane().refreshed()$(.$wait)??.is_dead()
-        {
-            assert!($server.cmd(Command::new("run-shell").arg("true"))$(.$wait)??.success());
-            $program.wait($within)$(.$wait)??
-        } else {
-            outcome
+/// Read every listing in [`LISTINGS`] as tmux prints it.
+macro_rules! listed {
+    ($server:expr $(, .$wait:ident)?) => {{
+        let mut listed = Vec::new();
+        for listing in LISTINGS {
+            let command = listing[1..]
+                .iter()
+                .fold(Command::new(listing[0]), |command, argument| command.arg(*argument));
+            let result = $server.cmd(command)$(.$wait)??;
+            assert!(result.success(), "{listing:?}: {:?}", result.stderr_lossy());
+            listed.push(String::from_utf8_lossy(result.stdout()).into_owned());
         }
+        listed
     }};
 }
 
@@ -161,15 +171,13 @@ macro_rules! runs_to_a_report {
         use libtmux::$client::test::{TestServer, scaled};
 
         let fixture = TestServer::new()$(.$wait)??;
-        let server = fixture.server();
-        let prompt = server.daemon_version()$(.$wait)??.has_behavior(&PROMPT_EXIT_REPORT);
+        needs_the_program_run!(fixture $(, .$wait)?);
         let session = fixture.session("owner")$(.$wait)??;
         let within = scaled(Duration::from_secs(10));
         let recorder = Recorder::install(fixture.socket_path(), stringify!($client))?;
 
         // Each argument reaches the program as written, and so does none at all.
         for arguments in [ARGS, &[][..]] {
-            release_held_reports!(server, prompt $(, .$wait)?);
             let report = session.run_program(recorder.program(arguments)?, within)$(.$wait)??;
             assert_eq!(report.exit(), &PaneExit::Exited(7), "{arguments:?}");
             assert_eq!(
@@ -183,7 +191,6 @@ macro_rules! runs_to_a_report {
 
         // A program that has ended before the first read is still reported.
         for (name, status) in [("true", 0), ("false", 1)] {
-            release_held_reports!(server, prompt $(, .$wait)?);
             let report = session.run_program(PaneProgram::new(name)?, within)$(.$wait)??;
             assert_eq!(report.exit(), &PaneExit::Exited(status), "{name}");
             assert_eq!(lines(report.output()), [""; 0], "{name}");
@@ -191,7 +198,6 @@ macro_rules! runs_to_a_report {
 
         // tmux starts the program, so one that cannot start is an exit and not an error.
         for arguments in [&["argument"][..], &[][..]] {
-            release_held_reports!(server, prompt $(, .$wait)?);
             let missing = PaneProgram::new(fixture.socket_path().with_file_name("missing"))?;
             let report = session.run_program(missing.args(arguments), within)$(.$wait)??;
             assert!(
@@ -230,8 +236,7 @@ macro_rules! terminates_with_a_signal {
         use libtmux::$client::test::{TestServer, scaled};
 
         let fixture = TestServer::new()$(.$wait)??;
-        let server = fixture.server();
-        let prompt = server.daemon_version()$(.$wait)??.has_behavior(&PROMPT_EXIT_REPORT);
+        needs_the_program_run!(fixture $(, .$wait)?);
         let session = fixture.session("owner")$(.$wait)??;
         let within = scaled(Duration::from_secs(10));
 
@@ -240,7 +245,7 @@ macro_rules! terminates_with_a_signal {
             .with_program(sleeper, $($async)? |program| {
                 assert_eq!(program.wait(Duration::ZERO)$(.$wait)??, PaneExit::TimedOut);
                 let stop = program.terminate()$(.$wait)??;
-                let exit = wait_nudged!(program, server, within, prompt $(, .$wait)?);
+                let exit = program.wait(within)$(.$wait)??;
                 let again = program.terminate()$(.$wait)??;
                 Ok((stop, exit, again))
             })
@@ -275,6 +280,7 @@ macro_rules! removes_only_its_window {
         use libtmux::$client::test::TestServer;
 
         let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
         let server = fixture.server();
         let keeper = fixture.session("keeper")$(.$wait)??;
         let session = fixture.session("owner")$(.$wait)??;
@@ -323,8 +329,7 @@ macro_rules! bounds_its_output {
         use libtmux::$client::test::{TestServer, scaled};
 
         let fixture = TestServer::new()$(.$wait)??;
-        let server = fixture.server();
-        let prompt = server.daemon_version()$(.$wait)??.has_behavior(&PROMPT_EXIT_REPORT);
+        needs_the_program_run!(fixture $(, .$wait)?);
         let session = fixture.session("owner")$(.$wait)??;
         let within = scaled(Duration::from_secs(10));
         let limits = ProgramOutputLimits::default();
@@ -341,7 +346,7 @@ macro_rules! bounds_its_output {
                 // Two rows of seven bytes and a newline each.
                 let small = program.output(limits.max_bytes(16))$(.$wait)??;
                 assert_eq!(program.terminate()$(.$wait)??, ProgramStop::Requested);
-                let exit = wait_nudged!(program, server, within, prompt $(, .$wait)?);
+                let exit = program.wait(within)$(.$wait)??;
                 assert!(matches!(exit, PaneExit::Signalled(_)), "{exit:?}");
                 let after = program.output(limits)$(.$wait)??;
                 Ok((all, last, small, after))
@@ -381,6 +386,7 @@ macro_rules! reports_a_removed_pane_as_gone {
         use libtmux::$client::test::{TestServer, scaled};
 
         let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
         let server = fixture.server();
         let keeper = fixture.session("keeper")$(.$wait)??;
         let session = fixture.session("owner")$(.$wait)??;
@@ -434,5 +440,79 @@ fn blocking_a_removed_program_pane_is_gone_and_no_other_pane_is_touched() -> Tes
 #[tokio::test]
 async fn tokio_a_removed_program_pane_is_gone_and_no_other_pane_is_touched() -> TestResult {
     reports_a_removed_pane_as_gone!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! refuses_an_older_daemon {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+        use libtmux::$client::{Error, ScopeError};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        let server = fixture.server();
+        let version = server.daemon_version()$(.$wait)??;
+        if version.has_behavior(&since::PROGRAM_OWNED) {
+            // This daemon runs the program, which the other tests cover.
+            fixture.shutdown()$(.$wait)??;
+            return Ok(());
+        }
+        let keeper = fixture.session("keeper")$(.$wait)??;
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        let ran = fixture.socket_path().with_file_name(concat!(stringify!($client), " ran"));
+        let before = listed!(server $(, .$wait)?);
+
+        let report = session.run_program(PaneProgram::new("touch")?.arg(&ran), within)$(.$wait)?;
+        let lent = session
+            .with_program(PaneProgram::new("touch")?.arg(&ran), $($async)? |_program| Ok(()))
+            $(.$wait)?;
+        let tried = session
+            .try_with_program(
+                PaneProgram::new("touch")?.arg(&ran),
+                $($async)? |_program| Ok::<(), String>(()),
+            )
+            $(.$wait)?;
+        let refusals = [
+            ("run_program", report.err()),
+            ("with_program", lent.err()),
+            ("try_with_program", match tried {
+                Err(ScopeError::Creation(error)) => Some(error),
+                _ => None,
+            }),
+        ];
+        for (entry, refusal) in refusals {
+            let refusal = refusal.ok_or_else(|| format!("{entry} ran on tmux {version}"))?;
+            assert!(
+                matches!(refusal, Error::UnsupportedCapability { .. }),
+                "{entry}: {refusal:?}"
+            );
+            assert_eq!(
+                refusal.to_string(),
+                format!("program-owned needs tmux 3.6 or newer, and this is {version}"),
+                "{entry}"
+            );
+        }
+
+        assert_eq!(listed!(server $(, .$wait)?), before, "tmux lists what it listed before");
+        assert!(!ran.exists(), "the program never started");
+        let sessions = server.sessions()$(.$wait)??;
+        assert_eq!(sessions.len(), 2);
+        assert!(sessions.iter().any(|found| found.id() == keeper.id()));
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_daemon_older_than_3_6_is_refused_and_keeps_what_it_had() -> TestResult {
+    refuses_an_older_daemon!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_daemon_older_than_3_6_is_refused_and_keeps_what_it_had() -> TestResult {
+    refuses_an_older_daemon!(tokio.await async);
     Ok(())
 }
