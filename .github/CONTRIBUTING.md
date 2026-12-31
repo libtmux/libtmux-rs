@@ -462,7 +462,7 @@ there is [`SCRIPTS.md`](SCRIPTS.md). Its tests include the supervisor cases of
 the slow compatibility lane, which exercise Linux pidfd containment and skip on
 other Unix targets, and the checks that hold the CI workflows to the plan. The
 recipe runs these commands on Python 3.12, including the locked tmuxp 1.74.0
-bridge dependency. Only the exact ty pin is exempt from the scripts project’s
+bridge dependency. Only ty and ruff are exempt from the scripts project’s
 three-day package cooldown. The CI `just check` job runs the recipe.
 
 ```console
