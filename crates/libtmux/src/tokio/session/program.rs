@@ -315,10 +315,11 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::UnsupportedCapability`] below tmux 3.6, where nothing
-    /// is created. Returns another [`Error`] when the window cannot be
-    /// created, the program cannot be started or observed, or the window
-    /// cannot be removed.
+    /// Returns [`Error::UnsupportedCapability`] on a tmux older than 3.6, or
+    /// [`Error::UnsupportedTmuxVersion`] on one older than this crate
+    /// supports; nothing is created on either. Returns another [`Error`] when
+    /// the window cannot be created, the program cannot be started or
+    /// observed, or the window cannot be removed.
     ///
     /// # Cancel safety
     ///
@@ -391,13 +392,14 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::UnsupportedCapability`] below tmux 3.6, where nothing
-    /// is created. Returns another [`Error`] when the window cannot be
-    /// created, the program cannot be started, the operation fails, or the
-    /// window cannot be removed. Cleanup errors carry [`Error::AfterEffect`]
-    /// because creation succeeded. Use [`Self::try_with_program`] when
-    /// returning a custom error type `E` or recovering `T` after a cleanup
-    /// failure.
+    /// Returns [`Error::UnsupportedCapability`] on a tmux older than 3.6, or
+    /// [`Error::UnsupportedTmuxVersion`] on one older than this crate
+    /// supports; nothing is created on either. Returns another [`Error`] when
+    /// the window cannot be created, the program cannot be started, the
+    /// operation fails, or the window cannot be removed. Cleanup errors carry
+    /// [`Error::AfterEffect`] because creation succeeded. Use
+    /// [`Self::try_with_program`] when returning a custom error type `E` or
+    /// recovering `T` after a cleanup failure.
     ///
     /// # Cancel safety
     ///
@@ -448,7 +450,9 @@ impl Session {
     /// Returns [`crate::tokio::ScopeError`] when creation, the operation, or
     /// cleanup fails. The operation's error needs no conversion into
     /// [`Error`]. Below tmux 3.6 nothing is created, and
-    /// `ScopeError::Creation` holds [`Error::UnsupportedCapability`].
+    /// `ScopeError::Creation` holds [`Error::UnsupportedCapability`], or
+    /// [`Error::UnsupportedTmuxVersion`] when the daemon is older than this
+    /// crate supports.
     ///
     /// When the program cannot be started in a window that was created, the
     /// window is removed. If that also fails, `ScopeError::Creation` holds
