@@ -1,6 +1,8 @@
 //! Both native clients run a program they own, and refuse a tmux older than 3.6.
 
+use std::ffi::{OsStr, OsString};
 use std::io;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
@@ -40,6 +42,9 @@ while :; do
     j=0; while [ "$j" -lt 100 ]; do j=$((j + 1)); done
 done"#;
 
+/// A line with an accent, a symbol and three wide characters.
+const NOT_ASCII: &str = "h\u{e9}llo \u{2713} \u{65e5}\u{672c}\u{8a9e}";
+
 /// Prints fifty numbered lines, which is more than a pane shows, then waits.
 const FIFTY_LINES: &str =
     r#"i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done; exec sleep 600"#;
@@ -73,7 +78,10 @@ exit 7
         Ok(Self { executable })
     }
 
-    fn program(&self, arguments: &[&str]) -> io::Result<PaneProgram> {
+    fn program(&self, arguments: &[impl AsRef<OsStr>]) -> io::Result<PaneProgram> {
+        let arguments = arguments
+            .iter()
+            .map(|argument| argument.as_ref().to_owned());
         Ok(PaneProgram::new(&self.executable)?.args(arguments))
     }
 
@@ -83,15 +91,21 @@ exit 7
         record.into()
     }
 
-    /// Compare the count and the NUL-ended arguments the script wrote.
-    fn assert_recorded(&self, arguments: &[&str]) -> io::Result<()> {
-        let mut expected = format!("{}\n", arguments.len());
+    /// Compare the count and the NUL-ended arguments the script wrote, byte for byte.
+    fn assert_recorded(&self, arguments: &[impl AsRef<OsStr>]) -> io::Result<()> {
+        let mut expected = format!("{}\n", arguments.len()).into_bytes();
         for argument in arguments {
-            expected.push_str(argument);
-            expected.push('\0');
+            expected.extend_from_slice(argument.as_ref().as_bytes());
+            expected.push(0);
         }
         let recorded = std::fs::read(self.recording())?;
-        assert_eq!(String::from_utf8_lossy(&recorded), expected);
+        assert_eq!(
+            recorded,
+            expected,
+            "{:?} is not {:?}",
+            String::from_utf8_lossy(&recorded),
+            String::from_utf8_lossy(&expected)
+        );
         std::fs::remove_file(self.recording())
     }
 }
@@ -197,6 +211,19 @@ macro_rules! runs_to_a_report {
             assert!(!report.output().is_truncated());
             recorder.assert_recorded(arguments)?;
         }
+
+        // A tmux format, a tmux command and bytes that are not UTF-8 arrive as written.
+        let expanded = fixture.socket_path().with_file_name(concat!(stringify!($client), "-expanded"));
+        let raw = [
+            OsString::from("#{pane_id}"),
+            OsString::from(format!("#(touch {})", expanded.display())),
+            OsString::from_vec(b"caf\xe9 \xff\xfe".to_vec()),
+            OsString::from("h\u{e9}llo \u{2713} \u{65e5}\u{672c}"),
+        ];
+        let report = session.run_program(recorder.program(&raw)?, within)$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::Exited(7));
+        recorder.assert_recorded(&raw)?;
+        assert!(!expanded.exists(), "tmux ran the command an argument held");
 
         // A program that has ended before the first read is still reported.
         for (name, status) in [("true", 0), ("false", 1)] {
@@ -371,6 +398,18 @@ macro_rules! bounds_its_output {
         assert!(small.is_truncated());
         assert_eq!(lines(&after), expected, "a kept pane holds what the program printed");
         assert!(!after.is_truncated());
+
+        // Text outside ASCII comes back byte for byte.
+        let script = r#"printf '%s\n' "$1"; exec sleep 600"#;
+        let printer = PaneProgram::new("sh")?.args(["-c", script, "sh", NOT_ASCII]);
+        let shown = session
+            .with_program(printer, $($async)? |program| {
+                let seen = program.pane().wait_for_text("llo", within)$(.$wait)??;
+                assert_eq!(seen, PaneWait::Arrived);
+                program.output(limits)$(.$wait)?
+            })
+            $(.$wait)??;
+        assert_eq!(shown.lines(), [NOT_ASCII]);
 
         fixture.shutdown()$(.$wait)??;
     }};
