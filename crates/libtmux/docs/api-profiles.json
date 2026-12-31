@@ -601,8 +601,8 @@
   "schema_version": 2,
   "scope": "Exact declared coverage in the captured Cargo feature profiles; runtime behaviour is separate.",
   "source_inputs": {
-    "Cargo.lock": "b4c22bfcb56dc28390188175da1a82f4c5738c30d060f484647c24d245be24f9",
-    "Cargo.toml": "74c44c426e99f7116c019200ef3570a51f71f7419c95f60653cf1b8f48bbebd4",
+    "Cargo.lock": "8c173fd2cbe5e087dc83037009d18d6b2d57c4e77efcb8c497b3e1ec8978e174",
+    "Cargo.toml": "4633396018db21f92a53d61972d3c984e61afb9e041bea83ed88ae9f66532191",
     "crates/libtmux-core/Cargo.toml": "8b2ec2b0908ea20cf139f728433c6b27338df68090ced01ebec26d3d49e75c15",
     "crates/libtmux-core/src/capabilities.rs": "c990c4dba1b1989ccd1975e1ed469481522830abdd92ebae0824a7a6b8cefde0",
     "crates/libtmux-core/src/command.rs": "d46dadf49abbfb00558ad87b0a97829a0aabca9ab21293a02be7aef8dfc8990b",
@@ -668,7 +668,7 @@
     "crates/libtmux-core/src/query/matching.rs": "e398dd5be403db99e70e6c32f695b4f94b75f31a54f793ff951865ceaab8deb5",
     "crates/libtmux-core/src/query/private.rs": "02481876a90c233831578eda5cd668ec7aad0d5f2e87ff7c48ccef5c86b0dd97",
     "crates/libtmux-core/src/query/schema.rs": "b535227fb3af6f18abac0613a58594246c94555eade493764fc2ae46a13cc906",
-    "crates/libtmux-core/src/query/serde_v1.rs": "74edbfe89e97760a84b3f153d0aa54a83c79eb4681de492b1d4ecd4df3e06481",
+    "crates/libtmux-core/src/query/serde_v1.rs": "6dc2b6bb4e88f037bd9351f9d197100e3649de0f76155e3edea0493e552301bd",
     "crates/libtmux-core/src/receipt.rs": "dd81b597a332c22cc2ae701df88a0adfd913a4cc18ffe0a73ff1bc14bcd499cd",
     "crates/libtmux-core/src/reply.rs": "ef72e14f2bd05021566fba0cd5e474300fedcca0024f5b0cacb85a70ee62a9ab",
     "crates/libtmux-core/src/server_types.rs": "895a4aa66b289383af0ab44ac4099c8f3d035a7160db239ff21e9203ad05a3bc",
@@ -839,7 +839,7 @@
     "crates/libtmux/src/tokio/window/link.rs": "a279b16243059c55a6bdfeee80f958bb4765e08cbcbb97f7f29f5d88481b6f1d",
     "crates/libtmux/src/tokio/window/navigation.rs": "194b1c2e810138274aa32e7bce466d88135bf02145cc8bd407786ddfaec2d5aa",
     "crates/libtmux/src/tokio/window/settings.rs": "86e8c4e9b872a6c2d1d941daca2bb9d4b073d0b3e92fe0b6ee68f4fbf872df3a",
-    "rust-toolchain.toml": "2df9e95e98029d0546a03456cb47bdf142b36e7d1fc217db87576b91584b13df",
+    "rust-toolchain.toml": "475c311b9de417835682289c681b56b923fa2b91ea758f08e001d745056cb783",
     "scripts/public-api/public_api.py": "23cc0baaec52ef03ec66029087fecfcd2b75b2d639d42d93335aafb89034852c"
   }
 }
