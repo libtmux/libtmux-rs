@@ -658,6 +658,7 @@ function libtmux_core::PaneSnapshot::scroll_region_upper: const fn(&self) -> &u3
 function libtmux_core::PaneSnapshot::synchronized_output_flag: const fn(&self) -> libtmux_core::Availability<&bool>
 function libtmux_core::PaneSnapshot::wrap_flag: const fn(&self) -> &bool
 function libtmux_core::ProgramOutput::bounded: fn(rows: Vec<libtmux_core::TmuxText>, limits: libtmux_core::ProgramOutputLimits) -> Self
+function libtmux_core::ProgramOutput::incomplete: fn(self) -> Self
 function libtmux_core::ProgramOutput::into_lines: fn(self) -> Vec<libtmux_core::TmuxText>
 function libtmux_core::ProgramOutput::is_truncated: const fn(&self) -> bool
 function libtmux_core::ProgramOutput::lines: fn(&self) -> &[libtmux_core::TmuxText]
@@ -2903,6 +2904,7 @@ variant libtmux_core::PaneWait::TimedOut
 variant libtmux_core::ProgramStop::AlreadyEnded
 variant libtmux_core::ProgramStop::Refused
 variant libtmux_core::ProgramStop::Requested
+variant libtmux_core::ProgramStop::Unidentified
 variant libtmux_core::ReplaceMode::Merge
 variant libtmux_core::ReplaceMode::Replace
 variant libtmux_core::ResizeDirection::Down
