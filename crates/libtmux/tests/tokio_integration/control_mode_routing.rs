@@ -14,7 +14,7 @@ use std::time::Duration;
 
 use libtmux::tokio::control::ControlMode;
 use libtmux::tokio::test::TestServer;
-use libtmux::tokio::{Command, CommandChain, Server};
+use libtmux::tokio::{Command, CommandChain, PaneExit, PaneProgram, Server, since};
 
 fn recording_tmux(directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let executable = directory.join("recording-client");
@@ -642,6 +642,71 @@ async fn a_routed_plan_validates_layouts_without_asking_the_connection() {
             !argv.contains("libtmux-version-"),
             "unexpected version probe: {argv}"
         );
+    }
+
+    events.shutdown().await.expect("events shut down");
+    guard.shutdown().await.expect("fixture shuts down");
+}
+
+/// A session reached through a routed handle runs a program to its report and
+/// removes the window, as one reached through ordinary clients does.
+#[tokio::test]
+async fn an_owned_program_runs_on_a_routed_handle() {
+    let guard = TestServer::new().await.expect("a private tmux starts");
+    let Some(guard) = versions::control_fixture(guard).await else {
+        return;
+    };
+    let real = guard.server().clone();
+    let version = real.daemon_version().await.expect("the daemon's version");
+    assert!(version.has_behavior(&since::PROGRAM_OWNED), "{version}");
+    let session = guard
+        .session("routed")
+        .await
+        .expect("the fixture holds a session");
+    let control = ControlMode::attach(&real, session.id())
+        .await
+        .expect("a control client attaches");
+    let (sender, events) = control.split();
+
+    let directory = tempfile::tempdir().expect("a scratch directory");
+    let (executable, log) = recording_tmux(directory.path());
+    let probe = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(&executable)
+        .build()
+        .expect("a server pointed at the fixture's socket");
+    let routed = probe
+        .over_control_mode(&sender)
+        .await
+        .expect("the connection reaches the same server");
+    let owner = routed
+        .sessions()
+        .await
+        .expect("the routed handle lists sessions")
+        .into_iter()
+        .find(|found| found.id() == session.id())
+        .expect("the routed handle lists the fixture's session");
+    let before = spawned(&log).len();
+
+    let program = PaneProgram::new("sh")
+        .expect("a program")
+        .args(["-c", "exit 7"]);
+    let report = owner
+        .run_program(program, Duration::from_secs(10))
+        .await
+        .expect("the program runs on the routed handle");
+    assert_eq!(report.exit(), &PaneExit::Exited(7));
+    let windows = owner.windows().await.expect("the session's windows");
+    assert_eq!(windows.len(), 1, "the program's window was removed");
+
+    // Creating the window and reading the pane use ordinary clients on any
+    // handle. What changes the pane and removes the window used the connection.
+    let ordinary = spawned(&log).split_off(before);
+    assert!(ordinary.iter().any(|argv| argv.contains("new-window")));
+    for argv in &ordinary {
+        for routed in ["set-option", "pipe-pane", "respawn-pane", "kill-window"] {
+            assert!(!argv.contains(routed), "an ordinary client sent {argv}");
+        }
     }
 
     events.shutdown().await.expect("events shut down");
