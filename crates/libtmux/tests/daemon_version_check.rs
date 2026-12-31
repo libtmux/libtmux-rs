@@ -644,6 +644,49 @@ async fn an_owned_program_is_refused_below_the_floor_before_tmux_is_asked() {
     }
 }
 
+/// The blocking client refuses the same daemons, and sends them nothing.
+#[cfg(feature = "blocking")]
+#[test]
+fn a_blocking_owned_program_is_refused_below_the_floor_before_tmux_is_asked() {
+    use libtmux::blocking::{ErrorKind, Server};
+
+    for version in ["3.3", "3.2a"] {
+        let directory = fixture::directory().expect("owned fixture directory");
+        let sent = directory.path().join("sent");
+        let executable = wrapper(
+            directory.path(),
+            &format!(
+                "case \"$*\" in *libtmux-version-*) {};; *) printf '%s\\n' \"$*\" >> {}; exit 0;; esac",
+                probe_report(version),
+                shell_quote(sent.as_os_str())
+            ),
+        );
+        let server = Server::builder()
+            .socket_path(directory.path().join("s"))
+            .tmux_executable(executable)
+            .build()
+            .expect("client configured");
+        let program = PaneProgram::new("true").expect("a program");
+        let error = server
+            .with_session(NewSession::new("owner"), |session| {
+                session.run_program(program, Duration::from_secs(5))
+            })
+            .expect_err("a daemon below the floor runs no program");
+        assert_eq!(error.kind(), ErrorKind::UnsupportedVersion, "{error:?}");
+        assert_eq!(error.found_version().expect("found version").raw(), version);
+        assert_eq!(
+            error.minimum_version().expect("minimum").to_string(),
+            "3.3a"
+        );
+        assert!(
+            !sent.exists(),
+            "{version}: {:?} reached tmux",
+            std::fs::read_to_string(&sent)
+        );
+        server.shutdown().expect("client shuts down");
+    }
+}
+
 /// A pre-3.2 daemon that holds the client's stdout open is refused at once.
 ///
 /// tmux 3.1 and older keep the client's stdout open after the client exits.
