@@ -17,6 +17,8 @@ use crate::{CaptureOptions, PaneExit, TmuxText};
 /// assert_eq!(limits.lines(), 200);
 /// assert_eq!(limits.bytes(), 64 * 1024);
 /// ```
+///
+/// versionadded: 0.4.9
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ProgramOutputLimits {
     max_lines: u32,
@@ -108,6 +110,8 @@ impl Default for ProgramOutputLimits {
 /// assert_eq!(output.lines(), ["two"]);
 /// assert!(output.is_truncated());
 /// ```
+///
+/// versionadded: 0.4.9
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ProgramOutput {
     lines: Vec<TmuxText>,
@@ -188,6 +192,8 @@ impl ProgramOutput {
 /// assert_eq!(report.exit(), &PaneExit::Exited(7));
 /// assert!(report.output().lines().is_empty());
 /// ```
+///
+/// versionadded: 0.4.9
 #[must_use = "the report says whether the program exited, was signalled or ran out of time"]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ProgramReport {
@@ -232,6 +238,8 @@ impl ProgramReport {
 ///
 /// assert_ne!(ProgramStop::Requested, ProgramStop::AlreadyEnded);
 /// ```
+///
+/// versionadded: 0.4.9
 #[must_use = "the program is still running after Requested or Refused"]
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 #[non_exhaustive]

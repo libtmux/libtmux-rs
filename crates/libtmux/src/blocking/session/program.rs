@@ -74,6 +74,8 @@ const OUTPUT_ATTEMPTS: u8 = 3;
 /// # Ok(())
 /// # }
 /// ```
+///
+/// versionadded: 0.4.9
 #[derive(Clone, Debug)]
 pub struct Program {
     pane: Pane,
@@ -342,6 +344,8 @@ impl Session {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// versionadded: 0.4.9
     pub fn run_program(
         &self,
         program: PaneProgram,
@@ -403,6 +407,8 @@ impl Session {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// versionadded: 0.4.9
     pub fn with_program<T>(
         &self,
         program: PaneProgram,
@@ -453,6 +459,8 @@ impl Session {
     /// # Ok(())
     /// # }
     /// ```
+    ///
+    /// versionadded: 0.4.9
     pub fn try_with_program<T, E>(
         &self,
         program: PaneProgram,
