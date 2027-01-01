@@ -385,6 +385,9 @@ Earlier releases do not, so there a scrollback within a tenth of its limit is
 taken for one that lost rows, and the flag can be set for output that is whole.
 It is set for a program on the alternate screen too: the read returns the
 scrollback and that screen, and the rows the main screen showed are in neither.
+The screen is looked at before the rows are read. The read is refused when the
+program has turned to the other screen in between, as it is when the scrollback
+has moved.
 
 `pane_dead_signal` is a number on Linux, such as `15`, and a name such as
 `TERM` where the platform has `sys_signame`

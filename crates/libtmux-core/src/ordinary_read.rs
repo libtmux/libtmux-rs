@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::program::{ProgramHold, ProgramPane, ProgramSight};
+use crate::program::{ProgramHold, ProgramPane, ProgramSight, ProgramStage};
 use crate::{
     CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, TmuxText,
     TmuxVersion, parse_number,
@@ -403,7 +403,8 @@ impl OrdinaryPaneProbe {
             &self.pane,
             format!("{pid} {started} {pane}\n").as_bytes(),
         )?;
-        let program = program.map(|program| program.hold(exit.is_some(), history));
+        let program =
+            program.map(|program| program.hold(ProgramStage::new(exit.is_some(), dead), history));
         Ok(OrdinaryPaneObservation {
             key,
             height,
@@ -452,12 +453,13 @@ struct ProgramFields {
 }
 
 impl ProgramFields {
-    fn hold(&self, ended: bool, history: u32) -> ProgramHold {
+    fn hold(&self, stage: ProgramStage, history: u32) -> ProgramHold {
         match self.held {
             b'1' => ProgramHold::Program(ProgramSight {
                 named: self.named,
-                ended,
+                stage,
                 missing_rows: self.may_miss_rows(history),
+                alternate: self.alternate,
             }),
             b'0' => ProgramHold::Other,
             held => ProgramHold::Unrecorded {
@@ -557,7 +559,7 @@ impl OrdinaryPaneObservation {
     #[doc(hidden)]
     #[must_use]
     pub fn into_exit(self) -> Option<PaneExit> {
-        if self.dead || self.holds_program() {
+        if self.dead || self.sight().is_some() {
             self.exit
         } else {
             None
@@ -569,8 +571,11 @@ impl OrdinaryPaneObservation {
         self.program
     }
 
-    const fn holds_program(&self) -> bool {
-        matches!(self.program, Some(ProgramHold::Program(_)))
+    const fn sight(&self) -> Option<&ProgramSight> {
+        match &self.program {
+            Some(ProgramHold::Program(sight)) => Some(sight),
+            _ => None,
+        }
     }
 
     /// Encode a same-queue generation and height check followed by capture.
@@ -585,6 +590,8 @@ impl OrdinaryPaneObservation {
     }
 
     /// Encode a capture guard that also checks the observed history extent.
+    ///
+    /// For an owned program it also checks which screen the pane shows.
     ///
     /// # Errors
     ///
@@ -638,7 +645,7 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
-        let predicate = if self.holds_program() {
+        let predicate = if self.sight().is_some() {
             let held = ProgramPane::new(&key.id()).condition();
             format!("#{{&&:{predicate},{held}}}")
         } else {
@@ -650,6 +657,11 @@ impl OrdinaryPaneObservation {
         .map(OsString::from)
         .to_vec();
         if check_history {
+            let mut extent = format!("#{{==:#{{history_size}},{}}}", self.history);
+            if let Some(sight) = self.sight() {
+                let alternate = u8::from(sight.alternate);
+                extent = format!("#{{&&:{extent},#{{==:#{{alternate_on}},{alternate}}}}}");
+            }
             // An identity or capture error must retain its own diagnosis.
             arguments.extend(
                 [
@@ -657,7 +669,7 @@ impl OrdinaryPaneObservation {
                     "-F",
                     "-t",
                     &pane,
-                    &format!("#{{==:#{{history_size}},{}}}", self.history),
+                    &extent,
                     "",
                     &self.changed_extent_marker(),
                     ";",
@@ -883,18 +895,19 @@ mod tests {
 
     #[test]
     fn a_program_report_says_whether_the_pane_still_holds_the_program() {
-        let sight = |named, ended| {
+        let sight = |named, stage| {
             ProgramHold::Program(ProgramSight {
                 named,
-                ended,
+                stage,
                 missing_rows: false,
+                alternate: false,
             })
         };
         let unrecorded = |hooked| ProgramHold::Unrecorded { hooked };
         for (fields, found) in [
-            ("0,2000,,0,4242,1,,", sight(true, false)),
-            ("0,2000,0,0,,1,,", sight(false, false)),
-            ("1,2000,0,0,,1,7,", sight(false, true)),
+            ("0,2000,,0,4242,1,,", sight(true, ProgramStage::Running)),
+            ("0,2000,0,0,,1,,", sight(false, ProgramStage::Running)),
+            ("1,2000,0,0,,1,7,", sight(false, ProgramStage::Closed)),
             ("1,2000,,0,4242,0,42,", ProgramHold::Other),
             ("0,2000,,0,4242,2,,", unrecorded(false)),
             ("0,2000,,0,4242,3,,", unrecorded(true)),
@@ -904,7 +917,10 @@ mod tests {
         }
         // tmux records the exit before it closes a pane with unread output.
         let open = program_report("0,2000,,0,4242,1,7,").unwrap();
-        assert_eq!(ProgramHold::of(&open), Some(sight(true, true)));
+        assert_eq!(
+            ProgramHold::of(&open),
+            Some(sight(true, ProgramStage::Ended))
+        );
         assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
         // The second and the third are what tmux leaves of a format it gave up on.
         for fields in [
@@ -981,6 +997,17 @@ mod tests {
         let program = program_report("0,2000,,0,4242,1,,").unwrap();
         assert!(guard(&program).ends_with(&format!(",{held}}}")));
         assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
+
+        // The rows belong to the screen the report names.
+        for (fields, alternate) in [
+            ("0,2000,,0,4242,1,,", "#{==:#{alternate_on},0}"),
+            ("0,2000,,1,4242,1,,", "#{==:#{alternate_on},1}"),
+        ] {
+            let program = program_report(fields).unwrap();
+            let range = program.capture_range_arguments(Path::new("/socket"), program.key());
+            let extent = format!("#{{&&:#{{==:#{{history_size}},0}},{alternate}}}");
+            assert!(range.unwrap().contains(&extent.into()), "{fields}");
+        }
     }
 
     #[test]

@@ -96,7 +96,7 @@ impl Wrapper {
     }
 
     /// A file the shell can leave next to its script as `$0.note`.
-    fn note(&self) -> PathBuf {
+    pub(super) fn note(&self) -> PathBuf {
         let mut note = self.0.as_os_str().to_owned();
         note.push(".note");
         note.into()

@@ -182,6 +182,7 @@ macro_rules! needs_the_program_run {
     };
 }
 
+mod output;
 mod pane;
 mod record;
 

@@ -417,13 +417,38 @@ impl ProgramHold {
 pub struct ProgramSight {
     /// Whether tmux reported a process ID, which 3.8 does not once the terminal is closed.
     pub named: bool,
-    /// Whether tmux has collected the process and recorded how it ended.
-    ///
-    /// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
-    /// terminal is closed, and the process can still be running.
-    pub ended: bool,
+    /// How far the program has got.
+    pub stage: ProgramStage,
     /// Whether the pane no longer shows all the program printed, or may not.
     pub missing_rows: bool,
+    /// Whether the program is on the alternate screen.
+    pub(crate) alternate: bool,
+}
+
+/// How far a program has got.
+///
+/// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
+/// terminal is closed, and the process can still be running.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProgramStage {
+    /// tmux has recorded no exit.
+    Running,
+    /// tmux has recorded how the process ended and may not have read all it printed.
+    ///
+    /// It closes the pane once it has.
+    Ended,
+    /// tmux has closed the pane too.
+    Closed,
+}
+
+impl ProgramStage {
+    pub(crate) const fn new(ended: bool, dead: bool) -> Self {
+        match (ended, dead) {
+            (false, _) => Self::Running,
+            (true, false) => Self::Ended,
+            (true, true) => Self::Closed,
+        }
+    }
 }
 
 fn equal(left: &str, right: &str) -> String {

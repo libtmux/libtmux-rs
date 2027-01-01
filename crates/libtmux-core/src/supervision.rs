@@ -2,7 +2,7 @@
 use crate::Error;
 use std::time::{Duration, Instant};
 
-pub use crate::program::{ProgramHold, ProgramPane, ProgramSight};
+pub use crate::program::{ProgramHold, ProgramPane, ProgramSight, ProgramStage};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Budget {

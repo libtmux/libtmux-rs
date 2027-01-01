@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use libtmux_core::CreatedWindow;
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
-use libtmux_core::supervision::{ProgramHold, ProgramPane};
+use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramStage};
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::fd::OwnedFd;
 use rustix::io::Errno;
@@ -256,7 +256,7 @@ impl Program {
             // process that was given its ID.
             let repair = match (server.program_hold(pane)?, &process) {
                 (ProgramHold::Program(program), held) if held.is_some() || looks == 0 => {
-                    return Ok(process.filter(|_| !program.ended));
+                    return Ok(process.filter(|_| program.stage == ProgramStage::Running));
                 }
                 (ProgramHold::Program(_), _) => list_process(pane),
                 // The first call that needs the program says so.
@@ -500,7 +500,7 @@ impl Program {
             }) => return Ok(ProgramStop::Unidentified),
             look => look?,
         };
-        if program.ended {
+        if program.stage != ProgramStage::Running {
             return Ok(ProgramStop::AlreadyEnded);
         }
         Ok(match &self.process {
