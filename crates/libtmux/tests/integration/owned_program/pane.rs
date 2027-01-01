@@ -9,7 +9,7 @@ use libtmux::{ObjectKind, PaneExit, PaneProgram, ProgramOutputLimits, ProgramSto
 
 use super::{TestResult, install_executable, is_sigterm};
 
-type Failure = Box<dyn std::error::Error>;
+pub(super) type Failure = Box<dyn std::error::Error>;
 
 /// Runs `ACTION` when the request that starts the program is about to be sent.
 ///
@@ -26,10 +26,10 @@ fn real_tmux() -> OsString {
 }
 
 /// Another client of the test's server.
-struct Other<'a>(&'a Path);
+pub(super) struct Other<'a>(pub(super) &'a Path);
 
 impl Other<'_> {
-    fn run(&self, arguments: &[&str]) -> Result<String, Failure> {
+    pub(super) fn run(&self, arguments: &[&str]) -> Result<String, Failure> {
         let output = Process::new(real_tmux())
             .arg("-S")
             .arg(self.0)
@@ -74,10 +74,10 @@ fn ends(process: u32, within: Duration) -> Result<bool, Failure> {
 /// A stand-in for tmux that runs a piece of shell before it passes a request on.
 ///
 /// In that shell `tmux` is another client of the same server.
-struct Wrapper(PathBuf);
+pub(super) struct Wrapper(PathBuf);
 
 impl Wrapper {
-    fn install(socket: &Path, label: &str, before: &str) -> Result<Self, Failure> {
+    pub(super) fn install(socket: &Path, label: &str, before: &str) -> Result<Self, Failure> {
         let executable = socket.with_file_name(label);
         let tmux = real_tmux();
         let tmux = tmux.to_str().ok_or("the path of tmux is not text")?;
@@ -89,6 +89,10 @@ impl Wrapper {
             ),
         )?;
         Ok(Self(executable))
+    }
+
+    pub(super) fn path(&self) -> &Path {
+        &self.0
     }
 
     /// A file the shell can leave next to its script as `$0.note`.
@@ -196,7 +200,7 @@ macro_rules! refuses_a_respawn_between_the_look_and_the_read {
         )?;
         let server = Server::builder()
             .socket_path(fixture.socket_path())
-            .tmux_executable(&wrapper.0)
+            .tmux_executable(wrapper.path())
             .build()?;
         let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
 
@@ -570,7 +574,7 @@ macro_rules! fails_to_start {
             )?;
             let server = Server::builder()
                 .socket_path(fixture.socket_path())
-                .tmux_executable(&wrapper.0)
+                .tmux_executable(wrapper.path())
                 .build()?;
             let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
             let sleeper = PaneProgram::new("sleep")?.arg("611");
@@ -593,7 +597,7 @@ macro_rules! fails_to_start {
             )?;
             let server = Server::builder()
                 .socket_path(fixture.socket_path())
-                .tmux_executable(&wrapper.0)
+                .tmux_executable(wrapper.path())
                 .build()?;
             let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
             let sleeper = PaneProgram::new("sleep")?.arg("611");
@@ -647,7 +651,7 @@ macro_rules! asks_again_when_refused {
             )?;
             let server = Server::builder()
                 .socket_path(fixture.socket_path())
-                .tmux_executable(&wrapper.0)
+                .tmux_executable(wrapper.path())
                 .build()?;
             let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
             let sleeper = PaneProgram::new("sleep")?.arg("611");
@@ -706,7 +710,7 @@ macro_rules! looks_again_after_a_cut_off_reply {
             let wrapper = Wrapper::install(fixture.socket_path(), label, &cut)?;
             let server = Server::builder()
                 .socket_path(fixture.socket_path())
-                .tmux_executable(&wrapper.0)
+                .tmux_executable(wrapper.path())
                 .build()?;
             let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
             let sleeper = PaneProgram::new("sleep")?.arg("611");
@@ -808,7 +812,7 @@ async fn tokio_a_dropped_start_keeps_another_client_s_split() -> TestResult {
     let wrapper = Wrapper::install(fixture.socket_path(), "slow start", &slow)?;
     let server = libtmux::tokio::Server::builder()
         .socket_path(fixture.socket_path())
-        .tmux_executable(&wrapper.0)
+        .tmux_executable(wrapper.path())
         .build()?;
     let owner = server.sessions().await?.remove(0);
     assert_eq!(owner.id(), session.id());
@@ -865,7 +869,7 @@ esac"#
         let wrapper = Wrapper::install(fixture.socket_path(), request, &hold)?;
         let server = libtmux::tokio::Server::builder()
             .socket_path(fixture.socket_path())
-            .tmux_executable(&wrapper.0)
+            .tmux_executable(wrapper.path())
             .build()?;
         let owner = server.sessions().await?.remove(0);
         let reached = async {

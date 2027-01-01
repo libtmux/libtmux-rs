@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 
-use libtmux_core::supervision::{ProgramPane, ProgramSight};
+use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight};
 use libtmux_core::{CreatedWindow, OrdinaryPaneObservation};
 
 use super::Server;
@@ -18,7 +18,7 @@ const LOOKS: u8 = 3;
 const REMOVALS: u8 = 3;
 
 impl Server {
-    /// Look at an owned program's pane, and refuse one that holds something else.
+    /// Look at an owned program's pane, and refuse one that is not known to hold it.
     pub(in crate::tokio) async fn observe_program(
         &self,
         pane: &PaneId,
@@ -32,6 +32,27 @@ impl Server {
         pane: &PaneId,
         deadline: Option<Instant>,
     ) -> Result<(OrdinaryPaneObservation, ProgramSight), Error> {
+        match self.look_at_program(pane, deadline).await? {
+            (observed, ProgramHold::Program(program)) => Ok((observed, program)),
+            _ => Err(Error::from_object_gone(
+                ObjectKind::Program,
+                pane.to_string(),
+            )),
+        }
+    }
+
+    /// Ask tmux what an owned program's pane holds.
+    pub(in crate::tokio) async fn program_hold(&self, pane: &PaneId) -> Result<ProgramHold, Error> {
+        let deadline = self.core.operation_deadline();
+        let (_, hold) = self.look_at_program(pane, deadline).await?;
+        Ok(hold)
+    }
+
+    async fn look_at_program(
+        &self,
+        pane: &PaneId,
+        deadline: Option<Instant>,
+    ) -> Result<(OrdinaryPaneObservation, ProgramHold), Error> {
         let mut looks = LOOKS;
         loop {
             let nonce = operation::nonce()?;
@@ -47,18 +68,17 @@ impl Server {
                     Err(Error::from_object_gone(ObjectKind::Pane, pane.to_string()))
                 }
                 Err(error) => Err(error),
-                Ok(observed) => match ProgramSight::of(&observed) {
-                    Some(program) => Ok((observed, program)),
-                    None => Err(Error::from_object_gone(
-                        ObjectKind::Program,
-                        pane.to_string(),
-                    )),
+                Ok(observed) => match ProgramHold::of(&observed) {
+                    Some(hold) => Ok((observed, hold)),
+                    None => Err(libtmux_core::Error::InvalidKey.into()),
                 },
             };
         }
     }
 
     /// Remove a program's pane, and leave one that holds something else.
+    ///
+    /// A pane that may still hold the program is an error when it stays.
     ///
     /// tmux finds the pane by its ID, wherever it was moved, and removes the
     /// window and the session with it when nothing else is left in them.
@@ -80,10 +100,11 @@ impl Server {
                 return Ok(());
             }
             // The refusal does not say why, and only a pane without the program may stay.
-            match server.observe_program(&pane).await {
+            match server.program_hold(&pane).await {
                 Err(error) if error.is_object_gone() => return Ok(()),
                 Err(error) => return Err(error),
-                Ok(_) if attempts > 1 => attempts -= 1,
+                Ok(ProgramHold::Other) => return Ok(()),
+                Ok(ProgramHold::Program(_)) if attempts > 1 => attempts -= 1,
                 Ok(_) => {
                     let pane = Some(OsStr::new(pane.as_ref()));
                     return Err(Error::from_refused_result("kill-pane", &result, pane));

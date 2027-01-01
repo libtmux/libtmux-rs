@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use libtmux_core::CreatedWindow;
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
-use libtmux_core::supervision::ProgramPane;
+use libtmux_core::supervision::{ProgramHold, ProgramPane};
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::fd::OwnedFd;
 use rustix::io::Errno;
@@ -35,6 +35,9 @@ const DRAIN: &str = "exec cat >/dev/null";
 
 /// What tmux says once it has ended the placeholder and cannot start the program.
 const NO_PROCESS: &[u8] = b"respawn pane failed: fork failed";
+
+/// How many looks a start takes at its record of the program, repairing it in between.
+const RECORD_LOOKS: u8 = 3;
 
 /// How many times a read is tried while the program moves its scrollback.
 const OUTPUT_ATTEMPTS: u8 = 3;
@@ -94,6 +97,15 @@ fn signal_process(held: &OwnedFd) -> Result<(), Errno> {
 #[cfg(not(target_os = "linux"))]
 const fn signal_process(_held: &OwnedFd) -> Result<(), Errno> {
     Err(Errno::NOSYS)
+}
+
+/// Ask for a pane's process, in rows that [`listed_process`] reads.
+fn list_process(pane: &PaneId) -> Command {
+    Command::new("list-panes")
+        .arg("-t")
+        .arg(pane.as_ref())
+        .arg("-F")
+        .arg("#{pane_id} #{pane_pid}")
 }
 
 /// Find a pane's process in rows of `#{pane_id} #{pane_pid}`.
@@ -206,13 +218,10 @@ impl Program {
             .arg("-t")
             .arg(&target)
             .pane_program(program);
-        let report = Command::new("list-panes")
-            .arg("-t")
-            .arg(&target)
-            .arg("-F")
-            .arg("#{pane_id} #{pane_pid}");
-        let record = ProgramPane::new(pane.id()).record();
-        let started = CommandChain::new(respawn).then(record.clone()).then(report);
+        let scope = ProgramPane::new(pane.id());
+        let started = CommandChain::new(respawn)
+            .then(scope.record())
+            .then(list_process(pane.id()));
         let result = server.chain(started)?;
         if !result.success() {
             let refused = mutation_failure("respawn-pane", &result, Some(OsStr::new(&target)));
@@ -220,22 +229,48 @@ impl Program {
                 return Err(refused);
             }
             // The pane is empty, and is recorded as the program's for the cleanup to remove.
-            let recorded = server.chain(CommandChain::new(record)).map(drop);
+            let recorded = server.cmd(scope.record_process(None)).map(drop);
             return Error::after_cleanup(Err(refused), recorded);
         }
-        let process = listed_process(result.stdout(), pane.id()).map(ProgramProcess::hold);
-        // Read after the process was held, so that what is held is the program and not a process
-        // that was given its ID.
+        let process = Self::hold_process(server, pane.id(), result.stdout())
+            .map_err(|error| error.after_effect("respawn-pane"))?;
         pane.refresh()
             .map_err(|error| error.after_effect("respawn-pane"))?;
-        match server.observe_program(pane.id()) {
-            Ok((_, program)) => Ok(process.filter(|_| !program.ended)),
-            // The first call that needs the program says so.
-            Err(Error::ObjectGone {
-                kind: ObjectKind::Program,
-                ..
-            }) => Ok(None),
-            Err(error) => Err(error.after_effect("respawn-pane")),
+        Ok(process)
+    }
+
+    /// Hold the process tmux `started`, and make sure the pane's record of it is whole.
+    ///
+    /// Every later step depends on that record, and tmux can cut off the record, its report of
+    /// the process, or both.
+    fn hold_process(
+        server: &crate::blocking::Server,
+        pane: &PaneId,
+        started: &[u8],
+    ) -> Result<Option<ProgramProcess>, Error> {
+        let mut process = listed_process(started, pane).map(ProgramProcess::hold);
+        let mut looks = RECORD_LOOKS;
+        loop {
+            looks -= 1;
+            // Looked at after the process was held, so that what is held is the program and not a
+            // process that was given its ID.
+            let repair = match (server.program_hold(pane)?, &process) {
+                (ProgramHold::Program(program), held) if held.is_some() || looks == 0 => {
+                    return Ok(process.filter(|_| !program.ended));
+                }
+                (ProgramHold::Program(_), _) => list_process(pane),
+                // The first call that needs the program says so.
+                (ProgramHold::Other, _) => return Ok(None),
+                // A user's hook runs before the report, and could have put the process there.
+                (ProgramHold::Unrecorded { hooked: false }, Some(started)) if looks > 0 => {
+                    ProgramPane::new(pane).record_process(Some(started.id.as_raw_nonzero().get()))
+                }
+                _ => return Err(libtmux_core::Error::FramedRead.into()),
+            };
+            let repaired = server.cmd(repair)?;
+            if process.is_none() {
+                process = listed_process(repaired.stdout(), pane).map(ProgramProcess::hold);
+            }
         }
     }
 

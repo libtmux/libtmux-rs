@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::program::{ProgramPane, ProgramSight};
+use crate::program::{ProgramHold, ProgramPane, ProgramSight};
 use crate::{
     CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, TmuxText,
     TmuxVersion, parse_number,
@@ -267,9 +267,9 @@ impl OrdinaryPaneProbe {
     #[must_use]
     pub fn arguments(&self) -> Vec<OsString> {
         let program = if self.include_program {
-            let condition = ProgramPane::new(&self.pane).condition();
+            let hold = ProgramPane::new(&self.pane).hold();
             format!(
-                ",#{{history_limit}},#{{history_collected}},#{{alternate_on}},#{{pane_pid}},#{{?{condition},1,0}}"
+                ",#{{history_limit}},#{{history_collected}},#{{alternate_on}},#{{pane_pid}},{hold}"
             )
         } else {
             String::new()
@@ -403,12 +403,7 @@ impl OrdinaryPaneProbe {
             &self.pane,
             format!("{pid} {started} {pane}\n").as_bytes(),
         )?;
-        let program = program.filter(|program| program.held);
-        let program = program.map(|program| ProgramSight {
-            named: program.named,
-            ended: exit.is_some(),
-            missing_rows: program.may_miss_rows(history),
-        });
+        let program = program.map(|program| program.hold(exit.is_some(), history));
         Ok(OrdinaryPaneObservation {
             key,
             height,
@@ -445,7 +440,8 @@ fn split_exit(report: &[u8]) -> Result<(&[u8], Option<PaneExit>), Error> {
 
 /// The fields a probe adds for a program.
 struct ProgramFields {
-    held: bool,
+    /// The digit of [`ProgramPane::hold`].
+    held: u8,
     named: bool,
     /// The most rows the pane's scrollback holds.
     limit: u32,
@@ -456,6 +452,20 @@ struct ProgramFields {
 }
 
 impl ProgramFields {
+    fn hold(&self, ended: bool, history: u32) -> ProgramHold {
+        match self.held {
+            b'1' => ProgramHold::Program(ProgramSight {
+                named: self.named,
+                ended,
+                missing_rows: self.may_miss_rows(history),
+            }),
+            b'0' => ProgramHold::Other,
+            held => ProgramHold::Unrecorded {
+                hooked: held == b'3',
+            },
+        }
+    }
+
     /// Whether a pane that now holds `history` rows of scrollback lacks others.
     ///
     /// A full scrollback loses its oldest tenth. tmux 3.8 counts those rows.
@@ -470,11 +480,9 @@ impl ProgramFields {
 
 fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
     let mut fields = report.rsplitn(6, ',');
-    let held = match fields.next() {
-        Some("1") => true,
-        Some("0") => false,
-        // tmux gives up 100 ms after it began a format, and the choice is then empty.
-        _ => return Err(Error::InvalidKey),
+    // tmux gives up 100 ms after it began a format, and the choice is then empty.
+    let Some(&[held @ b'0'..=b'3']) = fields.next().map(str::as_bytes) else {
+        return Err(Error::InvalidKey);
     };
     let named = fields.next().is_some_and(|process| !process.is_empty());
     let alternate = fields.next() == Some("1");
@@ -524,7 +532,7 @@ pub struct OrdinaryPaneObservation {
     history: u32,
     dead: bool,
     exit: Option<PaneExit>,
-    program: Option<ProgramSight>,
+    program: Option<ProgramHold>,
     version: String,
     nonce: CreationNonce,
 }
@@ -549,16 +557,20 @@ impl OrdinaryPaneObservation {
     #[doc(hidden)]
     #[must_use]
     pub fn into_exit(self) -> Option<PaneExit> {
-        if self.dead || self.program.is_some() {
+        if self.dead || self.holds_program() {
             self.exit
         } else {
             None
         }
     }
 
-    /// What was found out about an owned program, if the pane holds it.
-    pub(crate) const fn program(&self) -> Option<ProgramSight> {
+    /// What the pane holds, for a probe that asked about an owned program.
+    pub(crate) const fn program(&self) -> Option<ProgramHold> {
         self.program
+    }
+
+    const fn holds_program(&self) -> bool {
+        matches!(self.program, Some(ProgramHold::Program(_)))
     }
 
     /// Encode a same-queue generation and height check followed by capture.
@@ -626,7 +638,7 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
-        let predicate = if self.program.is_some() {
+        let predicate = if self.holds_program() {
             let held = ProgramPane::new(&key.id()).condition();
             format!("#{{&&:{predicate},{held}}}")
         } else {
@@ -871,27 +883,32 @@ mod tests {
 
     #[test]
     fn a_program_report_says_whether_the_pane_still_holds_the_program() {
-        let sight = |named, ended| ProgramSight {
-            named,
-            ended,
-            missing_rows: false,
+        let sight = |named, ended| {
+            ProgramHold::Program(ProgramSight {
+                named,
+                ended,
+                missing_rows: false,
+            })
         };
+        let unrecorded = |hooked| ProgramHold::Unrecorded { hooked };
         for (fields, found) in [
-            ("0,2000,,0,4242,1,,", Some(sight(true, false))),
-            ("0,2000,0,0,,1,,", Some(sight(false, false))),
-            ("1,2000,0,0,,1,7,", Some(sight(false, true))),
-            ("1,2000,,0,4242,0,42,", None),
+            ("0,2000,,0,4242,1,,", sight(true, false)),
+            ("0,2000,0,0,,1,,", sight(false, false)),
+            ("1,2000,0,0,,1,7,", sight(false, true)),
+            ("1,2000,,0,4242,0,42,", ProgramHold::Other),
+            ("0,2000,,0,4242,2,,", unrecorded(false)),
+            ("0,2000,,0,4242,3,,", unrecorded(true)),
         ] {
             let observed = program_report(fields).unwrap();
-            assert_eq!(ProgramSight::of(&observed), found, "{fields}");
+            assert_eq!(ProgramHold::of(&observed), Some(found), "{fields}");
         }
         // tmux records the exit before it closes a pane with unread output.
         let open = program_report("0,2000,,0,4242,1,7,").unwrap();
-        assert_eq!(ProgramSight::of(&open), Some(sight(true, true)));
+        assert_eq!(ProgramHold::of(&open), Some(sight(true, true)));
         assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
         // The second and the third are what tmux leaves of a format it gave up on.
         for fields in [
-            "0,2000,,0,4242,2,,",
+            "0,2000,,0,4242,4,,",
             "0,2000,,0,4242,,,",
             "0,2000,,0,4242,,",
             "0,x,,0,4242,1,,",
@@ -904,7 +921,7 @@ mod tests {
         }
         // Another probe did not ask.
         let other = exit_report(b"0,,", false).unwrap();
-        assert_eq!(ProgramSight::of(&other), None);
+        assert_eq!(ProgramHold::of(&other), None);
     }
 
     #[test]
@@ -926,7 +943,10 @@ mod tests {
             );
             let observed =
                 probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
-            ProgramSight::of(&observed.unwrap()).unwrap().missing_rows
+            let Some(ProgramHold::Program(sight)) = ProgramHold::of(&observed.unwrap()) else {
+                panic!("the pane holds the program");
+            };
+            sight.missing_rows
         };
         for (rows, limit, dropped, alternate, lost) in [
             // tmux 3.8 counts what it dropped.

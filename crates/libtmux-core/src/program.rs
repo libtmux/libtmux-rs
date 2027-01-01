@@ -270,6 +270,10 @@ impl ProgramReport {
 /// of the pane as the program starts. tmux can then make the comparison in
 /// the command that acts on the answer, also for a scope that was cancelled
 /// before it learned the program's process ID.
+///
+/// tmux 3.7 and later give up on a format 100 ms after they began it, and keep
+/// the part they have. The record therefore ends in a word that is there only
+/// when everything before it is, and a record without it proves nothing.
 #[derive(Clone, Copy, Debug)]
 pub struct ProgramPane<'a>(&'a PaneId);
 
@@ -281,8 +285,11 @@ impl<'a> ProgramPane<'a> {
     /// that exists, so the pane starts with something that does not end.
     pub const PLACEHOLDER: [&'static str; 2] = ["sleep", "2147483647"];
 
-    /// Holds the process ID, a space and the start command.
+    /// Holds what [`Self::CONTENT`] gave as the program started.
     const RECORD: &'static str = "@libtmux-program";
+
+    /// The process ID, the start command and the word that ends a whole record.
+    const CONTENT: &'static str = "#{pane_pid} #{pane_start_command} end";
 
     /// Name the pane by its ID, which it keeps wherever it is moved.
     #[must_use]
@@ -295,14 +302,37 @@ impl<'a> ProgramPane<'a> {
     /// Send this in one sequence with the `respawn-pane` that starts it, right
     /// after it. tmux runs a user's `after-set-option` hook once this is done,
     /// and another client can respawn the pane while that hook runs.
+    ///
+    /// tmux expands the option's name too, and a name it gave up on must not
+    /// end the sequence.
     pub fn record(self) -> Command {
         Command::new("set-option")
-            .arg("-p")
-            .arg("-F")
+            .arg("-qpF")
             .arg("-t")
             .arg(self.0.as_ref())
             .arg(Self::RECORD)
-            .arg("#{pane_pid} #{pane_start_command}")
+            .arg(Self::CONTENT)
+    }
+
+    /// Record what the pane holds if its process is still the one given.
+    ///
+    /// Without a process, record a pane in which tmux could not start one.
+    pub fn record_process(self, process: Option<i32>) -> Command {
+        let process = process.map_or_else(
+            || either(&equal("#{pane_pid}", ""), &equal("#{pane_pid}", "-1")),
+            |process| equal("#{pane_pid}", &process.to_string()),
+        );
+        Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(self.0.as_ref())
+            .arg(process)
+            .arg(format!(
+                "set-option -qpF -t {} {} '{}'",
+                self.0,
+                Self::RECORD,
+                Self::CONTENT
+            ))
     }
 
     /// Read the pane, and ask in the same request whether it holds the program.
@@ -330,10 +360,10 @@ impl<'a> ProgramPane<'a> {
     pub(crate) fn condition(self) -> String {
         let record = format!("#{{{}}}", Self::RECORD);
         let start_command = format!("#{{s/^[-0-9]* //:{}}}", Self::RECORD);
-        let reported = equal("#{pane_pid} #{pane_start_command}", &record);
+        let reported = equal(Self::CONTENT, &record);
         let unreported = both(
             &equal("#{pane_pid}", ""),
-            &equal("#{pane_start_command}", &start_command),
+            &equal("#{pane_start_command} end", &start_command),
         );
         let waiting = both(
             &equal(&record, ""),
@@ -346,6 +376,39 @@ impl<'a> ProgramPane<'a> {
             &equal("#{pane_id}", self.0.as_ref()),
             &both("#{!=:#{pane_tty},}", &inside),
         )
+    }
+
+    /// The format that gives one digit for each [`ProgramHold`].
+    ///
+    /// Once tmux gives up, each choice left is empty, so it gives no wrong one.
+    pub(crate) fn hold(self) -> String {
+        format!(
+            "#{{?{},1,#{{?#{{m:* end,#{{{}}}}},0,#{{?#{{after-set-option}},3,2}}}}}}",
+            self.condition(),
+            Self::RECORD
+        )
+    }
+}
+
+/// What [`ProgramPane::probe`] found in a pane.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ProgramHold {
+    /// The program, or the placeholder before it.
+    Program(ProgramSight),
+    /// Something another client put there.
+    Other,
+    /// Neither can be told, because the pane has no whole record of the program.
+    Unrecorded {
+        /// Whether the user has a hook that runs after the program is recorded.
+        hooked: bool,
+    },
+}
+
+impl ProgramHold {
+    /// Read it from an observation, which has none unless the probe asked for it.
+    #[must_use]
+    pub const fn of(observed: &OrdinaryPaneObservation) -> Option<Self> {
+        observed.program()
     }
 }
 
@@ -361,14 +424,6 @@ pub struct ProgramSight {
     pub ended: bool,
     /// Whether the pane no longer shows all the program printed, or may not.
     pub missing_rows: bool,
-}
-
-impl ProgramSight {
-    /// Read it from an observation, which has none when the pane holds something else.
-    #[must_use]
-    pub const fn of(observed: &OrdinaryPaneObservation) -> Option<Self> {
-        observed.program()
-    }
 }
 
 fn equal(left: &str, right: &str) -> String {
@@ -433,14 +488,33 @@ mod tests {
         assert_eq!(
             argv[4],
             "#{&&:#{==:#{pane_id},%7},#{&&:#{!=:#{pane_tty},},#{||:\
-             #{==:#{pane_pid} #{pane_start_command},#{@libtmux-program}},#{||:\
-             #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command},#{s/^[-0-9]* //:@libtmux-program}}},\
+             #{==:#{pane_pid} #{pane_start_command} end,#{@libtmux-program}},#{||:\
+             #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command} end,#{s/^[-0-9]* //:@libtmux-program}}},\
              #{&&:#{==:#{@libtmux-program},},#{==:#{pane_start_command},sleep 2147483647}}}}}}"
         );
         assert_eq!(
             argv[5..],
             ["kill-pane -t %7", "run-shell -C libtmux-program-kept"]
         );
+    }
+
+    #[test]
+    fn a_program_pane_is_recorded_again_only_for_the_process_that_was_started() {
+        let pane = "%7".parse().unwrap();
+        for (process, condition) in [
+            (Some(4242), "#{==:#{pane_pid},4242}"),
+            (None, "#{||:#{==:#{pane_pid},},#{==:#{pane_pid},-1}}"),
+        ] {
+            let mut argv = Vec::new();
+            let record = ProgramPane::new(&pane).record_process(process);
+            record.extend_argv(&mut argv);
+            assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
+            assert_eq!(argv[4], condition);
+            assert_eq!(
+                argv[5..],
+                ["set-option -qpF -t %7 @libtmux-program '#{pane_pid} #{pane_start_command} end'"]
+            );
+        }
     }
 
     #[test]

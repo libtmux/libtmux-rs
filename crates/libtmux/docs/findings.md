@@ -280,6 +280,19 @@ and none after `respawn-pane`
 A slow hook between two commands would let another client put its own program
 in the pane before the second value is recorded.
 
+tmux 3.7 and newer give up on a format 100 ms after they began it and go on
+with the part they have
+([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4207)),
+so a daemon that is held up at that moment records less than both values. The
+record therefore ends in the word `end`, which is there only when all before it
+is. The start reads the record back. When it is not whole, the start records
+the program again, on the condition that the pane still has the process tmux
+reported in the sequence that started it. When tmux cut off that report too, or
+the user has an `after-set-option` hook, which could have put another process
+there first, the start returns an error. Cleanup removes only a pane that is
+known to hold the program. When it cannot tell, it returns an error too, and
+the pane stays.
+
 tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
 none. From 3.8a on tmux takes the terminal's name from such a pane, and never
 reports how the program ended
@@ -309,11 +322,9 @@ A session of another client that shows nothing but that window ends too.
 A pane that another client split off, swapped in or moved the program next to
 stays. So does a pane that was respawned, with the options and the pipe that
 the start gave it. A scope whose start failed or was cancelled ends in the same
-way, and its pane can also hold the placeholder. tmux 3.7 and newer give up on
-a format 100 ms after they began it, and what is left then reads as false
-([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4207)).
-The scope therefore reads the pane after a refusal. It asks again while the
-pane holds the program, and fails after three refusals.
+way, and its pane can also hold the placeholder. A condition that tmux gave up
+on reads as false. The scope therefore reads the pane after a refusal. It asks
+again while the pane holds the program, and fails after three refusals.
 
 A user's hook runs on the commands the scope sends. When its command fails,
 tmux exits with status 1 for a request it has carried out. A start that meets
