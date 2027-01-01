@@ -1067,6 +1067,8 @@ pub enum ObjectKind {
     /// A client attached to the server.
     Client,
     /// A program a scope started in a pane that is there and holds another.
+    ///
+    /// versionadded: 0.4.9
     Program,
 }
 
