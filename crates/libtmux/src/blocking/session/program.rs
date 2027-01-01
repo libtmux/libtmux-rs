@@ -6,21 +6,21 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libtmux_core::CreatedWindow;
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
 use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight, ProgramStage};
+use libtmux_core::{CreationNonce, Effect, ServerGeneration};
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::fd::OwnedFd;
 use rustix::io::Errno;
 use rustix::process::{Pid, Signal, kill_process};
 
 use crate::blocking::internal::listing::mutation_failure;
-use crate::blocking::internal::scoped;
 use crate::blocking::internal::time::{Instant, sleep};
+use crate::blocking::internal::{operation, scoped};
 use crate::blocking::pane::Pane;
 use crate::blocking::{
     CaptureOptions, Command, CommandChain, NewWindow, ObjectError as Error, ObjectKind, PaneExit,
-    PaneId, PaneProgram,
+    PaneId, PaneKey, PaneProgram,
 };
 
 use super::Session;
@@ -183,43 +183,55 @@ pub struct Program {
     /// The height of the pane as the program started.
     height: u32,
     process: Option<ProgramProcess>,
-    window: CreatedWindow,
+    /// What tells this start's pane from any other.
+    start: CreationNonce,
+    generation: ServerGeneration,
     server: crate::blocking::Server,
 }
 
 impl Program {
-    /// Put the program in the pane of a window this scope created.
+    /// Put the program in the pane of a window this scope created, which has the start's token.
     ///
     /// Retention and the pipe are set while the placeholder runs. Once the
     /// program has started it may end before the next command reaches tmux.
+    /// The pane had `height` rows before that.
     fn start(
         server: crate::blocking::Server,
-        window: CreatedWindow,
+        key: &PaneKey,
+        start: CreationNonce,
+        height: u32,
         program: PaneProgram,
     ) -> Result<Self, Error> {
-        let mut pane = server.pane_by_key(window.pane())?.ok_or_else(|| {
-            Error::from_object_gone(ObjectKind::Pane, window.pane().id().to_string())
-        })?;
+        let mut pane = server
+            .pane_by_key(key)?
+            .ok_or_else(|| Error::from_object_gone(ObjectKind::Pane, key.id().to_string()))?;
         pane.set_option("remain-on-exit", "on")?;
         // tmux writes a note into a pane it keeps, which the program did not print.
         pane.set_option("remain-on-exit-format", "")?;
-        server.drain_program(pane.id())?;
-        let limit = Instant::now() + MARK_WAIT;
-        let height = loop {
-            let (_, waiting) = server.observe_program(pane.id())?;
-            if !waiting.unmarked || Instant::now() >= limit {
-                break waiting.height;
-            }
-            sleep(MARK_PAUSE);
-        };
-        let (process, started) = Self::replace_placeholder(&server, &mut pane, program)?;
+        server.drain_program(ProgramPane::new(pane.id(), start))?;
+        let (process, started) = Self::replace_placeholder(&server, &mut pane, start, program)?;
         Ok(Self {
             pane,
             height: height.max(started),
             process,
-            window,
+            start,
+            generation: key.generation(),
             server,
         })
+    }
+
+    /// Make sure that the pane has the placeholder of this start, and wait for its mark.
+    ///
+    /// Gives the height of the pane.
+    fn placeholder(server: &crate::blocking::Server, pane: ProgramPane<'_>) -> Result<u32, Error> {
+        let limit = Instant::now() + MARK_WAIT;
+        loop {
+            let (_, waiting) = server.observe_program(pane)?;
+            if !waiting.unmarked || Instant::now() >= limit {
+                return Ok(waiting.height);
+            }
+            sleep(MARK_PAUSE);
+        }
     }
 
     /// Put the program in the pane, and hold the process tmux started for it.
@@ -228,6 +240,7 @@ impl Program {
     fn replace_placeholder(
         server: &crate::blocking::Server,
         pane: &mut Pane,
+        start: CreationNonce,
         program: PaneProgram,
     ) -> Result<(Option<ProgramProcess>, u32), Error> {
         let target = pane.id().to_string();
@@ -238,12 +251,23 @@ impl Program {
             .arg("-t")
             .arg(&target)
             .pane_program(program);
-        let scope = ProgramPane::new(pane.id());
-        let started = CommandChain::new(respawn)
+        let scope = ProgramPane::new(pane.id(), start);
+        // Another client can have put something in the pane since the last look at it.
+        let sequence = CommandChain::new(scope.guard())
+            .then(respawn)
             .then(scope.record())
             .then(scope.record_spare())
             .then(list_process(pane.id()));
-        let result = server.chain(started)?;
+        let mut looks = crate::blocking::Server::LOOKS;
+        let result = loop {
+            looks -= 1;
+            let result = server.chain(sequence.clone())?;
+            if result.success() || !ProgramPane::is_kept(result.stderr()) || looks == 0 {
+                break result;
+            }
+            // tmux cut off the condition if the placeholder is still there.
+            server.observe_program(scope)?;
+        };
         if !result.success() {
             let refused = mutation_failure("respawn-pane", &result, Some(OsStr::new(&target)));
             if !result.stderr().starts_with(NO_PROCESS) {
@@ -253,7 +277,7 @@ impl Program {
             let recorded = server.cmd(scope.record_empty()).map(drop);
             return Error::after_cleanup(Err(refused), recorded);
         }
-        let held = Self::hold_process(server, pane.id(), result.stdout())
+        let held = Self::hold_process(server, scope, result.stdout())
             .map_err(|error| error.after_effect("respawn-pane"))?;
         let mut looks = crate::blocking::Server::LOOKS;
         loop {
@@ -276,10 +300,10 @@ impl Program {
     /// the process, or both.
     fn hold_process(
         server: &crate::blocking::Server,
-        pane: &PaneId,
+        pane: ProgramPane<'_>,
         started: &[u8],
     ) -> Result<(Option<ProgramProcess>, u32), Error> {
-        let mut process = listed_process(started, pane).map(ProgramProcess::hold);
+        let mut process = listed_process(started, pane.id()).map(ProgramProcess::hold);
         let mut looks = crate::blocking::Server::LOOKS;
         loop {
             looks -= 1;
@@ -299,14 +323,15 @@ impl Program {
                 ProgramHold::Other => return Ok((None, 0)),
                 ProgramHold::Unrecorded => return Err(libtmux_core::Error::FramedRead.into()),
             }
-            let reported = server.cmd(list_process(pane))?;
-            process = listed_process(reported.stdout(), pane).map(ProgramProcess::hold);
+            let reported = server.cmd(list_process(pane.id()))?;
+            process = listed_process(reported.stdout(), pane.id()).map(ProgramProcess::hold);
         }
     }
 
     /// Remove the pane, whatever state the program is in.
     fn remove(self) -> Result<(), Error> {
-        self.server.remove_program(&self.window)
+        let pane = ProgramPane::new(self.pane.id(), self.start);
+        self.server.remove_program(pane, self.generation)
     }
 
     /// The pane the program runs in.
@@ -387,7 +412,7 @@ impl Program {
     /// # }
     /// ```
     pub fn wait(&self, within: Duration) -> Result<PaneExit, Error> {
-        self.pane.wait_for_program_exit(within)
+        self.pane.wait_for_program_exit(self.start, within)
     }
 
     /// Read the newest lines the program has left on its terminal.
@@ -445,7 +470,7 @@ impl Program {
             looks -= 1;
             let read = self
                 .pane
-                .capture_program(limits.capture(), limits, self.height);
+                .capture_program(self.start, limits.capture(), limits, self.height);
             match read {
                 Err(Error::CaptureRangeChanged) if attempts > 1 => {
                     attempts -= 1;
@@ -466,7 +491,7 @@ impl Program {
             // A program still printing moves its scrollback, and its screen can be read anyway.
             Err(Error::CaptureRangeChanged) => self
                 .pane
-                .capture_program(CaptureOptions::visible(), limits, self.height)
+                .capture_program(self.start, CaptureOptions::visible(), limits, self.height)
                 .map(ProgramOutput::incomplete),
             read => read,
         };
@@ -535,7 +560,8 @@ impl Program {
     /// # }
     /// ```
     pub fn terminate(&self) -> Result<ProgramStop, Error> {
-        let (_, program) = match self.server.observe_program(self.pane.id()) {
+        let pane = ProgramPane::new(self.pane.id(), self.start);
+        let (_, program) = match self.server.observe_program(pane) {
             Err(Error::ObjectGone {
                 kind: ObjectKind::Program,
                 ..
@@ -773,26 +799,75 @@ impl Session {
         server
             .daemon_version()?
             .require(PROGRAM_OWNED.id(), PROGRAM_OWNED.since())?;
-        let [shell, arguments @ ..] = ProgramPane::PLACEHOLDER;
+        let start = operation::nonce()?;
+        let [shell, arguments @ ..] = ProgramPane::placeholder(start);
         let placeholder = PaneProgram::new(shell)
             .map_err(|_| Error::from(libtmux_core::Error::InvalidSessionOperand))?
             .args(arguments);
+        let generation = self.key().generation();
         let created = server.new_window(self.key(), NewWindow::unnamed().program(placeholder));
-        let window = match created {
-            Ok(window) => window,
-            Err(primary) => {
-                let Some(window) = primary.created_window() else {
-                    return Err(primary);
+        // A user's hook can print what tmux prints for a new window, and name another pane.
+        // Nothing is done to a pane, and no error names one, before it was seen with the token.
+        let (window, height) = match created {
+            Ok(window) => {
+                let pane = window.pane().id();
+                match Program::placeholder(&server, ProgramPane::new(&pane, start)) {
+                    Ok(height) => (window, height),
+                    Err(error) => {
+                        let cleanup = server.remove_placeholder(start, generation);
+                        let error = match error {
+                            Error::ObjectGone {
+                                kind: ObjectKind::Program,
+                                ..
+                            } => libtmux_core::Error::UnconfirmedCreation {
+                                status: Some(0),
+                                late: false,
+                            }
+                            .into(),
+                            error => error,
+                        };
+                        return Error::after_cleanup(Err(error), cleanup.map(drop));
+                    }
+                }
+            }
+            Err(error) if error.operation_effect() == Some(Effect::NotSubmitted) => {
+                return Err(error);
+            }
+            Err(error) => {
+                let (own, cleanup) = match server.remove_placeholder(start, generation) {
+                    Ok(removed) => (removed, Ok(())),
+                    Err(cleanup) => (Vec::new(), Err(cleanup)),
                 };
-                let cleanup = server.remove_program(window);
-                return Error::after_cleanup(Err(primary), cleanup);
+                let named = error.created_window().map(|window| window.pane().id());
+                let error = match named {
+                    Some(named) if !own.contains(&named) => without_receipt(&error),
+                    _ => error,
+                };
+                return Error::after_cleanup(Err(error), cleanup);
             }
         };
-        let started = Program::start(server.clone(), window.clone(), program);
+        let key = window.pane();
+        let started = Program::start(server.clone(), key, start, height, program);
         let Err(primary) = started else {
             return started;
         };
-        let cleanup = server.remove_program(&window);
+        let pane = key.id();
+        let pane = ProgramPane::new(&pane, start);
+        let cleanup = server.remove_program(pane, generation);
         Error::after_cleanup(Err(primary), cleanup)
     }
+}
+
+/// The same failure of a creation, without the window it names.
+fn without_receipt(error: &Error) -> Error {
+    use libtmux_core::Error::{CreationFollowup, LateCreation, UnconfirmedCreation};
+
+    match error.operation_error() {
+        Some(CreationFollowup { status, late, .. }) => UnconfirmedCreation {
+            status: *status,
+            late: *late,
+        },
+        _ => LateCreation { receipt: None },
+    }
+    .into()
 }

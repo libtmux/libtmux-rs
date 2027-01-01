@@ -10,25 +10,22 @@ use libtmux::{PaneExit, PaneProgram, ProgramStop, since};
 use super::pane::{Failure, Other, Wrapper};
 use super::{TestResult, is_sigterm};
 
-/// Records the program in its pane, in the request that starts it.
-const RECORD: &str = "#{pane_pid} #{pane_start_command} end";
-
-/// Records it once more, later in the same request.
-const SPARE: &str = "#{?#{after-set-option},,#{pane_pid} #{pane_start_command} end}";
-
-/// Names the program's process, at the end of the same request.
-const REPORT: &str = "#{pane_id} #{pane_pid}";
+/// Leaves a format as the library wrote it.
+const WHOLE: &str = r#"'"$argument"'"#;
 
 /// Shell that puts other formats in the request that starts the program.
+///
+/// The first records the program in its pane, and the second does so once more. The third names
+/// its process.
 fn cut([record, spare, report]: [&str; 3]) -> String {
     format!(
         r#"case " $* " in *" respawn-pane "*)
     for argument; do
         shift
         case "$argument" in
-            '{RECORD}') argument='{record}' ;;
-            '{SPARE}') argument='{spare}' ;;
-            '{REPORT}') argument='{report}' ;;
+            '#{{pane_pid}} #{{pane_start_command}} libtmux-'*) argument='{record}' ;;
+            '#{{?#{{after-set-option}},,#{{pane_pid}} #{{pane_start_command}} libtmux-'*) argument='{spare}' ;;
+            '#{{pane_id}} #{{pane_pid}}') argument='{report}' ;;
         esac
         set -- "$@" "$argument"
     done
@@ -50,14 +47,14 @@ macro_rules! keeps_its_program {
         let before = other.run(&list)?;
 
         for (formats, known) in [
-            (["#{pane_pid} ", SPARE, REPORT], true),
-            (["", SPARE, REPORT], true),
-            ([RECORD, "", "#{pane_id} "], true),
-            ([RECORD, "#{pane_pid} ", ""], true),
-            (["#{pane_pid} ", SPARE, "#{pane_id} "], true),
-            (["", SPARE, ""], true),
+            (["#{pane_pid} ", WHOLE, WHOLE], true),
+            (["", WHOLE, WHOLE], true),
+            ([WHOLE, "", "#{pane_id} "], true),
+            ([WHOLE, "#{pane_pid} ", ""], true),
+            (["#{pane_pid} ", WHOLE, "#{pane_id} "], true),
+            (["", WHOLE, ""], true),
             // Nothing says what the scope put there.
-            (["", "#{pane_pid} ", REPORT], false),
+            (["", "#{pane_pid} ", WHOLE], false),
         ] {
             let label = concat!(stringify!($client), " cuts the record");
             let wrapper = Wrapper::install(fixture.socket_path(), label, &cut(formats))?;
@@ -131,7 +128,7 @@ macro_rules! spares_what_a_hook_put_there {
         let hook = format!("if-shell -F '{started}' \"respawn-pane -k 'exec sleep 622'\"");
         other.run(&["set-hook", "-g", "after-set-option", &hook])?;
         let label = concat!(stringify!($client), " cuts under a hook");
-        let formats = cut(["", SPARE, REPORT]);
+        let formats = cut(["", WHOLE, WHOLE]);
         let wrapper = Wrapper::install(fixture.socket_path(), label, &formats)?;
         let server = Server::builder()
             .socket_path(fixture.socket_path())

@@ -190,6 +190,19 @@ replaces the placeholder with `respawn-pane -k`, so the option is in place
 before the program runs. tmux passes two or more arguments to `execvp` as they
 are ([`spawn.c`](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453)).
 
+The placeholder's command ends in a token that only this start has, and tmux
+gives it back in `#{pane_start_command}`. The pane that `new-window` reports is
+not enough to go by. A user's hook can print that line too, for any pane, with
+`display-message -p -t <pane> '#{E:hook_flag_F}'`, and a window that tmux
+refused has no other line. One more command in the hook, and the client exits
+with 0 as well. The start sets and runs nothing in a pane that has
+not been seen with the token, and the request that replaces the placeholder
+checks it again. When the reply names no such pane, the start looks for the
+token in all panes, removes the placeholder if there is one, and returns an
+error that names no pane. The record described below ends in the token too, so a
+look, a read, a signal or a removal never takes the pane of another scope's
+program for its own.
+
 tmux also writes `Pane is dead` and the status into a pane it keeps. The crate
 sets `remain-on-exit-format` to an empty string on the pane, which writes
 nothing
@@ -320,15 +333,15 @@ tmux 3.7 and newer give up on a format 100 ms after they began it and go on
 with the part they have
 ([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4207)),
 so a daemon that is held up at that moment records less than both values. The
-record therefore ends in the word `end`, which is there only when all before it
-is. The sequence that starts the program makes a second record directly after
-the first, and a start or a cleanup that finds the first one cut off puts the
-second in its place. A later look at the pane could not replace it: tmux 3.8
-and newer no longer report the process of a program that has ended. A user's
-`after-set-option` hook runs between the two and could have put another process
-there, so with such a hook there is no second record. Cleanup removes only a
-pane that is known to hold the program. When no record is whole, the start and
-the cleanup return an error, and the pane stays.
+record therefore ends in the token of its start, which is there only when all
+before it is. The sequence that starts the program makes a second record
+directly after the first, and a start or a cleanup that finds the first one cut
+off puts the second in its place. A later look at the pane could not replace it:
+tmux 3.8 and newer no longer report the process of a program that has ended. A
+user's `after-set-option` hook runs between the two and could have put another
+process there, so with such a hook there is no second record. Cleanup removes
+only a pane that is known to hold the program. When no record is whole, the
+start and the cleanup return an error, and the pane stays.
 
 Any other request can be cut off in the same way. A look at the program, a read
 of its output and the removal of its pane are each asked for up to ten times.
@@ -368,7 +381,7 @@ stays. So does a pane that was respawned, with the options and the pipe that
 the start gave it. A scope whose start failed or was cancelled ends in the same
 way, and its pane can also hold the placeholder. A condition that tmux gave up
 on reads as false. The scope therefore reads the pane after a refusal. It asks
-again while the pane holds the program, and fails after three refusals.
+again while the pane holds the program, and fails after ten refusals.
 
 A user's hook runs on the commands the scope sends. When its command fails,
 tmux exits with status 1 for a request it has carried out. A start that meets

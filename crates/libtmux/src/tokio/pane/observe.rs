@@ -4,8 +4,8 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libtmux_core::supervision::ProgramStage;
-use libtmux_core::{ProgramOutput, ProgramOutputLimits};
+use libtmux_core::supervision::{ProgramPane, ProgramStage};
+use libtmux_core::{CreationNonce, ProgramOutput, ProgramOutputLimits};
 
 use crate::tokio::formats::TmuxText;
 use crate::tokio::internal::time::{Instant, sleep};
@@ -195,11 +195,12 @@ impl Pane {
         Ok(split_lines(&bytes))
     }
 
-    /// Read the output of the program a scope started here, while the pane holds it.
+    /// Read the output of the program that `start` put here, while the pane holds it.
     ///
     /// The pane had `height` rows when the program started.
     pub(in crate::tokio) async fn capture_program(
         &self,
+        start: CreationNonce,
         options: CaptureOptions,
         limits: ProgramOutputLimits,
         height: u32,
@@ -207,21 +208,22 @@ impl Pane {
         let deadline = self.core.operation_deadline();
         let version = self.capture_version_until(deadline).await?;
         let command = options.lower(self.id().as_ref(), &version)?;
-        let (start, end) = options.range_arguments();
+        let (first, last) = options.range_arguments();
         let server = crate::tokio::Server::from_core(Arc::clone(&self.core));
-        let (observed, program) = server.observe_program_until(self.id(), deadline).await?;
+        let pane = ProgramPane::new(self.id(), start);
+        let (observed, program) = server.observe_program_until(pane, deadline).await?;
         let read = server.capture_observed_until(
             &observed,
             self.key(),
             &command,
-            (start.as_deref(), end.as_deref()),
+            (first.as_deref(), last.as_deref()),
             false,
             deadline,
         );
         match read.await {
             Err(error) if !matches!(error, Error::CaptureRangeChanged) => {
                 // tmux does not say that it refused the read because of what the pane holds.
-                match server.observe_program_until(self.id(), deadline).await {
+                match server.observe_program_until(pane, deadline).await {
                     Err(changed) if changed.is_object_gone() => Err(changed),
                     _ => Err(error),
                 }
@@ -230,7 +232,7 @@ impl Pane {
                 let rows = split_lines(&read?);
                 // Looked for after the rows were read. Nothing puts the mark back, so they were
                 // complete when it is still there now.
-                let marked = server.program_is_marked(self.id()).await?;
+                let marked = server.program_is_marked(pane).await?;
                 Ok(program.output(rows, limits, height, marked))
             }
         }
@@ -515,18 +517,23 @@ impl Pane {
     /// # }
     /// ```
     pub async fn wait_for_exit(&self, within: Duration) -> Result<PaneExit, Error> {
-        self.wait_for_exit_of(false, within).await
+        self.wait_for_exit_of(None, within).await
     }
 
-    /// Wait for the program a scope started here, and refuse another's exit.
+    /// Wait for the program that `start` put here, and refuse another's exit.
     pub(in crate::tokio) async fn wait_for_program_exit(
         &self,
+        start: CreationNonce,
         within: Duration,
     ) -> Result<PaneExit, Error> {
-        self.wait_for_exit_of(true, within).await
+        self.wait_for_exit_of(Some(start), within).await
     }
 
-    async fn wait_for_exit_of(&self, program: bool, within: Duration) -> Result<PaneExit, Error> {
+    async fn wait_for_exit_of(
+        &self,
+        start: Option<CreationNonce>,
+        within: Duration,
+    ) -> Result<PaneExit, Error> {
         let wait = PollDeadline::new(within);
         let server = crate::tokio::Server::from_core(Arc::clone(&self.core));
         // The exit of a program whose pane is still open.
@@ -534,8 +541,9 @@ impl Pane {
         let mut open_looks = OPEN_LOOKS;
         loop {
             let limit = wait.look_limit(self);
-            let look = if program {
-                let look = server.observe_program_until(self.id(), limit).await;
+            let look = if let Some(start) = start {
+                let pane = ProgramPane::new(self.id(), start);
+                let look = server.observe_program_until(pane, limit).await;
                 look.map(|(observed, program)| (observed, Some(program.stage)))
             } else {
                 let probe = libtmux_core::OrdinaryPaneProbe::new(

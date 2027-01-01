@@ -185,6 +185,7 @@ macro_rules! needs_the_program_run {
 mod output;
 mod pane;
 mod record;
+mod start;
 
 /// Read every listing in [`LISTINGS`] as tmux prints it.
 macro_rules! listed {

@@ -219,7 +219,8 @@ pub struct OrdinaryPaneProbe {
     marker: String,
     nonce: CreationNonce,
     include_exit: bool,
-    include_program: bool,
+    /// The start to ask about, which the pane may have been made for.
+    program: Option<CreationNonce>,
 }
 
 impl std::fmt::Debug for OrdinaryPaneProbe {
@@ -240,7 +241,7 @@ impl OrdinaryPaneProbe {
             marker: format!("libtmux-pane:{}:", nonce.encoded()),
             nonce,
             include_exit: false,
-            include_program: false,
+            program: None,
         }
     }
 
@@ -253,11 +254,11 @@ impl OrdinaryPaneProbe {
         self
     }
 
-    /// Request, with the exit, whether the pane holds the program a scope started.
-    pub(crate) fn with_program(self) -> Self {
+    /// Request, with the exit, whether the pane holds the program of a start.
+    pub(crate) fn with_program(self, start: CreationNonce) -> Self {
         let probe = self.with_exit();
         Self {
-            include_program: true,
+            program: Some(start),
             marker: format!("libtmux-pane:program:{}:", probe.nonce.encoded()),
             ..probe
         }
@@ -267,8 +268,8 @@ impl OrdinaryPaneProbe {
     #[must_use]
     pub fn arguments(&self) -> Vec<OsString> {
         // The choice comes last: tmux leaves it empty when it gave up on anything before it.
-        let program = if self.include_program {
-            let hold = ProgramPane::new(&self.pane).hold();
+        let program = if let Some(start) = self.program {
+            let hold = ProgramPane::new(&self.pane, start).hold();
             format!(",#{{pane_pipe}},#{{history_limit}},#{{alternate_on}},#{{pane_pid}},{hold}")
         } else {
             String::new()
@@ -353,7 +354,7 @@ impl OrdinaryPaneProbe {
         let report = probe_message(stderr)
             .and_then(|message| marked_bytes(message, &self.marker))
             .ok_or(Error::InvalidKey)?;
-        let (report, program) = if self.include_program {
+        let (report, program) = if self.program.is_some() {
             let (report, program, piped) = split_program(report)?;
             (report, Some((program, piped)))
         } else {
@@ -412,7 +413,7 @@ impl OrdinaryPaneProbe {
             history,
             dead,
             exit,
-            program,
+            program: self.program.zip(program),
             version: (*version).to_owned(),
             nonce: self.nonce,
         })
@@ -514,7 +515,8 @@ pub struct OrdinaryPaneObservation {
     history: u32,
     dead: bool,
     exit: Option<PaneExit>,
-    program: Option<ProgramHold>,
+    /// The start that was asked about, and what the pane holds for it.
+    program: Option<(CreationNonce, ProgramHold)>,
     version: String,
     nonce: CreationNonce,
 }
@@ -547,13 +549,13 @@ impl OrdinaryPaneObservation {
     }
 
     /// What the pane holds, for a probe that asked about an owned program.
-    pub(crate) const fn program(&self) -> Option<ProgramHold> {
-        self.program
+    pub(crate) fn program(&self) -> Option<ProgramHold> {
+        self.program.map(|(_, hold)| hold)
     }
 
     const fn sight(&self) -> Option<&ProgramSight> {
         match &self.program {
-            Some(ProgramHold::Program(sight)) => Some(sight),
+            Some((_, ProgramHold::Program(sight))) => Some(sight),
             _ => None,
         }
     }
@@ -625,8 +627,8 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
-        let predicate = if self.sight().is_some() {
-            let held = ProgramPane::new(&key.id()).condition();
+        let predicate = if let Some((start, ProgramHold::Program(_))) = self.program {
+            let held = ProgramPane::new(&key.id(), start).condition();
             format!("#{{&&:{predicate},{held}}}")
         } else {
             predicate
@@ -864,8 +866,10 @@ mod tests {
         ));
     }
 
+    const START: CreationNonce = CreationNonce::from_bytes([0xab; 16]);
+
     fn program_report(fields: &str) -> Result<OrdinaryPaneObservation, Error> {
-        let probe = probe().with_program();
+        let probe = probe().with_program(START);
         let report = format!(
             "unknown command: {}123,456,%7,24,3.8,9,{fields}\n",
             probe.marker
@@ -918,8 +922,8 @@ mod tests {
             );
         }
         // So no report lacks its exit unnoticed.
-        let asked = probe().with_program().arguments();
-        let hold = ProgramPane::new(&"%7".parse().unwrap()).hold();
+        let asked = probe().with_program(START).arguments();
+        let hold = ProgramPane::new(&"%7".parse().unwrap(), START).hold();
         assert!(asked.last().unwrap().to_str().unwrap().ends_with(&hold));
         // Another probe did not ask.
         let other = exit_report(b"0,,", false).unwrap();
@@ -929,7 +933,7 @@ mod tests {
     #[test]
     fn a_program_report_of_a_pane_that_is_gone_says_so() {
         // What tmux 3.6 and 3.8 print when no client is attached.
-        let probe = probe().with_program();
+        let probe = probe().with_program(START);
         let report = format!("unknown command: {}123,456,,,3.8,,,,,,,,,0\n", probe.marker);
         let gone = probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
         assert!(matches!(gone, Err(Error::PaneNotFound(_))), "{gone:?}");
@@ -938,7 +942,7 @@ mod tests {
     #[test]
     fn a_program_report_waits_for_the_mark_only_where_there_is_scrollback() {
         for (history, limit, unmarked) in [(0, 2000, true), (1, 2000, false), (0, 0, false)] {
-            let probe = probe().with_program();
+            let probe = probe().with_program(START);
             let report = format!(
                 "unknown command: {}123,456,%7,24,3.8,{history},0,,,0,{limit},0,4242,1\n",
                 probe.marker
@@ -954,7 +958,7 @@ mod tests {
 
     #[test]
     fn a_capture_of_a_program_checks_what_the_pane_holds() {
-        let held = ProgramPane::new(&"%7".parse().unwrap()).condition();
+        let held = ProgramPane::new(&"%7".parse().unwrap(), START).condition();
         let guard = |observed: &OrdinaryPaneObservation| {
             let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
             arguments.unwrap()[5].to_str().unwrap().to_owned()

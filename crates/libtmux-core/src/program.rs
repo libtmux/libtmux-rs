@@ -278,12 +278,20 @@ impl ProgramReport {
 /// the command that acts on the answer, also for a scope that was cancelled
 /// before it learned the program's process ID.
 ///
+/// Each start has a token of its own, in the command of its placeholder and in
+/// its record. What tmux prints for a new window can come from a user's hook
+/// and name another pane, also one that holds another scope's program. Only a
+/// pane with the token is this start's.
+///
 /// tmux 3.7 and later give up on a format 100 ms after they began it, and keep
-/// the part they have. The record therefore ends in a word that is there only
-/// when everything before it is, and a record without it proves nothing. A
+/// the part they have. The record therefore ends in the token, which is there
+/// only when everything before it is, and a record without it proves nothing. A
 /// spare made in the same sequence then takes its place.
 #[derive(Clone, Copy, Debug)]
-pub struct ProgramPane<'a>(&'a PaneId);
+pub struct ProgramPane<'a> {
+    pane: &'a PaneId,
+    start: CreationNonce,
+}
 
 impl<'a> ProgramPane<'a> {
     /// What runs in the new pane until the program replaces it.
@@ -295,29 +303,89 @@ impl<'a> ProgramPane<'a> {
     /// It first puts a mark in the scrollback, which stays there when the
     /// program takes the pane over: a row with one blank cell, in a colour that
     /// no program is likely to give one. It then goes to the bottom of the
-    /// screen and scrolls once.
-    pub const PLACEHOLDER: [&'static str; 3] = [
-        "/bin/sh",
-        "-c",
-        r"printf '\033[38;2;108;116;109m \033[39m\033[999B\n'; exec sleep 2147483647",
-    ];
+    /// screen and scrolls once. The shell does nothing with the token.
+    #[must_use]
+    pub fn placeholder(start: CreationNonce) -> [String; 4] {
+        let script = r"printf '\033[38;2;108;116;109m \033[39m\033[999B\n'; exec sleep 2147483647";
+        ["/bin/sh", "-c", script, &Self::token(start)].map(str::to_owned)
+    }
 
     /// The mark as `capture-pane -e` prints it.
     const MARK: &'static [u8] = b"\x1b[38;2;108;116;109m \x1b[39m";
 
-    /// Holds what [`Self::CONTENT`] gave as the program started.
+    /// Holds what [`Self::content`] gave as the program started.
     const RECORD: &'static str = "@libtmux-program";
 
     /// Holds the same, for a record that tmux cut off.
     const SPARE: &'static str = "@libtmux-program-spare";
 
-    /// The process ID, the start command and the word that ends a whole record.
-    const CONTENT: &'static str = "#{pane_pid} #{pane_start_command} end";
-
-    /// Name the pane by its ID, which it keeps wherever it is moved.
+    /// Name the pane by its ID, which it keeps wherever it is moved, and the start it is for.
     #[must_use]
-    pub const fn new(pane: &'a PaneId) -> Self {
-        Self(pane)
+    pub const fn new(pane: &'a PaneId, start: CreationNonce) -> Self {
+        Self { pane, start }
+    }
+
+    /// The pane's ID.
+    #[must_use]
+    pub const fn id(self) -> &'a PaneId {
+        self.pane
+    }
+
+    fn token(start: CreationNonce) -> String {
+        format!("libtmux-{}", start.encoded())
+    }
+
+    /// The process ID, the start command and the token that ends a whole record.
+    fn content(self) -> String {
+        format!("#{{pane_pid}} {}", self.command())
+    }
+
+    fn command(self) -> String {
+        format!("#{{pane_start_command}} {}", Self::token(self.start))
+    }
+
+    /// The format that is true while the pane has the placeholder of this start.
+    ///
+    /// A user's hook can start something else with a copy of the token in it.
+    fn waiting(start: CreationNonce) -> String {
+        format!(
+            "#{{m:/bin/sh -c *exec sleep 2147483647* {},#{{pane_start_command}}}}",
+            Self::token(start)
+        )
+    }
+
+    /// List every pane, and say which one has the placeholder of this start.
+    pub fn list(start: CreationNonce) -> Command {
+        let waiting = Self::waiting(start);
+        let row = format!("{} #{{pane_id}} #{{?{waiting},1,0}}", Self::token(start));
+        Command::new("list-panes").arg("-a").arg("-F").arg(row)
+    }
+
+    /// The panes that [`Self::list`] found, or nothing when tmux cut off a row.
+    ///
+    /// Other rows are what a user's hook printed.
+    #[must_use]
+    pub fn listed(start: CreationNonce, printed: &[u8]) -> Option<Vec<PaneId>> {
+        let token = Self::token(start);
+        let mut panes = Vec::new();
+        for row in String::from_utf8_lossy(printed).lines() {
+            if row.is_empty() {
+                return None;
+            }
+            let Some(row) = row.strip_prefix(&token) else {
+                continue;
+            };
+            let (pane, waits) = row.trim_start().split_once(' ')?;
+            let pane = pane.parse().ok()?;
+            match waits {
+                "0" => {}
+                // A window that several sessions show is listed for each of them.
+                "1" if panes.contains(&pane) => {}
+                "1" => panes.push(pane),
+                _ => return None,
+            }
+        }
+        Some(panes)
     }
 
     /// Record what the pane holds now as the program.
@@ -329,7 +397,7 @@ impl<'a> ProgramPane<'a> {
     /// tmux expands the option's name too, and a name it gave up on must not
     /// end the sequence.
     pub fn record(self) -> Command {
-        self.set(Self::RECORD, Self::CONTENT)
+        self.set(Self::RECORD, &self.content())
     }
 
     /// Record the same once more, directly after [`Self::record`].
@@ -337,23 +405,38 @@ impl<'a> ProgramPane<'a> {
     /// A user's `after-set-option` hook runs in between and could have put
     /// another process in the pane. With such a hook there is no spare.
     pub fn record_spare(self) -> Command {
-        let content = format!("#{{?#{{after-set-option}},,{}}}", Self::CONTENT);
+        let content = format!("#{{?#{{after-set-option}},,{}}}", self.content());
         self.set(Self::SPARE, &content)
     }
 
     /// Put the spare in the place of a record that is not whole.
     ///
     /// Both were made in the sequence that started the program, so this is
-    /// right at any later time, whatever the pane holds by then.
+    /// right at any later time, whatever the pane holds by then. Without a
+    /// whole spare of this start it does nothing.
     pub fn restore_record(self) -> Command {
-        self.set(Self::RECORD, &format!("#{{{}}}", Self::SPARE))
+        Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(self.pane.as_ref())
+            .arg(self.ends_in_token(Self::SPARE))
+            .arg(format!(
+                "set-option -qpF -t {} {} '#{{{}}}'",
+                self.pane,
+                Self::RECORD,
+                Self::SPARE
+            ))
+    }
+
+    fn ends_in_token(self, option: &str) -> String {
+        format!("#{{m:* {},#{{{option}}}}}", Self::token(self.start))
     }
 
     fn set(self, option: &str, format: &str) -> Command {
         Command::new("set-option")
             .arg("-qpF")
             .arg("-t")
-            .arg(self.0.as_ref())
+            .arg(self.pane.as_ref())
             .arg(option)
             .arg(format)
     }
@@ -364,13 +447,13 @@ impl<'a> ProgramPane<'a> {
         Command::new("if-shell")
             .arg("-F")
             .arg("-t")
-            .arg(self.0.as_ref())
+            .arg(self.pane.as_ref())
             .arg(empty)
             .arg(format!(
                 "set-option -qpF -t {} {} '{}'",
-                self.0,
+                self.pane,
                 Self::RECORD,
-                Self::CONTENT
+                self.content()
             ))
     }
 
@@ -384,10 +467,10 @@ impl<'a> ProgramPane<'a> {
         Command::new("if-shell")
             .arg("-F")
             .arg("-t")
-            .arg(self.0.as_ref())
+            .arg(self.pane.as_ref())
             .arg("#{pane_pipe}")
             .arg("")
-            .arg(format!("pipe-pane -t {} 'exec cat >/dev/null'", self.0))
+            .arg(format!("pipe-pane -t {} 'exec cat >/dev/null'", self.pane))
     }
 
     /// Read the oldest row of the pane, for [`Self::is_marked`].
@@ -397,7 +480,7 @@ impl<'a> ProgramPane<'a> {
             .arg("-p")
             .arg("-e")
             .arg("-t")
-            .arg(self.0.as_ref())
+            .arg(self.pane.as_ref())
             .arg("-S")
             .arg("-2147483647")
             .arg("-E")
@@ -416,7 +499,27 @@ impl<'a> ProgramPane<'a> {
     /// Read the pane, and ask in the same request whether it holds the program.
     #[must_use]
     pub fn probe(self, nonce: CreationNonce) -> OrdinaryPaneProbe {
-        OrdinaryPaneProbe::new(self.0.clone(), nonce).with_program()
+        OrdinaryPaneProbe::new(self.pane.clone(), nonce).with_program(self.start)
+    }
+
+    /// What tmux is given to refuse when the pane is not to be touched.
+    const KEPT: &'static str = "libtmux-program-kept";
+
+    /// Begin a sequence that ends here unless the pane holds what the scope put there.
+    pub fn guard(self) -> Command {
+        Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(self.pane.as_ref())
+            .arg(self.condition())
+            .arg("")
+            .arg(Self::KEPT)
+    }
+
+    /// Whether [`Self::guard`] ended the sequence that printed this to standard error.
+    #[must_use]
+    pub fn is_kept(stderr: &[u8]) -> bool {
+        String::from_utf8_lossy(stderr).contains(Self::KEPT)
     }
 
     /// Remove the pane if it holds the program, or the placeholder before it.
@@ -428,30 +531,27 @@ impl<'a> ProgramPane<'a> {
         Command::new("if-shell")
             .arg("-F")
             .arg("-t")
-            .arg(self.0.as_ref())
+            .arg(self.pane.as_ref())
             .arg(self.condition())
-            .arg(format!("kill-pane -t {}", self.0))
-            .arg("run-shell -C libtmux-program-kept")
+            .arg(format!("kill-pane -t {}", self.pane))
+            .arg(format!("run-shell -C {}", Self::KEPT))
     }
 
     /// The format that is true while the pane holds what the scope put there.
     pub(crate) fn condition(self) -> String {
         let record = format!("#{{{}}}", Self::RECORD);
         let start_command = format!("#{{s/^[-0-9]* //:{}}}", Self::RECORD);
-        let reported = equal(Self::CONTENT, &record);
+        let reported = equal(&self.content(), &record);
         let unreported = both(
             &equal("#{pane_pid}", ""),
-            &equal("#{pane_start_command} end", &start_command),
+            &equal(&self.command(), &start_command),
         );
-        let waiting = both(
-            &equal(&record, ""),
-            "#{m:*exec sleep 2147483647*,#{pane_start_command}}",
-        );
+        let waiting = both(&equal(&record, ""), &Self::waiting(self.start));
         let inside = either(&reported, &either(&unreported, &waiting));
         // A target that is gone can resolve to another pane. tmux after 3.8 takes the
         // terminal's name from a pane that `respawn-pane -E` emptied.
         both(
-            &equal("#{pane_id}", self.0.as_ref()),
+            &equal("#{pane_id}", self.pane.as_ref()),
             &both("#{!=:#{pane_tty},}", &inside),
         )
     }
@@ -461,9 +561,9 @@ impl<'a> ProgramPane<'a> {
     /// Once tmux gives up, each choice left is empty, so it gives no wrong one.
     pub(crate) fn hold(self) -> String {
         format!(
-            "#{{?{},1,#{{?#{{m:* end,#{{{}}}}},0,2}}}}",
+            "#{{?{},1,#{{?{},0,2}}}}",
             self.condition(),
-            Self::RECORD
+            self.ends_in_token(Self::RECORD)
         )
     }
 }
@@ -482,7 +582,7 @@ pub enum ProgramHold {
 impl ProgramHold {
     /// Read it from an observation, which has none unless the probe asked for it.
     #[must_use]
-    pub const fn of(observed: &OrdinaryPaneObservation) -> Option<Self> {
+    pub fn of(observed: &OrdinaryPaneObservation) -> Option<Self> {
         observed.program()
     }
 }
@@ -494,7 +594,7 @@ pub struct ProgramSight {
     pub named: bool,
     /// How far the program has got.
     pub stage: ProgramStage,
-    /// Whether the mark of [`ProgramPane::PLACEHOLDER`] is still to come.
+    /// Whether the mark of [`ProgramPane::placeholder`] is still to come.
     pub unmarked: bool,
     /// The height of the pane.
     pub height: u32,
@@ -614,6 +714,9 @@ pub enum ProgramStop {
 mod tests {
     use super::*;
 
+    const START: CreationNonce = CreationNonce::from_bytes([0xab; 16]);
+    const TOKEN: &str = "libtmux-abababababababababababababababab";
+
     fn rows(lines: &[&str]) -> Vec<TmuxText> {
         lines.iter().map(|line| TmuxText::from(*line)).collect()
     }
@@ -622,15 +725,15 @@ mod tests {
     fn a_program_pane_is_removed_only_by_a_condition_on_what_it_holds() {
         let pane = "%7".parse().unwrap();
         let mut argv = Vec::new();
-        ProgramPane::new(&pane).remove().extend_argv(&mut argv);
+        ProgramPane::new(&pane, START)
+            .remove()
+            .extend_argv(&mut argv);
         assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
-        assert_eq!(
-            argv[4],
-            "#{&&:#{==:#{pane_id},%7},#{&&:#{!=:#{pane_tty},},#{||:\
-             #{==:#{pane_pid} #{pane_start_command} end,#{@libtmux-program}},#{||:\
-             #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command} end,#{s/^[-0-9]* //:@libtmux-program}}},\
-             #{&&:#{==:#{@libtmux-program},},#{m:*exec sleep 2147483647*,#{pane_start_command}}}}}}}"
-        );
+        let condition = "#{&&:#{==:#{pane_id},%7},#{&&:#{!=:#{pane_tty},},#{||:\
+             #{==:#{pane_pid} #{pane_start_command} TOKEN,#{@libtmux-program}},#{||:\
+             #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command} TOKEN,#{s/^[-0-9]* //:@libtmux-program}}},\
+             #{&&:#{==:#{@libtmux-program},},#{m:/bin/sh -c *exec sleep 2147483647* TOKEN,#{pane_start_command}}}}}}}";
+        assert_eq!(argv[4], *condition.replace("TOKEN", TOKEN));
         assert_eq!(
             argv[5..],
             ["kill-pane -t %7", "run-shell -C libtmux-program-kept"]
@@ -638,10 +741,28 @@ mod tests {
     }
 
     #[test]
+    fn a_start_finds_its_placeholder_by_its_token() {
+        let listed =
+            |rows: &str| ProgramPane::listed(START, rows.replace("TOKEN", TOKEN).as_bytes());
+        let pane = |id: &str| id.parse::<PaneId>().unwrap();
+
+        // A hook prints rows of its own, and a window shown twice is listed twice.
+        let rows = "TOKEN %1 0\nTOKEN %2 1\nhook output\nTOKEN %3 0\nTOKEN %2 1\n";
+        assert_eq!(listed(rows), Some(vec![pane("%2")]));
+        assert_eq!(listed("TOKEN %1 0\n"), Some(Vec::new()));
+        // What tmux leaves of a row it gave up on.
+        for cut in ["\n", "TOKEN  \n", "TOKEN %2 \n"] {
+            assert_eq!(listed(&format!("TOKEN %1 0\n{cut}")), None, "{cut:?}");
+        }
+    }
+
+    #[test]
     fn a_program_pane_keeps_the_pipe_it_has() {
         let pane = "%7".parse().unwrap();
         let mut argv = Vec::new();
-        ProgramPane::new(&pane).drain().extend_argv(&mut argv);
+        ProgramPane::new(&pane, START)
+            .drain()
+            .extend_argv(&mut argv);
         let pipe = "pipe-pane -t %7 'exec cat >/dev/null'";
         let expected = ["if-shell", "-F", "-t", "%7", "#{pane_pipe}", "", pipe];
         assert_eq!(argv, expected);
@@ -651,15 +772,14 @@ mod tests {
     fn a_program_pane_is_recorded_as_empty_only_without_a_process() {
         let pane = "%7".parse().unwrap();
         let mut argv = Vec::new();
-        ProgramPane::new(&pane)
+        ProgramPane::new(&pane, START)
             .record_empty()
             .extend_argv(&mut argv);
         assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
         assert_eq!(argv[4], "#{||:#{==:#{pane_pid},},#{==:#{pane_pid},-1}}");
-        assert_eq!(
-            argv[5..],
-            ["set-option -qpF -t %7 @libtmux-program '#{pane_pid} #{pane_start_command} end'"]
-        );
+        let record =
+            "set-option -qpF -t %7 @libtmux-program '#{pane_pid} #{pane_start_command} TOKEN'";
+        assert_eq!(argv[5..], [&*record.replace("TOKEN", TOKEN)]);
     }
 
     #[test]

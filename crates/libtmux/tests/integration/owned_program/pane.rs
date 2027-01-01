@@ -17,7 +17,7 @@ pub(super) type Failure = Box<dyn std::error::Error>;
 /// Runs `ACTION` when the request that starts the program is about to be sent.
 ///
 /// `$pane` is the pane that waits for the program.
-const AT_THE_RESPAWN: &str = r#"case " $* " in *" respawn-pane "*)
+pub(super) const AT_THE_RESPAWN: &str = r#"case " $* " in *" respawn-pane "*)
     pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ .*exec sleep 2147483647.*//p')
     ACTION
 ;; esac"#;
@@ -47,7 +47,7 @@ impl Other<'_> {
     }
 
     /// Start something that does not end, with a command that makes a pane for it.
-    fn make(&self, arguments: &[&str]) -> Result<String, Failure> {
+    pub(super) fn make(&self, arguments: &[&str]) -> Result<String, Failure> {
         let print = ["-d", "-P", "-F", "#{pane_id}"];
         self.run(&[&arguments[..1], &print, &arguments[1..], &["sleep", "622"]].concat())
     }
