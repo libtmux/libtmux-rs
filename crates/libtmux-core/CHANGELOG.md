@@ -17,7 +17,12 @@ series. The changelog marks each break.
   `libtmux` runs in a window of its own. `ProgramStop::Unidentified` is a
   stop that sent nothing because the pane's process could not be identified
   as the program. `ProgramOutput::incomplete` marks output that is missing
-  lines for a reason other than its limits. (#498)
+  lines for a reason other than its limits. `ProgramOutput::is_truncated` is
+  also true when tmux dropped lines at the pane's `history-limit`. Before tmux
+  3.8, which counts them, it is true when tmux may have. (#498)
+- `driver::Error::ProgramReplaced` names the pane of a program that something
+  else respawned. `Error::is_object_gone` is true for it: the pane is there, and
+  the program is not. (#498)
 - `since::PROGRAM_OWNED` is tmux 3.6, the first release `libtmux` runs a
   program on in a window of its own. An older tmux built with `libutempter`
   can leave a program that has ended without an exit status. (#498)
@@ -26,8 +31,8 @@ series. The changelog marks each break.
   `program-argv` starts at tmux 3.3a and lists the creation and respawn APIs
   that take a `PaneProgram`. `program-owned` starts at tmux 3.6 and is
   refused below it with `Error::UnsupportedCapability`. Its commands include
-  the `run-shell`, `if-shell` and `list-panes` that reading a program sends.
-  (#498)
+  the `run-shell`, `if-shell` and `list-panes` that reading a program sends,
+  and the `kill-pane` that removes it. (#498)
 - `control::require_shared_control` accepts `#{pane_pid}` in an output format,
   so a program started from a handle on a control connection is started over
   that connection. (#498)

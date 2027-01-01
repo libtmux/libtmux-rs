@@ -24,16 +24,23 @@ which a published crate cannot link by a relative path.
   `Session::try_with_program` lend the running `Program` to an operation, and
   `Program::wait`, `Program::output` and `Program::terminate` wait for the
   exit, read output within `ProgramOutputLimits`, and send `SIGTERM`. The
-  window is removed when the operation ends, and the session's other windows
-  stay. The end of the output can be missing when the program exits right
-  after writing it; the exit status and the signal are the ones tmux recorded
-  for the pane, and do not depend on the output. The three `Session` methods
-  need tmux 3.6 or newer. On an older daemon they return
+  program's pane is removed when the operation ends, wherever it was moved,
+  and no other pane is. tmux ends the window with its last pane and the
+  session with its last window. The end of the output can be missing when the
+  program exits right after writing it; the exit status and the signal are the
+  ones tmux recorded for the pane, and do not depend on the output. The three
+  `Session` methods need tmux 3.6 or newer. On an older daemon they return
   `Error::UnsupportedCapability` and create nothing. (#498)
+- `Program::wait`, `Program::output` and `Session::run_program` return
+  `Error::ProgramReplaced` when something else respawned the program's pane,
+  and never the exit or the output of what it started. The scope leaves such a
+  pane when it ends. On tmux 3.8 a respawn with the program's own command, or
+  with none, is not seen once the pane's terminal is closed, and neither is a
+  pane emptied with `respawn-pane -E`. (#498)
 - `Program::terminate` signals only the process tmux started for the program,
-  through a pidfd on Linux. A pane that something else respawned gets no
-  signal and is `ProgramStop::Unidentified`. On Linux the signal also reaches
-  a program that has closed its terminal and keeps running. (#498)
+  through a pidfd on Linux. For a pane that something else respawned it sends
+  no signal and returns `ProgramStop::Unidentified`. On Linux the signal also
+  reaches a program that has closed its terminal and keeps running. (#498)
 - `Session::run_program` returns its report when the output cannot be read.
   For a program that is still printing after the wait, the report holds what
   the screen showed and `ProgramOutput::is_truncated` is true. (#498)

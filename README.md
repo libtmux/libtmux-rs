@@ -235,9 +235,10 @@ Use `.command("…")` when the pane should interpret shell syntax.
 
 ### [`Session::run_program`] runs a program and reports how it ended
 
-The program runs in a window of its own, which is removed afterwards. The
-report holds its exit status or signal and the newest lines it left on its
-terminal. This needs tmux 3.6 or newer, and the example ends early on an older
+The program runs in a window of its own, and its pane is removed afterwards.
+The window goes with it unless another client put a pane there. The report
+holds its exit status or signal and the newest lines it left on its terminal.
+This needs tmux 3.6 or newer, and the example ends early on an older
 one, where nothing is created. Save it as `src/main.rs`.
 
 ```rust
@@ -267,7 +268,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ```
 
 A program still running after the time given is reported as
-`PaneExit::TimedOut`, and removing its window closes its terminal.
+`PaneExit::TimedOut`, and removing its pane closes its terminal.
 `Session::with_program` lends the running program to a closure, which can call
 `Program::wait`, `Program::output` and `Program::terminate`. The end of the
 output can be missing when a program exits right after writing it, which is
