@@ -18,9 +18,10 @@ series. The changelog marks each break.
   stop that sent nothing because the pane's process could not be identified
   as the program. `ProgramOutput::incomplete` marks output that is missing
   lines for a reason other than its limits. `ProgramOutput::is_truncated` is
-  also true when tmux dropped lines at the pane's `history-limit`, and for a
-  program on the alternate screen. Before tmux 3.8, which counts dropped lines,
-  it is true when tmux may have dropped some. (#498)
+  also true when the pane cannot be shown to have every line: once tmux has
+  dropped lines at the pane's `history-limit`, once the scrollback was cleared,
+  for a program on the alternate screen, in a pane that is lower than it was
+  when the program started, and while tmux may have output left to read. (#498)
 - `driver::ObjectKind::Program` is the kind of an `Error::ObjectGone` whose ID
   is the pane of a program that something else respawned. The pane is there,
   and the program is not. (#498)

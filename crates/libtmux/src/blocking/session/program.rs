@@ -158,6 +158,11 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// [`Program::output`] describes. [`Pane::pipe`] replaces the pipe with
 /// another, which serves as well, and [`Pane::stop_pipe`] removes it.
 ///
+/// The pane's scrollback starts with one blank row that the scope put there
+/// before it started the program. [`Self::output`] looks for it to tell
+/// whether tmux has dropped any row, and leaves it out. Other captures of the
+/// scrollback show it.
+///
 /// # Examples
 ///
 /// ```no_run
@@ -391,10 +396,10 @@ impl Program {
     /// not what the main screen showed. The read works while the program runs
     /// and after it has ended.
     ///
-    /// `limits` bounds what is kept, and
-    /// [`ProgramOutput::is_truncated`] says whether output was left out, or may
-    /// have been: for the limits, for the pane's `history-limit`, or because
-    /// the alternate screen hides it.
+    /// `limits` bounds what is kept, and [`ProgramOutput::is_truncated`] says
+    /// whether output was left out, or may have been. It is also true when the
+    /// pane cannot be shown to have every line the program printed, and its
+    /// documentation names the two losses it does not notice.
     ///
     /// The end of the output can be missing when the program exits right
     /// after writing it. That was seen on tmux 3.6b, 3.7, 3.7c and 3.8. The

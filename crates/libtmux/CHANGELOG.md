@@ -26,7 +26,8 @@ which a published crate cannot link by a relative path.
   exit, read output within `ProgramOutputLimits`, and send `SIGTERM`. The
   program's pane is removed when the operation ends, wherever it was moved,
   and no other pane is. tmux ends the window with its last pane and the
-  session with its last window. The end of the output can be missing when the
+  session with its last window. `tokio::Server::shutdown` waits for the removal
+  when the caller is gone. The end of the output can be missing when the
   program exits right after writing it; the exit status and the signal are the
   ones tmux recorded for the pane, and do not depend on the output. The three
   `Session` methods need tmux 3.6 or newer. On an older daemon they return
@@ -53,6 +54,9 @@ which a published crate cannot link by a relative path.
   returned at once, and the window or the pane stayed when the runtime then
   ended. Awaiting shutdown inside such a scope now returns
   `Error::ShutdownPending`. (#498)
+- A `PaneProgram` without arguments gets every variable of the pane's
+  environment. It was started through `/bin/sh`, which drops names such as
+  `spring.profiles.active` and sets `IFS` and `PPID` itself. (#498)
 
 ## 0.4.8 - 2026-12-19
 
