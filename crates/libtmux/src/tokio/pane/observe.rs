@@ -4,6 +4,8 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use libtmux_core::{ProgramOutput, ProgramOutputLimits};
+
 use crate::tokio::formats::TmuxText;
 use crate::tokio::internal::time::{Instant, sleep};
 use crate::tokio::{Command, Error, TmuxVersion};
@@ -191,11 +193,12 @@ impl Pane {
         Ok(split_lines(&bytes))
     }
 
-    /// Capture rows while the pane holds the program a scope started here.
+    /// Read the output of the program a scope started here, while the pane holds it.
     pub(in crate::tokio) async fn capture_program(
         &self,
         options: CaptureOptions,
-    ) -> Result<Vec<TmuxText>, Error> {
+        limits: ProgramOutputLimits,
+    ) -> Result<ProgramOutput, Error> {
         let deadline = self.core.operation_deadline();
         let version = self.capture_version_until(deadline).await?;
         let command = options.lower(self.id().as_ref(), &version)?;
@@ -218,7 +221,14 @@ impl Pane {
                     _ => Err(error),
                 }
             }
-            read => read.map(|bytes| split_lines(&bytes)),
+            read => {
+                let output = ProgramOutput::bounded(split_lines(&read?), limits);
+                Ok(if observed.may_have_dropped_rows() {
+                    output.incomplete()
+                } else {
+                    output
+                })
+            }
         }
     }
 

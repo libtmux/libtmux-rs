@@ -12,7 +12,7 @@ use crate::blocking::{ObjectError as Error, ObjectKind, PaneId};
 /// How many times tmux is asked what a pane holds before the read fails.
 ///
 /// tmux 3.7 and newer give up on a format 100 ms after they began it, which a
-/// loaded machine can cause.
+/// loaded machine can cause, and send the part they have.
 const LOOKS: u8 = 3;
 
 /// How many times tmux is asked to remove a pane that still holds its program.
@@ -36,19 +36,21 @@ impl Server {
         loop {
             let nonce = operation::nonce()?;
             let probe = OrdinaryPaneProbe::new(pane.clone(), nonce).with_program();
-            let observed = match self.probe_pane_until(probe, deadline) {
-                Err(error @ Error::CoreOperation { .. }) if error.is_object_gone() => {
-                    return Err(Error::from_object_gone(ObjectKind::Pane, pane.to_string()));
-                }
-                observed => observed?,
-            };
             looks -= 1;
-            match observed.holds_program() {
-                Some(true) => return Ok(observed),
-                Some(false) => return Err(Error::from_program_replaced(pane.to_string())),
-                None if looks > 0 => {}
-                None => return Err(libtmux_core::Error::FramedRead.into()),
-            }
+            return match self.probe_pane_until(probe, deadline) {
+                Err(Error::CoreOperation { source })
+                    if looks > 0 && matches!(*source, libtmux_core::Error::InvalidKey) =>
+                {
+                    continue;
+                }
+                Err(error @ Error::CoreOperation { .. }) if error.is_object_gone() => {
+                    Err(Error::from_object_gone(ObjectKind::Pane, pane.to_string()))
+                }
+                Ok(observed) if !observed.holds_program() => {
+                    Err(Error::from_program_replaced(pane.to_string()))
+                }
+                observed => observed,
+            };
         }
     }
 

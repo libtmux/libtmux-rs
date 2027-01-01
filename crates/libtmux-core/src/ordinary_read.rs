@@ -269,7 +269,9 @@ impl OrdinaryPaneProbe {
     pub fn arguments(&self) -> Vec<OsString> {
         let program = if self.include_program {
             let condition = ProgramPane::new(&self.pane).condition();
-            format!(",#{{pane_pid}},#{{?{condition},1,0}}")
+            format!(
+                ",#{{history_limit}},#{{history_collected}},#{{pane_pid}},#{{?{condition},1,0}}"
+            )
         } else {
             String::new()
         };
@@ -439,24 +441,42 @@ fn split_exit(report: &[u8]) -> Result<(&[u8], Option<PaneExit>), Error> {
 /// What a probe found out about the program a scope started in the pane.
 #[derive(Clone, Copy, Debug)]
 struct ProgramSight {
+    /// Whether the pane holds the program.
+    held: bool,
     /// Whether tmux reported a process ID for the pane.
     named: bool,
-    /// Whether the pane holds the program, or `None` when tmux gave up on the comparison.
-    held: Option<bool>,
+    /// The most rows the pane's scrollback holds.
+    limit: u32,
+    /// How many rows tmux dropped from it, which tmux before 3.8 does not say.
+    dropped: Option<u32>,
 }
 
 fn split_program(report: &str) -> Result<(&str, ProgramSight), Error> {
-    let mut fields = report.rsplitn(3, ',');
+    let mut fields = report.rsplitn(5, ',');
     let held = match fields.next() {
-        Some("1") => Some(true),
-        Some("0") => Some(false),
+        Some("1") => true,
+        Some("0") => false,
         // tmux gives up 100 ms after it began a format, and the choice is then empty.
-        Some("") => None,
         _ => return Err(Error::InvalidKey),
     };
     let named = fields.next().is_some_and(|process| !process.is_empty());
+    let dropped = match fields.next() {
+        Some("") => None,
+        rows => Some(rows.and_then(parse_number).ok_or(Error::InvalidKey)?),
+    };
+    let limit = match fields.next() {
+        // A pane that is gone has no scrollback, and the metadata says it is gone.
+        Some("") => 0,
+        rows => rows.and_then(parse_number).ok_or(Error::InvalidKey)?,
+    };
     let metadata = fields.next().ok_or(Error::InvalidKey)?;
-    Ok((metadata, ProgramSight { named, held }))
+    let sight = ProgramSight {
+        held,
+        named,
+        limit,
+        dropped,
+    };
+    Ok((metadata, sight))
 }
 
 /// A pane generation and viewport extent verified by an ordinary metadata probe.
@@ -523,11 +543,11 @@ impl OrdinaryPaneObservation {
 
     /// Whether the pane holds the program a scope started in it.
     ///
-    /// `None` means the probe did not ask, or tmux gave up on the comparison.
+    /// Only [`OrdinaryPaneProbe::with_program`] asks.
     #[doc(hidden)]
     #[must_use]
-    pub fn holds_program(&self) -> Option<bool> {
-        self.program.and_then(|program| program.held)
+    pub fn holds_program(&self) -> bool {
+        self.program.is_some_and(|program| program.held)
     }
 
     /// Whether tmux reported a process ID, which 3.8 does not once the terminal is closed.
@@ -535,6 +555,23 @@ impl OrdinaryPaneObservation {
     #[must_use]
     pub fn names_process(&self) -> bool {
         self.program.is_some_and(|program| program.named)
+    }
+
+    /// Whether tmux dropped rows of the program's scrollback, or may have.
+    ///
+    /// A full scrollback loses its oldest tenth. tmux 3.8 counts those rows.
+    /// Before that, one within a tenth of its limit may have lost some. A pane
+    /// without scrollback loses each row that leaves the screen, uncounted.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn may_have_dropped_rows(&self) -> bool {
+        self.program.is_some_and(|program| {
+            let full = program.limit - (program.limit / 10).max(1).min(program.limit);
+            program.limit == 0
+                || program
+                    .dropped
+                    .map_or(self.history >= full, |rows| rows > 0)
+        })
     }
 
     /// Encode a same-queue generation and height check followed by capture.
@@ -602,7 +639,7 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
-        let predicate = if self.holds_program() == Some(true) {
+        let predicate = if self.holds_program() {
             let held = ProgramPane::new(&key.id()).condition();
             format!("#{{&&:{predicate},{held}}}")
         } else {
@@ -848,26 +885,74 @@ mod tests {
     #[test]
     fn a_program_report_says_whether_the_pane_still_holds_the_program() {
         for (fields, held, named, exited) in [
-            ("0,4242,1,,", Some(true), true, false),
-            ("0,,1,,", Some(true), false, false),
-            ("1,,1,7,", Some(true), false, true),
-            ("1,4242,0,42,", Some(false), true, true),
-            // tmux gave up on the comparison, which is no answer.
-            ("0,4242,,,", None, true, false),
+            ("0,2000,,4242,1,,", true, true, false),
+            ("0,2000,0,,1,,", true, false, false),
+            ("1,2000,0,,1,7,", true, false, true),
+            ("1,2000,,4242,0,42,", false, true, true),
         ] {
             let observed = program_report(fields).unwrap();
             assert_eq!(observed.holds_program(), held, "{fields}");
             assert_eq!(observed.names_process(), named, "{fields}");
             assert_eq!(observed.has_exit_report(), exited, "{fields}");
         }
-        for fields in ["0,4242,2,,", "0,1,,", "0,,,"] {
+        // The second and the third are what tmux leaves of a format it gave up on.
+        for fields in [
+            "0,2000,,4242,2,,",
+            "0,2000,,4242,,,",
+            "0,2000,,4242,,",
+            "0,x,,4242,1,,",
+            "0,2000,x,4242,1,,",
+        ] {
             assert!(
                 matches!(program_report(fields), Err(Error::InvalidKey)),
                 "{fields}"
             );
         }
-        // Another probe did not ask, and its report does not say.
-        assert_eq!(exit_report(b"0,,", false).unwrap().holds_program(), None);
+        // Another probe did not ask.
+        assert!(!exit_report(b"0,,", false).unwrap().holds_program());
+    }
+
+    #[test]
+    fn a_program_report_of_a_pane_that_is_gone_says_so() {
+        // What tmux 3.6 and 3.8 print when no client is attached.
+        let probe = probe().with_program();
+        let report = format!("unknown command: {}123,456,,,3.8,,,,,,0,,\n", probe.marker);
+        let gone = probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
+        assert!(matches!(gone, Err(Error::PaneNotFound(_))), "{gone:?}");
+    }
+
+    #[test]
+    fn rows_a_full_scrollback_may_have_lost_are_not_called_complete() {
+        let observed = |rows: u32, limit: u32, dropped: &str| {
+            let probe = probe().with_program();
+            let report = format!(
+                "unknown command: {}123,456,%7,24,3.8,{rows},0,{limit},{dropped},4242,1,,\n",
+                probe.marker
+            );
+            probe
+                .decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false)
+                .unwrap()
+                .may_have_dropped_rows()
+        };
+        for (rows, limit, dropped, lost) in [
+            // tmux 3.8 counts what it dropped.
+            (2000, 2000, "0", false),
+            (1800, 2000, "200", true),
+            // Earlier releases leave 1800 to 2000 rows once they have dropped any.
+            (1799, 2000, "", false),
+            (1800, 2000, "", true),
+            (4, 5, "", true),
+            (3, 5, "", false),
+            // Without scrollback nothing is counted.
+            (0, 0, "0", true),
+            (0, 0, "", true),
+        ] {
+            assert_eq!(
+                observed(rows, limit, dropped),
+                lost,
+                "{rows} of {limit}, dropped {dropped:?}"
+            );
+        }
     }
 
     #[test]
@@ -877,7 +962,7 @@ mod tests {
             let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
             arguments.unwrap()[5].to_str().unwrap().to_owned()
         };
-        let program = program_report("0,4242,1,,").unwrap();
+        let program = program_report("0,2000,,4242,1,,").unwrap();
         assert!(guard(&program).ends_with(&format!(",{held}}}")));
         assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
     }

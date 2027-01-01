@@ -174,10 +174,16 @@ impl ProgramOutput {
         self.lines
     }
 
-    /// Whether output was left out.
+    /// Whether output was left out, or may have been.
     ///
-    /// Older lines are left out to fit the limits. [`Self::incomplete`] marks
-    /// output that was cut short for another reason.
+    /// Older lines are left out to fit the limits, and tmux drops them when
+    /// the pane's scrollback is full. tmux 3.8 counts the lines it dropped.
+    /// Before that, a scrollback that has reached nine tenths of the pane's
+    /// `history-limit` is taken for one that lost lines, so this can be true
+    /// for output that is whole. A pane with a `history-limit` of 0 is always
+    /// taken for one. Lines the program or another client cleared are not
+    /// output that was left out. [`Self::incomplete`] marks output that was
+    /// cut short for another reason.
     #[must_use]
     pub const fn is_truncated(&self) -> bool {
         self.truncated
@@ -187,7 +193,8 @@ impl ProgramOutput {
     ///
     /// `Session::run_program` returns a report even when the program's
     /// scrollback could not be read. It then keeps what the screen showed, or
-    /// nothing, and marks the output this way.
+    /// nothing, and marks the output this way. So does a read of a scrollback
+    /// from which tmux dropped lines, or may have.
     ///
     /// # Examples
     ///

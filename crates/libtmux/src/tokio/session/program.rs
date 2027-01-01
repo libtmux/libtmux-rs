@@ -331,7 +331,8 @@ impl Program {
     /// works while the program runs and after it has ended.
     ///
     /// `limits` bounds what is kept, and
-    /// [`ProgramOutput::is_truncated`] says whether older output was left out.
+    /// [`ProgramOutput::is_truncated`] says whether older output was left out,
+    /// for them or for the pane's `history-limit`, or may have been.
     ///
     /// The end of the output can be missing when the program exits right
     /// after writing it. That was seen on tmux 3.6b, 3.7, 3.7c and 3.8. The
@@ -368,12 +369,12 @@ impl Program {
     pub async fn output(&self, limits: ProgramOutputLimits) -> Result<ProgramOutput, Error> {
         let mut attempts = OUTPUT_ATTEMPTS;
         loop {
-            match self.pane.capture_program(limits.capture()).await {
+            match self.pane.capture_program(limits.capture(), limits).await {
                 Err(Error::CaptureRangeChanged) if attempts > 1 => {
                     attempts -= 1;
                     sleep(OUTPUT_PAUSE).await;
                 }
-                rows => return rows.map(|rows| ProgramOutput::bounded(rows, limits)),
+                read => return read,
             }
         }
     }
@@ -387,9 +388,9 @@ impl Program {
             // A program still printing moves its scrollback, and its screen can be read anyway.
             Err(Error::CaptureRangeChanged) => self
                 .pane
-                .capture_program(CaptureOptions::visible())
+                .capture_program(CaptureOptions::visible(), limits)
                 .await
-                .map(|rows| ProgramOutput::bounded(rows, limits).incomplete()),
+                .map(ProgramOutput::incomplete),
             read => read,
         };
         match read {

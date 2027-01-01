@@ -410,6 +410,25 @@ macro_rules! bounds_its_output {
         assert_eq!(lines(&after), expected, "a kept pane holds what the program printed");
         assert!(!after.is_truncated());
 
+        // tmux drops the oldest rows of a full scrollback, and the read says so.
+        let short = Command::new("set-option")
+            .arg("-t")
+            .arg(session.id().to_string())
+            .arg("history-limit")
+            .arg("10");
+        assert!(fixture.server().cmd(short)$(.$wait)??.success());
+        let printer = PaneProgram::new("sh")?.args(["-c", FIFTY_LINES]);
+        let rest = session
+            .with_program(printer, $($async)? |program| {
+                let seen = program.pane().wait_for_text("line-50", within)$(.$wait)??;
+                assert_eq!(seen, PaneWait::Arrived);
+                program.output(limits)$(.$wait)?
+            })
+            $(.$wait)??;
+        assert!(rest.lines().len() < 50, "{:?}", lines(&rest));
+        assert_eq!(lines(&rest), expected[50 - rest.lines().len()..]);
+        assert!(rest.is_truncated(), "tmux dropped rows, and the output reads as whole");
+
         // Text outside ASCII comes back byte for byte.
         let script = r#"printf '%s\n' "$1"; exec sleep 600"#;
         let printer = PaneProgram::new("sh")?.args(["-c", script, "sh", NOT_ASCII]);
