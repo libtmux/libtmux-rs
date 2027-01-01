@@ -239,6 +239,53 @@ const PRINTS_AND_EXITS: &str = "read -r go; yes unread | head -n 200000; exit 7"
 /// A reader of the pane's pipe that reads nothing, and ends on its own.
 const DOES_NOT_READ: &str = "exec sleep 30";
 
+macro_rules! refuses_a_respawn_during_the_start {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::Error;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        // A user's hook holds the start after its first command on the program's
+        // pane. By the time it ends, the pane holds a program that has ended.
+        let started = "#{==:#{pane_start_command},sleep 611}";
+        let replace = "respawn-pane -k 'exit 42' ; run-shell 'sleep 0.5'";
+        let hook = format!("if-shell -F '{started}' \"{replace}\"");
+        other.run(&["set-hook", "-g", "after-set-option", &hook])?;
+        let before = other.run(&["list-panes", "-a", "-F", "#{pane_id}"])?;
+
+        let sleeper = PaneProgram::new("sleep")?.arg("611");
+        let report = session.run_program(sleeper, within)$(.$wait)?;
+        assert!(
+            matches!(report, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })),
+            "{report:?}"
+        );
+        let after = other.run(&["list-panes", "-a", "-F", "#{pane_id} #{pane_dead_status}"])?;
+        let kept: Vec<_> = after.lines().filter(|row| row.ends_with(" 42")).collect();
+        assert_eq!(kept.len(), 1, "the pane is not the scope's: {before:?}, {after:?}");
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_pane_respawned_during_the_start_is_refused() -> TestResult {
+    refuses_a_respawn_during_the_start!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_pane_respawned_during_the_start_is_refused() -> TestResult {
+    refuses_a_respawn_during_the_start!(tokio.await);
+    Ok(())
+}
+
 macro_rules! reports_an_exit_while_the_pane_is_open {
     ($client:ident $(.$wait:ident $async:ident)?) => {{
         use libtmux::$client::test::{TestServer, scaled};

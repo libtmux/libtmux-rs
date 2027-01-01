@@ -209,11 +209,8 @@ impl Program {
             .arg(&target)
             .arg("-F")
             .arg("#{pane_id} #{pane_pid}");
-        let [process, start_command] = ProgramPane::new(pane.id()).record();
-        let started = CommandChain::new(respawn)
-            .then(process.clone())
-            .then(start_command.clone())
-            .then(report);
+        let record = ProgramPane::new(pane.id()).record();
+        let started = CommandChain::new(respawn).then(record.clone()).then(report);
         let result = server.chain(started).await?;
         if !result.success() {
             let refused = mutation_failure("respawn-pane", &result, Some(OsStr::new(&target)));
@@ -221,10 +218,7 @@ impl Program {
                 return Err(refused);
             }
             // The pane is empty, and is recorded as the program's for the cleanup to remove.
-            let recorded = server
-                .chain(CommandChain::new(process).then(start_command))
-                .await
-                .map(drop);
+            let recorded = server.chain(CommandChain::new(record)).await.map(drop);
             return Error::after_cleanup(Err(refused), recorded);
         }
         let process = listed_process(result.stdout(), pane.id()).map(ProgramProcess::hold);

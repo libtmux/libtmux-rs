@@ -260,18 +260,25 @@ else removes the pane, `Program::wait` returns `PaneExit::Gone`, and
 `Program::terminate` and `Program::output` return `Error::ObjectGone`.
 
 A pane keeps its ID when it is respawned or moved, so the ID does not say that
-the program is still in it. The start therefore records two values in options
-of the pane, in the command sequence that starts the program: `#{pane_pid}` in
-`@libtmux-program-pid` and `#{pane_start_command}` in
-`@libtmux-program-start`. The pane holds the program while `pane_pid` is the
-recorded one. tmux 3.8 and later leave `pane_pid` empty once the pane's
-terminal is closed, and the start command is compared instead. `Program::wait`,
+the program is still in it. The start therefore records `#{pane_pid}` and
+`#{pane_start_command}` in the option `@libtmux-program` of the pane, in the
+command sequence that starts the program. The pane holds the program while both
+are the recorded ones. tmux 3.8 and later leave `pane_pid` empty once the pane's
+terminal is closed, and the start command is compared alone. `Program::wait`,
 `Program::output` and `Program::terminate` ask tmux for this comparison in the
 request that reads the pane. For a pane that holds something else, the first
 two return `Error::ObjectGone` with `ObjectKind::Program` and the third sends
 nothing. Below 3.8 a respawn is seen whatever it runs. From 3.8 on, a respawn
 with the same command, or with none, is seen while its process is reported and
 is taken for the program after that.
+
+One command records both values, directly after `respawn-pane`. tmux runs a
+user's `after-set-option` hook
+([3.8 `cmd-set-option.c`](https://github.com/tmux/tmux/blob/3.8/cmd-set-option.c#L48))
+and none after `respawn-pane`
+([3.8 `cmd-respawn-pane.c`](https://github.com/tmux/tmux/blob/3.8/cmd-respawn-pane.c#L43)).
+With two commands a slow hook ran between them, and another client could put
+its own program in the pane before the second value was recorded.
 
 tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
 none. From 3.8a on tmux takes the terminal's name from such a pane, and never
