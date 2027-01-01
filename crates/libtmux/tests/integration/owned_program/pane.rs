@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 use std::time::{Duration, Instant};
 
-use libtmux::{ObjectKind, PaneExit, PaneProgram, ProgramOutputLimits, ProgramStop, since};
+use libtmux::{
+    ObjectKind, PaneExit, PaneProgram, ProgramOutputLimits, ProgramStop, ReleaseSuffix,
+    ReleaseVersion, since,
+};
 
 use super::{TestResult, install_executable, is_sigterm};
 
@@ -248,8 +251,8 @@ const LEAVES_A_WRITER: &str = "timeout -s KILL 8 yes bg & sleep 0.3; exit 7";
 /// A reader of the pane's pipe that reads nothing, and ends on its own.
 const DOES_NOT_READ: &str = "exec sleep 30";
 
-/// How long the wait for a program lasts whose pane has such a pipe.
-const WHILE_PIPED: Duration = Duration::from_secs(1);
+/// How long the wait for a program lasts whose pane has such a pipe. Three looks take less.
+const WHILE_PIPED: Duration = Duration::from_secs(3);
 
 macro_rules! refuses_a_respawn_during_the_start {
     ($client:ident $(.$wait:ident)?) => {{
@@ -362,7 +365,6 @@ macro_rules! reports_an_exit_past_a_writer {
 
         let fixture = TestServer::new()$(.$wait)??;
         needs_the_program_run!(fixture $(, .$wait)?);
-        let other = Other(fixture.socket_path());
         let session = fixture.session("owner")$(.$wait)??;
         // The scrollback is full as soon as the writer has begun.
         let limit = libtmux::Command::new("set-option").arg("-t").arg(session.id().to_string());
@@ -383,29 +385,19 @@ macro_rules! reports_an_exit_past_a_writer {
         assert!(report.output().is_truncated(), "{:?}", report.output().lines().last());
 
         // Without a pipe, tmux 3.7 and newer keep the pane open until the writer has ended.
-        let (exit, took, looked, state, read) = session
+        let (exit, took, read) = session
             .try_with_program(writer("read -r go; ")?, $($async)? |program| {
                 program.pane().stop_pipe()$(.$wait)??;
                 program.pane().send_line("")$(.$wait)??;
                 let started = Instant::now();
                 let exit = program.wait(within)$(.$wait)??;
                 let took = started.elapsed();
-                // A wait takes three more looks after the first that finds the exit.
-                let again = Instant::now();
-                assert_eq!(program.wait(within)$(.$wait)??, exit);
-                let looked = again.elapsed();
-                let state = "#{pane_dead},#{pane_dead_status}";
-                let pane = program.pane().id().to_string();
-                let state = other.run(&["display-message", "-p", "-t", &pane, state])?;
                 let read = program.output(ProgramOutputLimits::default())$(.$wait)?;
-                Ok::<_, Failure>((exit, took, looked, state, read))
+                Ok::<_, Failure>((exit, took, read))
             })
             $(.$wait)??;
         assert_eq!(exit, PaneExit::Exited(7));
         assert!(took < within, "the wait ran to its end: {took:?}");
-        // Without a pipe tmux 3.6 closes the pane with the exit, and has nothing more to read.
-        let open = state == "0,7";
-        assert!(!open || looked >= Duration::from_millis(360), "{looked:?}");
         match read {
             Ok(output) => assert!(output.is_truncated(), "{:?}", output.lines().last()),
             // The writer moves the scrollback during each try.
@@ -417,8 +409,72 @@ macro_rules! reports_an_exit_past_a_writer {
     }};
 }
 
-/// Takes nothing for a second, and then all the pane prints.
-const LATE_LOG: &str = "sleep 1; exec cat >> ";
+/// Exits 7 and leaves enough writers that tmux has unread output nearly all the time.
+const LEAVES_WRITERS: &str = "read -r go; for i in 1 2 3 4 5 6; do timeout -s KILL 8 yes bg & done; \
+                              sleep 0.3; exit 7";
+
+/// The first tmux that keeps a pane without a pipe open for unread output.
+const STAYS_OPEN: ReleaseVersion = ReleaseVersion::new(3, 7, ReleaseSuffix::FINAL);
+
+macro_rules! looks_again_at_an_open_pane {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        if !fixture.server().daemon_version()$(.$wait)??.has_behavior(&STAYS_OPEN) {
+            return Ok(fixture.shutdown()$(.$wait)??);
+        }
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        // tmux closes the pane when it finds nothing unread, which can happen at any look.
+        for attempt in 1..=10 {
+            let program = PaneProgram::new("sh")?.args(["-c", LEAVES_WRITERS]);
+            let (exit, looked, state) = session
+                .try_with_program(program, $($async)? |program| {
+                    program.pane().stop_pipe()$(.$wait)??;
+                    program.pane().send_line("")$(.$wait)??;
+                    let exit = program.wait(within)$(.$wait)??;
+                    let started = Instant::now();
+                    assert_eq!(program.wait(within)$(.$wait)??, exit);
+                    let looked = started.elapsed();
+                    let pane = program.pane().id().to_string();
+                    let state = "#{pane_dead},#{pane_dead_status}";
+                    let state = other.run(&["display-message", "-p", "-t", &pane, state])?;
+                    Ok::<_, Failure>((exit, looked, state))
+                })
+                $(.$wait)??;
+            assert_eq!(exit, PaneExit::Exited(7));
+            if state == "0,7" {
+                // Three more looks follow the first that finds the exit.
+                assert!(looked >= Duration::from_millis(360), "{looked:?}");
+                break;
+            }
+            assert!(attempt < 10, "tmux closed the pane each time: {state}");
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_an_open_pane_is_looked_at_again() -> TestResult {
+    looks_again_at_an_open_pane!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_an_open_pane_is_looked_at_again() -> TestResult {
+    looks_again_at_an_open_pane!(tokio.await async);
+    Ok(())
+}
+
+/// Takes nothing for a while, and then all the pane prints.
+const LATE_LOG: &str = "sleep 3; exec cat >> ";
 
 /// More than tmux and the system keep between the pane and a pipe's reader.
 const FORTY_THOUSAND_ROWS: &str =
