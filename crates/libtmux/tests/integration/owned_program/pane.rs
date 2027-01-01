@@ -1,15 +1,23 @@
-//! A scope reads and signals its program, and nothing another client put in the pane.
+//! A scope reads, signals and removes its program's pane, and nothing another client made of it.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command as Process;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use libtmux::{PaneExit, PaneProgram, ProgramOutputLimits, ProgramStop, since};
 
-use super::{TestResult, install_executable};
+use super::{TestResult, install_executable, is_sigterm};
 
 type Failure = Box<dyn std::error::Error>;
+
+/// Runs `ACTION` when the request that starts the program is about to be sent.
+///
+/// `$pane` is the pane that waits for the program.
+const AT_THE_RESPAWN: &str = r#"case " $* " in *" respawn-pane "*)
+    pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ sleep 2147483647$//p')
+    ACTION
+;; esac"#;
 
 fn real_tmux() -> OsString {
     std::env::var_os("LIBTMUX_TEST_TMUX")
@@ -34,6 +42,33 @@ impl Other<'_> {
         }
         Ok(String::from_utf8(output.stdout)?.trim_end().to_owned())
     }
+
+    /// Start something that does not end, with a command that makes a pane for it.
+    fn make(&self, arguments: &[&str]) -> Result<String, Failure> {
+        let print = ["-d", "-P", "-F", "#{pane_id}"];
+        self.run(&[&arguments[..1], &print, &arguments[1..], &["sleep", "622"]].concat())
+    }
+
+    /// The process, the exit and the session of a pane, once for each session that shows it.
+    fn pane(&self, id: &str) -> Result<Vec<String>, Failure> {
+        let format = "#{pane_id} #{pane_pid} exit=#{pane_dead_status} #{session_name}";
+        let rows = self.run(&["list-panes", "-a", "-F", format])?;
+        let found = rows.lines().filter(|row| row.split(' ').next() == Some(id));
+        Ok(found.map(str::to_owned).collect())
+    }
+}
+
+/// Whether a process ends within a limit. tmux collects it, so it does not stay as a zombie.
+fn ends(process: u32, within: Duration) -> Result<bool, Failure> {
+    let process = rustix::process::Pid::from_raw(process.try_into()?).ok_or("no process")?;
+    let limit = Instant::now() + within;
+    while rustix::process::test_kill_process(process).is_ok() {
+        if Instant::now() >= limit {
+            return Ok(false);
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Ok(true)
 }
 
 /// A stand-in for tmux that runs a piece of shell before it passes a request on.
@@ -55,11 +90,19 @@ impl Wrapper {
         )?;
         Ok(Self(executable))
     }
+
+    /// A file the shell can leave next to its script as `$0.note`.
+    fn note(&self) -> PathBuf {
+        let mut note = self.0.as_os_str().to_owned();
+        note.push(".note");
+        note.into()
+    }
 }
 
 impl Drop for Wrapper {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_file(self.note());
     }
 }
 
@@ -77,7 +120,7 @@ macro_rules! refuses_a_respawned_pane {
         // One replacement has ended when it is looked at, and the other keeps running.
         for (command, status) in [(&["sh", "-c", "exit 42"][..], Some(42)), (&["sleep", "622"], None)] {
             let sleeper = PaneProgram::new("sleep")?.arg("611");
-            let (pane, waited, read, stop) = session
+            let (pane, before, waited, read, stop) = session
                 .try_with_program(sleeper, $($async)? |program| {
                     let pane = program.pane().id().to_string();
                     other.run(&[&["respawn-pane", "-k", "-t", &pane], command].concat())?;
@@ -85,10 +128,11 @@ macro_rules! refuses_a_respawned_pane {
                         let theirs = program.pane().wait_for_exit(within)$(.$wait)??;
                         assert_eq!(theirs, PaneExit::Exited(status), "a pane keeps the exit it has");
                     }
+                    let before = other.pane(&pane)?;
                     let waited = program.wait(within)$(.$wait)?;
                     let read = program.output(ProgramOutputLimits::default())$(.$wait)?;
                     let stop = program.terminate()$(.$wait)??;
-                    Ok::<_, Failure>((pane, waited, read, stop))
+                    Ok::<_, Failure>((pane, before, waited, read, stop))
                 })
                 $(.$wait)??;
             let refused = |error: &Error| {
@@ -98,6 +142,10 @@ macro_rules! refuses_a_respawned_pane {
             assert!(waited.as_ref().is_err_and(&refused), "{command:?}: {waited:?}");
             assert!(read.as_ref().is_err_and(&refused), "{command:?}: {read:?}");
             assert_eq!(stop, ProgramStop::Unidentified, "{command:?}");
+            assert_eq!(before.len(), 1, "{command:?}: {before:?}");
+            assert_eq!(other.pane(&pane)?, before, "{command:?}: the pane is not the scope's");
+            assert_eq!(session.windows()$(.$wait)??.len(), 2, "{command:?}");
+            other.run(&["kill-pane", "-t", &pane])?;
         }
 
         // The program has the pane respawned while its exit is waited for.
@@ -108,6 +156,7 @@ macro_rules! refuses_a_respawned_pane {
             .arg(fixture.socket_path());
         let report = session.run_program(handover, within)$(.$wait)?;
         assert!(matches!(report, Err(Error::ProgramReplaced { .. })), "{report:?}");
+        assert_eq!(session.windows()$(.$wait)??.len(), 2, "the pane is not the scope's");
 
         fixture.shutdown()$(.$wait)??;
     }};
@@ -181,5 +230,462 @@ fn blocking_a_pane_respawned_before_the_read_is_refused() -> TestResult {
 #[tokio::test]
 async fn tokio_a_pane_respawned_before_the_read_is_refused() -> TestResult {
     refuses_a_respawn_between_the_look_and_the_read!(tokio.await async);
+    Ok(())
+}
+
+/// What another client does around the program's pane, and the pane it wants to keep.
+type Rearrange = fn(&Other<'_>, &str) -> Result<String, Failure>;
+
+const REARRANGED: [(&str, Rearrange); 4] = [
+    ("split", |other, program| {
+        other.make(&["split-window", "-t", program])
+    }),
+    ("linked", |other, program| {
+        other.make(&["new-session", "-s", "linked"])?;
+        other.run(&["link-window", "-d", "-s", program, "-t", "linked:"])?;
+        other.make(&["split-window", "-t", program])
+    }),
+    ("joined", |other, program| {
+        let theirs = other.make(&["new-session", "-s", "joined"])?;
+        other.run(&["join-pane", "-d", "-s", program, "-t", &theirs])?;
+        Ok(theirs)
+    }),
+    ("swapped", |other, program| {
+        let theirs = other.make(&["new-session", "-s", "swapped"])?;
+        other.run(&["swap-pane", "-d", "-s", program, "-t", &theirs])?;
+        Ok(theirs)
+    }),
+];
+
+macro_rules! removes_only_the_pane {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        for (name, rearrange) in REARRANGED {
+            let sleeper = PaneProgram::new("sleep")?.arg("611");
+            let (pane, process, kept, before) = session
+                .try_with_program(sleeper, $($async)? |program| {
+                    let pane = program.pane().id().to_string();
+                    let process = program.pane().pid().ok_or("no process")?;
+                    let kept = rearrange(&other, &pane)?;
+                    // The program is found by its pane's ID, wherever the pane was moved.
+                    assert_eq!(program.wait(Duration::ZERO)$(.$wait)??, PaneExit::TimedOut, "{name}");
+                    let before = other.pane(&kept)?;
+                    Ok::<_, Failure>((pane, process, kept, before))
+                })
+                $(.$wait)??;
+            assert_eq!(other.pane(&pane)?, [""; 0], "{name}: the program's pane stayed");
+            assert!(ends(process, within)?, "{name}: the program still runs");
+            assert!(!before.is_empty(), "{name}");
+            assert_eq!(other.pane(&kept)?, before, "{name}: another client's pane");
+        }
+
+        // The signal finds a moved program too.
+        let sleeper = PaneProgram::new("sleep")?.arg("611");
+        let theirs = other.make(&["new-session", "-s", "signalled"])?;
+        let (stop, exit) = session
+            .try_with_program(sleeper, $($async)? |program| {
+                let pane = program.pane().id().to_string();
+                other.run(&["join-pane", "-d", "-s", &pane, "-t", &theirs])?;
+                let stop = program.terminate()$(.$wait)??;
+                Ok::<_, Failure>((stop, program.wait(within)$(.$wait)??))
+            })
+            $(.$wait)??;
+        assert_eq!(stop, ProgramStop::Requested);
+        assert!(matches!(&exit, PaneExit::Signalled(signal) if is_sigterm(signal)), "{exit:?}");
+
+        // tmux ends a session with its last pane, and that is the program's here.
+        let last = fixture.session("last")$(.$wait)??;
+        let first = last.windows()$(.$wait)??.remove(0).id().to_string();
+        let sleeper = PaneProgram::new("sleep")?.arg("611");
+        last.try_with_program(sleeper, $($async)? |_program| other.run(&["kill-window", "-t", &first]))
+            $(.$wait)??;
+        let sessions = other.run(&["list-sessions", "-F", "#{session_name}"])?;
+        assert!(!sessions.lines().any(|name| name == "last"), "{sessions}");
+        assert!(sessions.lines().any(|name| name == "owner"), "{sessions}");
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_cleanup_keeps_what_another_client_put_beside_the_program() -> TestResult {
+    removes_only_the_pane!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_cleanup_keeps_what_another_client_put_beside_the_program() -> TestResult {
+    removes_only_the_pane!(tokio.await async);
+    Ok(())
+}
+
+/// The caller of the scope panics, which the blocking client cleans up after.
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_scope_that_panics_keeps_another_client_s_split() -> TestResult {
+    use libtmux::blocking::test::TestServer;
+
+    let fixture = TestServer::new()?;
+    needs_the_program_run!(fixture);
+    let other = Other(fixture.socket_path());
+    let session = fixture.session("owner")?;
+    let mut panes = None;
+    let sleeper = PaneProgram::new("sleep")?.arg("611");
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        session.try_with_program(sleeper, |program| -> Result<(), Failure> {
+            let pane = program.pane().id().to_string();
+            let kept = other.make(&["split-window", "-t", &pane])?;
+            let before = other.pane(&kept)?;
+            panes = Some((pane, kept, before));
+            panic!("the operation panicked");
+        })
+    }));
+    assert!(outcome.is_err());
+    let (pane, kept, before) = panes.ok_or("the operation did not run")?;
+    assert_eq!(other.pane(&pane)?, [""; 0]);
+    assert_eq!(other.pane(&kept)?, before);
+    Ok(fixture.shutdown()?)
+}
+
+/// The caller of the scope goes away, which the supervisor cleans up after.
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_dropped_scope_keeps_another_client_s_split() -> TestResult {
+    use libtmux::tokio::test::{TestServer, scaled};
+
+    let fixture = TestServer::new().await?;
+    needs_the_program_run!(fixture, .await);
+    let other = Other(fixture.socket_path());
+    let session = fixture.session("owner").await?;
+    let within = scaled(Duration::from_secs(10));
+    let (sender, split) = tokio::sync::oneshot::channel();
+    let sleeper = PaneProgram::new("sleep")?.arg("611");
+    let scope = session.try_with_program(sleeper, async |program| {
+        let pane = program.pane().id().to_string();
+        let kept = other.make(&["split-window", "-t", &pane])?;
+        drop(sender.send((pane, kept)));
+        std::future::pending::<Result<(), Failure>>().await
+    });
+    let (pane, kept) = tokio::select! {
+        outcome = scope => return Err(format!("the scope ended: {outcome:?}").into()),
+        split = split => split?,
+    };
+    let before = other.pane(&kept)?;
+    wait_for_removal(&other, &pane, within).await?;
+    assert_eq!(before.len(), 1);
+    assert_eq!(other.pane(&kept)?, before);
+    Ok(fixture.shutdown().await?)
+}
+
+macro_rules! fails_to_start {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+        use libtmux::$client::Server;
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        // Another client splits the window, or respawns the pane, and the start then fails.
+        for (name, action) in [
+            ("split", r#"kept=$(tmux split-window -d -P -F '#{pane_id}' -t "$pane" sleep 622)"#),
+            ("respawned", r#"tmux respawn-pane -k -t "$pane" sleep 622; kept=$pane"#),
+        ] {
+            let action = format!("{action}\n    echo \"$kept\" > \"$0.note\"; echo refused >&2; exit 1");
+            let wrapper = Wrapper::install(
+                fixture.socket_path(),
+                concat!(stringify!($client), " failed start"),
+                &AT_THE_RESPAWN.replace("ACTION", &action),
+            )?;
+            let server = Server::builder()
+                .socket_path(fixture.socket_path())
+                .tmux_executable(&wrapper.0)
+                .build()?;
+            let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+            let sleeper = PaneProgram::new("sleep")?.arg("611");
+            let failed = owner.run_program(sleeper, within)$(.$wait)?;
+            assert!(failed.is_err(), "{name}: {failed:?}");
+            let kept = std::fs::read_to_string(wrapper.note())?;
+            assert_eq!(other.pane(kept.trim())?.len(), 1, "{name}: another client's pane");
+            let window = other.run(&["list-panes", "-t", kept.trim(), "-F", "#{pane_id}"])?;
+            assert_eq!(window, kept.trim(), "{name}: the scope's own pane stayed");
+            other.run(&["kill-pane", "-t", kept.trim()])?;
+        }
+
+        // tmux ends the placeholder and then has no process for the program.
+        if cfg!(target_os = "linux") && !rustix::process::geteuid().is_root() {
+            let limit = r#"prlimit --pid "$(tmux display-message -p '#{pid}')" --nproc=1:"#;
+            let wrapper = Wrapper::install(
+                fixture.socket_path(),
+                concat!(stringify!($client), " no process"),
+                &AT_THE_RESPAWN.replace("ACTION", limit),
+            )?;
+            let server = Server::builder()
+                .socket_path(fixture.socket_path())
+                .tmux_executable(&wrapper.0)
+                .build()?;
+            let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+            let sleeper = PaneProgram::new("sleep")?.arg("611");
+            let failed = owner.run_program(sleeper, within)$(.$wait)?;
+            assert!(failed.is_err(), "the program ran: {failed:?}");
+            assert_eq!(session.windows()$(.$wait)??.len(), 1, "an empty pane stayed");
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_failed_start_removes_only_its_own_pane() -> TestResult {
+    fails_to_start!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_failed_start_removes_only_its_own_pane() -> TestResult {
+    fails_to_start!(tokio.await);
+    Ok(())
+}
+
+macro_rules! asks_again_when_refused {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::TestServer;
+        use libtmux::$client::{ScopeError, Server};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+
+        // A tmux that is held up reads the scope's condition as false.
+        for (refusals, removed) in [(2, true), (3, false)] {
+            let refuses = format!(
+                r#"case "$*" in *kill-pane*)
+    echo refused >> "$0.note"
+    if [ "$(grep -c . "$0.note")" -le {refusals} ]; then
+        echo 'unknown command: libtmux-program-kept' >&2; exit 1
+    fi
+;; esac"#
+            );
+            let wrapper = Wrapper::install(
+                fixture.socket_path(),
+                concat!(stringify!($client), " refuses"),
+                &refuses,
+            )?;
+            let server = Server::builder()
+                .socket_path(fixture.socket_path())
+                .tmux_executable(&wrapper.0)
+                .build()?;
+            let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+            let sleeper = PaneProgram::new("sleep")?.arg("611");
+            let outcome = owner
+                .try_with_program(sleeper, $($async)? |program| {
+                    Ok::<_, Failure>(program.pane().id().to_string())
+                })
+                $(.$wait)?;
+            let pane = match outcome {
+                Ok(pane) if removed => pane,
+                Err(ScopeError::Cleanup { value: pane, .. }) if !removed => pane,
+                outcome => return Err(format!("{refusals} refusals: {outcome:?}").into()),
+            };
+            assert_eq!(std::fs::read_to_string(wrapper.note())?.lines().count(), 3);
+            assert_eq!(other.pane(&pane)?.is_empty(), removed, "{refusals} refusals");
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_cleanup_does_not_call_a_pane_removed_that_holds_the_program() -> TestResult {
+    asks_again_when_refused!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_cleanup_does_not_call_a_pane_removed_that_holds_the_program() -> TestResult {
+    asks_again_when_refused!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! looks_again_after_a_cut_off_reply {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::TestServer;
+        use libtmux::$client::{ScopeError, Server};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let session = fixture.session("owner")$(.$wait)??;
+
+        // tmux 3.7 and newer send what they have of a format after 100 ms.
+        for (cuts, starts) in [(2, true), (3, false)] {
+            let cut = format!(
+                r#"case "$*" in *libtmux-pane:program:*)
+    echo look >> "$0.note"
+    if [ "$(grep -c . "$0.note")" -le {cuts} ]; then
+        tmux "$@" 2>&1 | sed 's/,1,,$/,,,/' >&2; exit 1
+    fi
+;; esac"#
+            );
+            let label = concat!(stringify!($client), " cuts");
+            let wrapper = Wrapper::install(fixture.socket_path(), label, &cut)?;
+            let server = Server::builder()
+                .socket_path(fixture.socket_path())
+                .tmux_executable(&wrapper.0)
+                .build()?;
+            let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+            let sleeper = PaneProgram::new("sleep")?.arg("611");
+            let outcome = owner
+                .try_with_program(sleeper, $($async)? |_| Ok::<_, Failure>(()))
+                $(.$wait)?;
+            match &outcome {
+                Ok(()) if starts => {}
+                Err(ScopeError::Creation(error)) if !starts && !error.is_object_gone() => {}
+                outcome => return Err(format!("{cuts} replies cut off: {outcome:?}").into()),
+            }
+            assert_eq!(std::fs::read_to_string(wrapper.note())?.lines().count(), 3);
+            assert_eq!(session.windows()$(.$wait)??.len(), 1, "{cuts} replies cut off");
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_cut_off_reply_is_asked_for_again() -> TestResult {
+    looks_again_after_a_cut_off_reply!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_cut_off_reply_is_asked_for_again() -> TestResult {
+    looks_again_after_a_cut_off_reply!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! finds_the_pane_gone {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        // No client is attached, so tmux has no other pane to answer for.
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        let sleeper = PaneProgram::new("sleep")?.arg("611");
+        let (exit, read) = session
+            .try_with_program(sleeper, $($async)? |program| {
+                other.run(&["kill-pane", "-t", program.pane().id().as_ref()])?;
+                let exit = program.wait(within)$(.$wait)??;
+                let read = program.output(ProgramOutputLimits::default())$(.$wait)?;
+                Ok::<_, Failure>((exit, read))
+            })
+            $(.$wait)??;
+        assert_eq!(exit, PaneExit::Gone);
+        assert!(read.as_ref().is_err_and(|error| error.is_object_gone()), "{read:?}");
+
+        // A hook that fails makes tmux refuse a removal that it has done.
+        other.run(&["set-hook", "-g", "after-kill-pane", "run-shell 'exit 1'"])?;
+        let ends = PaneProgram::new("sh")?.args(["-c", "exit 7"]);
+        let report = session.run_program(ends, within)$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::Exited(7));
+        assert_eq!(session.windows()$(.$wait)??.len(), 1);
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_pane_that_is_already_gone_ends_the_scope() -> TestResult {
+    finds_the_pane_gone!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_pane_that_is_already_gone_ends_the_scope() -> TestResult {
+    finds_the_pane_gone!(tokio.await async);
+    Ok(())
+}
+
+/// The caller goes away while the program is being started.
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_dropped_start_keeps_another_client_s_split() -> TestResult {
+    use libtmux::tokio::test::{TestServer, scaled};
+
+    let fixture = TestServer::new().await?;
+    needs_the_program_run!(fixture, .await);
+    let other = Other(fixture.socket_path());
+    let session = fixture.session("owner").await?;
+    let within = scaled(Duration::from_secs(10));
+    let slow = AT_THE_RESPAWN.replace(
+        "ACTION",
+        r#"kept=$(tmux split-window -d -P -F '#{pane_id}' -t "$pane" sleep 622)
+    echo "$pane $kept" > "$0.part" && mv "$0.part" "$0.note"
+    sleep 1"#,
+    );
+    let wrapper = Wrapper::install(fixture.socket_path(), "slow start", &slow)?;
+    let server = libtmux::tokio::Server::builder()
+        .socket_path(fixture.socket_path())
+        .tmux_executable(&wrapper.0)
+        .build()?;
+    let owner = server.sessions().await?.remove(0);
+    assert_eq!(owner.id(), session.id());
+
+    let sleeper = PaneProgram::new("sleep")?.arg("611");
+    let noted = async {
+        loop {
+            if let Ok(note) = std::fs::read_to_string(wrapper.note()) {
+                break note;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let note = tokio::select! {
+        outcome = owner.run_program(sleeper, within) => {
+            return Err(format!("the program ran: {outcome:?}").into());
+        }
+        note = noted => note,
+    };
+    let (pane, kept) = note.trim().split_once(' ').ok_or("no panes noted")?;
+    let before = other.pane(kept)?;
+    assert_eq!(before.len(), 1);
+    wait_for_removal(&other, pane, within).await?;
+    assert_eq!(other.pane(kept)?, before);
+    drop(wrapper);
+    Ok(fixture.shutdown().await?)
+}
+
+/// Let the supervisor run while a pane is still listed.
+#[cfg(feature = "tokio")]
+async fn wait_for_removal(other: &Other<'_>, pane: &str, within: Duration) -> TestResult {
+    let limit = Instant::now() + within;
+    while !other.pane(pane)?.is_empty() {
+        if Instant::now() >= limit {
+            return Err(format!("pane {pane} was not removed").into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     Ok(())
 }

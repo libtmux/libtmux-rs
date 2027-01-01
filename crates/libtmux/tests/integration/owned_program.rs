@@ -531,7 +531,7 @@ macro_rules! spares_a_process_it_did_not_start {
         assert_eq!(stop, ProgramStop::Unidentified);
         assert_eq!(exit, PaneExit::TimedOut, "the other process was signalled");
         assert_eq!(after, (false, replacement), "the other process still runs");
-        assert_eq!(session.windows()$(.$wait)??.len(), 1);
+        assert_eq!(session.windows()$(.$wait)??.len(), 2, "its pane is not the scope's");
 
         fixture.shutdown()$(.$wait)??;
     }};

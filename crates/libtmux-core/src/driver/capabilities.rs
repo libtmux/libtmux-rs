@@ -243,7 +243,7 @@ pub(crate) const PROGRAM_ARGV: Capability = Capability {
 pub const PROGRAM_OWNED: Capability = Capability {
     id: "program-owned",
     name: "Owned programs",
-    summary: "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards. Before 3.6, a tmux built with libutempter can leave a program that has ended without an exit status.",
+    summary: "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove its pane afterwards. Before 3.6, a tmux built with libutempter can leave a program that has ended without an exit status.",
     since: since::PROGRAM_OWNED,
     handling: Handling::Refuse,
     error: UNSUPPORTED,
@@ -263,14 +263,14 @@ pub const PROGRAM_OWNED: Capability = Capability {
     ],
     commands: &[
         ("new-window", &["-d"]),
-        ("set-option", &["-p"]),
+        ("set-option", &["-p", "-F"]),
         ("pipe-pane", &[]),
         ("respawn-pane", &["-k"]),
         ("list-panes", &["-F"]),
         ("run-shell", &["-C", "-t"]),
         ("if-shell", &["-F", "-t"]),
         ("capture-pane", &["-S"]),
-        ("kill-window", &[]),
+        ("kill-pane", &[]),
     ],
 };
 

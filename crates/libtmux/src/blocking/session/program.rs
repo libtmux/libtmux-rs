@@ -32,6 +32,9 @@ use super::Session;
 /// it, on those releases or on later ones.
 const DRAIN: &str = "exec cat >/dev/null";
 
+/// What tmux says once it has ended the placeholder and cannot start the program.
+const NO_PROCESS: &[u8] = b"respawn pane failed: fork failed";
+
 /// How many times a read is tried while the program moves its scrollback.
 const OUTPUT_ATTEMPTS: u8 = 3;
 
@@ -102,20 +105,23 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
     Pid::from_raw(i32::try_from(process).ok()?)
 }
 
-/// A program running in a window that one scope created and will remove.
+/// A program running in a pane that one scope created and will remove.
 ///
 /// [`Session::with_program`] and [`Session::try_with_program`] lend one to
 /// their operation. tmux keeps the pane after the program ends, so its exit
 /// and what it left on its terminal can be read at any point before the scope
 /// returns.
 ///
-/// The scope reads and signals its program and no other. When something else
-/// respawns the pane, [`Self::wait`] and [`Self::output`] return
-/// [`Error::ProgramReplaced`], and [`Self::terminate`] sends nothing. The
-/// program is known by its process ID. tmux 3.8 reports none once the pane's
-/// terminal is closed, and the command the pane was started with is compared
-/// instead. A respawn with the same command, or with none, is therefore taken
-/// for the program on tmux 3.8 once its terminal is closed.
+/// The scope reads, signals and removes its program and no other. When
+/// something else respawns the pane, [`Self::wait`] and [`Self::output`]
+/// return [`Error::ProgramReplaced`], [`Self::terminate`] sends nothing, and
+/// the scope leaves the pane as it is. The program is known by its process
+/// ID. tmux 3.8 reports none once the pane's terminal is closed, and the
+/// command the pane was started with is compared instead. A respawn with the
+/// same command, or with none, is therefore taken for the program on tmux 3.8
+/// once its terminal is closed. So is a pane that `respawn-pane -E` emptied,
+/// which tmux 3.8 added: tmux keeps the program's command and exit for it, and
+/// [`Self::output`] is then what the pane shows.
 ///
 /// The program's input, output and error are the pane's terminal. It runs as
 /// the tmux server's user, with the server's access to files and processes.
@@ -206,13 +212,20 @@ impl Program {
             .arg("#{pane_id} #{pane_pid}");
         let [process, start_command] = ProgramPane::new(pane.id()).record();
         let started = CommandChain::new(respawn)
-            .then(process)
-            .then(start_command)
+            .then(process.clone())
+            .then(start_command.clone())
             .then(report);
         let result = server.chain(started)?;
         if !result.success() {
-            let target = Some(OsStr::new(&target));
-            return Err(mutation_failure("respawn-pane", &result, target));
+            let refused = mutation_failure("respawn-pane", &result, Some(OsStr::new(&target)));
+            if !result.stderr().starts_with(NO_PROCESS) {
+                return Err(refused);
+            }
+            // The pane is empty, and is recorded as the program's for the cleanup to remove.
+            let recorded = server
+                .chain(CommandChain::new(process).then(start_command))
+                .map(drop);
+            return Error::after_cleanup(Err(refused), recorded);
         }
         let process = listed_process(result.stdout(), pane.id()).map(ProgramProcess::hold);
         // Read after the process was held, so that what is held is the program and not a process
@@ -227,13 +240,9 @@ impl Program {
         }
     }
 
-    /// Remove the window, whatever state the program is in.
+    /// Remove the pane, whatever state the program is in.
     fn remove(self) -> Result<(), Error> {
-        match self.server.kill_created_window(&self.window) {
-            // Something else removed the window, which is where this was going.
-            Err(error) if error.is_object_gone() => Ok(()),
-            outcome => outcome,
-        }
+        self.server.remove_program(&self.window)
     }
 
     /// The pane the program runs in.
@@ -456,16 +465,16 @@ impl Session {
     /// Run a program to its end and return its exit and its output.
     ///
     /// The program starts in a new window of this session, which is not made
-    /// the current window and is removed before this returns. The report
-    /// holds how the program ended and the newest lines it left on its
-    /// terminal, within the default [`ProgramOutputLimits`]. The end of the
-    /// output can be missing when the program exits right after writing it,
-    /// as [`Program::output`] describes.
+    /// the current window. Its pane is removed before this returns, as
+    /// [`Self::with_program`] describes. The report holds how the program
+    /// ended and the newest lines it left on its terminal, within the default
+    /// [`ProgramOutputLimits`]. The end of the output can be missing when the
+    /// program exits right after writing it, as [`Program::output`] describes.
     ///
     /// A program still running after `within` is reported as
     /// [`PaneExit::TimedOut`] with the output it had produced, and removing
-    /// the window then closes its terminal. Use [`Self::with_program`] to
-    /// stop a program first, to choose other limits, or to send it input.
+    /// the pane then closes its terminal. Use [`Self::with_program`] to stop a
+    /// program first, to choose other limits, or to send it input.
     ///
     /// The report is returned even when the output cannot be read. A program
     /// that is still printing moves its scrollback, and the report then holds
@@ -482,7 +491,7 @@ impl Session {
     /// [`Error::ProgramReplaced`] when something else respawned the pane
     /// before the report was complete. Returns another [`Error`] when the
     /// window cannot be created, the program cannot be started or observed, or
-    /// the window cannot be removed.
+    /// its pane cannot be removed.
     ///
     /// # Examples
     ///
@@ -537,7 +546,7 @@ impl Session {
         })
     }
 
-    /// Start a program, run an operation with it, then remove its window.
+    /// Start a program, run an operation with it, then remove its pane.
     ///
     /// The program starts in a new window of this session, which is not made
     /// the current window. The executable and each argument reach the program
@@ -548,11 +557,16 @@ impl Session {
     /// started is therefore an exit with a status other than zero, and not an
     /// error from this call.
     ///
-    /// When the operation returns, the window is removed and nothing else is:
-    /// the session and its other windows stay. Removing the window closes the
-    /// program's terminal, which ends a program that has not already ended. A
-    /// program that ignores the hangup, or has left the terminal's session,
-    /// can outlive it.
+    /// When the operation returns, the program's pane is removed, wherever it
+    /// was moved. Removing it closes the program's terminal, which ends a
+    /// program that has not already ended. A program that ignores the hangup,
+    /// or has left the terminal's session, can outlive it.
+    ///
+    /// No other pane is removed. tmux ends a window with its last pane and a
+    /// session with its last window, so the window goes unless another client
+    /// put a pane in it, and the session goes when nothing else is left in it.
+    /// A pane that something else respawned stays, with the `remain-on-exit`
+    /// options and the pipe that were set for the program.
     ///
     /// This needs tmux 3.6 or newer, which is
     /// [`since::PROGRAM_OWNED`](crate::blocking::since::PROGRAM_OWNED).
@@ -564,7 +578,7 @@ impl Session {
     /// [`Error::UnsupportedTmuxVersion`] on one older than this crate
     /// supports; nothing is created on either. Returns another [`Error`] when
     /// the window cannot be created, the program cannot be started, the
-    /// operation fails, or the window cannot be removed. Cleanup errors carry
+    /// operation fails, or the pane cannot be removed. Cleanup errors carry
     /// [`Error::AfterEffect`] because creation succeeded. Use
     /// [`Self::try_with_program`] when returning a custom error type `E` or
     /// recovering `T` after a cleanup failure.
@@ -581,7 +595,7 @@ impl Session {
     ///     let pane = program.pane();
     ///     let ready = pane.wait_for_text("Serving HTTP", Duration::from_secs(10))?;
     ///     assert_eq!(ready, PaneWait::Arrived);
-    ///     // Use the server here. Its window is removed when this returns.
+    ///     // Use the server here. Its pane is removed when this returns.
     ///     Ok(())
     /// })?;
     /// # Ok(())
@@ -598,7 +612,7 @@ impl Session {
             .map_err(crate::blocking::ScopeError::into_error)
     }
 
-    /// Start a program, run a custom-error operation, then remove its window.
+    /// Start a program, run a custom-error operation, then remove its pane.
     ///
     /// [`crate::blocking::ScopeError`] retains creation, operation and cleanup
     /// failures separately. If operation and cleanup both fail, both original
@@ -616,7 +630,8 @@ impl Session {
     /// crate supports.
     ///
     /// When the program cannot be started in a window that was created, the
-    /// window is removed. If that also fails, `ScopeError::Creation` holds
+    /// pane is removed by the same rule. If that also fails,
+    /// `ScopeError::Creation` holds
     /// [`Error::OperationAndCleanup`] with both original errors. An
     /// interrupted creation without a receipt may have an unknown effect and
     /// leave an unidentified window; no cleanup by ID is attempted.
@@ -674,7 +689,7 @@ impl Session {
                 let Some(window) = primary.created_window() else {
                     return Err(primary);
                 };
-                let cleanup = server.kill_created_window(window);
+                let cleanup = server.remove_program(window);
                 return Error::after_cleanup(Err(primary), cleanup);
             }
         };
@@ -682,7 +697,7 @@ impl Session {
         let Err(primary) = started else {
             return started;
         };
-        let cleanup = server.kill_created_window(&window);
+        let cleanup = server.remove_program(&window);
         Error::after_cleanup(Err(primary), cleanup)
     }
 }

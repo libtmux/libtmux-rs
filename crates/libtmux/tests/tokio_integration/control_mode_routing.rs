@@ -649,7 +649,7 @@ async fn a_routed_plan_validates_layouts_without_asking_the_connection() {
 }
 
 /// A session reached through a routed handle runs a program to its report and
-/// removes the window, as one reached through ordinary clients does.
+/// removes its pane, as one reached through ordinary clients does.
 #[tokio::test]
 async fn an_owned_program_runs_on_a_routed_handle() {
     let guard = TestServer::new().await.expect("a private tmux starts");
@@ -699,12 +699,14 @@ async fn an_owned_program_runs_on_a_routed_handle() {
     let windows = owner.windows().await.expect("the session's windows");
     assert_eq!(windows.len(), 1, "the program's window was removed");
 
-    // Creating the window and reading the pane use ordinary clients on any
-    // handle. What changes the pane and removes the window used the connection.
+    // Creating the window, reading the pane and the check that removes it use
+    // ordinary clients on any handle. What sets the pane up used the connection.
     let ordinary = spawned(&log).split_off(before);
-    assert!(ordinary.iter().any(|argv| argv.contains("new-window")));
+    for own in ["new-window", "kill-pane"] {
+        assert!(ordinary.iter().any(|argv| argv.contains(own)), "{own}");
+    }
     for argv in &ordinary {
-        for routed in ["set-option", "pipe-pane", "respawn-pane", "kill-window"] {
+        for routed in ["set-option", "pipe-pane", "respawn-pane"] {
             assert!(!argv.contains(routed), "an ordinary client sent {argv}");
         }
     }

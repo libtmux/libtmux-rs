@@ -299,7 +299,8 @@
         {
           "command": "set-option",
           "flags": [
-            "-p"
+            "-p",
+            "-F"
           ]
         },
         {
@@ -338,7 +339,7 @@
           ]
         },
         {
-          "command": "kill-window"
+          "command": "kill-pane"
         }
       ],
       "error": "libtmux_core.driver.Error.UnsupportedCapability",
@@ -346,7 +347,7 @@
       "id": "program-owned",
       "name": "Owned programs",
       "since": "3.6",
-      "summary": "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove the window afterwards. Before 3.6, a tmux built with libutempter can leave a program that has ended without an exit status."
+      "summary": "Run a program in a window the call creates, wait for its exit status or signal, read a bounded amount of its output, ask it to stop, and remove its pane afterwards. Before 3.6, a tmux built with libutempter can leave a program that has ended without an exit status."
     }
   ],
   "floor": {
