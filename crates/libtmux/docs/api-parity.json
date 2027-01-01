@@ -1041,7 +1041,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "faa082f41401d0556a33cb9edd98e94f198c2fadd4d7d889103c76b9f75a4d1d"
+    "sha256": "4ef87a52fcb4d0e80320621d10dc740fc13f6a1fa3587137b1d4fd51c0192a50"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1051,7 +1051,7 @@
   },
   "coverage": {
     "libtmux": 135,
-    "libtmux-core": 3274,
+    "libtmux-core": 3273,
     "libtmux::blocking": 787,
     "libtmux::tokio": 706
   },
@@ -10102,7 +10102,6 @@
         "struct_field libtmux_core::driver::Error::ParkedLimitExceeded::limit: usize",
         "struct_field libtmux_core::driver::Error::PlanInterrupted::completed: Box<[libtmux_core::plan::OperationReport]>",
         "struct_field libtmux_core::driver::Error::PlanInterrupted::source: Box<libtmux_core::driver::Error>",
-        "struct_field libtmux_core::driver::Error::ProgramReplaced::pane: String",
         "struct_field libtmux_core::driver::Error::ReadOutput::command: libtmux_core::CommandSummary",
         "struct_field libtmux_core::driver::Error::ReadOutput::kind: io::ErrorKind",
         "struct_field libtmux_core::driver::Error::ReadOutput::request_id: u64",
@@ -10246,7 +10245,6 @@
         "variant libtmux_core::driver::Error::PaneOutputEnded",
         "variant libtmux_core::driver::Error::ParkedLimitExceeded",
         "variant libtmux_core::driver::Error::PlanInterrupted",
-        "variant libtmux_core::driver::Error::ProgramReplaced",
         "variant libtmux_core::driver::Error::ReadOutput",
         "variant libtmux_core::driver::Error::ScopedCleanupFailed",
         "variant libtmux_core::driver::Error::ServerGenerationChanged",
@@ -15159,6 +15157,7 @@
         "variant libtmux_core::WindowTarget::Id",
         "variant libtmux_core::driver::ObjectKind::Client",
         "variant libtmux_core::driver::ObjectKind::Pane",
+        "variant libtmux_core::driver::ObjectKind::Program",
         "variant libtmux_core::driver::ObjectKind::Session",
         "variant libtmux_core::driver::ObjectKind::Window",
         "variant libtmux_core::driver::ServerGoneKind::Lost",
@@ -15966,8 +15965,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3274,
-      "sha256": "d0aa8f6cbfc43191dd157738d04adb2ccbaf22f5adedfa02603f193c4270d28c"
+      "records": 3273,
+      "sha256": "7aca077474b6051f5ba0c05eef950db478d8f2de1bc9e23e002b648a6ef39ee9"
     }
   },
   "mapping_policy": {
