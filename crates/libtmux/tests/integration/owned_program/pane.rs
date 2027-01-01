@@ -803,7 +803,7 @@ macro_rules! asks_again_when_refused {
         let session = fixture.session("owner")$(.$wait)??;
 
         // A tmux that is held up reads the scope's condition as false.
-        for (refusals, removed) in [(2, true), (3, false)] {
+        for (refusals, removed) in [(9, true), (10, false)] {
             let refuses = format!(
                 r#"case "$*" in *kill-pane*)
     echo refused >> "$0.note"
@@ -833,7 +833,7 @@ macro_rules! asks_again_when_refused {
                 Err(ScopeError::Cleanup { value: pane, .. }) if !removed => pane,
                 outcome => return Err(format!("{refusals} refusals: {outcome:?}").into()),
             };
-            assert_eq!(std::fs::read_to_string(wrapper.note())?.lines().count(), 3);
+            assert_eq!(std::fs::read_to_string(wrapper.note())?.lines().count(), 10);
             assert_eq!(other.pane(&pane)?.is_empty(), removed, "{refusals} refusals");
         }
 
@@ -864,13 +864,15 @@ macro_rules! looks_again_after_a_cut_off_reply {
         needs_the_program_run!(fixture $(, .$wait)?);
         let session = fixture.session("owner")$(.$wait)??;
 
-        // tmux 3.7 and newer send what they have of a format after 100 ms.
-        for (cuts, starts) in [(2, true), (3, false)] {
+        // tmux 3.7 and newer send what they have of a format after 100 ms, which can be nothing.
+        for (cuts, starts) in [(9, true), (10, false)] {
             let cut = format!(
                 r#"case "$*" in *" respawn-pane "*) : > "$0.note" ;; *libtmux-pane:program:*)
     if [ -e "$0.note" ]; then
         echo look >> "$0.note"
-        if [ "$(grep -c . "$0.note")" -le {cuts} ]; then
+        looks=$(grep -c . "$0.note")
+        if [ "$looks" -le {cuts} ]; then
+            [ $((looks % 2)) = 1 ] || exit 0
             tmux "$@" 2>&1 | sed 's/,1,,$/,,,/' >&2; exit 1
         fi
     fi
@@ -892,7 +894,7 @@ macro_rules! looks_again_after_a_cut_off_reply {
                 Err(ScopeError::Creation(error)) if !starts && !error.is_object_gone() => {}
                 outcome => return Err(format!("{cuts} replies cut off: {outcome:?}").into()),
             }
-            assert_eq!(std::fs::read_to_string(wrapper.note())?.lines().count(), 3);
+            assert_eq!(std::fs::read_to_string(wrapper.note())?.lines().count(), 10);
             assert_eq!(session.windows()$(.$wait)??.len(), 1, "{cuts} replies cut off");
         }
 

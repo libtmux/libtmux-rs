@@ -10,16 +10,14 @@ use crate::blocking::internal::time::Instant;
 use crate::blocking::internal::{listing, operation};
 use crate::blocking::{ObjectError as Error, ObjectKind, PaneId};
 
-/// How many times tmux is asked what a pane holds before the read fails.
-///
-/// tmux 3.7 and newer give up on a format 100 ms after they began it, which a
-/// loaded machine can cause, and send the part they have.
-const LOOKS: u8 = 3;
-
-/// How many times tmux is asked to remove a pane that still holds its program.
-const REMOVALS: u8 = 3;
-
 impl Server {
+    /// How many times tmux is asked for something before a cut-off answer counts.
+    ///
+    /// tmux 3.7 and newer give up on a format 100 ms after they began it, which a
+    /// loaded machine can cause, and go on with the part they have. Each such
+    /// answer has taken that long already, so the next look follows at once.
+    pub(in crate::blocking) const LOOKS: u8 = 10;
+
     /// Look at an owned program's pane, and refuse one that is not known to hold it.
     pub(in crate::blocking) fn observe_program(
         &self,
@@ -54,14 +52,19 @@ impl Server {
         pane: &PaneId,
         deadline: Option<Instant>,
     ) -> Result<(OrdinaryPaneObservation, ProgramHold), Error> {
-        let mut looks = LOOKS;
+        let mut looks = Self::LOOKS;
         loop {
             let nonce = operation::nonce()?;
             let probe = ProgramPane::new(pane).probe(nonce);
             looks -= 1;
             return match self.probe_pane_until(probe, deadline) {
                 Err(Error::CoreOperation { source })
-                    if looks > 0 && matches!(*source, libtmux_core::Error::InvalidKey) =>
+                    // A probe that is cut off at its start answers nothing at all.
+                    if looks > 0
+                        && matches!(
+                            *source,
+                            libtmux_core::Error::InvalidKey | libtmux_core::Error::FramedRead
+                        ) =>
                 {
                     continue;
                 }
@@ -98,7 +101,7 @@ impl Server {
     pub(in crate::blocking) fn remove_program(&self, window: &CreatedWindow) -> Result<(), Error> {
         let pane = window.pane().id();
         let server = self.bound_to(window.generation())?;
-        let mut attempts = REMOVALS;
+        let mut attempts = Self::LOOKS;
         loop {
             let remove = ProgramPane::new(&pane).remove();
             let result = match server.core.execute_guarded(remove) {

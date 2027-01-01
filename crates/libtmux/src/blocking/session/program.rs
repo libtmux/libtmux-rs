@@ -28,8 +28,11 @@ use super::Session;
 /// What tmux says once it has ended the placeholder and cannot start the program.
 const NO_PROCESS: &[u8] = b"respawn pane failed: fork failed";
 
-/// How many looks a start takes at its record of the program, repairing it in between.
-const RECORD_LOOKS: u8 = 3;
+/// What [`listed_process`] reads.
+const PROCESS: &str = "#{pane_id} #{pane_pid}";
+
+/// The same, or nothing when a user's hook could have put another process there in between.
+const PROCESS_AGAIN: &str = "#{?#{after-list-panes},,#{pane_id} #{pane_pid}}";
 
 /// How long a start waits for the placeholder's mark. Without it, output reads as truncated.
 const MARK_WAIT: Duration = Duration::from_secs(5);
@@ -104,22 +107,23 @@ const fn signal_process(_held: &OwnedFd) -> Result<(), Errno> {
     Err(Errno::NOSYS)
 }
 
-/// Ask for a pane's process, in rows that [`listed_process`] reads.
-fn list_process(pane: &PaneId) -> Command {
+/// Ask for a pane's process.
+fn list_process(pane: &PaneId, format: &str) -> Command {
     Command::new("list-panes")
         .arg("-t")
         .arg(pane.as_ref())
         .arg("-F")
-        .arg("#{pane_id} #{pane_pid}")
+        .arg(format)
 }
 
-/// Find a pane's process in rows of `#{pane_id} #{pane_pid}`.
+/// Find a pane's process in the first whole row of [`PROCESS`].
 fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
-    let process = rows.split(|&byte| byte == b'\n').find_map(|row| {
-        row.strip_prefix(pane.as_ref().as_bytes())?
-            .strip_prefix(b" ")
+    let process: u32 = rows.split(|&byte| byte == b'\n').find_map(|row| {
+        let process = row
+            .strip_prefix(pane.as_ref().as_bytes())?
+            .strip_prefix(b" ")?;
+        std::str::from_utf8(process).ok()?.parse().ok()
     })?;
-    let process: u32 = std::str::from_utf8(process).ok()?.parse().ok()?;
     Pid::from_raw(i32::try_from(process).ok()?)
 }
 
@@ -235,7 +239,8 @@ impl Program {
     ) -> Result<(Option<ProgramProcess>, u32), Error> {
         let target = pane.id().to_string();
         // One queue: tmux runs all of it before it looks at the program again, so what is recorded
-        // and reported is the program's even when it ends or closes its terminal at once.
+        // and reported is the program's even when it ends or closes its terminal at once. tmux can
+        // cut off each of these formats. The second report serves when it cut off two of them.
         let respawn = Command::new("respawn-pane")
             .arg("-k")
             .arg("-t")
@@ -244,7 +249,8 @@ impl Program {
         let scope = ProgramPane::new(pane.id());
         let started = CommandChain::new(respawn)
             .then(scope.record())
-            .then(list_process(pane.id()));
+            .then(list_process(pane.id(), PROCESS))
+            .then(list_process(pane.id(), PROCESS_AGAIN));
         let result = server.chain(started)?;
         if !result.success() {
             let refused = mutation_failure("respawn-pane", &result, Some(OsStr::new(&target)));
@@ -272,7 +278,7 @@ impl Program {
         started: &[u8],
     ) -> Result<(Option<ProgramProcess>, u32), Error> {
         let mut process = listed_process(started, pane).map(ProgramProcess::hold);
-        let mut looks = RECORD_LOOKS;
+        let mut looks = crate::blocking::Server::LOOKS;
         loop {
             looks -= 1;
             // Looked at after the process was held, so that what is held is the program and not a
@@ -282,7 +288,7 @@ impl Program {
                     let process = process.and_then(|held| held.checked(program.stage));
                     return Ok((process, program.height));
                 }
-                (ProgramHold::Program(_), _) => list_process(pane),
+                (ProgramHold::Program(_), _) => list_process(pane, PROCESS),
                 // The first call that needs the program says so.
                 (ProgramHold::Other, _) => return Ok((None, 0)),
                 // A user's hook runs before the report, and could have put the process there.
