@@ -137,8 +137,9 @@ call runs past `Server::default_timeout` or its future is dropped. On 3.5a, 3.6,
 timeout ended the server. On 3.8 none did. Its documentation names
 `Server::spawn_shell` as the way out.
 
-No other request starts a command that way. The rest use `run-shell -C`, which
-runs no shell: tmux refuses the text and answers
+No other request has a client that waits for a command. `Server::spawn_shell`
+runs its command without one. The rest use `run-shell -C`, which runs no shell:
+tmux refuses the text and answers
 [before it reads from any client again](https://github.com/tmux/tmux/blob/3.7c/cmd-run-shell.c#L184).
 Calls of an owned program were cut short 280 times on each of 3.6, 3.6b, 3.7
 and 3.7c, and no server ended.
