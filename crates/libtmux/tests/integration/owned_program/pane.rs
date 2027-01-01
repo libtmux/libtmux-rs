@@ -15,7 +15,7 @@ pub(super) type Failure = Box<dyn std::error::Error>;
 ///
 /// `$pane` is the pane that waits for the program.
 const AT_THE_RESPAWN: &str = r#"case " $* " in *" respawn-pane "*)
-    pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ sleep 2147483647$//p')
+    pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ .*exec sleep 2147483647.*//p')
     ACTION
 ;; esac"#;
 
@@ -699,10 +699,12 @@ macro_rules! looks_again_after_a_cut_off_reply {
         // tmux 3.7 and newer send what they have of a format after 100 ms.
         for (cuts, starts) in [(2, true), (3, false)] {
             let cut = format!(
-                r#"case "$*" in *libtmux-pane:program:*)
-    echo look >> "$0.note"
-    if [ "$(grep -c . "$0.note")" -le {cuts} ]; then
-        tmux "$@" 2>&1 | sed 's/,1,,$/,,,/' >&2; exit 1
+                r#"case "$*" in *" respawn-pane "*) : > "$0.note" ;; *libtmux-pane:program:*)
+    if [ -e "$0.note" ]; then
+        echo look >> "$0.note"
+        if [ "$(grep -c . "$0.note")" -le {cuts} ]; then
+            tmux "$@" 2>&1 | sed 's/,1,,$/,,,/' >&2; exit 1
+        fi
     fi
 ;; esac"#
             );

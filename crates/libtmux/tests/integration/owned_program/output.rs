@@ -2,10 +2,10 @@
 
 use std::time::Duration;
 
-use libtmux::{PaneProgram, PaneWait, ProgramOutputLimits, since};
+use libtmux::{Command, PaneProgram, PaneWait, ProgramOutputLimits, since};
 
-use super::pane::{Failure, Wrapper};
-use super::{TestResult, lines};
+use super::pane::{Failure, Other, Wrapper};
+use super::{FIFTY_LINES, TestResult, lines};
 
 /// Fills the scrollback, and turns to the alternate screen when it is sent a line.
 const TURNS_TO_ALTERNATE: &str = r#"i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done
@@ -63,5 +63,112 @@ fn blocking_rows_are_read_from_the_screen_that_was_looked_at() -> TestResult {
 #[tokio::test]
 async fn tokio_rows_are_read_from_the_screen_that_was_looked_at() -> TestResult {
     reads_rows_and_screen_together!(tokio.await async);
+    Ok(())
+}
+
+/// Another client's request for the program's pane, or none.
+type Request = &'static [&'static str];
+
+/// The `history-limit`, what the program prints, its last line, the request, the most lines to
+/// keep, and whether the output is all there.
+const CASES: [(u32, &str, &str, Request, u32, bool); 7] = [
+    (2000, FIFTY_LINES, "line-50", &[], 100, true),
+    // The window gets higher, and the scrollback shorter.
+    (
+        2000,
+        FIFTY_LINES,
+        "line-50",
+        &["resize-window", "-y", "90"],
+        100,
+        true,
+    ),
+    (
+        10,
+        FIFTY_LINES,
+        "line-50",
+        &["resize-window", "-y", "90"],
+        100,
+        false,
+    ),
+    (2000, FIFTY_LINES, "line-50", &["clear-history"], 100, false),
+    (
+        2000,
+        r"i=1; while [ $i -le 50 ]; do echo $i; i=$((i + 1)); done; printf '\033[3J'; echo cleared; exec sleep 600",
+        "cleared",
+        &[],
+        100,
+        false,
+    ),
+    // tmux drops a row at once where there is no scrollback, and the mark is the first.
+    (0, "echo only; exec sleep 600", "only", &[], 100, false),
+    // The lines that are kept are blank, and the one that is not has no place.
+    (
+        2000,
+        r"echo first; yes '' | head -n 60; printf 'last\r\033[K\033]2;blank\033\\'; exec sleep 600",
+        "",
+        &[],
+        3,
+        false,
+    ),
+];
+
+macro_rules! says_when_rows_are_gone {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, retry_until, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        for (limit, script, last, request, most, whole) in CASES {
+            let set = Command::new("set-option").arg("-t").arg(session.id().to_string());
+            let set = set.arg("history-limit").arg(limit.to_string());
+            assert!(fixture.server().cmd(set)$(.$wait)??.success());
+            let printer = PaneProgram::new("sh")?.args(["-c", script]);
+            let output = session
+                .try_with_program(printer, $($async)? |program| {
+                    let pane = program.pane();
+                    if last.is_empty() {
+                        let titled = $($async)? || {
+                            pane.refreshed()$(.$wait)?.is_ok_and(|pane| pane.title() == "blank")
+                        };
+                        retry_until(within, titled)$(.$wait)??;
+                    } else {
+                        let seen = pane.wait_for_text(last, within)$(.$wait)??;
+                        assert_eq!(seen, PaneWait::Arrived);
+                    }
+                    if let Some((name, arguments)) = request.split_first() {
+                        let target = pane.id().to_string();
+                        other.run(&[&[*name, "-t", &target], arguments].concat())?;
+                    }
+                    let limits = ProgramOutputLimits::default().max_lines(most);
+                    Ok::<_, Failure>(program.output(limits)$(.$wait)??)
+                })
+                $(.$wait)??;
+            let case = format!("{script:?} in {limit} rows, then {request:?}");
+            assert_eq!(output.is_truncated(), !whole, "{case}: {:?}", lines(&output));
+            if whole {
+                let expected: Vec<String> = (1..=50).map(|line| format!("line-{line}")).collect();
+                assert_eq!(lines(&output), expected, "{case}");
+            }
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_output_is_whole_only_when_tmux_shows_it() -> TestResult {
+    says_when_rows_are_gone!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_output_is_whole_only_when_tmux_shows_it() -> TestResult {
+    says_when_rows_are_gone!(tokio.await async);
     Ok(())
 }

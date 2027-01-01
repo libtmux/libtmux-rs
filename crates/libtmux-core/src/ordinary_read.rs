@@ -268,9 +268,7 @@ impl OrdinaryPaneProbe {
     pub fn arguments(&self) -> Vec<OsString> {
         let program = if self.include_program {
             let hold = ProgramPane::new(&self.pane).hold();
-            format!(
-                ",#{{history_limit}},#{{history_collected}},#{{alternate_on}},#{{pane_pid}},{hold}"
-            )
+            format!(",#{{history_limit}},#{{alternate_on}},#{{pane_pid}},{hold}")
         } else {
             String::new()
         };
@@ -403,8 +401,8 @@ impl OrdinaryPaneProbe {
             &self.pane,
             format!("{pid} {started} {pane}\n").as_bytes(),
         )?;
-        let program =
-            program.map(|program| program.hold(ProgramStage::new(exit.is_some(), dead), history));
+        let stage = ProgramStage::new(exit.is_some(), dead);
+        let program = program.map(|program| program.hold(stage, height, history));
         Ok(OrdinaryPaneObservation {
             key,
             height,
@@ -444,22 +442,20 @@ struct ProgramFields {
     /// The digit of [`ProgramPane::hold`].
     held: u8,
     named: bool,
-    /// The most rows the pane's scrollback holds.
-    limit: u32,
-    /// How many rows tmux dropped from it, which tmux before 3.8 does not say.
-    dropped: Option<u32>,
-    /// Whether the program is on the alternate screen.
+    /// Whether the pane has no scrollback at all.
+    unscrolled: bool,
     alternate: bool,
 }
 
 impl ProgramFields {
-    fn hold(&self, stage: ProgramStage, history: u32) -> ProgramHold {
+    fn hold(&self, stage: ProgramStage, height: u32, history: u32) -> ProgramHold {
         match self.held {
             b'1' => ProgramHold::Program(ProgramSight {
                 named: self.named,
                 stage,
-                missing_rows: self.may_miss_rows(history),
+                unmarked: history == 0 && !self.unscrolled,
                 alternate: self.alternate,
+                rows: history.saturating_add(height),
             }),
             b'0' => ProgramHold::Other,
             held => ProgramHold::Unrecorded {
@@ -467,42 +463,22 @@ impl ProgramFields {
             },
         }
     }
-
-    /// Whether a pane that now holds `history` rows of scrollback lacks others.
-    ///
-    /// A full scrollback loses its oldest tenth. tmux 3.8 counts those rows.
-    /// Before that, one within a tenth of its limit may have lost some. A pane
-    /// without scrollback loses each row that leaves the screen, uncounted.
-    /// The alternate screen hides the rows of the main one.
-    fn may_miss_rows(&self, history: u32) -> bool {
-        let full = self.limit - (self.limit / 10).max(1).min(self.limit);
-        self.alternate || self.limit == 0 || self.dropped.map_or(history >= full, |rows| rows > 0)
-    }
 }
 
 fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
-    let mut fields = report.rsplitn(6, ',');
+    let mut fields = report.rsplitn(5, ',');
     // tmux gives up 100 ms after it began a format, and the choice is then empty.
     let Some(&[held @ b'0'..=b'3']) = fields.next().map(str::as_bytes) else {
         return Err(Error::InvalidKey);
     };
     let named = fields.next().is_some_and(|process| !process.is_empty());
     let alternate = fields.next() == Some("1");
-    let dropped = match fields.next() {
-        Some("") => None,
-        rows => Some(rows.and_then(parse_number).ok_or(Error::InvalidKey)?),
-    };
-    let limit = match fields.next() {
-        // A pane that is gone has no scrollback, and the metadata says it is gone.
-        Some("") => 0,
-        rows => rows.and_then(parse_number).ok_or(Error::InvalidKey)?,
-    };
+    let unscrolled = fields.next() == Some("0");
     let metadata = fields.next().ok_or(Error::InvalidKey)?;
     let program = ProgramFields {
         held,
         named,
-        limit,
-        dropped,
+        unscrolled,
         alternate,
     };
     Ok((metadata, program))
@@ -887,7 +863,7 @@ mod tests {
     fn program_report(fields: &str) -> Result<OrdinaryPaneObservation, Error> {
         let probe = probe().with_program();
         let report = format!(
-            "unknown command: {}123,456,%7,24,3.8,0,{fields}\n",
+            "unknown command: {}123,456,%7,24,3.8,9,{fields}\n",
             probe.marker
         );
         probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false)
@@ -899,37 +875,32 @@ mod tests {
             ProgramHold::Program(ProgramSight {
                 named,
                 stage,
-                missing_rows: false,
+                unmarked: false,
                 alternate: false,
+                rows: 33,
             })
         };
         let unrecorded = |hooked| ProgramHold::Unrecorded { hooked };
         for (fields, found) in [
-            ("0,2000,,0,4242,1,,", sight(true, ProgramStage::Running)),
-            ("0,2000,0,0,,1,,", sight(false, ProgramStage::Running)),
-            ("1,2000,0,0,,1,7,", sight(false, ProgramStage::Closed)),
-            ("1,2000,,0,4242,0,42,", ProgramHold::Other),
-            ("0,2000,,0,4242,2,,", unrecorded(false)),
-            ("0,2000,,0,4242,3,,", unrecorded(true)),
+            ("0,2000,0,4242,1,,", sight(true, ProgramStage::Running)),
+            ("0,2000,0,,1,,", sight(false, ProgramStage::Running)),
+            ("1,2000,0,,1,7,", sight(false, ProgramStage::Closed)),
+            ("1,2000,0,4242,0,42,", ProgramHold::Other),
+            ("0,2000,0,4242,2,,", unrecorded(false)),
+            ("0,2000,0,4242,3,,", unrecorded(true)),
         ] {
             let observed = program_report(fields).unwrap();
             assert_eq!(ProgramHold::of(&observed), Some(found), "{fields}");
         }
         // tmux records the exit before it closes a pane with unread output.
-        let open = program_report("0,2000,,0,4242,1,7,").unwrap();
+        let open = program_report("0,2000,0,4242,1,7,").unwrap();
         assert_eq!(
             ProgramHold::of(&open),
             Some(sight(true, ProgramStage::Ended))
         );
         assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
         // The second and the third are what tmux leaves of a format it gave up on.
-        for fields in [
-            "0,2000,,0,4242,4,,",
-            "0,2000,,0,4242,,,",
-            "0,2000,,0,4242,,",
-            "0,x,,0,4242,1,,",
-            "0,2000,x,0,4242,1,,",
-        ] {
+        for fields in ["0,2000,0,4242,4,,", "0,2000,0,4242,,,", "0,2000,0,4242,,"] {
             assert!(
                 matches!(program_report(fields), Err(Error::InvalidKey)),
                 "{fields}"
@@ -944,17 +915,17 @@ mod tests {
     fn a_program_report_of_a_pane_that_is_gone_says_so() {
         // What tmux 3.6 and 3.8 print when no client is attached.
         let probe = probe().with_program();
-        let report = format!("unknown command: {}123,456,,,3.8,,,,,,,0,,\n", probe.marker);
+        let report = format!("unknown command: {}123,456,,,3.8,,,,,,0,,\n", probe.marker);
         let gone = probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
         assert!(matches!(gone, Err(Error::PaneNotFound(_))), "{gone:?}");
     }
 
     #[test]
-    fn rows_a_full_scrollback_may_have_lost_are_not_called_complete() {
-        let observed = |rows: u32, limit: u32, dropped: &str, alternate: u8| {
+    fn a_program_report_waits_for_the_mark_only_where_there_is_scrollback() {
+        for (history, limit, unmarked) in [(0, 2000, true), (1, 2000, false), (0, 0, false)] {
             let probe = probe().with_program();
             let report = format!(
-                "unknown command: {}123,456,%7,24,3.8,{rows},0,{limit},{dropped},{alternate},4242,1,,\n",
+                "unknown command: {}123,456,%7,24,3.8,{history},0,{limit},0,4242,1,,\n",
                 probe.marker
             );
             let observed =
@@ -962,28 +933,8 @@ mod tests {
             let Some(ProgramHold::Program(sight)) = ProgramHold::of(&observed.unwrap()) else {
                 panic!("the pane holds the program");
             };
-            sight.missing_rows
-        };
-        for (rows, limit, dropped, alternate, lost) in [
-            // tmux 3.8 counts what it dropped.
-            (2000, 2000, "0", 0, false),
-            (1800, 2000, "200", 0, true),
-            // Earlier releases leave 1800 to 2000 rows once they have dropped any.
-            (1799, 2000, "", 0, false),
-            (1800, 2000, "", 0, true),
-            (4, 5, "", 0, true),
-            (3, 5, "", 0, false),
-            // Without scrollback nothing is counted.
-            (0, 0, "0", 0, true),
-            (0, 0, "", 0, true),
-            // The alternate screen hides the main one.
-            (10, 2000, "0", 1, true),
-        ] {
-            assert_eq!(
-                observed(rows, limit, dropped, alternate),
-                lost,
-                "{rows} of {limit}, dropped {dropped:?}, alternate {alternate}"
-            );
+            assert_eq!(sight.unmarked, unmarked, "{history} of {limit}");
+            assert_eq!(sight.rows, history + 24);
         }
     }
 
@@ -994,18 +945,18 @@ mod tests {
             let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
             arguments.unwrap()[5].to_str().unwrap().to_owned()
         };
-        let program = program_report("0,2000,,0,4242,1,,").unwrap();
+        let program = program_report("0,2000,0,4242,1,,").unwrap();
         assert!(guard(&program).ends_with(&format!(",{held}}}")));
         assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
 
         // The rows belong to the screen the report names.
         for (fields, alternate) in [
-            ("0,2000,,0,4242,1,,", "#{==:#{alternate_on},0}"),
-            ("0,2000,,1,4242,1,,", "#{==:#{alternate_on},1}"),
+            ("0,2000,0,4242,1,,", "#{==:#{alternate_on},0}"),
+            ("0,2000,1,4242,1,,", "#{==:#{alternate_on},1}"),
         ] {
             let program = program_report(fields).unwrap();
             let range = program.capture_range_arguments(Path::new("/socket"), program.key());
-            let extent = format!("#{{&&:#{{==:#{{history_size}},0}},{alternate}}}");
+            let extent = format!("#{{&&:#{{==:#{{history_size}},9}},{alternate}}}");
             assert!(range.unwrap().contains(&extent.into()), "{fields}");
         }
     }

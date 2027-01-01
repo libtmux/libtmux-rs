@@ -16,7 +16,7 @@ use rustix::process::{Pid, Signal, kill_process};
 
 use crate::blocking::internal::listing::mutation_failure;
 use crate::blocking::internal::scoped;
-use crate::blocking::internal::time::sleep;
+use crate::blocking::internal::time::{Instant, sleep};
 use crate::blocking::pane::Pane;
 use crate::blocking::{
     CaptureOptions, Command, CommandChain, NewWindow, ObjectError as Error, ObjectKind, PaneExit,
@@ -38,6 +38,12 @@ const NO_PROCESS: &[u8] = b"respawn pane failed: fork failed";
 
 /// How many looks a start takes at its record of the program, repairing it in between.
 const RECORD_LOOKS: u8 = 3;
+
+/// How long a start waits for the placeholder's mark. Without it, output reads as truncated.
+const MARK_WAIT: Duration = Duration::from_secs(5);
+
+/// How long it waits before it looks for the mark again.
+const MARK_PAUSE: Duration = Duration::from_millis(10);
 
 /// How many times a read is tried while the program moves its scrollback.
 const OUTPUT_ATTEMPTS: u8 = 3;
@@ -195,6 +201,10 @@ impl Program {
         // tmux writes a note into a pane it keeps, which the program did not print.
         pane.set_option("remain-on-exit-format", "")?;
         pane.pipe(Some(DRAIN))?;
+        let limit = Instant::now() + MARK_WAIT;
+        while server.observe_program(pane.id())?.1.unmarked && Instant::now() < limit {
+            sleep(MARK_PAUSE);
+        }
         let process = Self::replace_placeholder(&server, &mut pane, program)?;
         Ok(Self {
             pane,
@@ -728,10 +738,10 @@ impl Session {
         let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
         // Refused before the window is asked for, so an older daemon keeps nothing.
         server.require(PROGRAM_OWNED.id(), PROGRAM_OWNED.since())?;
-        let [waiting, seconds] = ProgramPane::PLACEHOLDER;
-        let placeholder = PaneProgram::new(waiting)
+        let [shell, arguments @ ..] = ProgramPane::PLACEHOLDER;
+        let placeholder = PaneProgram::new(shell)
             .map_err(|_| Error::from(libtmux_core::Error::InvalidSessionOperand))?
-            .arg(seconds);
+            .args(arguments);
         let created = server.new_window(self.key(), NewWindow::unnamed().program(placeholder));
         let window = match created {
             Ok(window) => window,

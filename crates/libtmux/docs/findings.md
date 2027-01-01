@@ -162,11 +162,11 @@ by `new-window` can end before the option arrives, and tmux then removes the
 pane and the status with it. Setting the option on the session would change
 the session's other panes.
 
-The window therefore starts with `sleep 2147483647` in its pane. The crate
-sets `remain-on-exit` on that pane, then replaces the placeholder with
-`respawn-pane -k`, so the option is in place before the program runs. tmux
-passes two or more arguments to `execvp` as they are
-([`spawn.c`](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453)).
+The window therefore starts with a placeholder in its pane, a shell that turns
+into `sleep 2147483647`. The crate sets `remain-on-exit` on that pane, then
+replaces the placeholder with `respawn-pane -k`, so the option is in place
+before the program runs. tmux passes two or more arguments to `execvp` as they
+are ([`spawn.c`](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453)).
 
 tmux also writes `Pane is dead` and the status into a pane it keeps. The crate
 sets `remain-on-exit-format` to an empty string on the pane, which writes
@@ -378,12 +378,21 @@ exit and no lines.
 
 `ProgramOutput::is_truncated` is set as well when tmux dropped rows. A pane
 whose scrollback has reached `history-limit` loses its oldest tenth
-([3.6 `grid.c`](https://github.com/tmux/tmux/blob/3.6/grid.c#L373-L396)). tmux
-3.8 counts the rows in `#{history_collected}`
-([3.8 `grid.c`](https://github.com/tmux/tmux/blob/3.8/grid.c#L448-L475)).
-Earlier releases do not, so there a scrollback within a tenth of its limit is
-taken for one that lost rows, and the flag can be set for output that is whole.
-It is set for a program on the alternate screen too: the read returns the
+([3.6 `grid.c`](https://github.com/tmux/tmux/blob/3.6/grid.c#L373-L396)). Only
+tmux 3.8 and later count those rows, in `#{history_collected}`
+([3.8 `grid.c`](https://github.com/tmux/tmux/blob/3.8/grid.c#L448-L475)), and
+they do not count rows that `clear-history` or the program itself cleared. The
+length of the scrollback says nothing either: it gets shorter when the window
+gets higher or wider. The placeholder therefore prints a mark before the
+program starts, one blank cell in a colour of its own, and scrolls it off the
+screen. `respawn-pane` clears the screen and keeps the scrollback, so the mark
+stays the oldest row until tmux drops it. `Program::output` reads that row with
+`capture-pane -e` after it has read the others, and takes the output for whole
+only while the mark is there. The mark is not in the output. Any other capture
+of the pane's scrollback starts with one blank row. A start waits up to five
+seconds for the mark, and without it every output is marked.
+
+The flag is set for a program on the alternate screen too: the read returns the
 scrollback and that screen, and the rows the main screen showed are in neither.
 The screen is looked at before the rows are read. The read is refused when the
 program has turned to the other screen in between, as it is when the scrollback

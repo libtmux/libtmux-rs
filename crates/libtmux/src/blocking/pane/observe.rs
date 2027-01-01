@@ -209,12 +209,11 @@ impl Pane {
                 }
             }
             read => {
-                let output = ProgramOutput::bounded(split_lines(&read?), limits);
-                Ok(if program.missing_rows {
-                    output.incomplete()
-                } else {
-                    output
-                })
+                let rows = split_lines(&read?);
+                // Looked for after the rows were read. Nothing puts the mark back, so they were
+                // complete when it is still there now.
+                let marked = server.program_is_marked(self.id())?;
+                Ok(program.output(rows, limits, marked))
             }
         }
     }

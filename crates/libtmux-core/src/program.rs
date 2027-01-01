@@ -180,14 +180,13 @@ impl ProgramOutput {
     /// Whether output was left out, or may have been.
     ///
     /// Older lines are left out to fit the limits, and tmux drops them when
-    /// the pane's scrollback is full. tmux 3.8 counts the lines it dropped.
-    /// Before that, a scrollback that has reached nine tenths of the pane's
-    /// `history-limit` is taken for one that lost lines, so this can be true
-    /// for output that is whole. A pane with a `history-limit` of 0 is always
-    /// taken for one. It is true for a program on the alternate screen, which
-    /// hides the lines of the main one. Lines the program or another client cleared are not
-    /// output that was left out. [`Self::incomplete`] marks output that was
-    /// cut short for another reason.
+    /// the pane's scrollback is full. The scope leaves a mark at the top of the
+    /// scrollback before it starts the program, and this is false only while
+    /// the mark is still there. It is therefore true as well once the program
+    /// or another client has cleared the scrollback, and always in a pane with
+    /// a `history-limit` of 0. It is true for a program on the alternate
+    /// screen, which hides the lines of the main one.
+    /// [`Self::incomplete`] marks output that was cut short for another reason.
     #[must_use]
     pub const fn is_truncated(&self) -> bool {
         self.truncated
@@ -197,8 +196,8 @@ impl ProgramOutput {
     ///
     /// `Session::run_program` returns a report even when the program's
     /// scrollback could not be read. It then keeps what the screen showed, or
-    /// nothing, and marks the output this way. So does a read of a scrollback
-    /// from which tmux dropped lines, or may have, and of an alternate screen.
+    /// nothing, and marks the output this way. So does a read that cannot show
+    /// that the pane still has every line.
     ///
     /// # Examples
     ///
@@ -283,7 +282,19 @@ impl<'a> ProgramPane<'a> {
     /// tmux removes a pane whose process ends while `remain-on-exit` is off,
     /// and the exit status goes with it. The option can only be set on a pane
     /// that exists, so the pane starts with something that does not end.
-    pub const PLACEHOLDER: [&'static str; 2] = ["sleep", "2147483647"];
+    ///
+    /// It first puts a mark in the scrollback, which stays there when the
+    /// program takes the pane over: a row with one blank cell, in a colour that
+    /// no program is likely to give one. It then goes to the bottom of the
+    /// screen and scrolls once.
+    pub const PLACEHOLDER: [&'static str; 3] = [
+        "/bin/sh",
+        "-c",
+        r"printf '\033[38;2;108;116;109m \033[39m\033[999B\n'; exec sleep 2147483647",
+    ];
+
+    /// The mark as `capture-pane -e` prints it.
+    const MARK: &'static [u8] = b"\x1b[38;2;108;116;109m \x1b[39m";
 
     /// Holds what [`Self::CONTENT`] gave as the program started.
     const RECORD: &'static str = "@libtmux-program";
@@ -335,6 +346,29 @@ impl<'a> ProgramPane<'a> {
             ))
     }
 
+    /// Read the oldest row of the pane, for [`Self::is_marked`].
+    pub fn oldest_row(self) -> Command {
+        // tmux takes a row above its scrollback for the first one there is.
+        Command::new("capture-pane")
+            .arg("-p")
+            .arg("-e")
+            .arg("-t")
+            .arg(self.0.as_ref())
+            .arg("-S")
+            .arg("-2147483647")
+            .arg("-E")
+            .arg("-2147483647")
+    }
+
+    /// Whether the pane still has every row since the program started.
+    ///
+    /// tmux drops rows from the top, and whatever clears the scrollback clears
+    /// the mark. No row can have gone while the mark is still the oldest one.
+    #[must_use]
+    pub fn is_marked(printed: &[u8]) -> bool {
+        printed.split(|&byte| byte == b'\n').next() == Some(Self::MARK)
+    }
+
     /// Read the pane, and ask in the same request whether it holds the program.
     #[must_use]
     pub fn probe(self, nonce: CreationNonce) -> OrdinaryPaneProbe {
@@ -367,7 +401,7 @@ impl<'a> ProgramPane<'a> {
         );
         let waiting = both(
             &equal(&record, ""),
-            &equal("#{pane_start_command}", &Self::PLACEHOLDER.join(" ")),
+            "#{m:*exec sleep 2147483647*,#{pane_start_command}}",
         );
         let inside = either(&reported, &either(&unreported, &waiting));
         // A target that is gone can resolve to another pane. tmux after 3.8 takes the
@@ -419,10 +453,39 @@ pub struct ProgramSight {
     pub named: bool,
     /// How far the program has got.
     pub stage: ProgramStage,
-    /// Whether the pane no longer shows all the program printed, or may not.
-    pub missing_rows: bool,
-    /// Whether the program is on the alternate screen.
+    /// Whether the mark of [`ProgramPane::PLACEHOLDER`] is still to come.
+    pub unmarked: bool,
+    /// Whether the program is on the alternate screen, which hides the main one.
     pub(crate) alternate: bool,
+    /// How many rows the scrollback and the screen have.
+    pub(crate) rows: u32,
+}
+
+impl ProgramSight {
+    /// Make output of the rows a capture printed after this look.
+    ///
+    /// `marked` is [`ProgramPane::is_marked`] of a later look at the oldest
+    /// row. The mark itself is not output.
+    #[must_use]
+    pub fn output(
+        &self,
+        mut rows: Vec<TmuxText>,
+        limits: ProgramOutputLimits,
+        marked: bool,
+    ) -> ProgramOutput {
+        let older = usize::try_from(self.rows)
+            .unwrap_or(usize::MAX)
+            .saturating_sub(rows.len());
+        if marked && older == 0 {
+            rows.drain(..rows.len().min(1));
+        }
+        let output = ProgramOutput::bounded(rows, limits);
+        if marked && older <= 1 && !self.alternate {
+            output
+        } else {
+            output.incomplete()
+        }
+    }
 }
 
 /// How far a program has got.
@@ -515,7 +578,7 @@ mod tests {
             "#{&&:#{==:#{pane_id},%7},#{&&:#{!=:#{pane_tty},},#{||:\
              #{==:#{pane_pid} #{pane_start_command} end,#{@libtmux-program}},#{||:\
              #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command} end,#{s/^[-0-9]* //:@libtmux-program}}},\
-             #{&&:#{==:#{@libtmux-program},},#{==:#{pane_start_command},sleep 2147483647}}}}}}"
+             #{&&:#{==:#{@libtmux-program},},#{m:*exec sleep 2147483647*,#{pane_start_command}}}}}}}"
         );
         assert_eq!(
             argv[5..],
@@ -613,6 +676,68 @@ mod tests {
         assert_eq!(report.output(), &output);
         assert_eq!(output.clone().into_lines(), rows(&["done"]));
         assert_eq!(report.into_parts(), (PaneExit::Exited(0), output));
+    }
+
+    #[test]
+    fn output_is_whole_only_while_the_mark_is_there_and_every_row_was_read() {
+        // Two rows of scrollback, one of them the mark, and a screen of two.
+        let sight = ProgramSight {
+            named: true,
+            stage: ProgramStage::Running,
+            unmarked: false,
+            alternate: false,
+            rows: 4,
+        };
+        let limits = ProgramOutputLimits::default();
+        let all = ["", "one", "two", ""];
+        for (name, sight, rows, marked, kept, truncated) in [
+            ("all", sight, &all[..], true, &all[1..3], false),
+            (
+                "all but the mark",
+                sight,
+                &all[1..],
+                true,
+                &all[1..3],
+                false,
+            ),
+            ("a row is older", sight, &all[2..], true, &all[2..3], true),
+            (
+                "a blank row is older",
+                sight,
+                &["", ""][..],
+                true,
+                &all[..0],
+                true,
+            ),
+            ("no mark", sight, &all[..], false, &all[..3], true),
+            (
+                "alternate screen",
+                ProgramSight {
+                    alternate: true,
+                    ..sight
+                },
+                &all[..],
+                true,
+                &all[1..3],
+                true,
+            ),
+        ] {
+            let output = sight.output(tests::rows(rows), limits, marked);
+            assert_eq!(output.lines(), kept, "{name}");
+            assert_eq!(output.is_truncated(), truncated, "{name}");
+        }
+    }
+
+    #[test]
+    fn the_mark_is_the_first_row_or_not_there() {
+        assert!(ProgramPane::is_marked(b"\x1b[38;2;108;116;109m \x1b[39m\n"));
+        for other in [
+            b"".as_slice(),
+            b"\n",
+            b"one\n\x1b[38;2;108;116;109m \x1b[39m\n",
+        ] {
+            assert!(!ProgramPane::is_marked(other), "{other:?}");
+        }
     }
 
     #[test]

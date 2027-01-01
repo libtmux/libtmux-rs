@@ -77,6 +77,13 @@ impl Server {
         }
     }
 
+    /// Whether the mark the placeholder left is still the oldest row of the pane.
+    pub(in crate::blocking) fn program_is_marked(&self, pane: &PaneId) -> Result<bool, Error> {
+        let oldest = ProgramPane::new(pane).oldest_row();
+        let result = self.core.execute_guarded(oldest)?;
+        Ok(ProgramPane::is_marked(result.stdout()))
+    }
+
     /// Remove a program's pane, and leave one that holds something else.
     ///
     /// A pane that may still hold the program is an error when it stays.
