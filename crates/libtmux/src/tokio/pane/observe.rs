@@ -8,7 +8,7 @@ use libtmux_core::{ProgramOutput, ProgramOutputLimits};
 
 use crate::tokio::formats::TmuxText;
 use crate::tokio::internal::time::{Instant, sleep};
-use crate::tokio::{Command, Error, TmuxVersion};
+use crate::tokio::{Command, Error, ObjectKind, TmuxVersion};
 
 use super::{CaptureOptions, CapturedLine, POLL_INTERVAL, Pane, PaneExit, PaneWait, contains};
 
@@ -94,9 +94,10 @@ impl Pane {
         // tmux reports a pane only to a client attached to a session that
         // links its window, so attaching through this handle's cached session
         // would deliver silence after the pane was joined elsewhere.
-        let window = self.window().await?.ok_or_else(|| {
-            Error::from_object_gone(crate::tokio::ObjectKind::Pane, self.id().to_string())
-        })?;
+        let window = self
+            .window()
+            .await?
+            .ok_or_else(|| Error::from_object_gone(ObjectKind::Pane, self.id().to_string()))?;
         let key = self.key().clone();
         let server =
             crate::tokio::Server::from_core(Arc::clone(&self.core)).bound_to(key.generation())?;
@@ -204,7 +205,7 @@ impl Pane {
         let command = options.lower(self.id().as_ref(), &version)?;
         let (start, end) = options.range_arguments();
         let server = crate::tokio::Server::from_core(Arc::clone(&self.core));
-        let observed = server.observe_program_until(self.id(), deadline).await?;
+        let (observed, program) = server.observe_program_until(self.id(), deadline).await?;
         let read = server.capture_observed_until(
             &observed,
             self.key(),
@@ -223,7 +224,7 @@ impl Pane {
             }
             read => {
                 let output = ProgramOutput::bounded(split_lines(&read?), limits);
-                Ok(if observed.may_have_dropped_rows() {
+                Ok(if program.dropped_rows {
                     output.incomplete()
                 } else {
                     output
@@ -528,7 +529,8 @@ impl Pane {
         loop {
             let limit = wait.look_limit(self);
             let look = if program {
-                server.observe_program_until(self.id(), limit).await
+                let look = server.observe_program_until(self.id(), limit).await;
+                look.map(|(observed, _)| observed)
             } else {
                 let probe = libtmux_core::OrdinaryPaneProbe::new(
                     self.id().clone(),
@@ -540,7 +542,9 @@ impl Pane {
             let exit = match look {
                 Ok(observed) if observed.key() == self.key() => observed.into_exit(),
                 Ok(_) => return Err(libtmux_core::Error::InvalidKey.into()),
-                Err(Error::ObjectGone { .. }) => Some(PaneExit::Gone),
+                Err(Error::ObjectGone { kind, .. }) if kind != ObjectKind::Program => {
+                    Some(PaneExit::Gone)
+                }
                 Err(Error::CoreOperation { source }) if core_is_gone(&source) => {
                     Some(PaneExit::Gone)
                 }

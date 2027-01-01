@@ -3,9 +3,10 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use crate::program::{ProgramPane, ProgramSight};
 use crate::{
-    CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, ProgramPane,
-    TmuxText, TmuxVersion, parse_number,
+    CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, TmuxText,
+    TmuxVersion, parse_number,
 };
 
 /// Reads the PID and whole-second start time of a running daemon.
@@ -253,9 +254,7 @@ impl OrdinaryPaneProbe {
     }
 
     /// Request, with the exit, whether the pane holds the program a scope started.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn with_program(self) -> Self {
+    pub(crate) fn with_program(self) -> Self {
         let probe = self.with_exit();
         Self {
             include_program: true,
@@ -404,6 +403,12 @@ impl OrdinaryPaneProbe {
             &self.pane,
             format!("{pid} {started} {pane}\n").as_bytes(),
         )?;
+        let program = program.filter(|program| program.held);
+        let program = program.map(|program| ProgramSight {
+            named: program.named,
+            ended: exit.is_some(),
+            dropped_rows: program.may_have_dropped_rows(history),
+        });
         Ok(OrdinaryPaneObservation {
             key,
             height,
@@ -438,12 +443,9 @@ fn split_exit(report: &[u8]) -> Result<(&[u8], Option<PaneExit>), Error> {
     Ok((metadata, exit))
 }
 
-/// What a probe found out about the program a scope started in the pane.
-#[derive(Clone, Copy, Debug)]
-struct ProgramSight {
-    /// Whether the pane holds the program.
+/// The fields a probe adds for a program.
+struct ProgramFields {
     held: bool,
-    /// Whether tmux reported a process ID for the pane.
     named: bool,
     /// The most rows the pane's scrollback holds.
     limit: u32,
@@ -451,7 +453,19 @@ struct ProgramSight {
     dropped: Option<u32>,
 }
 
-fn split_program(report: &str) -> Result<(&str, ProgramSight), Error> {
+impl ProgramFields {
+    /// Whether tmux dropped rows of a scrollback that now holds `history`.
+    ///
+    /// A full scrollback loses its oldest tenth. tmux 3.8 counts those rows.
+    /// Before that, one within a tenth of its limit may have lost some. A pane
+    /// without scrollback loses each row that leaves the screen, uncounted.
+    fn may_have_dropped_rows(&self, history: u32) -> bool {
+        let full = self.limit - (self.limit / 10).max(1).min(self.limit);
+        self.limit == 0 || self.dropped.map_or(history >= full, |rows| rows > 0)
+    }
+}
+
+fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
     let mut fields = report.rsplitn(5, ',');
     let held = match fields.next() {
         Some("1") => true,
@@ -470,13 +484,13 @@ fn split_program(report: &str) -> Result<(&str, ProgramSight), Error> {
         rows => rows.and_then(parse_number).ok_or(Error::InvalidKey)?,
     };
     let metadata = fields.next().ok_or(Error::InvalidKey)?;
-    let sight = ProgramSight {
+    let program = ProgramFields {
         held,
         named,
         limit,
         dropped,
     };
-    Ok((metadata, sight))
+    Ok((metadata, program))
 }
 
 /// A pane generation and viewport extent verified by an ordinary metadata probe.
@@ -531,47 +545,9 @@ impl OrdinaryPaneObservation {
         if self.dead { self.exit } else { None }
     }
 
-    /// Whether tmux has collected the pane's process and recorded how it ended.
-    ///
-    /// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
-    /// terminal is closed, and the process can still be running.
-    #[doc(hidden)]
-    #[must_use]
-    pub const fn has_exit_report(&self) -> bool {
-        self.exit.is_some()
-    }
-
-    /// Whether the pane holds the program a scope started in it.
-    ///
-    /// Only [`OrdinaryPaneProbe::with_program`] asks.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn holds_program(&self) -> bool {
-        self.program.is_some_and(|program| program.held)
-    }
-
-    /// Whether tmux reported a process ID, which 3.8 does not once the terminal is closed.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn names_process(&self) -> bool {
-        self.program.is_some_and(|program| program.named)
-    }
-
-    /// Whether tmux dropped rows of the program's scrollback, or may have.
-    ///
-    /// A full scrollback loses its oldest tenth. tmux 3.8 counts those rows.
-    /// Before that, one within a tenth of its limit may have lost some. A pane
-    /// without scrollback loses each row that leaves the screen, uncounted.
-    #[doc(hidden)]
-    #[must_use]
-    pub fn may_have_dropped_rows(&self) -> bool {
-        self.program.is_some_and(|program| {
-            let full = program.limit - (program.limit / 10).max(1).min(program.limit);
-            program.limit == 0
-                || program
-                    .dropped
-                    .map_or(self.history >= full, |rows| rows > 0)
-        })
+    /// What was found out about an owned program, if the pane holds it.
+    pub(crate) const fn program(&self) -> Option<ProgramSight> {
+        self.program
     }
 
     /// Encode a same-queue generation and height check followed by capture.
@@ -639,7 +615,7 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
-        let predicate = if self.holds_program() {
+        let predicate = if self.program.is_some() {
             let held = ProgramPane::new(&key.id()).condition();
             format!("#{{&&:{predicate},{held}}}")
         } else {
@@ -884,16 +860,19 @@ mod tests {
 
     #[test]
     fn a_program_report_says_whether_the_pane_still_holds_the_program() {
-        for (fields, held, named, exited) in [
-            ("0,2000,,4242,1,,", true, true, false),
-            ("0,2000,0,,1,,", true, false, false),
-            ("1,2000,0,,1,7,", true, false, true),
-            ("1,2000,,4242,0,42,", false, true, true),
+        let sight = |named, ended| ProgramSight {
+            named,
+            ended,
+            dropped_rows: false,
+        };
+        for (fields, found) in [
+            ("0,2000,,4242,1,,", Some(sight(true, false))),
+            ("0,2000,0,,1,,", Some(sight(false, false))),
+            ("1,2000,0,,1,7,", Some(sight(false, true))),
+            ("1,2000,,4242,0,42,", None),
         ] {
             let observed = program_report(fields).unwrap();
-            assert_eq!(observed.holds_program(), held, "{fields}");
-            assert_eq!(observed.names_process(), named, "{fields}");
-            assert_eq!(observed.has_exit_report(), exited, "{fields}");
+            assert_eq!(ProgramSight::of(&observed), found, "{fields}");
         }
         // The second and the third are what tmux leaves of a format it gave up on.
         for fields in [
@@ -909,7 +888,8 @@ mod tests {
             );
         }
         // Another probe did not ask.
-        assert!(!exit_report(b"0,,", false).unwrap().holds_program());
+        let other = exit_report(b"0,,", false).unwrap();
+        assert_eq!(ProgramSight::of(&other), None);
     }
 
     #[test]
@@ -929,10 +909,9 @@ mod tests {
                 "unknown command: {}123,456,%7,24,3.8,{rows},0,{limit},{dropped},4242,1,,\n",
                 probe.marker
             );
-            probe
-                .decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false)
-                .unwrap()
-                .may_have_dropped_rows()
+            let observed =
+                probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
+            ProgramSight::of(&observed.unwrap()).unwrap().dropped_rows
         };
         for (rows, limit, dropped, lost) in [
             // tmux 3.8 counts what it dropped.

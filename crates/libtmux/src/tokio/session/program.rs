@@ -4,8 +4,9 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use libtmux_core::CreatedWindow;
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
-use libtmux_core::{CreatedWindow, ProgramPane};
+use libtmux_core::supervision::ProgramPane;
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::fd::OwnedFd;
 use rustix::io::Errno;
@@ -111,15 +112,15 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// returns.
 ///
 /// The scope reads, signals and removes its program and no other. When
-/// something else respawns the pane, [`Self::wait`] and [`Self::output`]
-/// return [`Error::ProgramReplaced`], [`Self::terminate`] sends nothing, and
-/// the scope leaves the pane as it is. The program is known by its process
-/// ID. tmux 3.8 reports none once the pane's terminal is closed, and the
-/// command the pane was started with is compared instead. A respawn with the
-/// same command, or with none, is therefore taken for the program on tmux 3.8
-/// once its terminal is closed. So is a pane that `respawn-pane -E` emptied,
-/// which tmux 3.8 added: tmux keeps the program's command and exit for it, and
-/// [`Self::output`] is then what the pane shows.
+/// something else respawns the pane, [`Self::wait`] and [`Self::output`] return
+/// [`Error::ObjectGone`] with [`ObjectKind::Program`], [`Self::terminate`]
+/// sends nothing, and the scope leaves the pane as it is. The program is known
+/// by its process ID. tmux 3.8 reports none once the pane's terminal is closed,
+/// and the command the pane was started with is compared instead. A respawn
+/// with the same command, or with none, is therefore taken for the program on
+/// tmux 3.8 once its terminal is closed. So is a pane that `respawn-pane -E`
+/// emptied, which tmux 3.8 added: tmux keeps the program's command and exit for
+/// it, and [`Self::output`] is then what the pane shows.
 ///
 /// The program's input, output and error are the pane's terminal. It runs as
 /// the tmux server's user, with the server's access to files and processes.
@@ -233,9 +234,12 @@ impl Program {
             .await
             .map_err(|error| error.after_effect("respawn-pane"))?;
         match server.observe_program(pane.id()).await {
-            Ok(observed) => Ok(process.filter(|_| !observed.has_exit_report())),
+            Ok((_, program)) => Ok(process.filter(|_| !program.ended)),
             // The first call that needs the program says so.
-            Err(Error::ProgramReplaced { .. }) => Ok(None),
+            Err(Error::ObjectGone {
+                kind: ObjectKind::Program,
+                ..
+            }) => Ok(None),
             Err(error) => Err(error.after_effect("respawn-pane")),
         }
     }
@@ -290,9 +294,10 @@ impl Program {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::ProgramReplaced`] when something else respawned the
-    /// pane, whether or not the process it started has ended. Returns another
-    /// error if the daemon disappears or changes, or a read fails.
+    /// Returns [`Error::ObjectGone`] with [`ObjectKind::Program`] when
+    /// something else respawned the pane, whether or not the process it
+    /// started has ended. Returns another error if the daemon disappears or
+    /// changes, or a read fails.
     ///
     /// # Cancel safety
     ///
@@ -342,7 +347,8 @@ impl Program {
     /// # Errors
     ///
     /// Returns an error when the pane is gone or tmux refuses the capture, and
-    /// [`Error::ProgramReplaced`] when something else respawned the pane.
+    /// [`Error::ObjectGone`] with [`ObjectKind::Program`] when something else
+    /// respawned the pane.
     /// [`Error::CaptureRangeChanged`] means the program moved its scrollback
     /// during each of three reads, which are 120 ms apart.
     ///
@@ -394,7 +400,12 @@ impl Program {
             read => read,
         };
         match read {
-            Err(error @ Error::ProgramReplaced { .. }) => Err(error),
+            Err(
+                error @ Error::ObjectGone {
+                    kind: ObjectKind::Program,
+                    ..
+                },
+            ) => Err(error),
             read => Ok(read.unwrap_or_else(|_| ProgramOutput::default().incomplete())),
         }
     }
@@ -453,15 +464,18 @@ impl Program {
     /// # }
     /// ```
     pub async fn terminate(&self) -> Result<ProgramStop, Error> {
-        let observed = match self.server.observe_program(self.pane.id()).await {
-            Err(Error::ProgramReplaced { .. }) => return Ok(ProgramStop::Unidentified),
-            observed => observed?,
+        let (_, program) = match self.server.observe_program(self.pane.id()).await {
+            Err(Error::ObjectGone {
+                kind: ObjectKind::Program,
+                ..
+            }) => return Ok(ProgramStop::Unidentified),
+            look => look?,
         };
-        if observed.has_exit_report() {
+        if program.ended {
             return Ok(ProgramStop::AlreadyEnded);
         }
         Ok(match &self.process {
-            Some(process) => process.stop(observed.names_process()),
+            Some(process) => process.stop(program.named),
             None => ProgramStop::Unidentified,
         })
     }
@@ -494,10 +508,10 @@ impl Session {
     /// Returns [`Error::UnsupportedCapability`] on a tmux older than 3.6, or
     /// [`Error::UnsupportedTmuxVersion`] on one older than this crate
     /// supports; nothing is created on either. Returns
-    /// [`Error::ProgramReplaced`] when something else respawned the pane
-    /// before the report was complete. Returns another [`Error`] when the
-    /// window cannot be created, the program cannot be started or observed, or
-    /// its pane cannot be removed.
+    /// [`Error::ObjectGone`] with [`ObjectKind::Program`] when something else
+    /// respawned the pane before the report was complete. Returns another
+    /// [`Error`] when the window cannot be created, the program cannot be
+    /// started or observed, or its pane cannot be removed.
     ///
     /// # Cancel safety
     ///

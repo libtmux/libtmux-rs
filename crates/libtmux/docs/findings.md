@@ -258,10 +258,10 @@ recorded one. tmux 3.8 leaves `pane_pid` empty once the pane's terminal is
 closed, and the start command is compared there instead. `Program::wait`,
 `Program::output` and `Program::terminate` ask tmux for this comparison in the
 request that reads the pane. For a pane that holds something else, the first
-two return `Error::ProgramReplaced` and the third sends nothing. Below 3.8 a
-respawn is seen whatever it runs. On 3.8 a respawn with the same command, or
-with none, is seen while its process is reported and is taken for the program
-after that.
+two return `Error::ObjectGone` with `ObjectKind::Program` and the third sends
+nothing. Below 3.8 a respawn is seen whatever it runs. On 3.8 a respawn with
+the same command, or with none, is seen while its process is reported and is
+taken for the program after that.
 
 A pane emptied with `respawn-pane -k -E`, which 3.8 added, is taken for the
 program too. tmux starts no process for it and keeps the program's command and

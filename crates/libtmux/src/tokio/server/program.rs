@@ -1,6 +1,7 @@
 use std::ffi::OsStr;
 
-use libtmux_core::{CreatedWindow, OrdinaryPaneObservation, OrdinaryPaneProbe, ProgramPane};
+use libtmux_core::supervision::{ProgramPane, ProgramSight};
+use libtmux_core::{CreatedWindow, OrdinaryPaneObservation};
 
 use super::Server;
 use crate::tokio::internal::operation;
@@ -21,7 +22,7 @@ impl Server {
     pub(in crate::tokio) async fn observe_program(
         &self,
         pane: &PaneId,
-    ) -> Result<OrdinaryPaneObservation, Error> {
+    ) -> Result<(OrdinaryPaneObservation, ProgramSight), Error> {
         self.observe_program_until(pane, self.core.operation_deadline())
             .await
     }
@@ -30,11 +31,11 @@ impl Server {
         &self,
         pane: &PaneId,
         deadline: Option<Instant>,
-    ) -> Result<OrdinaryPaneObservation, Error> {
+    ) -> Result<(OrdinaryPaneObservation, ProgramSight), Error> {
         let mut looks = LOOKS;
         loop {
             let nonce = operation::nonce()?;
-            let probe = OrdinaryPaneProbe::new(pane.clone(), nonce).with_program();
+            let probe = ProgramPane::new(pane).probe(nonce);
             looks -= 1;
             return match self.probe_pane_until(probe, deadline).await {
                 Err(Error::CoreOperation { source })
@@ -45,10 +46,14 @@ impl Server {
                 Err(error @ Error::CoreOperation { .. }) if error.is_object_gone() => {
                     Err(Error::from_object_gone(ObjectKind::Pane, pane.to_string()))
                 }
-                Ok(observed) if !observed.holds_program() => {
-                    Err(Error::from_program_replaced(pane.to_string()))
-                }
-                observed => observed,
+                Err(error) => Err(error),
+                Ok(observed) => match ProgramSight::of(&observed) {
+                    Some(program) => Ok((observed, program)),
+                    None => Err(Error::from_object_gone(
+                        ObjectKind::Program,
+                        pane.to_string(),
+                    )),
+                },
             };
         }
     }

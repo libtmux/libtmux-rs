@@ -20,7 +20,9 @@ const fn is_identity(kind: ObjectKind, target: &str) -> bool {
     match kind {
         ObjectKind::Session | ObjectKind::Client => true,
         ObjectKind::Window => matches!(target.as_bytes().first(), Some(b'@')),
-        ObjectKind::Pane => matches!(target.as_bytes().first(), Some(b'%')),
+        ObjectKind::Pane | ObjectKind::Program => {
+            matches!(target.as_bytes().first(), Some(b'%'))
+        }
     }
 }
 

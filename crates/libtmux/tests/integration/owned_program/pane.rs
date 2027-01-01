@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command as Process;
 use std::time::{Duration, Instant};
 
-use libtmux::{PaneExit, PaneProgram, ProgramOutputLimits, ProgramStop, since};
+use libtmux::{ObjectKind, PaneExit, PaneProgram, ProgramOutputLimits, ProgramStop, since};
 
 use super::{TestResult, install_executable, is_sigterm};
 
@@ -137,7 +137,7 @@ macro_rules! refuses_a_respawned_pane {
                 $(.$wait)??;
             let refused = |error: &Error| {
                 error.is_object_gone()
-                    && matches!(error, Error::ProgramReplaced { pane: found, .. } if *found == pane)
+                    && matches!(error, Error::ObjectGone { kind: ObjectKind::Program, id, .. } if *id == pane)
             };
             assert!(waited.as_ref().is_err_and(&refused), "{command:?}: {waited:?}");
             assert!(read.as_ref().is_err_and(&refused), "{command:?}: {read:?}");
@@ -155,7 +155,7 @@ macro_rules! refuses_a_respawned_pane {
             .arg(real_tmux())
             .arg(fixture.socket_path());
         let report = session.run_program(handover, within)$(.$wait)?;
-        assert!(matches!(report, Err(Error::ProgramReplaced { .. })), "{report:?}");
+        assert!(matches!(report, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })), "{report:?}");
         assert_eq!(session.windows()$(.$wait)??.len(), 2, "the pane is not the scope's");
 
         fixture.shutdown()$(.$wait)??;
@@ -207,12 +207,12 @@ macro_rules! refuses_a_respawn_between_the_look_and_the_read {
                     program.output(ProgramOutputLimits::default())$(.$wait)?
                 })
                 $(.$wait)?;
-            assert!(matches!(read, Err(Error::ProgramReplaced { .. })), "{script}: {read:?}");
+            assert!(matches!(read, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })), "{script}: {read:?}");
         }
         // The program's own exit was read, and a report would pair it with another's output.
         let program = PaneProgram::new("sh")?.args(["-c", "echo mine; exit 7"]);
         let report = owner.run_program(program, within)$(.$wait)?;
-        assert!(matches!(report, Err(Error::ProgramReplaced { .. })), "{report:?}");
+        assert!(matches!(report, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })), "{report:?}");
 
         drop(wrapper);
         fixture.shutdown()$(.$wait)??;

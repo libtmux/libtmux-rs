@@ -1,6 +1,9 @@
 //! What an owned program hands back: its output, its limits and how a stop went.
 
-use crate::{CaptureOptions, Command, PaneExit, PaneId, TmuxText};
+use crate::{
+    CaptureOptions, Command, CreationNonce, OrdinaryPaneObservation, OrdinaryPaneProbe, PaneExit,
+    PaneId, TmuxText,
+};
 
 /// How much of an owned program's output one read keeps.
 ///
@@ -266,7 +269,6 @@ impl ProgramReport {
 /// of the pane as the program starts. tmux can then make the comparison in
 /// the command that acts on the answer, also for a scope that was cancelled
 /// before it learned the program's process ID.
-#[doc(hidden)]
 #[derive(Clone, Copy, Debug)]
 pub struct ProgramPane<'a>(&'a PaneId);
 
@@ -306,6 +308,12 @@ impl<'a> ProgramPane<'a> {
         })
     }
 
+    /// Read the pane, and ask in the same request whether it holds the program.
+    #[must_use]
+    pub fn probe(self, nonce: CreationNonce) -> OrdinaryPaneProbe {
+        OrdinaryPaneProbe::new(self.0.clone(), nonce).with_program()
+    }
+
     /// Remove the pane if it holds the program, or the placeholder before it.
     ///
     /// tmux checks and removes in one step. A refusal exits with status 1 and
@@ -339,6 +347,28 @@ impl<'a> ProgramPane<'a> {
             &equal("#{pane_id}", self.0.as_ref()),
             &either(&reported, &either(&unreported, &waiting)),
         )
+    }
+}
+
+/// What [`ProgramPane::probe`] found out about a program its pane still holds.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ProgramSight {
+    /// Whether tmux reported a process ID, which 3.8 does not once the terminal is closed.
+    pub named: bool,
+    /// Whether tmux has collected the process and recorded how it ended.
+    ///
+    /// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
+    /// terminal is closed, and the process can still be running.
+    pub ended: bool,
+    /// Whether tmux dropped rows of the pane's scrollback, or may have.
+    pub dropped_rows: bool,
+}
+
+impl ProgramSight {
+    /// Read it from an observation, which has none when the pane holds something else.
+    #[must_use]
+    pub const fn of(observed: &OrdinaryPaneObservation) -> Option<Self> {
+        observed.program()
     }
 }
 

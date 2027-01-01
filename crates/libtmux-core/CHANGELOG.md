@@ -20,9 +20,9 @@ series. The changelog marks each break.
   lines for a reason other than its limits. `ProgramOutput::is_truncated` is
   also true when tmux dropped lines at the pane's `history-limit`. Before tmux
   3.8, which counts them, it is true when tmux may have. (#498)
-- `driver::Error::ProgramReplaced` names the pane of a program that something
-  else respawned. `Error::is_object_gone` is true for it: the pane is there, and
-  the program is not. (#498)
+- `driver::ObjectKind::Program` is the kind of an `Error::ObjectGone` whose ID
+  is the pane of a program that something else respawned. The pane is there,
+  and the program is not. (#498)
 - `since::PROGRAM_OWNED` is tmux 3.6, the first release `libtmux` runs a
   program on in a window of its own. An older tmux built with `libutempter`
   can leave a program that has ended without an exit status. (#498)
