@@ -1072,18 +1072,6 @@ pub enum ObjectKind {
     Program,
 }
 
-impl fmt::Display for ObjectKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Session => "session",
-            Self::Window => "window",
-            Self::Pane => "pane",
-            Self::Client => "client",
-            Self::Program => "the program in pane",
-        })
-    }
-}
-
 /// Payload-free metadata describing why tmux output could not be decoded.
 ///
 /// This never retains row bytes, snapshot text, or decoded values, so it is

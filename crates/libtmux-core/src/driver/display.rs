@@ -1,6 +1,6 @@
 use std::fmt;
 
-use super::{Error, exit_code_text};
+use super::{Error, ObjectKind, exit_code_text};
 
 impl From<crate::TemporaryServerError> for Error {
     fn from(source: crate::TemporaryServerError) -> Self {
@@ -284,6 +284,18 @@ impl fmt::Display for Error {
                 "server-access -l printed an entry this crate does not recognize: {marker}"
             ),
         }
+    }
+}
+
+impl fmt::Display for ObjectKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Session => "session",
+            Self::Window => "window",
+            Self::Pane => "pane",
+            Self::Client => "client",
+            Self::Program => "the program in pane",
+        })
     }
 }
 
