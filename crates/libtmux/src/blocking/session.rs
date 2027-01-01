@@ -947,7 +947,8 @@ impl Session {
     ) -> Result<T, crate::blocking::ScopeError<T, E>> {
         let session = self.clone();
         let options = options.into();
-        scoped::run(
+        scoped::run_in(
+            &self.core,
             "with-window",
             move || {
                 let result = session.new_window(options);

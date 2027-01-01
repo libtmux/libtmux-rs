@@ -1,5 +1,6 @@
 //! Native scope ownership, including cleanup while a body unwinds.
 
+use crate::blocking::internal::core::Core;
 use crate::blocking::{ObjectError as Error, ScopeError};
 
 pub(in crate::blocking) fn run<R, T, E, Create, Cleanup, Operation>(
@@ -23,6 +24,23 @@ where
         cleanup,
         operation,
     )
+}
+
+/// Run a scope on a server. A call that blocks cannot be abandoned, so nothing else counts it.
+pub(in crate::blocking) fn run_in<R, T, E, Create, Cleanup, Operation>(
+    _core: &Core,
+    operation_name: &'static str,
+    create: Create,
+    cleanup: Cleanup,
+    operation: Operation,
+) -> Result<T, ScopeError<T, E>>
+where
+    R: Clone,
+    Create: FnOnce() -> Result<R, Error>,
+    Cleanup: FnOnce(R) -> Result<(), Error>,
+    Operation: FnOnce(&R) -> Result<T, E>,
+{
+    run(operation_name, create, cleanup, operation)
 }
 
 pub(in crate::blocking) fn run_owned<R, Owner, T, E, Create, Cleanup, Operation>(

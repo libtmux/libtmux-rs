@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 
+use crate::tokio::internal::core::Core;
 use crate::tokio::{Error, ErrorKind, ScopeError};
 
 #[cfg(feature = "tracing")]
@@ -124,6 +125,34 @@ where
     Operation: AsyncFnOnce(&R) -> Result<T, E>,
 {
     run_tracked(operation_name, None, create, cleanup, operation).await
+}
+
+/// Run a scope that [`Server::shutdown`](crate::tokio::Server::shutdown) waits for.
+///
+/// It is counted from before anything is created until the cleanup is done. Creation runs on the
+/// scope's executor, because a request that shutdown interrupts can leave an object nobody knows.
+pub(in crate::tokio) fn run_in<R, T, E, Create, Cleanup, CleanupFuture, Operation>(
+    core: &Core,
+    operation_name: &'static str,
+    create: Create,
+    cleanup: Cleanup,
+    operation: Operation,
+) -> impl Future<Output = Result<T, ScopeError<T, E>>>
+where
+    R: Clone + Send + 'static,
+    Create: Future<Output = Result<R, Error>> + Send + 'static,
+    Cleanup: FnOnce(R) -> CleanupFuture + Send + 'static,
+    CleanupFuture: Future<Output = Result<(), Error>> + Send + 'static,
+    Operation: AsyncFnOnce(&R) -> Result<T, E>,
+{
+    let lease = core.register_scope(operation_name);
+    // The caller's future would otherwise hold the creation's state twice.
+    let create = Box::pin(create);
+    async move {
+        let lease = lease.map_err(ScopeError::Creation)?;
+        let create = on_scope_executor(lease.as_ref().map(ScopeLease::tracker), create);
+        run_tracked(operation_name, lease, create, cleanup, operation).await
+    }
 }
 
 pub(in crate::tokio) async fn run_tracked<R, T, E, Create, Cleanup, CleanupFuture, Operation>(

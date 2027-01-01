@@ -679,7 +679,8 @@ impl Session {
         operation: impl FnOnce(&Program) -> Result<T, E>,
     ) -> Result<T, crate::blocking::ScopeError<T, E>> {
         let session = self.clone();
-        scoped::run(
+        scoped::run_in(
+            &self.core,
             "with-program",
             move || session.start_program(program),
             Program::remove,

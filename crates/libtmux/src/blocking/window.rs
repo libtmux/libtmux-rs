@@ -1009,7 +1009,8 @@ impl Window {
     ) -> Result<T, crate::blocking::ScopeError<T, E>> {
         let window = self.clone();
         let options = options.into();
-        scoped::run(
+        scoped::run_in(
+            &self.core,
             "with-pane",
             move || {
                 let result = window.split(options);

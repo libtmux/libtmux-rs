@@ -46,6 +46,14 @@ which a published crate cannot link by a relative path.
   For a program that is still printing after the wait, the report holds what
   the screen showed and `ProgramOutput::is_truncated` is true. (#498)
 
+### Fixed
+
+- `tokio::Server::shutdown` waits for the cleanup of a `with_window` or
+  `with_pane` scope whose caller is gone, as it does for `with_session`. It
+  returned at once, and the window or the pane stayed when the runtime then
+  ended. Awaiting shutdown inside such a scope now returns
+  `Error::ShutdownPending`. (#498)
+
 ## 0.4.8 - 2026-12-19
 
 ### Added

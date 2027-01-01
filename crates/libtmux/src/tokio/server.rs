@@ -780,7 +780,7 @@ impl Server {
         self.core.execute_chain(chain).await
     }
 
-    /// Stop ordinary admission and drain client processes and session scopes.
+    /// Stop ordinary admission and drain client processes and scopes.
     ///
     /// Shutdown is idempotent and affects every clone of this server.
     /// It never stops the tmux daemon itself. Await it before dropping the
@@ -790,10 +790,11 @@ impl Server {
     /// subprocess pool it shares with its source and sibling routes. The
     /// original sender and event receiver retain their borrowed connection.
     ///
-    /// Let [`Self::with_session`] callbacks finish or drop their futures before
-    /// awaiting shutdown. A live callback can hold shutdown pending. Session
-    /// cleanup shares the ordinary subprocess limit and checks its daemon
-    /// generation before killing a session.
+    /// The scopes are those that own a session, a window, a pane or a program,
+    /// such as [`Self::with_session`]. Let their callbacks finish or drop their
+    /// futures before awaiting shutdown. A live callback can hold shutdown
+    /// pending. Cleanup shares the ordinary subprocess limit and checks its
+    /// daemon generation before it kills anything.
     ///
     /// # Errors
     ///
@@ -801,8 +802,8 @@ impl Server {
     /// allowance. Admission stays closed. Keep the runtime alive and call
     /// this method again to await the same supervisors. Once they finish,
     /// each shutdown call reports the first ordinary subprocess cleanup failure
-    /// and the first [`Error::ScopedCleanupFailed`] from an abandoned session
-    /// scope, if either occurred.
+    /// and the first [`Error::ScopedCleanupFailed`] from an abandoned scope, if
+    /// either occurred.
     ///
     /// # Examples
     ///

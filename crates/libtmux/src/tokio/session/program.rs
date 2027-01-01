@@ -514,8 +514,10 @@ impl Session {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts to remove the
-    /// program's pane even when the caller drops the future or panics.
-    /// The `tracing` feature records cleanup failures when the caller is gone.
+    /// program's pane even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it. When
+    /// the runtime ends first, the pane and the program stay. The `tracing`
+    /// feature records cleanup failures when the caller is gone.
     ///
     /// # Examples
     ///
@@ -614,8 +616,10 @@ impl Session {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts to remove the
-    /// program's pane even when the caller drops the future or panics.
-    /// The `tracing` feature records cleanup failures when the caller is gone.
+    /// program's pane even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it. When
+    /// the runtime ends first, the pane and the program stay. The `tracing`
+    /// feature records cleanup failures when the caller is gone.
     ///
     /// # Examples
     ///
@@ -674,8 +678,10 @@ impl Session {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts to remove the
-    /// program's pane even when the caller drops the future or panics.
-    /// The `tracing` feature records cleanup failures when the caller is gone.
+    /// program's pane even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it. When
+    /// the runtime ends first, the pane and the program stay. The `tracing`
+    /// feature records cleanup failures when the caller is gone.
     ///
     /// # Examples
     ///
@@ -706,7 +712,8 @@ impl Session {
         operation: impl AsyncFnOnce(&Program) -> Result<T, E>,
     ) -> Result<T, crate::tokio::ScopeError<T, E>> {
         let session = self.clone();
-        scoped::run(
+        scoped::run_in(
+            &self.core,
             "with-program",
             async move { session.start_program(program).await },
             Program::remove,

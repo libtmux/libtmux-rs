@@ -837,6 +837,66 @@ async fn tokio_a_dropped_start_keeps_another_client_s_split() -> TestResult {
     Ok(fixture.shutdown().await?)
 }
 
+/// The caller goes away and shuts the server down, and the runtime may end right after that.
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_shutdown_waits_for_the_pane_of_a_dropped_program() -> TestResult {
+    use libtmux::tokio::Error;
+    use libtmux::tokio::test::{TestServer, scaled};
+
+    let fixture = TestServer::new().await?;
+    needs_the_program_run!(fixture, .await);
+    let other = Other(fixture.socket_path());
+    fixture.session("owner").await?;
+    let within = scaled(Duration::from_secs(10));
+    let list = ["list-panes", "-a", "-F", "#{pane_id} #{pane_pid}"];
+    let before = other.run(&list)?;
+
+    // The window is made, the program is made, or the operation runs, and nobody has said so yet.
+    for request in ["new-window", "respawn-pane", "set-buffer"] {
+        let hold = format!(
+            r#"case " $* " in *" {request} "*)
+    tmux "$@"; status=$?
+    : > "$0.note"
+    sleep 0.3
+    exit "$status" ;;
+esac"#
+        );
+        let wrapper = Wrapper::install(fixture.socket_path(), request, &hold)?;
+        let server = libtmux::tokio::Server::builder()
+            .socket_path(fixture.socket_path())
+            .tmux_executable(&wrapper.0)
+            .build()?;
+        let owner = server.sessions().await?.remove(0);
+        let reached = async {
+            while !wrapper.note().exists() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let sleeper = PaneProgram::new("sleep")?.arg("611");
+        tokio::select! {
+            outcome = owner.with_program(sleeper, async |_| {
+                let entered = libtmux::Command::new("set-buffer").arg("entered");
+                assert!(server.cmd(entered).await?.success());
+                std::future::pending::<Result<(), Error>>().await
+            }) => return Err(format!("the scope ended: {outcome:?}").into()),
+            () = reached => {}
+        }
+        let limit = Instant::now() + within;
+        while let Err(error) = server.shutdown().await {
+            let pending = matches!(error, Error::ShutdownPending);
+            assert!(pending && Instant::now() < limit, "{request}: {error:?}");
+        }
+        assert_eq!(
+            other.run(&list)?,
+            before,
+            "{request}: a pane is left after shutdown"
+        );
+    }
+
+    Ok(fixture.shutdown().await?)
+}
+
 /// Let the supervisor run while a pane is still listed.
 #[cfg(feature = "tokio")]
 async fn wait_for_removal(other: &Other<'_>, pane: &str, within: Duration) -> TestResult {

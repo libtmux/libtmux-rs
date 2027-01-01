@@ -964,7 +964,8 @@ impl Session {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts cleanup for an
-    /// acknowledged window even when the caller drops the future or panics.
+    /// acknowledged window even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it.
     /// The `tracing` feature records cleanup failures when the caller is gone.
     pub async fn with_window<T>(
         &self,
@@ -997,7 +998,8 @@ impl Session {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts cleanup for an
-    /// acknowledged window even when the caller drops the future or panics.
+    /// acknowledged window even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it.
     /// The `tracing` feature records cleanup failures when the caller is gone.
     pub async fn try_with_window<T, E>(
         &self,
@@ -1006,7 +1008,8 @@ impl Session {
     ) -> Result<T, crate::tokio::ScopeError<T, E>> {
         let session = self.clone();
         let options = options.into();
-        scoped::run(
+        scoped::run_in(
+            &self.core,
             "with-window",
             async move {
                 let result = session.new_window(options).await;
