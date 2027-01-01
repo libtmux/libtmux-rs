@@ -1001,3 +1001,52 @@ async fn wait_for_removal(other: &Other<'_>, pane: &str, within: Duration) -> Te
     }
     Ok(())
 }
+
+/// tmux 3.5 to 3.7c exit when a `run-shell` job prints, or fails, after its client was ended.
+///
+/// A deadline ends the client of the request it falls in, and so does a dropped future. No request
+/// of a program may have such a job by then.
+macro_rules! survives_calls_cut_short {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::{Session, test::TestServer};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let session = fixture.session("owner")$(.$wait)??;
+        fixture.session("other")$(.$wait)??;
+        let sleeper = PaneProgram::new("sleep")?.arg("60");
+        let deadlines = || (0..160).step_by(4).map(Duration::from_millis);
+
+        session
+            .try_with_program(sleeper.clone(), $($async)? |program| {
+                for within in deadlines() {
+                    assert_eq!(program.wait(within)$(.$wait)??, PaneExit::TimedOut);
+                }
+                Ok::<_, Failure>(())
+            })
+            $(.$wait)??;
+        $(for within in deadlines() {
+            let call = session.run_program(sleeper.clone(), Duration::from_secs(60));
+            assert!(tokio::time::timeout(within, call).$wait.is_err());
+        })?
+
+        let kept: Vec<Session> = fixture.server().sessions()$(.$wait)??;
+        let names: Vec<_> = kept.iter().map(|session| session.name().display_lossy().to_string()).collect();
+        assert_eq!(names, ["other", "owner"]);
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_calls_cut_short_leave_the_server_running() -> TestResult {
+    survives_calls_cut_short!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_calls_cut_short_leave_the_server_running() -> TestResult {
+    survives_calls_cut_short!(tokio.await async);
+    Ok(())
+}

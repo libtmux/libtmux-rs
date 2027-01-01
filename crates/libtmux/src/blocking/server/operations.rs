@@ -838,6 +838,13 @@ impl Server {
     /// empty listing there would be a wrong answer the caller could not
     /// detect. 3.2a and 3.5 onwards are unaffected.
     ///
+    /// # Losing the server
+    ///
+    /// tmux 3.5 to 3.7c exit, with every session, when the command prints or
+    /// fails after this call has ended. The call ends early when it runs past
+    /// [`Server::default_timeout`]. Run a command that can take that long with
+    /// [`Server::spawn_shell`] there.
+    ///
     pub fn run_shell(&self, command: impl Into<OsString>) -> Result<Vec<TmuxText>, Error> {
         let result = self.cmd(
             Command::new("run-shell")

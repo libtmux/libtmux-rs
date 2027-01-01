@@ -9,6 +9,7 @@ is shaped the way it is.
 - [Five option-refusal messages map to three error kinds](#five-option-refusal-messages-map-to-three-error-kinds)
 - [tmux merges the server and session environments only when it starts a process](#tmux-merges-the-server-and-session-environments-only-when-it-starts-a-process)
 - [tmux 3.3 through 3.4 send `run-shell` output to a pane](#tmux-33-through-34-send-run-shell-output-to-a-pane)
+- [A `run-shell` command can end tmux 3.5 through 3.7c](#a-run-shell-command-can-end-tmux-35-through-37c)
 - [Delayed pane exit reports](#delayed-pane-exit-reports)
 - [An owned program starts behind a placeholder](#an-owned-program-starts-behind-a-placeholder)
 - [Muting a control-mode pane kills the server before tmux 3.7](#muting-a-control-mode-pane-kills-the-server-before-tmux-37)
@@ -121,6 +122,26 @@ the others return the output.
 
 The compatibility lanes found this. The tmux the local gate runs is outside the
 range.
+
+## A `run-shell` command can end tmux 3.5 through 3.7c
+
+When a client has gone and the command it gave `run-shell` then prints or
+fails, tmux writes to a client without a connection and crashes. Every session
+on the server is lost. The [check in tmux 3.7c](https://github.com/tmux/tmux/blob/3.7c/file.c#L184-L191)
+does not look for a dead client, and the [one in tmux 3.8](https://github.com/tmux/tmux/blob/3.8/file.c#L184-L192)
+does.
+
+`Server::run_shell` is open to this: the crate ends its tmux client when the
+call runs past `Server::default_timeout` or its future is dropped. On 3.5a, 3.6,
+3.6b, 3.7 and 3.7c, each of three calls in both clients that ran past the
+timeout ended the server. On 3.8 none did. Its documentation names
+`Server::spawn_shell` as the way out.
+
+No other request starts a command that way. The rest use `run-shell -C`, which
+runs no shell: tmux refuses the text and answers
+[before it reads from any client again](https://github.com/tmux/tmux/blob/3.7c/cmd-run-shell.c#L184).
+Calls of an owned program were cut short 280 times on each of 3.6, 3.6b, 3.7
+and 3.7c, and no server ended.
 
 ## Delayed pane exit reports
 
