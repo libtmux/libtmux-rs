@@ -115,12 +115,12 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// something else respawns the pane, [`Self::wait`] and [`Self::output`] return
 /// [`Error::ObjectGone`] with [`ObjectKind::Program`], [`Self::terminate`]
 /// sends nothing, and the scope leaves the pane as it is. The program is known
-/// by its process ID. tmux 3.8 reports none once the pane's terminal is closed,
-/// and the command the pane was started with is compared instead. A respawn
-/// with the same command, or with none, is therefore taken for the program on
-/// tmux 3.8 once its terminal is closed. So is a pane that `respawn-pane -E`
-/// emptied on tmux 3.8 itself, and [`Self::output`] is then what the pane
-/// shows. Later releases tell the two apart.
+/// by its process ID. tmux 3.8 and later report none once the pane's terminal
+/// is closed, and the command the pane was started with is compared instead. On
+/// those releases a respawn with the same command, or with none, is therefore
+/// taken for the program once its terminal is closed. So is a pane that
+/// `respawn-pane -E` emptied, on tmux 3.8 itself and not on later releases, and
+/// [`Self::output`] is then what the pane shows.
 ///
 /// The program's input, output and error are the pane's terminal. It runs as
 /// the tmux server's user, with the server's access to files and processes.

@@ -254,14 +254,14 @@ the program is still in it. The start therefore records two values in options
 of the pane, in the command sequence that starts the program: `#{pane_pid}` in
 `@libtmux-program-pid` and `#{pane_start_command}` in
 `@libtmux-program-start`. The pane holds the program while `pane_pid` is the
-recorded one. tmux 3.8 leaves `pane_pid` empty once the pane's terminal is
-closed, and the start command is compared there instead. `Program::wait`,
+recorded one. tmux 3.8 and later leave `pane_pid` empty once the pane's
+terminal is closed, and the start command is compared instead. `Program::wait`,
 `Program::output` and `Program::terminate` ask tmux for this comparison in the
 request that reads the pane. For a pane that holds something else, the first
 two return `Error::ObjectGone` with `ObjectKind::Program` and the third sends
-nothing. Below 3.8 a respawn is seen whatever it runs. On 3.8 a respawn with
-the same command, or with none, is seen while its process is reported and is
-taken for the program after that.
+nothing. Below 3.8 a respawn is seen whatever it runs. From 3.8 on, a respawn
+with the same command, or with none, is seen while its process is reported and
+is taken for the program after that.
 
 tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
 none. From 3.8a on tmux takes the terminal's name from such a pane, and never
