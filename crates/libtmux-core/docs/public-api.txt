@@ -2690,6 +2690,7 @@ struct_field libtmux_core::driver::Error::PaneOutputEnded::cause: libtmux_core::
 struct_field libtmux_core::driver::Error::ParkedLimitExceeded::limit: usize
 struct_field libtmux_core::driver::Error::PlanInterrupted::completed: Box<[libtmux_core::plan::OperationReport]>
 struct_field libtmux_core::driver::Error::PlanInterrupted::source: Box<libtmux_core::driver::Error>
+struct_field libtmux_core::driver::Error::ProgramReplaced::pane: String
 struct_field libtmux_core::driver::Error::ReadOutput::command: libtmux_core::CommandSummary
 struct_field libtmux_core::driver::Error::ReadOutput::kind: io::ErrorKind
 struct_field libtmux_core::driver::Error::ReadOutput::request_id: u64
@@ -3042,6 +3043,7 @@ variant libtmux_core::driver::Error::Overloaded
 variant libtmux_core::driver::Error::PaneOutputEnded
 variant libtmux_core::driver::Error::ParkedLimitExceeded
 variant libtmux_core::driver::Error::PlanInterrupted
+variant libtmux_core::driver::Error::ProgramReplaced
 variant libtmux_core::driver::Error::ReadOutput
 variant libtmux_core::driver::Error::ScopedCleanupFailed
 variant libtmux_core::driver::Error::ServerGenerationChanged

@@ -1041,7 +1041,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "2688fe8e469824ddcb25611d57851012435984e9a710a52e0d745c7d37b849da"
+    "sha256": "faa082f41401d0556a33cb9edd98e94f198c2fadd4d7d889103c76b9f75a4d1d"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1051,7 +1051,7 @@
   },
   "coverage": {
     "libtmux": 135,
-    "libtmux-core": 3272,
+    "libtmux-core": 3274,
     "libtmux::blocking": 787,
     "libtmux::tokio": 706
   },
@@ -10102,6 +10102,7 @@
         "struct_field libtmux_core::driver::Error::ParkedLimitExceeded::limit: usize",
         "struct_field libtmux_core::driver::Error::PlanInterrupted::completed: Box<[libtmux_core::plan::OperationReport]>",
         "struct_field libtmux_core::driver::Error::PlanInterrupted::source: Box<libtmux_core::driver::Error>",
+        "struct_field libtmux_core::driver::Error::ProgramReplaced::pane: String",
         "struct_field libtmux_core::driver::Error::ReadOutput::command: libtmux_core::CommandSummary",
         "struct_field libtmux_core::driver::Error::ReadOutput::kind: io::ErrorKind",
         "struct_field libtmux_core::driver::Error::ReadOutput::request_id: u64",
@@ -10245,6 +10246,7 @@
         "variant libtmux_core::driver::Error::PaneOutputEnded",
         "variant libtmux_core::driver::Error::ParkedLimitExceeded",
         "variant libtmux_core::driver::Error::PlanInterrupted",
+        "variant libtmux_core::driver::Error::ProgramReplaced",
         "variant libtmux_core::driver::Error::ReadOutput",
         "variant libtmux_core::driver::Error::ScopedCleanupFailed",
         "variant libtmux_core::driver::Error::ServerGenerationChanged",
@@ -15964,8 +15966,8 @@
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3272,
-      "sha256": "ac0a97ebd92e63b4f419d574adb781beebe310e68ba6820ce9883b53c03911f6"
+      "records": 3274,
+      "sha256": "d0aa8f6cbfc43191dd157738d04adb2ccbaf22f5adedfa02603f193c4270d28c"
     }
   },
   "mapping_policy": {
