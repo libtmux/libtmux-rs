@@ -409,6 +409,7 @@ mod tests {
 
     use tokio::sync::Notify;
 
+    use super::{ScopeStep, ScopeTracker, in_step};
     use crate::tokio::{Command, Error, ErrorKind, ObjectKind, ScopeError};
 
     #[cfg(feature = "tracing")]
@@ -423,6 +424,21 @@ mod tests {
     #[derive(Clone)]
     struct Resource {
         cleaned: Arc<Notify>,
+    }
+
+    #[tokio::test]
+    async fn creation_leaves_the_connection_once_shutdown_begins() {
+        let tracker = Arc::new(ScopeTracker::default());
+        let replaces = async |step| {
+            let asked = async { tracker.replaces_the_connection() };
+            in_step(step, Some(Arc::clone(&tracker)), asked).await
+        };
+        assert!(!tracker.replaces_the_connection());
+        assert!(replaces(ScopeStep::Cleanup).await);
+        assert!(!replaces(ScopeStep::Create).await);
+        tracker.close();
+        assert!(replaces(ScopeStep::Create).await);
+        assert!(!tracker.replaces_the_connection());
     }
 
     #[tokio::test]
