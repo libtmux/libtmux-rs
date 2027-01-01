@@ -364,27 +364,36 @@ macro_rules! reports_an_exit_past_a_writer {
         let fixture = TestServer::new()$(.$wait)??;
         needs_the_program_run!(fixture $(, .$wait)?);
         let session = fixture.session("owner")$(.$wait)??;
+        // The scrollback is full as soon as the writer has begun.
+        let limit = libtmux::Command::new("set-option").arg("-t").arg(session.id().to_string());
+        let limit = limit.arg("history-limit").arg("10");
+        assert!(fixture.server().cmd(limit)$(.$wait)??.success());
         // The writer goes on for longer than that.
         let within = Duration::from_secs(5);
 
-        let writer = PaneProgram::new("sh")?.args(["-c", LEAVES_A_WRITER]);
+        let writer = |before: &str| {
+            let script = format!("{before}{LEAVES_A_WRITER}");
+            Ok::<_, std::io::Error>(PaneProgram::new("sh")?.args(["-c".to_owned(), script]))
+        };
         let started = Instant::now();
-        let report = session.run_program(writer.clone(), within)$(.$wait)??;
+        let report = session.run_program(writer("")?, within)$(.$wait)??;
         let took = started.elapsed();
         assert_eq!(report.exit(), &PaneExit::Exited(7));
         assert!(took < within, "the wait ran to its end: {took:?}");
         assert!(report.output().is_truncated(), "{:?}", report.output().lines().last());
 
         // Without a pipe, tmux 3.7 and newer keep the pane open until the writer has ended.
-        let started = Instant::now();
-        let (exit, read) = session
-            .try_with_program(writer, $($async)? |program| {
+        let (exit, took, read) = session
+            .try_with_program(writer("read -r go; ")?, $($async)? |program| {
                 program.pane().stop_pipe()$(.$wait)??;
+                program.pane().send_line("")$(.$wait)??;
+                let started = Instant::now();
                 let exit = program.wait(within)$(.$wait)??;
-                Ok::<_, Failure>((exit, program.output(ProgramOutputLimits::default())$(.$wait)?))
+                let took = started.elapsed();
+                let read = program.output(ProgramOutputLimits::default())$(.$wait)?;
+                Ok::<_, Failure>((exit, took, read))
             })
             $(.$wait)??;
-        let took = started.elapsed();
         assert_eq!(exit, PaneExit::Exited(7));
         assert!(took < within, "the wait ran to its end: {took:?}");
         match read {
