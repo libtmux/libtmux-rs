@@ -403,8 +403,9 @@ tmux deletes the rows below the cursor as a window gets lower, before it moves
 any into the scrollback
 ([3.6 `screen.c`](https://github.com/tmux/tmux/blob/3.6/screen.c#L377-L391)).
 The flag is therefore set in a pane that is lower than it was when the program
-started. Nothing in tmux shows that a window was lower for a while and has its
-height back, so rows lost that way are not noticed.
+started. tmux keeps no trace of the heights in between. Rows that were deleted
+are not noticed once the pane is at least as high as at the start, for example
+after a taller client has come and gone.
 
 `pane_dead_signal` is a number on Linux, such as `15`, and a name such as
 `TERM` where the platform has `sys_signame`

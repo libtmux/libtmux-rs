@@ -191,9 +191,10 @@ impl ProgramOutput {
     /// has not closed the pane of a program that has ended, because there may
     /// be output it has not read.
     ///
-    /// Lines deleted in a window that has since got its height back are not
-    /// noticed, and neither is the end of the output when tmux has missed it.
-    /// [`Self::incomplete`] marks output that was cut short for another reason.
+    /// Two losses are not noticed: lines deleted as a window got lower, when
+    /// the pane is at least as high as it was when the program started, and
+    /// the end of the output when tmux has missed it. [`Self::incomplete`]
+    /// marks output that was cut short for another reason.
     #[must_use]
     pub const fn is_truncated(&self) -> bool {
         self.truncated
