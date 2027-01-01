@@ -430,7 +430,7 @@ macro_rules! bounds_its_output {
         assert!(rest.is_truncated(), "tmux dropped rows, and the output reads as whole");
 
         // The alternate screen hides what the main one still showed.
-        let covers = r#"echo hidden; printf '\033[?1049h'; echo shown; exec sleep 600"#;
+        let covers = r"echo hidden; printf '\033[?1049h'; echo shown; exec sleep 600";
         let printer = PaneProgram::new("sh")?.args(["-c", covers]);
         let covered = session
             .with_program(printer, $($async)? |program| {
