@@ -544,10 +544,16 @@ impl OrdinaryPaneObservation {
     }
 
     /// The retained process result, once both death and its cause are visible.
+    ///
+    /// For an owned program the result is enough.
     #[doc(hidden)]
     #[must_use]
     pub fn into_exit(self) -> Option<PaneExit> {
-        if self.dead { self.exit } else { None }
+        if self.dead || self.program.is_some() {
+            self.exit
+        } else {
+            None
+        }
     }
 
     /// What was found out about an owned program, if the pane holds it.
@@ -879,6 +885,10 @@ mod tests {
             let observed = program_report(fields).unwrap();
             assert_eq!(ProgramSight::of(&observed), found, "{fields}");
         }
+        // tmux records the exit before it closes a pane with unread output.
+        let open = program_report("0,2000,,0,4242,1,7,").unwrap();
+        assert_eq!(ProgramSight::of(&open), Some(sight(true, true)));
+        assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
         // The second and the third are what tmux leaves of a format it gave up on.
         for fields in [
             "0,2000,,0,4242,2,,",

@@ -233,6 +233,57 @@ async fn tokio_a_pane_respawned_before_the_read_is_refused() -> TestResult {
     Ok(())
 }
 
+/// Waits for a line, prints more than a pipe and its socket hold, then exits 7.
+const PRINTS_AND_EXITS: &str = "read -r go; yes unread | head -n 200000; exit 7";
+
+/// A reader of the pane's pipe that reads nothing, and ends on its own.
+const DOES_NOT_READ: &str = "exec sleep 30";
+
+macro_rules! reports_an_exit_while_the_pane_is_open {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        let program = PaneProgram::new("sh")?.args(["-c", PRINTS_AND_EXITS]);
+        let (exit, state, stop) = session
+            .try_with_program(program, $($async)? |program| {
+                let pane = program.pane().id().to_string();
+                // tmux keeps a pane open while its pipe has not taken all of the output.
+                other.run(&["pipe-pane", "-t", &pane, DOES_NOT_READ])?;
+                other.run(&["send-keys", "-t", &pane, "Enter"])?;
+                let exit = program.wait(within)$(.$wait)??;
+                let state = "#{pane_dead},#{pane_dead_status}";
+                let state = other.run(&["display-message", "-p", "-t", &pane, state])?;
+                Ok::<_, Failure>((exit, state, program.terminate()$(.$wait)??))
+            })
+            $(.$wait)??;
+        assert_eq!(state, "0,7", "the pane is open and has an exit");
+        assert_eq!(exit, PaneExit::Exited(7));
+        assert_eq!(stop, ProgramStop::AlreadyEnded);
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_an_exit_is_reported_while_the_pane_is_open() -> TestResult {
+    reports_an_exit_while_the_pane_is_open!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_an_exit_is_reported_while_the_pane_is_open() -> TestResult {
+    reports_an_exit_while_the_pane_is_open!(tokio.await async);
+    Ok(())
+}
+
 macro_rules! looks_at_an_emptied_pane {
     ($client:ident $(.$wait:ident $async:ident)?) => {{
         use libtmux::$client::Error;

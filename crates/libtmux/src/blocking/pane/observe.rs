@@ -484,6 +484,9 @@ impl Pane {
     fn wait_for_exit_of(&self, program: bool, within: Duration) -> Result<PaneExit, Error> {
         let wait = PollDeadline::new(within);
         let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
+        // The exit of a program whose pane is still open.
+        let mut recorded = None;
+        let mut open_looks = OPEN_LOOKS;
         loop {
             let limit = wait.look_limit(self);
             let look = if program {
@@ -498,7 +501,17 @@ impl Pane {
                 server.probe_pane_until(probe, limit)
             };
             let exit = match look {
-                Ok(observed) if observed.key() == self.key() => observed.into_exit(),
+                Ok(observed) if observed.key() == self.key() => {
+                    let open = !observed.pane_dead();
+                    let exit = observed.into_exit();
+                    if open && exit.is_some() && open_looks > 0 {
+                        open_looks -= 1;
+                        recorded = exit;
+                        None
+                    } else {
+                        exit
+                    }
+                }
                 Ok(_) => return Err(libtmux_core::Error::InvalidKey.into()),
                 Err(Error::ObjectGone { kind, .. }) if kind != ObjectKind::Program => {
                     Some(PaneExit::Gone)
@@ -507,13 +520,13 @@ impl Pane {
                     Some(PaneExit::Gone)
                 }
                 Err(error) if wait_limit_expired(&error, wait.read_limit, limit) => {
-                    return Ok(PaneExit::TimedOut);
+                    return Ok(recorded.unwrap_or(PaneExit::TimedOut));
                 }
                 Err(error) => return Err(error),
             };
             if limit.is_some_and(|end| Instant::now() >= end) {
                 return if limit == wait.read_limit {
-                    Ok(PaneExit::TimedOut)
+                    Ok(recorded.unwrap_or(PaneExit::TimedOut))
                 } else {
                     Err(libtmux_core::Error::LateObservation {
                         operation: libtmux_core::CommandKind::ListPanes,
@@ -525,7 +538,7 @@ impl Pane {
                 return Ok(exit);
             }
             if !wait.next_look() {
-                return Ok(PaneExit::TimedOut);
+                return Ok(recorded.unwrap_or(PaneExit::TimedOut));
             }
         }
     }
@@ -760,6 +773,13 @@ impl Pane {
         }
     }
 }
+
+/// How many looks find an exit in an open pane before the wait returns it.
+///
+/// tmux can record a program's exit before it has read the last of the output,
+/// and closes the pane once it has. A process the program left on the terminal,
+/// or a pipe that is not read, can keep the pane open for good.
+const OPEN_LOOKS: u8 = 3;
 
 struct PollDeadline {
     retry_limit: Option<Instant>,

@@ -290,7 +290,9 @@ impl Program {
     ///
     /// tmux records the exit when the program's own process ends, and does
     /// not wait for processes that one started. This reads the pane every
-    /// 120 ms, as [`Pane::wait_for_exit`] does.
+    /// 120 ms, as [`Pane::wait_for_exit`] does. Unlike that, it returns an
+    /// exit tmux has recorded for a pane that stays open, because its output
+    /// is not all read, after three more reads.
     ///
     /// # Errors
     ///
