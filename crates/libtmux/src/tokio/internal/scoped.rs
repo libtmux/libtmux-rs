@@ -23,27 +23,58 @@ struct ScopeState {
     failure: Option<(&'static str, ErrorKind)>,
 }
 
-// The cleanup task can dispatch after shutdown closes ordinary admission.
+/// What the current task does for a scope.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum ScopeStep {
+    Create,
+    Cleanup,
+}
+
+// Creation and cleanup can dispatch after shutdown closes ordinary admission.
 // The caller's callback keeps its ordinary handle.
 tokio::task_local! {
-    static SCOPE_EXECUTOR: Arc<ScopeTracker>;
+    static SCOPE_EXECUTOR: (Arc<ScopeTracker>, ScopeStep);
 }
 
 pub(in crate::tokio) async fn on_scope_executor<T>(
     tracker: Option<Arc<ScopeTracker>>,
+    cleanup: impl Future<Output = T>,
+) -> T {
+    in_step(ScopeStep::Cleanup, tracker, cleanup).await
+}
+
+async fn in_step<T>(
+    step: ScopeStep,
+    tracker: Option<Arc<ScopeTracker>>,
     future: impl Future<Output = T>,
 ) -> T {
     match tracker {
-        Some(tracker) => SCOPE_EXECUTOR.scope(tracker, future).await,
+        Some(tracker) => SCOPE_EXECUTOR.scope((tracker, step), future).await,
         None => future.await,
     }
 }
 
 impl ScopeTracker {
     pub(in crate::tokio) fn owns_current_task(self: &Arc<Self>) -> bool {
+        self.current_step().is_some()
+    }
+
+    /// Whether the current task's commands go to ordinary clients on a routed handle too.
+    ///
+    /// Cleanup outlives the connection. Creation uses it until shutdown begins.
+    pub(in crate::tokio) fn replaces_the_connection(self: &Arc<Self>) -> bool {
+        match self.current_step() {
+            Some(ScopeStep::Cleanup) => true,
+            Some(ScopeStep::Create) => self.state().closing,
+            None => false,
+        }
+    }
+
+    fn current_step(self: &Arc<Self>) -> Option<ScopeStep> {
         SCOPE_EXECUTOR
-            .try_with(|owner| Arc::ptr_eq(self, owner))
-            .unwrap_or(false)
+            .try_with(|(owner, step)| Arc::ptr_eq(self, owner).then_some(*step))
+            .ok()
+            .flatten()
     }
 
     fn state(&self) -> MutexGuard<'_, ScopeState> {
@@ -150,7 +181,8 @@ where
     let create = Box::pin(create);
     async move {
         let lease = lease.map_err(ScopeError::Creation)?;
-        let create = on_scope_executor(lease.as_ref().map(ScopeLease::tracker), create);
+        let tracker = lease.as_ref().map(ScopeLease::tracker);
+        let create = in_step(ScopeStep::Create, tracker, create);
         run_tracked(operation_name, lease, create, cleanup, operation).await
     }
 }

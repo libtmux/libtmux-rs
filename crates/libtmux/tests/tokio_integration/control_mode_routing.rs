@@ -13,8 +13,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use libtmux::tokio::control::ControlMode;
-use libtmux::tokio::test::TestServer;
-use libtmux::tokio::{Command, CommandChain, PaneExit, PaneProgram, Server, since};
+use libtmux::tokio::test::{TestServer, scaled};
+use libtmux::tokio::{Command, CommandChain, Error, PaneExit, PaneProgram, Server, since};
 
 fn recording_tmux(directory: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let executable = directory.join("recording-client");
@@ -154,7 +154,7 @@ async fn cancelled_routed_scope_shuts_its_connection_despite_an_escaped_clone() 
             server
                 .with_routed_control(&key, async move |routed| {
                     ready.send(routed.clone()).unwrap();
-                    std::future::pending::<Result<(), libtmux::tokio::Error>>().await
+                    std::future::pending::<Result<(), Error>>().await
                 })
                 .await
         })
@@ -589,7 +589,7 @@ async fn a_sender_for_another_server_is_refused() {
         .await
         .expect_err("a sender reaching another server is refused");
     assert!(
-        matches!(error, libtmux::tokio::Error::ServerMismatch { .. }),
+        matches!(error, Error::ServerMismatch { .. }),
         "the mismatch is reported rather than silently followed: {error:?}",
     );
 
@@ -706,10 +706,77 @@ async fn an_owned_program_runs_on_a_routed_handle() {
         assert!(ordinary.iter().any(|argv| argv.contains(own)), "{own}");
     }
     for argv in &ordinary {
-        for routed in ["set-option", "pipe-pane", "respawn-pane"] {
+        for routed in [" set-option ", " pipe-pane ", " respawn-pane "] {
             assert!(!argv.contains(routed), "an ordinary client sent {argv}");
         }
     }
+
+    events.shutdown().await.expect("events shut down");
+    guard.shutdown().await.expect("fixture shuts down");
+}
+
+/// The connection takes no more requests once shutdown has begun. A start that is under way goes
+/// on with ordinary clients, so that the scope knows what to remove.
+#[tokio::test]
+async fn a_start_on_a_routed_handle_is_cleaned_up_by_shutdown() {
+    let guard = TestServer::new().await.expect("a private tmux starts");
+    let Some(guard) = versions::control_fixture(guard).await else {
+        return;
+    };
+    let real = guard.server().clone();
+    let session = guard
+        .session("routed")
+        .await
+        .expect("the fixture holds a session");
+    let control = ControlMode::attach(&real, session.id())
+        .await
+        .expect("a control client attaches");
+    let (sender, events) = control.split();
+
+    let directory = tempfile::tempdir().expect("a scratch directory");
+    let executable = directory.path().join("slow-client");
+    libtmux::tokio::test::install_executable(
+        &executable,
+        r#"#!/bin/sh
+case " $* " in *" new-window "*)
+    "${LIBTMUX_TEST_TMUX:-tmux}" "$@"; status=$?
+    : > "$0.made"
+    sleep 0.3
+    exit "$status" ;;
+esac
+exec "${LIBTMUX_TEST_TMUX:-tmux}" "$@"
+"#,
+    )
+    .expect("install the slow client");
+    let routed = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(&executable)
+        .build()
+        .expect("a server pointed at the fixture's socket")
+        .over_control_mode(&sender)
+        .await
+        .expect("the connection reaches the same server");
+    let owner = routed.sessions().await.expect("the sessions").remove(0);
+
+    let made = executable.with_extension("made");
+    let program = PaneProgram::new("sleep").expect("a program").arg("611");
+    tokio::select! {
+        outcome = owner.run_program(program, Duration::from_secs(60)) => {
+            panic!("the program ran: {outcome:?}");
+        }
+        () = async {
+            while !made.exists() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        } => {}
+    }
+    let limit = std::time::Instant::now() + scaled(Duration::from_secs(10));
+    while let Err(error) = routed.shutdown().await {
+        assert!(matches!(error, Error::ShutdownPending), "{error:?}");
+        assert!(std::time::Instant::now() < limit, "shutdown does not end");
+    }
+    let windows = session.windows().await.expect("the session's windows");
+    assert_eq!(windows.len(), 1, "the program's window was removed");
 
     events.shutdown().await.expect("events shut down");
     guard.shutdown().await.expect("fixture shuts down");
