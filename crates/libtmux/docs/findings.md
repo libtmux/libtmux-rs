@@ -277,8 +277,8 @@ user's `after-set-option` hook
 ([3.8 `cmd-set-option.c`](https://github.com/tmux/tmux/blob/3.8/cmd-set-option.c#L48))
 and none after `respawn-pane`
 ([3.8 `cmd-respawn-pane.c`](https://github.com/tmux/tmux/blob/3.8/cmd-respawn-pane.c#L43)).
-With two commands a slow hook ran between them, and another client could put
-its own program in the pane before the second value was recorded.
+A slow hook between two commands would let another client put its own program
+in the pane before the second value is recorded.
 
 tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
 none. From 3.8a on tmux takes the terminal's name from such a pane, and never
