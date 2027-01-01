@@ -687,6 +687,88 @@ fn a_blocking_owned_program_is_refused_below_the_floor_before_tmux_is_asked() {
     }
 }
 
+/// A stand-in for tmux that answers as an older daemon once `$0.older` exists.
+///
+/// It records what else it is asked for then, and carries out nothing.
+fn replaced_by_3_5a(directory: &Path) -> PathBuf {
+    wrapper(
+        directory,
+        &format!(
+            r#"if [ -e "$0.older" ]; then
+                case "$*" in
+                  *list-commands*) {query};;
+                  *libtmux-version-*) {probe};;
+                  *) printf '%s\n' "$*" >> "$0.sent"; exit 1;;
+                esac
+            fi
+            exec {tmux} "$@""#,
+            query = query_report("3.5a"),
+            probe = probe_report("3.5a"),
+            tmux = shell_quote(current_binary().as_os_str()),
+        ),
+    )
+}
+
+/// A session handle outlives its daemon, and an older one can take the socket.
+#[tokio::test]
+async fn a_kept_session_is_refused_an_owned_program_by_an_older_daemon() {
+    let guard = TestServer::new().await.expect("tmux starts");
+    guard.session("owner").await.expect("a session");
+    let directory = fixture::directory().expect("owned fixture directory");
+    let executable = replaced_by_3_5a(directory.path());
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(&executable)
+        .build()
+        .expect("client configured");
+    let session = server.sessions().await.expect("sessions").remove(0);
+    std::fs::write(executable.with_extension("older"), "").expect("the daemon is replaced");
+    let program = PaneProgram::new("true").expect("a program");
+    let error = session
+        .run_program(program, Duration::from_secs(5))
+        .await
+        .expect_err("3.5a runs no owned program");
+    assert!(
+        matches!(error, Error::UnsupportedCapability { .. }),
+        "{error:?}"
+    );
+    let sent = std::fs::read_to_string(executable.with_extension("sent"));
+    assert!(sent.is_err(), "{sent:?} reached tmux");
+    server.shutdown().await.expect("client shuts down");
+    guard.shutdown().await.expect("fixture shuts down");
+}
+
+/// The blocking client asks again too.
+#[cfg(feature = "blocking")]
+#[test]
+fn a_blocking_kept_session_is_refused_an_owned_program_by_an_older_daemon() {
+    use libtmux::blocking::{Error, Server, test::TestServer};
+
+    let guard = TestServer::new().expect("tmux starts");
+    guard.session("owner").expect("a session");
+    let directory = fixture::directory().expect("owned fixture directory");
+    let executable = replaced_by_3_5a(directory.path());
+    let server = Server::builder()
+        .socket_path(guard.socket_path())
+        .tmux_executable(&executable)
+        .build()
+        .expect("client configured");
+    let session = server.sessions().expect("sessions").remove(0);
+    std::fs::write(executable.with_extension("older"), "").expect("the daemon is replaced");
+    let program = PaneProgram::new("true").expect("a program");
+    let error = session
+        .run_program(program, Duration::from_secs(5))
+        .expect_err("3.5a runs no owned program");
+    assert!(
+        matches!(error, Error::UnsupportedCapability { .. }),
+        "{error:?}"
+    );
+    let sent = std::fs::read_to_string(executable.with_extension("sent"));
+    assert!(sent.is_err(), "{sent:?} reached tmux");
+    server.shutdown().expect("client shuts down");
+    guard.shutdown().expect("fixture shuts down");
+}
+
 /// A pre-3.2 daemon that holds the client's stdout open is refused at once.
 ///
 /// tmux 3.1 and older keep the client's stdout open after the client exits.

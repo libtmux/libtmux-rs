@@ -756,8 +756,11 @@ impl Session {
     /// Create the window and start the program in it, or leave nothing behind.
     fn start_program(&self, program: PaneProgram) -> Result<Program, Error> {
         let server = crate::blocking::Server::from_core(Arc::clone(&self.core));
-        // Refused before the window is asked for, so an older daemon keeps nothing.
-        server.require(PROGRAM_OWNED.id(), PROGRAM_OWNED.since())?;
+        // Refused before the window is asked for, so an older daemon keeps nothing. The daemon is
+        // asked each time, because an older one can have taken over the socket of this session's.
+        server
+            .daemon_version()?
+            .require(PROGRAM_OWNED.id(), PROGRAM_OWNED.since())?;
         let [shell, arguments @ ..] = ProgramPane::PLACEHOLDER;
         let placeholder = PaneProgram::new(shell)
             .map_err(|_| Error::from(libtmux_core::Error::InvalidSessionOperand))?
