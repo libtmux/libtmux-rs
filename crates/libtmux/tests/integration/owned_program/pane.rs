@@ -233,6 +233,68 @@ async fn tokio_a_pane_respawned_before_the_read_is_refused() -> TestResult {
     Ok(())
 }
 
+macro_rules! looks_at_an_emptied_pane {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::Error;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+
+        let sleeper = PaneProgram::new("sleep")?.arg("611");
+        let (pane, emptied, terminal, waited, read, stop) = session
+            .try_with_program(sleeper, $($async)? |program| {
+                let pane = program.pane().id().to_string();
+                let emptied = other.run(&["respawn-pane", "-k", "-E", "-t", &pane]).is_ok();
+                let terminal = other.run(&["display-message", "-p", "-t", &pane, "#{pane_tty}"])?;
+                let within = if emptied { within } else { Duration::from_millis(200) };
+                let waited = program.wait(within)$(.$wait)?;
+                let read = program.output(ProgramOutputLimits::default())$(.$wait)?;
+                let stop = program.terminate()$(.$wait)??;
+                Ok::<_, Failure>((pane, emptied, terminal, waited, read, stop))
+            })
+            $(.$wait)??;
+        let stays = !other.pane(&pane)?.is_empty();
+        if !emptied {
+            // No tmux before 3.8 can empty a pane, so the program still ran.
+            assert!(matches!(waited, Ok(PaneExit::TimedOut)), "{waited:?}");
+            assert_eq!((stop, stays), (ProgramStop::Requested, false));
+        } else if terminal.is_empty() {
+            // tmux 3.8a and later report no end, and take the terminal's name away.
+            let gone = |error: &Error| {
+                matches!(error, Error::ObjectGone { kind: ObjectKind::Program, .. })
+            };
+            assert!(waited.as_ref().is_err_and(&gone), "{waited:?}");
+            assert!(read.as_ref().is_err_and(&gone), "{read:?}");
+            assert_eq!((stop, stays), (ProgramStop::Unidentified, true));
+        } else {
+            // tmux 3.8 shows such a pane as one whose program was ended by the hangup.
+            assert!(matches!(waited, Ok(PaneExit::Signalled(_))), "{waited:?}");
+            assert!(read.is_ok(), "{read:?}");
+            assert_eq!((stop, stays), (ProgramStop::AlreadyEnded, false));
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_an_emptied_pane_holds_no_program() -> TestResult {
+    looks_at_an_emptied_pane!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_an_emptied_pane_holds_no_program() -> TestResult {
+    looks_at_an_emptied_pane!(tokio.await async);
+    Ok(())
+}
+
 /// What another client does around the program's pane, and the pane it wants to keep.
 type Rearrange = fn(&Other<'_>, &str) -> Result<String, Failure>;
 

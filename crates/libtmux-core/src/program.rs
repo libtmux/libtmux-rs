@@ -342,10 +342,12 @@ impl<'a> ProgramPane<'a> {
             &equal(&start_command, ""),
             &equal("#{pane_start_command}", &Self::PLACEHOLDER.join(" ")),
         );
-        // A target that is gone can resolve to another pane.
+        let inside = either(&reported, &either(&unreported, &waiting));
+        // A target that is gone can resolve to another pane. tmux after 3.8 takes the
+        // terminal's name from a pane that `respawn-pane -E` emptied.
         both(
             &equal("#{pane_id}", self.0.as_ref()),
-            &either(&reported, &either(&unreported, &waiting)),
+            &both("#{!=:#{pane_tty},}", &inside),
         )
     }
 }
@@ -433,10 +435,10 @@ mod tests {
         assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
         assert_eq!(
             argv[4],
-            "#{&&:#{==:#{pane_id},%7},#{||:\
+            "#{&&:#{==:#{pane_id},%7},#{&&:#{!=:#{pane_tty},},#{||:\
              #{&&:#{!=:#{pane_pid},},#{==:#{pane_pid},#{@libtmux-program-pid}}},#{||:\
              #{&&:#{==:#{pane_pid},},#{==:#{pane_start_command},#{@libtmux-program-start}}},\
-             #{&&:#{==:#{@libtmux-program-start},},#{==:#{pane_start_command},sleep 2147483647}}}}}"
+             #{&&:#{==:#{@libtmux-program-start},},#{==:#{pane_start_command},sleep 2147483647}}}}}}"
         );
         assert_eq!(
             argv[5..],
