@@ -36,7 +36,8 @@ which a published crate cannot link by a relative path.
   the program's pane, and never the exit or the output of what it started. The
   scope leaves such a pane when it ends. On tmux 3.8 a respawn with the
   program's own command, or with none, is not seen once the pane's terminal is
-  closed, and neither is a pane emptied with `respawn-pane -E`. (#498)
+  closed. A pane emptied with `respawn-pane -E` is not seen on 3.8 itself, and
+  is on later releases. (#498)
 - `Program::terminate` signals only the process tmux started for the program,
   through a pidfd on Linux. For a pane that something else respawned it sends
   no signal and returns `ProgramStop::Unidentified`. On Linux the signal also

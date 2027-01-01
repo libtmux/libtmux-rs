@@ -119,8 +119,8 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// and the command the pane was started with is compared instead. A respawn
 /// with the same command, or with none, is therefore taken for the program on
 /// tmux 3.8 once its terminal is closed. So is a pane that `respawn-pane -E`
-/// emptied, which tmux 3.8 added: tmux keeps the program's command and exit for
-/// it, and [`Self::output`] is then what the pane shows.
+/// emptied on tmux 3.8 itself, and [`Self::output`] is then what the pane
+/// shows. Later releases tell the two apart.
 ///
 /// The program's input, output and error are the pane's terminal. It runs as
 /// the tmux server's user, with the server's access to files and processes.
@@ -332,12 +332,14 @@ impl Program {
     /// This is the pane's scrollback and screen, read with `capture-pane`:
     /// standard output and standard error together, wrapped at the pane's
     /// width, and no older than the pane's `history-limit` allows. A program
-    /// that draws on the alternate screen leaves what it last drew. The read
-    /// works while the program runs and after it has ended.
+    /// that ends on the alternate screen leaves what it last drew there, and
+    /// not what the main screen showed. The read works while the program runs
+    /// and after it has ended.
     ///
     /// `limits` bounds what is kept, and
-    /// [`ProgramOutput::is_truncated`] says whether older output was left out,
-    /// for them or for the pane's `history-limit`, or may have been.
+    /// [`ProgramOutput::is_truncated`] says whether output was left out, or may
+    /// have been: for the limits, for the pane's `history-limit`, or because
+    /// the alternate screen hides it.
     ///
     /// The end of the output can be missing when the program exits right
     /// after writing it. That was seen on tmux 3.6b, 3.7, 3.7c and 3.8. The

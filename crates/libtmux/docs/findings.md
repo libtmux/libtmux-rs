@@ -263,14 +263,25 @@ nothing. Below 3.8 a respawn is seen whatever it runs. On 3.8 a respawn with
 the same command, or with none, is seen while its process is reported and is
 taken for the program after that.
 
-A pane emptied with `respawn-pane -k -E`, which 3.8 added, is taken for the
-program too. tmux starts no process for it and keeps the program's command and
-exit
-([3.8 `spawn.c`](https://github.com/tmux/tmux/blob/3.8/spawn.c#L458-L464)).
-No format was found that tells such a pane from one whose program ended:
-`Program::wait` returns the program's own end, by the hangup, but
-`Program::output` returns what the pane shows by then, and the scope removes
-the pane.
+tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
+none. From 3.8a on tmux takes the terminal's name from such a pane, and never
+reports how the program ended
+([3.8b `spawn.c`](https://github.com/tmux/tmux/blob/3.8b/spawn.c#L459-L467)).
+The comparison therefore also asks for a `#{pane_tty}`, which a live program
+that closed its terminal keeps. tmux 3.8 itself leaves the name
+([3.8 `spawn.c`](https://github.com/tmux/tmux/blob/3.8/spawn.c#L458-L464)),
+and no format was found there that tells an emptied pane from one whose
+program ended. `Program::wait` then returns the program's own end, by the
+hangup, `Program::output` returns what the pane shows by then, and the scope
+removes the pane.
+
+tmux 3.8 and later can lose the recorded exit of a program that has ended.
+That happens when something else respawns the pane with the same command, or
+with none, and tmux cannot start the process, and on 3.8 itself also when
+something else empties the pane. A `Program::wait` that looks after that runs
+to its deadline. `Program::terminate` sends nothing. On Linux the pidfd shows
+that the program has ended, whatever process has its ID by then, and elsewhere
+an ID is signalled only while tmux reports it.
 
 The scope ends with `if-shell -F` on the same comparison and `kill-pane` in its
 true branch, so tmux checks and removes in one step. `kill-pane` finds the pane
@@ -344,6 +355,8 @@ whose scrollback has reached `history-limit` loses its oldest tenth
 ([3.8 `grid.c`](https://github.com/tmux/tmux/blob/3.8/grid.c#L448-L475)).
 Earlier releases do not, so there a scrollback within a tenth of its limit is
 taken for one that lost rows, and the flag can be set for output that is whole.
+It is set for a program on the alternate screen too: the read returns the
+scrollback and that screen, and the rows the main screen showed are in neither.
 
 `pane_dead_signal` is a number on Linux, such as `15`, and a name such as
 `TERM` where the platform has `sys_signame`
