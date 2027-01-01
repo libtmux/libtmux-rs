@@ -85,7 +85,7 @@ impl Wrapper {
         install_executable(
             &executable,
             &format!(
-                "#!/bin/sh\ntmux() {{ '{tmux}' -S '{socket}' \"$@\"; }}\n{before}\nexec '{tmux}' \"$@\"\n"
+                "#!/bin/sh\ntmux() {{ command '{tmux}' -S '{socket}' \"$@\"; }}\n{before}\nexec '{tmux}' \"$@\"\n"
             ),
         )?;
         Ok(Self(executable))
