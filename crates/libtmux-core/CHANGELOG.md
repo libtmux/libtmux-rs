@@ -38,6 +38,14 @@ series. The changelog marks each break.
   so a program started from a handle on a control connection is started over
   that connection. (#498)
 
+### Fixed
+
+- A `PaneProgram` without arguments gets every variable of the pane's
+  environment. It was started through `/bin/sh`, which drops names such as
+  `spring.profiles.active` and sets `IFS` and `PPID` itself. It is now started
+  through `/usr/bin/env`, or through `nice -n 0` when its name contains `=`,
+  and tmux reports that in `pane_start_command`. (#498)
+
 ## 0.4.8 - 2026-12-19
 
 ### Added

@@ -138,6 +138,60 @@ async fn tokio_find_or_create_preserves_child_argv() -> TestResult {
     Ok(())
 }
 
+/// Prints four variables that a shell would drop or set itself, then waits.
+///
+/// Not a shell script, because those variables would not reach it.
+const READS_NAMES: &str = r#"#!/usr/bin/awk -f
+BEGIN {
+    print "got " ENVIRON["spring.profiles.active"] ENVIRON["1A"] ENVIRON["a-b"] ENVIRON["PPID"]
+    getline
+}
+"#;
+
+macro_rules! one_word_program_gets_every_variable {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::{PaneWait, test::TestServer};
+
+        let guard = TestServer::new()$(.$wait)??;
+        let session = guard.session("names")$(.$wait)??;
+        for (name, value) in [("spring.profiles.active", "a"), ("1A", "b"), ("a-b", "c"), ("PPID", "d")] {
+            let set = libtmux::Command::new("set-environment").arg("-g").arg(name).arg(value);
+            assert!(guard.server().cmd(set)$(.$wait)??.success(), "{name}");
+        }
+        // `env` would take the second for a variable.
+        for name in ["reads names", "reads=names"] {
+            let executable = guard.socket_path().with_file_name(name);
+            let source = executable.with_extension("awk");
+            std::fs::write(&source, READS_NAMES)?;
+            // Written by another process, so that no test forks while it is open for writing.
+            let install = std::process::Command::new("install").args(["-m", "755"]).arg(&source).arg(&executable).status()?;
+            assert!(install.success(), "{install}");
+            std::fs::remove_file(source)?;
+            let request = NewWindow::new("names").program(PaneProgram::new(&executable)?);
+            let window = session.new_window(request)$(.$wait)??;
+            let pane = window.panes()$(.$wait)??.remove(0);
+            let outcome = pane.wait_for_text("got abcd", timeout())$(.$wait)??;
+            assert_eq!(outcome, PaneWait::Arrived, "{name}");
+            std::fs::remove_file(executable)?;
+        }
+        guard.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_program_without_arguments_gets_every_variable() -> TestResult {
+    one_word_program_gets_every_variable!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_program_without_arguments_gets_every_variable() -> TestResult {
+    one_word_program_gets_every_variable!(tokio.await);
+    Ok(())
+}
+
 fn timeout() -> Duration {
     scaled(Duration::from_secs(5))
 }
