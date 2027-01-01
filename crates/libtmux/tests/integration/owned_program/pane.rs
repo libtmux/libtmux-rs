@@ -937,7 +937,7 @@ macro_rules! looks_again_after_a_cut_off_reply {
         looks=$(grep -c . "$0.note")
         if [ "$looks" -le {cuts} ]; then
             [ $((looks % 2)) = 1 ] || exit 0
-            tmux "$@" 2>&1 | sed 's/,1,,$/,,,/' >&2; exit 1
+            tmux "$@" 2>&1 | sed 's/,1$/,/' >&2; exit 1
         fi
     fi
 ;; esac"#
