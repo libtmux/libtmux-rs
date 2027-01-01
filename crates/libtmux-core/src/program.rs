@@ -185,7 +185,12 @@ impl ProgramOutput {
     /// the mark is still there. It is therefore true as well once the program
     /// or another client has cleared the scrollback, and always in a pane with
     /// a `history-limit` of 0. It is true for a program on the alternate
-    /// screen, which hides the lines of the main one.
+    /// screen, which hides the lines of the main one, and in a pane that is
+    /// lower than it was when the program started, because tmux deletes the
+    /// lines below the cursor as a window gets lower.
+    ///
+    /// Lines deleted in a window that has since got its height back are not
+    /// noticed, and neither is the end of the output when tmux has missed it.
     /// [`Self::incomplete`] marks output that was cut short for another reason.
     #[must_use]
     pub const fn is_truncated(&self) -> bool {
@@ -455,32 +460,38 @@ pub struct ProgramSight {
     pub stage: ProgramStage,
     /// Whether the mark of [`ProgramPane::PLACEHOLDER`] is still to come.
     pub unmarked: bool,
+    /// The height of the pane.
+    pub height: u32,
     /// Whether the program is on the alternate screen, which hides the main one.
     pub(crate) alternate: bool,
-    /// How many rows the scrollback and the screen have.
-    pub(crate) rows: u32,
+    /// How many rows the scrollback has.
+    pub(crate) history: u32,
 }
 
 impl ProgramSight {
     /// Make output of the rows a capture printed after this look.
     ///
-    /// `marked` is [`ProgramPane::is_marked`] of a later look at the oldest
-    /// row. The mark itself is not output.
+    /// `height` is what the pane had when the program started. `marked` is
+    /// [`ProgramPane::is_marked`] of a later look at the oldest row. The mark
+    /// itself is not output.
     #[must_use]
     pub fn output(
         &self,
         mut rows: Vec<TmuxText>,
         limits: ProgramOutputLimits,
+        height: u32,
         marked: bool,
     ) -> ProgramOutput {
-        let older = usize::try_from(self.rows)
+        let older = usize::try_from(self.history.saturating_add(self.height))
             .unwrap_or(usize::MAX)
             .saturating_sub(rows.len());
         if marked && older == 0 {
             rows.drain(..rows.len().min(1));
         }
         let output = ProgramOutput::bounded(rows, limits);
-        if marked && older <= 1 && !self.alternate {
+        // tmux deletes the rows below the cursor as a window gets lower.
+        let lower = self.height < height;
+        if marked && older <= 1 && !self.alternate && !lower {
             output
         } else {
             output.incomplete()
@@ -686,7 +697,8 @@ mod tests {
             stage: ProgramStage::Running,
             unmarked: false,
             alternate: false,
-            rows: 4,
+            height: 2,
+            history: 2,
         };
         let limits = ProgramOutputLimits::default();
         let all = ["", "one", "two", ""];
@@ -721,8 +733,32 @@ mod tests {
                 &all[1..3],
                 true,
             ),
+            (
+                "a lower screen",
+                ProgramSight {
+                    height: 1,
+                    history: 3,
+                    ..sight
+                },
+                &all[..],
+                true,
+                &all[1..3],
+                true,
+            ),
+            (
+                "a higher screen",
+                ProgramSight {
+                    height: 4,
+                    history: 0,
+                    ..sight
+                },
+                &all[..],
+                true,
+                &all[1..3],
+                false,
+            ),
         ] {
-            let output = sight.output(tests::rows(rows), limits, marked);
+            let output = sight.output(tests::rows(rows), limits, 2, marked);
             assert_eq!(output.lines(), kept, "{name}");
             assert_eq!(output.is_truncated(), truncated, "{name}");
         }

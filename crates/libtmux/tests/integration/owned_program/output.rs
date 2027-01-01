@@ -71,7 +71,7 @@ type Request = &'static [&'static str];
 
 /// The `history-limit`, what the program prints, its last line, the request, the most lines to
 /// keep, and whether the output is all there.
-const CASES: [(u32, &str, &str, Request, u32, bool); 7] = [
+const CASES: [(u32, &str, &str, Request, u32, bool); 8] = [
     (2000, FIFTY_LINES, "line-50", &[], 100, true),
     // The window gets higher, and the scrollback shorter.
     (
@@ -96,6 +96,15 @@ const CASES: [(u32, &str, &str, Request, u32, bool); 7] = [
         r"i=1; while [ $i -le 50 ]; do echo $i; i=$((i + 1)); done; printf '\033[3J'; echo cleared; exec sleep 600",
         "cleared",
         &[],
+        100,
+        false,
+    ),
+    // The window gets lower, and tmux deletes the rows below the cursor.
+    (
+        2000,
+        r"for i in 1 2 3 4 5 6 7 8 9; do echo row-$i; done; printf '\033[3;1H'; exec sleep 600",
+        "row-9",
+        &["resize-window", "-y", "5"],
         100,
         false,
     ),

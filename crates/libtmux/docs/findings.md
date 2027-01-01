@@ -398,6 +398,13 @@ The screen is looked at before the rows are read. The read is refused when the
 program has turned to the other screen in between, as it is when the scrollback
 has moved.
 
+tmux deletes the rows below the cursor as a window gets lower, before it moves
+any into the scrollback
+([3.6 `screen.c`](https://github.com/tmux/tmux/blob/3.6/screen.c#L377-L391)).
+The flag is therefore set in a pane that is lower than it was when the program
+started. Nothing in tmux shows that a window was lower for a while and has its
+height back, so rows lost that way are not noticed.
+
 `pane_dead_signal` is a number on Linux, such as `15`, and a name such as
 `TERM` where the platform has `sys_signame`
 ([`tmux.c`](https://github.com/tmux/tmux/blob/3.3a/tmux.c#L266-L277)).

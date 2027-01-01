@@ -455,7 +455,8 @@ impl ProgramFields {
                 stage,
                 unmarked: history == 0 && !self.unscrolled,
                 alternate: self.alternate,
-                rows: history.saturating_add(height),
+                height,
+                history,
             }),
             b'0' => ProgramHold::Other,
             held => ProgramHold::Unrecorded {
@@ -877,7 +878,8 @@ mod tests {
                 stage,
                 unmarked: false,
                 alternate: false,
-                rows: 33,
+                height: 24,
+                history: 9,
             })
         };
         let unrecorded = |hooked| ProgramHold::Unrecorded { hooked };
@@ -934,7 +936,6 @@ mod tests {
                 panic!("the pane holds the program");
             };
             assert_eq!(sight.unmarked, unmarked, "{history} of {limit}");
-            assert_eq!(sight.rows, history + 24);
         }
     }
 

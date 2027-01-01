@@ -179,6 +179,8 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 #[derive(Clone, Debug)]
 pub struct Program {
     pane: Pane,
+    /// The height of the pane as the program started.
+    height: u32,
     process: Option<ProgramProcess>,
     window: CreatedWindow,
     server: crate::blocking::Server,
@@ -202,12 +204,17 @@ impl Program {
         pane.set_option("remain-on-exit-format", "")?;
         pane.pipe(Some(DRAIN))?;
         let limit = Instant::now() + MARK_WAIT;
-        while server.observe_program(pane.id())?.1.unmarked && Instant::now() < limit {
+        let height = loop {
+            let (_, waiting) = server.observe_program(pane.id())?;
+            if !waiting.unmarked || Instant::now() >= limit {
+                break waiting.height;
+            }
             sleep(MARK_PAUSE);
-        }
-        let process = Self::replace_placeholder(&server, &mut pane, program)?;
+        };
+        let (process, started) = Self::replace_placeholder(&server, &mut pane, program)?;
         Ok(Self {
             pane,
+            height: height.max(started),
             process,
             window,
             server,
@@ -215,11 +222,13 @@ impl Program {
     }
 
     /// Put the program in the pane, and hold the process tmux started for it.
+    ///
+    /// The number is the height the pane then has.
     fn replace_placeholder(
         server: &crate::blocking::Server,
         pane: &mut Pane,
         program: PaneProgram,
-    ) -> Result<Option<ProgramProcess>, Error> {
+    ) -> Result<(Option<ProgramProcess>, u32), Error> {
         let target = pane.id().to_string();
         // One queue: tmux runs all of it before it looks at the program again, so what is recorded
         // and reported is the program's even when it ends or closes its terminal at once.
@@ -242,11 +251,11 @@ impl Program {
             let recorded = server.cmd(scope.record_process(None)).map(drop);
             return Error::after_cleanup(Err(refused), recorded);
         }
-        let process = Self::hold_process(server, pane.id(), result.stdout())
+        let held = Self::hold_process(server, pane.id(), result.stdout())
             .map_err(|error| error.after_effect("respawn-pane"))?;
         pane.refresh()
             .map_err(|error| error.after_effect("respawn-pane"))?;
-        Ok(process)
+        Ok(held)
     }
 
     /// Hold the process tmux `started`, and make sure the pane's record of it is whole.
@@ -257,7 +266,7 @@ impl Program {
         server: &crate::blocking::Server,
         pane: &PaneId,
         started: &[u8],
-    ) -> Result<Option<ProgramProcess>, Error> {
+    ) -> Result<(Option<ProgramProcess>, u32), Error> {
         let mut process = listed_process(started, pane).map(ProgramProcess::hold);
         let mut looks = RECORD_LOOKS;
         loop {
@@ -266,11 +275,12 @@ impl Program {
             // process that was given its ID.
             let repair = match (server.program_hold(pane)?, &process) {
                 (ProgramHold::Program(program), held) if held.is_some() || looks == 0 => {
-                    return Ok(process.filter(|_| program.stage == ProgramStage::Running));
+                    let process = process.filter(|_| program.stage == ProgramStage::Running);
+                    return Ok((process, program.height));
                 }
                 (ProgramHold::Program(_), _) => list_process(pane),
                 // The first call that needs the program says so.
-                (ProgramHold::Other, _) => return Ok(None),
+                (ProgramHold::Other, _) => return Ok((None, 0)),
                 // A user's hook runs before the report, and could have put the process there.
                 (ProgramHold::Unrecorded { hooked: false }, Some(started)) if looks > 0 => {
                     ProgramPane::new(pane).record_process(Some(started.id.as_raw_nonzero().get()))
@@ -415,7 +425,10 @@ impl Program {
     pub fn output(&self, limits: ProgramOutputLimits) -> Result<ProgramOutput, Error> {
         let mut attempts = OUTPUT_ATTEMPTS;
         loop {
-            match self.pane.capture_program(limits.capture(), limits) {
+            let read = self
+                .pane
+                .capture_program(limits.capture(), limits, self.height);
+            match read {
                 Err(Error::CaptureRangeChanged) if attempts > 1 => {
                     attempts -= 1;
                     sleep(OUTPUT_PAUSE);
@@ -434,7 +447,7 @@ impl Program {
             // A program still printing moves its scrollback, and its screen can be read anyway.
             Err(Error::CaptureRangeChanged) => self
                 .pane
-                .capture_program(CaptureOptions::visible(), limits)
+                .capture_program(CaptureOptions::visible(), limits, self.height)
                 .map(ProgramOutput::incomplete),
             read => read,
         };

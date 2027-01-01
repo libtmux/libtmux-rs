@@ -181,10 +181,13 @@ impl Pane {
     }
 
     /// Read the output of the program a scope started here, while the pane holds it.
+    ///
+    /// The pane had `height` rows when the program started.
     pub(in crate::blocking) fn capture_program(
         &self,
         options: CaptureOptions,
         limits: ProgramOutputLimits,
+        height: u32,
     ) -> Result<ProgramOutput, Error> {
         let deadline = self.core.operation_deadline();
         let version = self.capture_version_until(deadline)?;
@@ -213,7 +216,7 @@ impl Pane {
                 // Looked for after the rows were read. Nothing puts the mark back, so they were
                 // complete when it is still there now.
                 let marked = server.program_is_marked(self.id())?;
-                Ok(program.output(rows, limits, marked))
+                Ok(program.output(rows, limits, height, marked))
             }
         }
     }
