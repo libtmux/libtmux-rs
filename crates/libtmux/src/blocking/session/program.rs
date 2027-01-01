@@ -411,8 +411,9 @@ impl Program {
     /// Returns an error when the pane is gone or tmux refuses the capture, and
     /// [`Error::ObjectGone`] with [`ObjectKind::Program`] when something else
     /// respawned the pane.
-    /// [`Error::CaptureRangeChanged`] means the program moved its scrollback
-    /// during each of three reads, which are 120 ms apart.
+    /// [`Error::CaptureRangeChanged`] means the program moved its scrollback or
+    /// changed between its main and its alternate screen during each of three
+    /// reads, which are 120 ms apart.
     ///
     /// # Examples
     ///
