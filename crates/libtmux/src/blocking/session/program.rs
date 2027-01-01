@@ -68,6 +68,13 @@ impl ProgramProcess {
         Self { id, held }
     }
 
+    /// Keep the process only if tmux had not recorded an exit after it was held.
+    ///
+    /// Otherwise its ID could have been given to another process before that.
+    fn checked(self, stage: ProgramStage) -> Option<Self> {
+        (stage == ProgramStage::Running).then_some(self)
+    }
+
     /// Send `SIGTERM`, by ID only when there is no pidfd and tmux `named` the ID.
     fn stop(&self, named: bool) -> ProgramStop {
         let sent = match &self.held {
@@ -275,7 +282,7 @@ impl Program {
             // process that was given its ID.
             let repair = match (server.program_hold(pane)?, &process) {
                 (ProgramHold::Program(program), held) if held.is_some() || looks == 0 => {
-                    let process = process.filter(|_| program.stage == ProgramStage::Running);
+                    let process = process.and_then(|held| held.checked(program.stage));
                     return Ok((process, program.height));
                 }
                 (ProgramHold::Program(_), _) => list_process(pane),

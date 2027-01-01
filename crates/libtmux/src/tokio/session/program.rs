@@ -66,6 +66,13 @@ impl ProgramProcess {
         Self { id, held }
     }
 
+    /// Keep the process only if tmux had not recorded an exit after it was held.
+    ///
+    /// Otherwise its ID could have been given to another process before that.
+    fn checked(self, stage: ProgramStage) -> Option<Self> {
+        (stage == ProgramStage::Running).then_some(self)
+    }
+
     /// Send `SIGTERM`, by ID only when there is no pidfd and tmux `named` the ID.
     fn stop(&self, named: bool) -> ProgramStop {
         let sent = match &self.held {
@@ -275,7 +282,7 @@ impl Program {
             // process that was given its ID.
             let repair = match (server.program_hold(pane).await?, &process) {
                 (ProgramHold::Program(program), held) if held.is_some() || looks == 0 => {
-                    let process = process.filter(|_| program.stage == ProgramStage::Running);
+                    let process = process.and_then(|held| held.checked(program.stage));
                     return Ok((process, program.height));
                 }
                 (ProgramHold::Program(_), _) => list_process(pane),
@@ -811,5 +818,45 @@ impl Session {
         };
         let cleanup = server.remove_program(&window).await;
         Error::after_cleanup(Err(primary), cleanup)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_process_that_cannot_be_the_program_gets_no_signal() {
+        let mut child = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let id = Pid::from_child(&child);
+
+        // tmux names an ID that this client finds no process for.
+        let unseen = ProgramProcess {
+            id,
+            held: Err(Errno::SRCH),
+        };
+        assert_eq!(unseen.stop(true), ProgramStop::Unidentified);
+        // There is no pidfd, and tmux does not name the ID.
+        let unnamed = ProgramProcess {
+            id,
+            held: Err(Errno::NOSYS),
+        };
+        assert_eq!(unnamed.stop(false), ProgramStop::Unidentified);
+        // tmux had recorded the exit by the time the process was held.
+        for ended in [ProgramStage::Ended, ProgramStage::Closed] {
+            assert!(ProgramProcess::hold(id).checked(ended).is_none());
+        }
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "the process got a signal"
+        );
+
+        let held = ProgramProcess::hold(id).checked(ProgramStage::Running);
+        assert_eq!(held.unwrap().stop(true), ProgramStop::Requested);
+        let status = child.wait().unwrap();
+        assert!(!status.success(), "{status:?}");
     }
 }
