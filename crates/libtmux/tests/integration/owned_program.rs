@@ -429,6 +429,19 @@ macro_rules! bounds_its_output {
         assert_eq!(lines(&rest), expected[50 - rest.lines().len()..]);
         assert!(rest.is_truncated(), "tmux dropped rows, and the output reads as whole");
 
+        // The alternate screen hides what the main one still showed.
+        let covers = r#"echo hidden; printf '\033[?1049h'; echo shown; exec sleep 600"#;
+        let printer = PaneProgram::new("sh")?.args(["-c", covers]);
+        let covered = session
+            .with_program(printer, $($async)? |program| {
+                let seen = program.pane().wait_for_text("shown", within)$(.$wait)??;
+                assert_eq!(seen, PaneWait::Arrived);
+                program.output(limits)$(.$wait)?
+            })
+            $(.$wait)??;
+        assert!(!lines(&covered).contains(&"hidden".to_owned()), "{:?}", lines(&covered));
+        assert!(covered.is_truncated(), "a hidden row, and the output reads as whole");
+
         // Text outside ASCII comes back byte for byte.
         let script = r#"printf '%s\n' "$1"; exec sleep 600"#;
         let printer = PaneProgram::new("sh")?.args(["-c", script, "sh", NOT_ASCII]);

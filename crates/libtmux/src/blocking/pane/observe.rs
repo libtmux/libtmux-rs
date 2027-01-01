@@ -210,7 +210,7 @@ impl Pane {
             }
             read => {
                 let output = ProgramOutput::bounded(split_lines(&read?), limits);
-                Ok(if program.dropped_rows {
+                Ok(if program.missing_rows {
                     output.incomplete()
                 } else {
                     output

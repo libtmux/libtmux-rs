@@ -184,7 +184,8 @@ impl ProgramOutput {
     /// Before that, a scrollback that has reached nine tenths of the pane's
     /// `history-limit` is taken for one that lost lines, so this can be true
     /// for output that is whole. A pane with a `history-limit` of 0 is always
-    /// taken for one. Lines the program or another client cleared are not
+    /// taken for one. It is true for a program on the alternate screen, which
+    /// hides the lines of the main one. Lines the program or another client cleared are not
     /// output that was left out. [`Self::incomplete`] marks output that was
     /// cut short for another reason.
     #[must_use]
@@ -197,7 +198,7 @@ impl ProgramOutput {
     /// `Session::run_program` returns a report even when the program's
     /// scrollback could not be read. It then keeps what the screen showed, or
     /// nothing, and marks the output this way. So does a read of a scrollback
-    /// from which tmux dropped lines, or may have.
+    /// from which tmux dropped lines, or may have, and of an alternate screen.
     ///
     /// # Examples
     ///
@@ -362,8 +363,8 @@ pub struct ProgramSight {
     /// `pane_dead` does not say so: tmux before 3.7 sets it for a pane whose
     /// terminal is closed, and the process can still be running.
     pub ended: bool,
-    /// Whether tmux dropped rows of the pane's scrollback, or may have.
-    pub dropped_rows: bool,
+    /// Whether the pane no longer shows all the program printed, or may not.
+    pub missing_rows: bool,
 }
 
 impl ProgramSight {

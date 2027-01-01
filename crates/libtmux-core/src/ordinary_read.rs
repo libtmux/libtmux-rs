@@ -269,7 +269,7 @@ impl OrdinaryPaneProbe {
         let program = if self.include_program {
             let condition = ProgramPane::new(&self.pane).condition();
             format!(
-                ",#{{history_limit}},#{{history_collected}},#{{pane_pid}},#{{?{condition},1,0}}"
+                ",#{{history_limit}},#{{history_collected}},#{{alternate_on}},#{{pane_pid}},#{{?{condition},1,0}}"
             )
         } else {
             String::new()
@@ -407,7 +407,7 @@ impl OrdinaryPaneProbe {
         let program = program.map(|program| ProgramSight {
             named: program.named,
             ended: exit.is_some(),
-            dropped_rows: program.may_have_dropped_rows(history),
+            missing_rows: program.may_miss_rows(history),
         });
         Ok(OrdinaryPaneObservation {
             key,
@@ -451,22 +451,25 @@ struct ProgramFields {
     limit: u32,
     /// How many rows tmux dropped from it, which tmux before 3.8 does not say.
     dropped: Option<u32>,
+    /// Whether the program is on the alternate screen.
+    alternate: bool,
 }
 
 impl ProgramFields {
-    /// Whether tmux dropped rows of a scrollback that now holds `history`.
+    /// Whether a pane that now holds `history` rows of scrollback lacks others.
     ///
     /// A full scrollback loses its oldest tenth. tmux 3.8 counts those rows.
     /// Before that, one within a tenth of its limit may have lost some. A pane
     /// without scrollback loses each row that leaves the screen, uncounted.
-    fn may_have_dropped_rows(&self, history: u32) -> bool {
+    /// The alternate screen hides the rows of the main one.
+    fn may_miss_rows(&self, history: u32) -> bool {
         let full = self.limit - (self.limit / 10).max(1).min(self.limit);
-        self.limit == 0 || self.dropped.map_or(history >= full, |rows| rows > 0)
+        self.alternate || self.limit == 0 || self.dropped.map_or(history >= full, |rows| rows > 0)
     }
 }
 
 fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
-    let mut fields = report.rsplitn(5, ',');
+    let mut fields = report.rsplitn(6, ',');
     let held = match fields.next() {
         Some("1") => true,
         Some("0") => false,
@@ -474,6 +477,7 @@ fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
         _ => return Err(Error::InvalidKey),
     };
     let named = fields.next().is_some_and(|process| !process.is_empty());
+    let alternate = fields.next() == Some("1");
     let dropped = match fields.next() {
         Some("") => None,
         rows => Some(rows.and_then(parse_number).ok_or(Error::InvalidKey)?),
@@ -489,6 +493,7 @@ fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
         named,
         limit,
         dropped,
+        alternate,
     };
     Ok((metadata, program))
 }
@@ -863,24 +868,24 @@ mod tests {
         let sight = |named, ended| ProgramSight {
             named,
             ended,
-            dropped_rows: false,
+            missing_rows: false,
         };
         for (fields, found) in [
-            ("0,2000,,4242,1,,", Some(sight(true, false))),
-            ("0,2000,0,,1,,", Some(sight(false, false))),
-            ("1,2000,0,,1,7,", Some(sight(false, true))),
-            ("1,2000,,4242,0,42,", None),
+            ("0,2000,,0,4242,1,,", Some(sight(true, false))),
+            ("0,2000,0,0,,1,,", Some(sight(false, false))),
+            ("1,2000,0,0,,1,7,", Some(sight(false, true))),
+            ("1,2000,,0,4242,0,42,", None),
         ] {
             let observed = program_report(fields).unwrap();
             assert_eq!(ProgramSight::of(&observed), found, "{fields}");
         }
         // The second and the third are what tmux leaves of a format it gave up on.
         for fields in [
-            "0,2000,,4242,2,,",
-            "0,2000,,4242,,,",
-            "0,2000,,4242,,",
-            "0,x,,4242,1,,",
-            "0,2000,x,4242,1,,",
+            "0,2000,,0,4242,2,,",
+            "0,2000,,0,4242,,,",
+            "0,2000,,0,4242,,",
+            "0,x,,0,4242,1,,",
+            "0,2000,x,0,4242,1,,",
         ] {
             assert!(
                 matches!(program_report(fields), Err(Error::InvalidKey)),
@@ -896,40 +901,42 @@ mod tests {
     fn a_program_report_of_a_pane_that_is_gone_says_so() {
         // What tmux 3.6 and 3.8 print when no client is attached.
         let probe = probe().with_program();
-        let report = format!("unknown command: {}123,456,,,3.8,,,,,,0,,\n", probe.marker);
+        let report = format!("unknown command: {}123,456,,,3.8,,,,,,,0,,\n", probe.marker);
         let gone = probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
         assert!(matches!(gone, Err(Error::PaneNotFound(_))), "{gone:?}");
     }
 
     #[test]
     fn rows_a_full_scrollback_may_have_lost_are_not_called_complete() {
-        let observed = |rows: u32, limit: u32, dropped: &str| {
+        let observed = |rows: u32, limit: u32, dropped: &str, alternate: u8| {
             let probe = probe().with_program();
             let report = format!(
-                "unknown command: {}123,456,%7,24,3.8,{rows},0,{limit},{dropped},4242,1,,\n",
+                "unknown command: {}123,456,%7,24,3.8,{rows},0,{limit},{dropped},{alternate},4242,1,,\n",
                 probe.marker
             );
             let observed =
                 probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
-            ProgramSight::of(&observed.unwrap()).unwrap().dropped_rows
+            ProgramSight::of(&observed.unwrap()).unwrap().missing_rows
         };
-        for (rows, limit, dropped, lost) in [
+        for (rows, limit, dropped, alternate, lost) in [
             // tmux 3.8 counts what it dropped.
-            (2000, 2000, "0", false),
-            (1800, 2000, "200", true),
+            (2000, 2000, "0", 0, false),
+            (1800, 2000, "200", 0, true),
             // Earlier releases leave 1800 to 2000 rows once they have dropped any.
-            (1799, 2000, "", false),
-            (1800, 2000, "", true),
-            (4, 5, "", true),
-            (3, 5, "", false),
+            (1799, 2000, "", 0, false),
+            (1800, 2000, "", 0, true),
+            (4, 5, "", 0, true),
+            (3, 5, "", 0, false),
             // Without scrollback nothing is counted.
-            (0, 0, "0", true),
-            (0, 0, "", true),
+            (0, 0, "0", 0, true),
+            (0, 0, "", 0, true),
+            // The alternate screen hides the main one.
+            (10, 2000, "0", 1, true),
         ] {
             assert_eq!(
-                observed(rows, limit, dropped),
+                observed(rows, limit, dropped, alternate),
                 lost,
-                "{rows} of {limit}, dropped {dropped:?}"
+                "{rows} of {limit}, dropped {dropped:?}, alternate {alternate}"
             );
         }
     }
@@ -941,7 +948,7 @@ mod tests {
             let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
             arguments.unwrap()[5].to_str().unwrap().to_owned()
         };
-        let program = program_report("0,2000,,4242,1,,").unwrap();
+        let program = program_report("0,2000,,0,4242,1,,").unwrap();
         assert!(guard(&program).ends_with(&format!(",{held}}}")));
         assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
     }
