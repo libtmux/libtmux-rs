@@ -1089,8 +1089,8 @@ async fn wait_for_removal(other: &Other<'_>, pane: &str, within: Duration) -> Te
 /// A deadline ends the client of the request it falls in, and so does a dropped future. No request
 /// of a program may have such a job by then.
 macro_rules! survives_calls_cut_short {
-    ($client:ident $(.$wait:ident $async:ident)?) => {{
-        use libtmux::$client::{Session, test::TestServer};
+    ($client:ident $(.$wait:ident $async:ident $scaled:ident)?) => {{
+        use libtmux::$client::test::{TestServer$(, $scaled)?};
 
         let fixture = TestServer::new()$(.$wait)??;
         needs_the_program_run!(fixture $(, .$wait)?);
@@ -1110,11 +1110,17 @@ macro_rules! survives_calls_cut_short {
         $(for within in deadlines() {
             let call = session.run_program(sleeper.clone(), Duration::from_secs(60));
             assert!(tokio::time::timeout(within, call).$wait.is_err());
-        })?
+        }
+        // The scopes go on with their cleanup, which takes a slow machine a while.
+        let limit = Instant::now() + scaled(Duration::from_secs(30));
+        while let Err(error) = fixture.server().shutdown().$wait {
+            let pending = matches!(error, libtmux::$client::Error::ShutdownPending);
+            assert!(pending && Instant::now() < limit, "{error:?}");
+        }
+        )?
 
-        let kept: Vec<Session> = fixture.server().sessions()$(.$wait)??;
-        let names: Vec<_> = kept.iter().map(|session| session.name().display_lossy().to_string()).collect();
-        assert_eq!(names, ["other", "owner"]);
+        let kept = Other(fixture.socket_path()).run(&["list-panes", "-a", "-F", "#{session_name}"])?;
+        assert_eq!(kept, "other\nowner");
         fixture.shutdown()$(.$wait)??;
     }};
 }
@@ -1129,6 +1135,6 @@ fn blocking_calls_cut_short_leave_the_server_running() -> TestResult {
 #[cfg(feature = "tokio")]
 #[tokio::test]
 async fn tokio_calls_cut_short_leave_the_server_running() -> TestResult {
-    survives_calls_cut_short!(tokio.await async);
+    survives_calls_cut_short!(tokio.await async scaled);
     Ok(())
 }
