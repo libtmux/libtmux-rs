@@ -187,7 +187,9 @@ impl ProgramOutput {
     /// a `history-limit` of 0. It is true for a program on the alternate
     /// screen, which hides the lines of the main one, and in a pane that is
     /// lower than it was when the program started, because tmux deletes the
-    /// lines below the cursor as a window gets lower.
+    /// lines below the cursor as a window gets lower. It is true while tmux
+    /// has not closed the pane of a program that has ended, because there may
+    /// be output it has not read.
     ///
     /// Lines deleted in a window that has since got its height back are not
     /// noticed, and neither is the end of the output when tmux has missed it.
@@ -491,7 +493,7 @@ impl ProgramSight {
         let output = ProgramOutput::bounded(rows, limits);
         // tmux deletes the rows below the cursor as a window gets lower.
         let lower = self.height < height;
-        if marked && older <= 1 && !self.alternate && !lower {
+        if marked && older <= 1 && self.stage != ProgramStage::Ended && !self.alternate && !lower {
             output
         } else {
             output.incomplete()
@@ -726,6 +728,17 @@ mod tests {
                 "alternate screen",
                 ProgramSight {
                     alternate: true,
+                    ..sight
+                },
+                &all[..],
+                true,
+                &all[1..3],
+                true,
+            ),
+            (
+                "an open pane",
+                ProgramSight {
+                    stage: ProgramStage::Ended,
                     ..sight
                 },
                 &all[..],

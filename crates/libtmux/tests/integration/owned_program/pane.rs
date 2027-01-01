@@ -238,7 +238,12 @@ async fn tokio_a_pane_respawned_before_the_read_is_refused() -> TestResult {
 }
 
 /// Waits for a line, prints more than a pipe and its socket hold, then exits 7.
-const PRINTS_AND_EXITS: &str = "read -r go; yes unread | head -n 200000; exit 7";
+///
+/// It prints to one row, so the scrollback loses none.
+const PRINTS_AND_EXITS: &str = r"read -r go; yes unread | head -n 200000 | tr '\n' '\r'; exit 7";
+
+/// Exits 7 and leaves a process that writes to the terminal without a pause.
+const LEAVES_A_WRITER: &str = "timeout -s KILL 8 yes bg & sleep 0.3; exit 7";
 
 /// A reader of the pane's pipe that reads nothing, and ends on its own.
 const DOES_NOT_READ: &str = "exec sleep 30";
@@ -301,21 +306,38 @@ macro_rules! reports_an_exit_while_the_pane_is_open {
         let within = scaled(Duration::from_secs(10));
 
         let program = PaneProgram::new("sh")?.args(["-c", PRINTS_AND_EXITS]);
-        let (exit, state, stop) = session
+        let (exit, late, looked, state, stop, output) = session
             .try_with_program(program, $($async)? |program| {
                 let pane = program.pane().id().to_string();
                 // tmux keeps a pane open while its pipe has not taken all of the output.
                 other.run(&["pipe-pane", "-t", &pane, DOES_NOT_READ])?;
                 other.run(&["send-keys", "-t", &pane, "Enter"])?;
                 let exit = program.wait(within)$(.$wait)??;
+                // A wait takes three more looks after the first that finds the exit.
+                let again = Instant::now();
+                assert_eq!(program.wait(within)$(.$wait)??, exit);
+                let looked = again.elapsed();
+                // A shorter one ends before those, and has seen the exit by then. On a busy machine
+                // it can end before the first look.
+                let mut late = PaneExit::TimedOut;
+                for _ in 0..10 {
+                    if late == PaneExit::TimedOut {
+                        late = program.wait(Duration::from_millis(250))$(.$wait)??;
+                    }
+                }
                 let state = "#{pane_dead},#{pane_dead_status}";
                 let state = other.run(&["display-message", "-p", "-t", &pane, state])?;
-                Ok::<_, Failure>((exit, state, program.terminate()$(.$wait)??))
+                let output = program.output(ProgramOutputLimits::default())$(.$wait)??;
+                let stop = program.terminate()$(.$wait)??;
+                Ok::<_, Failure>((exit, late, looked, state, stop, output))
             })
             $(.$wait)??;
         assert_eq!(state, "0,7", "the pane is open and has an exit");
         assert_eq!(exit, PaneExit::Exited(7));
+        assert_eq!(late, PaneExit::Exited(7));
+        assert!(looked >= Duration::from_millis(360), "{looked:?}");
         assert_eq!(stop, ProgramStop::AlreadyEnded);
+        assert!(output.is_truncated(), "the pane is open, and the output reads as whole");
 
         fixture.shutdown()$(.$wait)??;
     }};
@@ -332,6 +354,61 @@ fn blocking_an_exit_is_reported_while_the_pane_is_open() -> TestResult {
 #[tokio::test]
 async fn tokio_an_exit_is_reported_while_the_pane_is_open() -> TestResult {
     reports_an_exit_while_the_pane_is_open!(tokio.await async);
+    Ok(())
+}
+
+macro_rules! reports_an_exit_past_a_writer {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::{Error, test::TestServer};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let session = fixture.session("owner")$(.$wait)??;
+        // The writer goes on for longer than that.
+        let within = Duration::from_secs(5);
+
+        let writer = PaneProgram::new("sh")?.args(["-c", LEAVES_A_WRITER]);
+        let started = Instant::now();
+        let report = session.run_program(writer.clone(), within)$(.$wait)??;
+        let took = started.elapsed();
+        assert_eq!(report.exit(), &PaneExit::Exited(7));
+        assert!(took < within, "the wait ran to its end: {took:?}");
+        assert!(report.output().is_truncated(), "{:?}", report.output().lines().last());
+
+        // Without a pipe, tmux 3.7 and newer keep the pane open until the writer has ended.
+        let started = Instant::now();
+        let (exit, read) = session
+            .try_with_program(writer, $($async)? |program| {
+                program.pane().stop_pipe()$(.$wait)??;
+                let exit = program.wait(within)$(.$wait)??;
+                Ok::<_, Failure>((exit, program.output(ProgramOutputLimits::default())$(.$wait)?))
+            })
+            $(.$wait)??;
+        let took = started.elapsed();
+        assert_eq!(exit, PaneExit::Exited(7));
+        assert!(took < within, "the wait ran to its end: {took:?}");
+        match read {
+            Ok(output) => assert!(output.is_truncated(), "{:?}", output.lines().last()),
+            // The writer moves the scrollback during each try.
+            Err(Error::CaptureRangeChanged) => {}
+            Err(error) => return Err(error.into()),
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_an_exit_is_reported_while_a_process_keeps_writing() -> TestResult {
+    reports_an_exit_past_a_writer!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_an_exit_is_reported_while_a_process_keeps_writing() -> TestResult {
+    reports_an_exit_past_a_writer!(tokio.await async);
     Ok(())
 }
 

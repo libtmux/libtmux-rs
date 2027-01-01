@@ -192,7 +192,8 @@ once the pane's output is read and its pipe has taken it
 left on its terminal, or a pipe that is not read, can keep it so for good.
 `Program::wait` therefore takes the recorded exit for the end, and not
 `pane_dead`. It first looks three more times, 120 ms apart, so that tmux can
-read the rest of the output. `Pane::wait_for_exit` still needs both.
+read the rest of the output. While the pane is still open after that, the
+output is marked as truncated. `Pane::wait_for_exit` still needs both.
 
 The end of a program's output can be missing from the kept pane when the
 program exits right after writing it. That happened on every release tested,
