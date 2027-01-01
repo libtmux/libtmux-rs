@@ -7,9 +7,23 @@ use libtmux::{Command, PaneProgram, PaneWait, ProgramOutputLimits, since};
 use super::pane::{Failure, Other, Wrapper};
 use super::{FIFTY_LINES, TestResult, lines};
 
-/// Fills the scrollback, and turns to the alternate screen when it is sent a line.
-const TURNS_TO_ALTERNATE: &str = r#"i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done
-read -r go; printf '\033[?1049h'; echo covered; exec sleep 600"#;
+/// Fills the scrollback, turns to the alternate screen when it is sent a line, and back at the next.
+const TURNS_TO_ALTERNATE: &str = r#"stty -echo
+i=1; while [ "$i" -le 50 ]; do echo "line-$i"; i=$((i + 1)); done
+read -r go; printf '\033[?1049h'; echo covered
+read -r back; printf '\033[?1049l'; exec sleep 600"#;
+
+/// Turns the program to the alternate screen when its rows are about to be read, and then `NEXT`.
+const AT_THE_ROWS: &str = r#"case " $* " in *@libtmux-program*" capture-pane "*) if [ ! -e "$0.note" ]; then
+    : > "$0.note"
+    pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ sh -c .*line-.*//p')
+    turn() {
+        tmux send-keys -t "$pane" Enter
+        until [ "$(tmux display-message -p -t "$pane" '#{alternate_on}')" = "$1" ]; do sleep 0.02; done
+    }
+    turn 1
+    NEXT
+fi ;; esac"#;
 
 macro_rules! reads_rows_and_screen_together {
     ($client:ident $(.$wait:ident $async:ident)?) => {{
@@ -21,33 +35,37 @@ macro_rules! reads_rows_and_screen_together {
         let session = fixture.session("owner")$(.$wait)??;
         let within = scaled(Duration::from_secs(10));
 
-        // The program turns to the alternate screen after the look and before the rows are read.
-        let turn = r#"case " $* " in *@libtmux-program*" capture-pane "*) if [ ! -e "$0.note" ]; then
-    : > "$0.note"
-    pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ sh -c .*line-.*//p')
-    tmux send-keys -t "$pane" Enter
-    while [ "$(tmux display-message -p -t "$pane" '#{alternate_on}')" = 0 ]; do sleep 0.02; done
-fi ;; esac"#;
-        let label = concat!(stringify!($client), " turns to alternate");
-        let wrapper = Wrapper::install(fixture.socket_path(), label, turn)?;
-        let server = Server::builder()
-            .socket_path(fixture.socket_path())
-            .tmux_executable(wrapper.path())
-            .build()?;
-        let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
-        let printer = PaneProgram::new("sh")?.args(["-c", TURNS_TO_ALTERNATE]);
-        let output = owner
-            .try_with_program(printer, $($async)? |program| {
-                let seen = program.pane().wait_for_text("line-50", within)$(.$wait)??;
-                assert_eq!(seen, PaneWait::Arrived);
-                Ok::<_, Failure>(program.output(ProgramOutputLimits::default())$(.$wait)??)
-            })
-            $(.$wait)??;
-        assert!(wrapper.note().exists(), "the program stayed on its main screen");
-        assert!(!lines(&output).contains(&"line-50".to_owned()), "{:?}", lines(&output));
-        assert!(output.is_truncated(), "the main screen is hidden, and the output reads as whole");
+        // The program stays there, or it is back when the next request looks.
+        for (label, next, whole) in [
+            ("stays on alternate", "", false),
+            (
+                "returns from alternate",
+                r#"tmux "$@"; status=$?; turn 0; exit "$status""#,
+                true,
+            ),
+        ] {
+            let label = format!("{} {label}", stringify!($client));
+            let turn = AT_THE_ROWS.replace("NEXT", next);
+            let wrapper = Wrapper::install(fixture.socket_path(), &label, &turn)?;
+            let server = Server::builder()
+                .socket_path(fixture.socket_path())
+                .tmux_executable(wrapper.path())
+                .build()?;
+            let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+            let printer = PaneProgram::new("sh")?.args(["-c", TURNS_TO_ALTERNATE]);
+            let output = owner
+                .try_with_program(printer, $($async)? |program| {
+                    let seen = program.pane().wait_for_text("line-50", within)$(.$wait)??;
+                    assert_eq!(seen, PaneWait::Arrived);
+                    Ok::<_, Failure>(program.output(ProgramOutputLimits::default())$(.$wait)??)
+                })
+                $(.$wait)??;
+            assert!(wrapper.note().exists(), "{label}: the program stayed on its main screen");
+            let read = lines(&output);
+            assert_eq!(read.contains(&"line-50".to_owned()), whole, "{label}: {read:?}");
+            assert_eq!(output.is_truncated(), !whole, "{label}: {read:?}");
+        }
 
-        drop(wrapper);
         fixture.shutdown()$(.$wait)??;
     }};
 }
@@ -179,5 +197,58 @@ fn blocking_output_is_whole_only_when_tmux_shows_it() -> TestResult {
 #[tokio::test]
 async fn tokio_output_is_whole_only_when_tmux_shows_it() -> TestResult {
     says_when_rows_are_gone!(tokio.await async);
+    Ok(())
+}
+
+/// The window's first process prints a mark that shows the output is whole. Here it is slow.
+const SLOW_TO_MARK: &str = r#"case " $* " in *"new-window "*)
+    count=$#
+    while [ "$count" -gt 0 ]; do
+        word=$1; shift; count=$((count - 1))
+        case $word in *"printf "*)
+            word=$(printf '%s' "$word" | sed 's/printf /sleep 0.5; printf /')
+            : > "$0.note" ;;
+        esac
+        set -- "$@" "$word"
+    done ;;
+esac"#;
+
+macro_rules! waits_for_the_mark {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::Server;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        fixture.session("owner")$(.$wait)??;
+        let label = concat!(stringify!($client), " slow to mark");
+        let wrapper = Wrapper::install(fixture.socket_path(), label, SLOW_TO_MARK)?;
+        let server = Server::builder()
+            .socket_path(fixture.socket_path())
+            .tmux_executable(wrapper.path())
+            .build()?;
+        let owner = server.sessions()$(.$wait)??.remove(0);
+        let printer = PaneProgram::new("echo")?.arg("done");
+        let report = owner.run_program(printer, scaled(Duration::from_secs(10)))$(.$wait)??;
+        assert!(wrapper.note().exists(), "the first process was not slowed");
+        assert_eq!(lines(report.output()), ["done"]);
+        assert!(!report.output().is_truncated(), "the program started before the mark");
+
+        drop(wrapper);
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_program_starts_after_the_mark() -> TestResult {
+    waits_for_the_mark!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_program_starts_after_the_mark() -> TestResult {
+    waits_for_the_mark!(tokio.await);
     Ok(())
 }
