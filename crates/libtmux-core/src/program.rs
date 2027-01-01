@@ -280,7 +280,8 @@ impl ProgramReport {
 ///
 /// tmux 3.7 and later give up on a format 100 ms after they began it, and keep
 /// the part they have. The record therefore ends in a word that is there only
-/// when everything before it is, and a record without it proves nothing.
+/// when everything before it is, and a record without it proves nothing. A
+/// spare made in the same sequence then takes its place.
 #[derive(Clone, Copy, Debug)]
 pub struct ProgramPane<'a>(&'a PaneId);
 
@@ -307,6 +308,9 @@ impl<'a> ProgramPane<'a> {
     /// Holds what [`Self::CONTENT`] gave as the program started.
     const RECORD: &'static str = "@libtmux-program";
 
+    /// Holds the same, for a record that tmux cut off.
+    const SPARE: &'static str = "@libtmux-program-spare";
+
     /// The process ID, the start command and the word that ends a whole record.
     const CONTENT: &'static str = "#{pane_pid} #{pane_start_command} end";
 
@@ -325,27 +329,43 @@ impl<'a> ProgramPane<'a> {
     /// tmux expands the option's name too, and a name it gave up on must not
     /// end the sequence.
     pub fn record(self) -> Command {
+        self.set(Self::RECORD, Self::CONTENT)
+    }
+
+    /// Record the same once more, directly after [`Self::record`].
+    ///
+    /// A user's `after-set-option` hook runs in between and could have put
+    /// another process in the pane. With such a hook there is no spare.
+    pub fn record_spare(self) -> Command {
+        let content = format!("#{{?#{{after-set-option}},,{}}}", Self::CONTENT);
+        self.set(Self::SPARE, &content)
+    }
+
+    /// Put the spare in the place of a record that is not whole.
+    ///
+    /// Both were made in the sequence that started the program, so this is
+    /// right at any later time, whatever the pane holds by then.
+    pub fn restore_record(self) -> Command {
+        self.set(Self::RECORD, &format!("#{{{}}}", Self::SPARE))
+    }
+
+    fn set(self, option: &str, format: &str) -> Command {
         Command::new("set-option")
             .arg("-qpF")
             .arg("-t")
             .arg(self.0.as_ref())
-            .arg(Self::RECORD)
-            .arg(Self::CONTENT)
+            .arg(option)
+            .arg(format)
     }
 
-    /// Record what the pane holds if its process is still the one given.
-    ///
-    /// Without a process, record a pane in which tmux could not start one.
-    pub fn record_process(self, process: Option<i32>) -> Command {
-        let process = process.map_or_else(
-            || either(&equal("#{pane_pid}", ""), &equal("#{pane_pid}", "-1")),
-            |process| equal("#{pane_pid}", &process.to_string()),
-        );
+    /// Record a pane in which tmux could not start a process.
+    pub fn record_empty(self) -> Command {
+        let empty = either(&equal("#{pane_pid}", ""), &equal("#{pane_pid}", "-1"));
         Command::new("if-shell")
             .arg("-F")
             .arg("-t")
             .arg(self.0.as_ref())
-            .arg(process)
+            .arg(empty)
             .arg(format!(
                 "set-option -qpF -t {} {} '{}'",
                 self.0,
@@ -441,7 +461,7 @@ impl<'a> ProgramPane<'a> {
     /// Once tmux gives up, each choice left is empty, so it gives no wrong one.
     pub(crate) fn hold(self) -> String {
         format!(
-            "#{{?{},1,#{{?#{{m:* end,#{{{}}}}},0,#{{?#{{after-set-option}},3,2}}}}}}",
+            "#{{?{},1,#{{?#{{m:* end,#{{{}}}}},0,2}}}}",
             self.condition(),
             Self::RECORD
         )
@@ -456,10 +476,7 @@ pub enum ProgramHold {
     /// Something another client put there.
     Other,
     /// Neither can be told, because the pane has no whole record of the program.
-    Unrecorded {
-        /// Whether the user has a hook that runs after the program is recorded.
-        hooked: bool,
-    },
+    Unrecorded,
 }
 
 impl ProgramHold {
@@ -631,22 +648,18 @@ mod tests {
     }
 
     #[test]
-    fn a_program_pane_is_recorded_again_only_for_the_process_that_was_started() {
+    fn a_program_pane_is_recorded_as_empty_only_without_a_process() {
         let pane = "%7".parse().unwrap();
-        for (process, condition) in [
-            (Some(4242), "#{==:#{pane_pid},4242}"),
-            (None, "#{||:#{==:#{pane_pid},},#{==:#{pane_pid},-1}}"),
-        ] {
-            let mut argv = Vec::new();
-            let record = ProgramPane::new(&pane).record_process(process);
-            record.extend_argv(&mut argv);
-            assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
-            assert_eq!(argv[4], condition);
-            assert_eq!(
-                argv[5..],
-                ["set-option -qpF -t %7 @libtmux-program '#{pane_pid} #{pane_start_command} end'"]
-            );
-        }
+        let mut argv = Vec::new();
+        ProgramPane::new(&pane)
+            .record_empty()
+            .extend_argv(&mut argv);
+        assert_eq!(argv[..4], ["if-shell", "-F", "-t", "%7"]);
+        assert_eq!(argv[4], "#{||:#{==:#{pane_pid},},#{==:#{pane_pid},-1}}");
+        assert_eq!(
+            argv[5..],
+            ["set-option -qpF -t %7 @libtmux-program '#{pane_pid} #{pane_start_command} end'"]
+        );
     }
 
     #[test]

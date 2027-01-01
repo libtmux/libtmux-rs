@@ -321,19 +321,21 @@ with the part they have
 ([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4207)),
 so a daemon that is held up at that moment records less than both values. The
 record therefore ends in the word `end`, which is there only when all before it
-is. The start reads the record back. When it is not whole, the start records
-the program again, on the condition that the pane still has the process tmux
-reported in the sequence that started it. That sequence reports it twice,
-because tmux can cut off the report as well as the record. When neither report
-is whole, or the user has an `after-set-option` hook, which could have put
-another process there first, the start returns an error. Cleanup removes only a
-pane that is known to hold the program. When it cannot tell, it returns an
-error too, and the pane stays.
+is. The sequence that starts the program makes a second record directly after
+the first, and a start or a cleanup that finds the first one cut off puts the
+second in its place. A later look at the pane could not replace it: tmux 3.8
+and newer no longer report the process of a program that has ended. A user's
+`after-set-option` hook runs between the two and could have put another process
+there, so with such a hook there is no second record. Cleanup removes only a
+pane that is known to hold the program. When no record is whole, the start and
+the cleanup return an error, and the pane stays.
 
-Any other request can be cut off in the same way, so a look at the program and
-the removal of its pane are each asked for up to ten times. On one machine with
-20 cores and a load of 150, tmux 3.8b at `nice` 19 cut off 19 of 4,800 records.
-At a load near 200 three looks in a row were not always enough.
+Any other request can be cut off in the same way. A look at the program, a read
+of its output and the removal of its pane are each asked for up to ten times.
+On one machine with 20 cores and a load of 150, tmux 3.8b at `nice` 19 cut off
+19 of 4,800 records. At a load near 200 three looks in a row were not always
+enough. Other calls of the crate are not repeated and return an error
+([#507](https://github.com/libtmux/libtmux-rs/issues/507)).
 
 tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
 none. From 3.8a on tmux takes the terminal's name from such a pane, and never

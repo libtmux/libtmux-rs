@@ -43,6 +43,11 @@ which a published crate cannot link by a relative path.
   through a pidfd on Linux. For a pane that something else respawned it sends
   no signal and returns `ProgramStop::Unidentified`. On Linux the signal also
   reaches a program that has closed its terminal and keeps running. (#498)
+- `Program::wait` returns the exit tmux recorded although a process the
+  program left keeps the pane open. While the pane has a pipe, such as a
+  user's log, it goes on until tmux has closed the pane or the time is up, and
+  returns the recorded exit then. What the pipe has not taken when the scope
+  removes the pane is lost. (#498)
 - `Session::run_program` returns its report when the output cannot be read.
   For a program that is still printing after the wait, the report holds what
   the screen showed and `ProgramOutput::is_truncated` is true. (#498)

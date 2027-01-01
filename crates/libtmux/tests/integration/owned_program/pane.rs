@@ -802,13 +802,21 @@ macro_rules! asks_again_when_refused {
         let other = Other(fixture.socket_path());
         let session = fixture.session("owner")$(.$wait)??;
 
-        // A tmux that is held up reads the scope's condition as false.
+        // A tmux that is held up reads the scope's condition as false, or the guard around it.
         for (refusals, removed) in [(9, true), (10, false)] {
             let refuses = format!(
                 r#"case "$*" in *kill-pane*)
     echo refused >> "$0.note"
-    if [ "$(grep -c . "$0.note")" -le {refusals} ]; then
-        echo 'unknown command: libtmux-program-kept' >&2; exit 1
+    refused=$(grep -c . "$0.note")
+    if [ "$refused" -le {refusals} ]; then
+        if [ $((refused % 2)) = 1 ]; then
+            echo 'unknown command: libtmux-program-kept' >&2; exit 1
+        fi
+        for argument; do
+            shift
+            case "$argument" in '#{{'*) argument= ;; esac
+            set -- "$@" "$argument"
+        done
     fi
 ;; esac"#
             );
@@ -1071,6 +1079,67 @@ esac"#
     }
 
     Ok(fixture.shutdown().await?)
+}
+
+macro_rules! reads_again_after_a_cut_off_answer {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::Server;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let session = fixture.session("owner")$(.$wait)??;
+
+        // The first row of the started pane ends early, and the guard of the first read is empty.
+        let cut = r#"case " $* " in
+*" respawn-pane "*) : > "$0.note" ;;
+*pane_synchronized*)
+    if [ -e "$0.note" ] && ! grep -q row "$0.note"; then
+        echo row >> "$0.note"
+        tmux "$@" | head -c 60; exit 0
+    fi ;;
+*capture-pane*)
+    if ! grep -q read "$0.note"; then
+        echo read >> "$0.note"
+        for argument; do
+            shift
+            case "$argument" in '#{'*) argument= ;; esac
+            set -- "$@" "$argument"
+        done
+    fi ;;
+esac"#;
+        let label = concat!(stringify!($client), " cuts an answer");
+        let wrapper = Wrapper::install(fixture.socket_path(), label, cut)?;
+        let server = Server::builder()
+            .socket_path(fixture.socket_path())
+            .tmux_executable(wrapper.path())
+            .build()?;
+        let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+        let program = PaneProgram::new("sh")?.args(["-c", "echo line; sleep 0.5; exit 7"]);
+        let within = scaled(Duration::from_secs(10));
+        let report = owner.run_program(program, within)$(.$wait)??;
+        assert_eq!(std::fs::read_to_string(wrapper.note())?, "row\nread\n");
+        assert_eq!(*report.exit(), PaneExit::Exited(7));
+        assert_eq!(report.output().lines(), ["line"]);
+        assert!(!report.output().is_truncated());
+
+        drop(wrapper);
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_cut_off_answer_is_asked_for_again() -> TestResult {
+    reads_again_after_a_cut_off_answer!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_cut_off_answer_is_asked_for_again() -> TestResult {
+    reads_again_after_a_cut_off_answer!(tokio.await);
+    Ok(())
 }
 
 /// Let the supervisor run while a pane is still listed.

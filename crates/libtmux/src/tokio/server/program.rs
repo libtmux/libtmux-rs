@@ -16,6 +16,18 @@ impl Server {
     /// answer has taken that long already, so the next look follows at once.
     pub(in crate::tokio) const LOOKS: u8 = 10;
 
+    /// Whether tmux can have given up on a guard or an answer, and nothing was done.
+    pub(in crate::tokio) fn is_cut_off(error: &Error) -> bool {
+        use libtmux_core::Error::{FramedRead, InvalidKey};
+
+        match error {
+            // A probe that is cut off at its start answers nothing at all.
+            Error::CoreOperation { source } => matches!(**source, InvalidKey | FramedRead),
+            Error::DecodeListing { .. } => true,
+            _ => false,
+        }
+    }
+
     /// Look at an owned program's pane, and refuse one that is not known to hold it.
     pub(in crate::tokio) async fn observe_program(
         &self,
@@ -39,11 +51,23 @@ impl Server {
         }
     }
 
-    /// Ask tmux what an owned program's pane holds.
+    /// Ask tmux what an owned program's pane holds, and repair the record that tells it.
     pub(in crate::tokio) async fn program_hold(&self, pane: &PaneId) -> Result<ProgramHold, Error> {
         let deadline = self.core.operation_deadline();
-        let (_, hold) = self.look_at_program(pane, deadline).await?;
-        Ok(hold)
+        let mut looks = Self::LOOKS;
+        loop {
+            looks -= 1;
+            match self.look_at_program(pane, deadline).await? {
+                (_, ProgramHold::Unrecorded) if looks > 0 => {
+                    // The next look says whether it helped.
+                    match self.cmd(ProgramPane::new(pane).restore_record()).await {
+                        Err(error) if !Self::is_cut_off(&error) => return Err(error),
+                        _ => {}
+                    }
+                }
+                (_, hold) => return Ok(hold),
+            }
+        }
     }
 
     async fn look_at_program(
@@ -57,16 +81,7 @@ impl Server {
             let probe = ProgramPane::new(pane).probe(nonce);
             looks -= 1;
             return match self.probe_pane_until(probe, deadline).await {
-                Err(Error::CoreOperation { source })
-                    // A probe that is cut off at its start answers nothing at all.
-                    if looks > 0
-                        && matches!(
-                            *source,
-                            libtmux_core::Error::InvalidKey | libtmux_core::Error::FramedRead
-                        ) =>
-                {
-                    continue;
-                }
+                Err(error) if looks > 0 && Self::is_cut_off(&error) => continue,
                 Err(error @ Error::CoreOperation { .. }) if error.is_object_gone() => {
                     Err(Error::from_object_gone(ObjectKind::Pane, pane.to_string()))
                 }
@@ -105,10 +120,12 @@ impl Server {
         let server = self.bound_to(window.generation())?;
         let mut attempts = Self::LOOKS;
         loop {
+            attempts -= 1;
             let remove = ProgramPane::new(&pane).remove();
             let result = match server.core.execute_guarded(remove).await {
                 // Another daemon answers, so the pane ended with the one that had it.
                 Err(error) if error.is_object_gone() => return Ok(()),
+                Err(error) if attempts > 0 && Self::is_cut_off(&error) => continue,
                 result => result?,
             };
             if result.success() {
@@ -119,7 +136,7 @@ impl Server {
                 Err(error) if error.is_object_gone() => return Ok(()),
                 Err(error) => return Err(error),
                 Ok(ProgramHold::Other) => return Ok(()),
-                Ok(ProgramHold::Program(_)) if attempts > 1 => attempts -= 1,
+                Ok(ProgramHold::Program(_)) if attempts > 0 => {}
                 Ok(_) => {
                     let pane = Some(OsStr::new(pane.as_ref()));
                     return Err(Error::from_refused_result("kill-pane", &result, pane));

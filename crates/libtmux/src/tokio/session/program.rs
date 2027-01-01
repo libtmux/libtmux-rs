@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use libtmux_core::CreatedWindow;
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
-use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramStage};
+use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight, ProgramStage};
 pub use libtmux_core::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 use rustix::fd::OwnedFd;
 use rustix::io::Errno;
@@ -25,12 +25,6 @@ use super::Session;
 
 /// What tmux says once it has ended the placeholder and cannot start the program.
 const NO_PROCESS: &[u8] = b"respawn pane failed: fork failed";
-
-/// What [`listed_process`] reads.
-const PROCESS: &str = "#{pane_id} #{pane_pid}";
-
-/// The same, or nothing when a user's hook could have put another process there in between.
-const PROCESS_AGAIN: &str = "#{?#{after-list-panes},,#{pane_id} #{pane_pid}}";
 
 /// How long a start waits for the placeholder's mark. Without it, output reads as truncated.
 const MARK_WAIT: Duration = Duration::from_secs(5);
@@ -105,23 +99,22 @@ const fn signal_process(_held: &OwnedFd) -> Result<(), Errno> {
     Err(Errno::NOSYS)
 }
 
-/// Ask for a pane's process.
-fn list_process(pane: &PaneId, format: &str) -> Command {
+/// Ask for a pane's process, in rows that [`listed_process`] reads.
+fn list_process(pane: &PaneId) -> Command {
     Command::new("list-panes")
         .arg("-t")
         .arg(pane.as_ref())
         .arg("-F")
-        .arg(format)
+        .arg("#{pane_id} #{pane_pid}")
 }
 
-/// Find a pane's process in the first whole row of [`PROCESS`].
+/// Find a pane's process in rows of `#{pane_id} #{pane_pid}`.
 fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
-    let process: u32 = rows.split(|&byte| byte == b'\n').find_map(|row| {
-        let process = row
-            .strip_prefix(pane.as_ref().as_bytes())?
-            .strip_prefix(b" ")?;
-        std::str::from_utf8(process).ok()?.parse().ok()
+    let process = rows.split(|&byte| byte == b'\n').find_map(|row| {
+        row.strip_prefix(pane.as_ref().as_bytes())?
+            .strip_prefix(b" ")
     })?;
+    let process: u32 = std::str::from_utf8(process).ok()?.parse().ok()?;
     Pid::from_raw(i32::try_from(process).ok()?)
 }
 
@@ -237,8 +230,7 @@ impl Program {
     ) -> Result<(Option<ProgramProcess>, u32), Error> {
         let target = pane.id().to_string();
         // One queue: tmux runs all of it before it looks at the program again, so what is recorded
-        // and reported is the program's even when it ends or closes its terminal at once. tmux can
-        // cut off each of these formats. The second report serves when it cut off two of them.
+        // and reported is the program's even when it ends or closes its terminal at once.
         let respawn = Command::new("respawn-pane")
             .arg("-k")
             .arg("-t")
@@ -247,8 +239,8 @@ impl Program {
         let scope = ProgramPane::new(pane.id());
         let started = CommandChain::new(respawn)
             .then(scope.record())
-            .then(list_process(pane.id(), PROCESS))
-            .then(list_process(pane.id(), PROCESS_AGAIN));
+            .then(scope.record_spare())
+            .then(list_process(pane.id()));
         let result = server.chain(started).await?;
         if !result.success() {
             let refused = mutation_failure("respawn-pane", &result, Some(OsStr::new(&target)));
@@ -256,16 +248,25 @@ impl Program {
                 return Err(refused);
             }
             // The pane is empty, and is recorded as the program's for the cleanup to remove.
-            let recorded = server.cmd(scope.record_process(None)).await.map(drop);
+            let recorded = server.cmd(scope.record_empty()).await.map(drop);
             return Error::after_cleanup(Err(refused), recorded);
         }
         let held = Self::hold_process(server, pane.id(), result.stdout())
             .await
             .map_err(|error| error.after_effect("respawn-pane"))?;
-        pane.refresh()
-            .await
-            .map_err(|error| error.after_effect("respawn-pane"))?;
-        Ok(held)
+        let mut looks = crate::tokio::Server::LOOKS;
+        loop {
+            looks -= 1;
+            match pane.refresh().await {
+                // The program runs by now, and must not end for a row that tmux cut off.
+                Err(error) if looks > 0 && crate::tokio::Server::is_cut_off(&error) => {}
+                refreshed => {
+                    return refreshed
+                        .map(|_| held)
+                        .map_err(|error| error.after_effect("respawn-pane"));
+                }
+            }
+        }
     }
 
     /// Hold the process tmux `started`, and make sure the pane's record of it is whole.
@@ -283,24 +284,22 @@ impl Program {
             looks -= 1;
             // Looked at after the process was held, so that what is held is the program and not a
             // process that was given its ID.
-            let repair = match (server.program_hold(pane).await?, &process) {
-                (ProgramHold::Program(program), held) if held.is_some() || looks == 0 => {
+            match server.program_hold(pane).await? {
+                // A program that has ended has no process to ask for.
+                ProgramHold::Program(ProgramSight {
+                    stage: ProgramStage::Running,
+                    ..
+                }) if process.is_none() && looks > 0 => {}
+                ProgramHold::Program(program) => {
                     let process = process.and_then(|held| held.checked(program.stage));
                     return Ok((process, program.height));
                 }
-                (ProgramHold::Program(_), _) => list_process(pane, PROCESS),
                 // The first call that needs the program says so.
-                (ProgramHold::Other, _) => return Ok((None, 0)),
-                // A user's hook runs before the report, and could have put the process there.
-                (ProgramHold::Unrecorded { hooked: false }, Some(started)) if looks > 0 => {
-                    ProgramPane::new(pane).record_process(Some(started.id.as_raw_nonzero().get()))
-                }
-                _ => return Err(libtmux_core::Error::FramedRead.into()),
-            };
-            let repaired = server.cmd(repair).await?;
-            if process.is_none() {
-                process = listed_process(repaired.stdout(), pane).map(ProgramProcess::hold);
+                ProgramHold::Other => return Ok((None, 0)),
+                ProgramHold::Unrecorded => return Err(libtmux_core::Error::FramedRead.into()),
             }
+            let reported = server.cmd(list_process(pane)).await?;
+            process = listed_process(reported.stdout(), pane).map(ProgramProcess::hold);
         }
     }
 
@@ -444,7 +443,9 @@ impl Program {
     /// ```
     pub async fn output(&self, limits: ProgramOutputLimits) -> Result<ProgramOutput, Error> {
         let mut attempts = OUTPUT_ATTEMPTS;
+        let mut looks = crate::tokio::Server::LOOKS;
         loop {
+            looks -= 1;
             let read = self
                 .pane
                 .capture_program(limits.capture(), limits, self.height);
@@ -453,6 +454,7 @@ impl Program {
                     attempts -= 1;
                     sleep(OUTPUT_PAUSE).await;
                 }
+                Err(error) if looks > 0 && crate::tokio::Server::is_cut_off(&error) => {}
                 read => return read,
             }
         }

@@ -461,9 +461,7 @@ impl ProgramFields {
                 history,
             }),
             b'0' => ProgramHold::Other,
-            held => ProgramHold::Unrecorded {
-                hooked: held == b'3',
-            },
+            _ => ProgramHold::Unrecorded,
         }
     }
 }
@@ -472,7 +470,7 @@ impl ProgramFields {
 fn split_program(report: &str) -> Result<(&str, ProgramFields, bool), Error> {
     let mut fields = report.rsplitn(6, ',');
     // tmux gives up 100 ms after it began a format, and the choice is then empty.
-    let Some(&[held @ b'0'..=b'3']) = fields.next().map(str::as_bytes) else {
+    let Some(&[held @ b'0'..=b'2']) = fields.next().map(str::as_bytes) else {
         return Err(Error::InvalidKey);
     };
     let named = fields.next().is_some_and(|process| !process.is_empty());
@@ -886,14 +884,12 @@ mod tests {
                 history: 9,
             })
         };
-        let unrecorded = |hooked| ProgramHold::Unrecorded { hooked };
         for (fields, found) in [
             ("0,1,2000,0,4242,1,,", sight(true, ProgramStage::Running)),
             ("0,1,2000,0,,1,,", sight(false, ProgramStage::Running)),
             ("1,0,2000,0,,1,7,", sight(false, ProgramStage::Closed)),
             ("1,0,2000,0,4242,0,42,", ProgramHold::Other),
-            ("0,1,2000,0,4242,2,,", unrecorded(false)),
-            ("0,1,2000,0,4242,3,,", unrecorded(true)),
+            ("0,1,2000,0,4242,2,,", ProgramHold::Unrecorded),
         ] {
             let observed = program_report(fields).unwrap();
             assert_eq!(ProgramHold::of(&observed), Some(found), "{fields}");
@@ -910,7 +906,7 @@ mod tests {
         }
         // The second and the third are what tmux leaves of a format it gave up on.
         for fields in [
-            "0,1,2000,0,4242,4,,",
+            "0,1,2000,0,4242,3,,",
             "0,1,2000,0,4242,,,",
             "0,1,2000,0,4242,,",
         ] {
@@ -938,7 +934,7 @@ mod tests {
         for (history, limit, unmarked) in [(0, 2000, true), (1, 2000, false), (0, 0, false)] {
             let probe = probe().with_program();
             let report = format!(
-                "unknown command: {}123,456,%7,24,3.8,{history},0,{limit},0,4242,1,,\n",
+                "unknown command: {}123,456,%7,24,3.8,{history},0,0,{limit},0,4242,1,,\n",
                 probe.marker
             );
             let observed =
@@ -957,14 +953,14 @@ mod tests {
             let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
             arguments.unwrap()[5].to_str().unwrap().to_owned()
         };
-        let program = program_report("0,2000,0,4242,1,,").unwrap();
+        let program = program_report("0,0,2000,0,4242,1,,").unwrap();
         assert!(guard(&program).ends_with(&format!(",{held}}}")));
         assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
 
         // The rows belong to the screen the report names.
         for (fields, alternate) in [
-            ("0,2000,0,4242,1,,", "#{==:#{alternate_on},0}"),
-            ("0,2000,1,4242,1,,", "#{==:#{alternate_on},1}"),
+            ("0,0,2000,0,4242,1,,", "#{==:#{alternate_on},0}"),
+            ("0,0,2000,1,4242,1,,", "#{==:#{alternate_on},1}"),
         ] {
             let program = program_report(fields).unwrap();
             let range = program.capture_range_arguments(Path::new("/socket"), program.key());
