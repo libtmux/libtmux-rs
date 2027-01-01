@@ -1,6 +1,5 @@
 //! Native scope ownership, including cleanup while a body unwinds.
 
-use crate::blocking::internal::core::Core;
 use crate::blocking::{ObjectError as Error, ScopeError};
 
 pub(in crate::blocking) fn run<R, T, E, Create, Cleanup, Operation>(
@@ -27,8 +26,8 @@ where
 }
 
 /// Run a scope on a server. A call that blocks cannot be abandoned, so nothing else counts it.
-pub(in crate::blocking) fn run_in<R, T, E, Create, Cleanup, Operation>(
-    _core: &Core,
+pub(in crate::blocking) fn run_in<Server, R, T, E, Create, Cleanup, Operation>(
+    _server: &Server,
     operation_name: &'static str,
     create: Create,
     cleanup: Cleanup,
@@ -119,7 +118,8 @@ mod tests {
 
     #[test]
     fn failed_body_and_cleanup_retain_both_causes() {
-        let result = run(
+        let result = run_in(
+            &(),
             "with-resource",
             || Ok(7),
             |_| Err(Error::from(libtmux_core::Error::Closed)),
