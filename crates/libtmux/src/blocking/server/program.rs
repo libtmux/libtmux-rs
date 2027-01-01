@@ -6,8 +6,8 @@ use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight};
 use libtmux_core::{CreatedWindow, OrdinaryPaneObservation};
 
 use super::Server;
-use crate::blocking::internal::operation;
 use crate::blocking::internal::time::Instant;
+use crate::blocking::internal::{listing, operation};
 use crate::blocking::{ObjectError as Error, ObjectKind, PaneId};
 
 /// How many times tmux is asked what a pane holds before the read fails.
@@ -75,6 +75,11 @@ impl Server {
                 },
             };
         }
+    }
+
+    /// Have the pane's output read and discarded, unless a pipe takes it already.
+    pub(in crate::blocking) fn drain_program(&self, pane: &PaneId) -> Result<(), Error> {
+        listing::mutate(&self.core, "pipe-pane", ProgramPane::new(pane).drain())
     }
 
     /// Whether the mark the placeholder left is still the oldest row of the pane.

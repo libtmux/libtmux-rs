@@ -59,7 +59,7 @@ impl ScopeTracker {
         self.current_step().is_some()
     }
 
-    /// Whether the current task's commands go to ordinary clients on a routed handle too.
+    /// Whether the current task's commands leave the connection of a routed handle.
     ///
     /// Cleanup outlives the connection. Creation uses it until shutdown begins.
     pub(in crate::tokio) fn replaces_the_connection(self: &Arc<Self>) -> bool {

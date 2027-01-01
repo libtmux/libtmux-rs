@@ -268,7 +268,7 @@ impl OrdinaryPaneProbe {
     pub fn arguments(&self) -> Vec<OsString> {
         let program = if self.include_program {
             let hold = ProgramPane::new(&self.pane).hold();
-            format!(",#{{history_limit}},#{{alternate_on}},#{{pane_pid}},{hold}")
+            format!(",#{{pane_pipe}},#{{history_limit}},#{{alternate_on}},#{{pane_pid}},{hold}")
         } else {
             String::new()
         };
@@ -359,8 +359,8 @@ impl OrdinaryPaneProbe {
         };
         let report = std::str::from_utf8(metadata).map_err(|_| Error::InvalidKey)?;
         let (report, program) = if self.include_program {
-            let (report, program) = split_program(report)?;
-            (report, Some(program))
+            let (report, program, piped) = split_program(report)?;
+            (report, Some((program, piped)))
         } else {
             (report, None)
         };
@@ -401,8 +401,10 @@ impl OrdinaryPaneProbe {
             &self.pane,
             format!("{pid} {started} {pane}\n").as_bytes(),
         )?;
-        let stage = ProgramStage::new(exit.is_some(), dead);
-        let program = program.map(|program| program.hold(stage, height, history));
+        let program = program.map(|(program, piped)| {
+            let stage = ProgramStage::new(exit.is_some(), dead, piped);
+            program.hold(stage, height, history)
+        });
         Ok(OrdinaryPaneObservation {
             key,
             height,
@@ -466,8 +468,9 @@ impl ProgramFields {
     }
 }
 
-fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
-    let mut fields = report.rsplitn(5, ',');
+/// Split off what a probe adds for a program, and whether its pane has a pipe.
+fn split_program(report: &str) -> Result<(&str, ProgramFields, bool), Error> {
+    let mut fields = report.rsplitn(6, ',');
     // tmux gives up 100 ms after it began a format, and the choice is then empty.
     let Some(&[held @ b'0'..=b'3']) = fields.next().map(str::as_bytes) else {
         return Err(Error::InvalidKey);
@@ -475,6 +478,7 @@ fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
     let named = fields.next().is_some_and(|process| !process.is_empty());
     let alternate = fields.next() == Some("1");
     let unscrolled = fields.next() == Some("0");
+    let piped = fields.next() == Some("1");
     let metadata = fields.next().ok_or(Error::InvalidKey)?;
     let program = ProgramFields {
         held,
@@ -482,7 +486,7 @@ fn split_program(report: &str) -> Result<(&str, ProgramFields), Error> {
         unscrolled,
         alternate,
     };
-    Ok((metadata, program))
+    Ok((metadata, program, piped))
 }
 
 /// A pane generation and viewport extent verified by an ordinary metadata probe.
@@ -884,25 +888,32 @@ mod tests {
         };
         let unrecorded = |hooked| ProgramHold::Unrecorded { hooked };
         for (fields, found) in [
-            ("0,2000,0,4242,1,,", sight(true, ProgramStage::Running)),
-            ("0,2000,0,,1,,", sight(false, ProgramStage::Running)),
-            ("1,2000,0,,1,7,", sight(false, ProgramStage::Closed)),
-            ("1,2000,0,4242,0,42,", ProgramHold::Other),
-            ("0,2000,0,4242,2,,", unrecorded(false)),
-            ("0,2000,0,4242,3,,", unrecorded(true)),
+            ("0,1,2000,0,4242,1,,", sight(true, ProgramStage::Running)),
+            ("0,1,2000,0,,1,,", sight(false, ProgramStage::Running)),
+            ("1,0,2000,0,,1,7,", sight(false, ProgramStage::Closed)),
+            ("1,0,2000,0,4242,0,42,", ProgramHold::Other),
+            ("0,1,2000,0,4242,2,,", unrecorded(false)),
+            ("0,1,2000,0,4242,3,,", unrecorded(true)),
         ] {
             let observed = program_report(fields).unwrap();
             assert_eq!(ProgramHold::of(&observed), Some(found), "{fields}");
         }
         // tmux records the exit before it closes a pane with unread output.
-        let open = program_report("0,2000,0,4242,1,7,").unwrap();
-        assert_eq!(
-            ProgramHold::of(&open),
-            Some(sight(true, ProgramStage::Ended))
-        );
-        assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
+        for (fields, piped) in [
+            ("0,0,2000,0,4242,1,7,", false),
+            ("0,1,2000,0,4242,1,7,", true),
+        ] {
+            let open = program_report(fields).unwrap();
+            let ended = sight(true, ProgramStage::Ended { piped });
+            assert_eq!(ProgramHold::of(&open), Some(ended));
+            assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
+        }
         // The second and the third are what tmux leaves of a format it gave up on.
-        for fields in ["0,2000,0,4242,4,,", "0,2000,0,4242,,,", "0,2000,0,4242,,"] {
+        for fields in [
+            "0,1,2000,0,4242,4,,",
+            "0,1,2000,0,4242,,,",
+            "0,1,2000,0,4242,,",
+        ] {
             assert!(
                 matches!(program_report(fields), Err(Error::InvalidKey)),
                 "{fields}"
@@ -917,7 +928,7 @@ mod tests {
     fn a_program_report_of_a_pane_that_is_gone_says_so() {
         // What tmux 3.6 and 3.8 print when no client is attached.
         let probe = probe().with_program();
-        let report = format!("unknown command: {}123,456,,,3.8,,,,,,0,,\n", probe.marker);
+        let report = format!("unknown command: {}123,456,,,3.8,,,,,,,0,,\n", probe.marker);
         let gone = probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
         assert!(matches!(gone, Err(Error::PaneNotFound(_))), "{gone:?}");
     }

@@ -4,8 +4,8 @@ use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight};
 use libtmux_core::{CreatedWindow, OrdinaryPaneObservation};
 
 use super::Server;
-use crate::tokio::internal::operation;
 use crate::tokio::internal::time::Instant;
+use crate::tokio::internal::{listing, operation};
 use crate::tokio::{Error, ObjectKind, PaneId};
 
 /// How many times tmux is asked what a pane holds before the read fails.
@@ -74,6 +74,11 @@ impl Server {
                 },
             };
         }
+    }
+
+    /// Have the pane's output read and discarded, unless a pipe takes it already.
+    pub(in crate::tokio) async fn drain_program(&self, pane: &PaneId) -> Result<(), Error> {
+        listing::mutate(&self.core, "pipe-pane", ProgramPane::new(pane).drain()).await
     }
 
     /// Whether the mark the placeholder left is still the oldest row of the pane.

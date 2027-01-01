@@ -4,6 +4,7 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use libtmux_core::supervision::ProgramStage;
 use libtmux_core::{ProgramOutput, ProgramOutputLimits};
 
 use crate::tokio::formats::TmuxText;
@@ -535,21 +536,29 @@ impl Pane {
             let limit = wait.look_limit(self);
             let look = if program {
                 let look = server.observe_program_until(self.id(), limit).await;
-                look.map(|(observed, _)| observed)
+                look.map(|(observed, program)| (observed, Some(program.stage)))
             } else {
                 let probe = libtmux_core::OrdinaryPaneProbe::new(
                     self.id().clone(),
                     crate::tokio::internal::operation::nonce()?,
                 )
                 .with_exit();
-                server.probe_pane_until(probe, limit).await
+                let look = server.probe_pane_until(probe, limit).await;
+                look.map(|observed| (observed, None))
             };
             let exit = match look {
-                Ok(observed) if observed.key() == self.key() => {
-                    let open = !observed.pane_dead();
+                Ok((observed, stage)) if observed.key() == self.key() => {
                     let exit = observed.into_exit();
-                    if open && exit.is_some() && open_looks > 0 {
-                        open_looks -= 1;
+                    let again = match stage {
+                        // Removing the pane would cut off what the pipe has yet to take.
+                        Some(ProgramStage::Ended { piped: true }) => true,
+                        Some(ProgramStage::Ended { piped: false }) if open_looks > 0 => {
+                            open_looks -= 1;
+                            true
+                        }
+                        _ => false,
+                    };
+                    if again {
                         recorded = exit;
                         None
                     } else {
@@ -851,11 +860,12 @@ impl Pane {
     }
 }
 
-/// How many looks find an exit in an open pane before the wait returns it.
+/// How many looks find an exit in an open pane without a pipe before the wait returns it.
 ///
 /// tmux can record a program's exit before it has read the last of the output,
-/// and closes the pane once it has. A process the program left on the terminal,
-/// or a pipe that is not read, can keep the pane open for good.
+/// and closes the pane once it has. A process the program left on the terminal
+/// can keep the pane open for good. While the pane has a pipe that is read,
+/// tmux closes it at the first moment when neither has output left.
 const OPEN_LOOKS: u8 = 3;
 
 struct PollDeadline {

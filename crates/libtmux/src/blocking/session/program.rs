@@ -25,14 +25,6 @@ use crate::blocking::{
 
 use super::Session;
 
-/// What reads the pane's pipe and discards it.
-///
-/// tmux before 3.7 closes a pane's terminal when it collects the pane's
-/// process, and looks for unread output first only when the pane has a pipe
-/// open. The pipe makes lost output rarer on those releases. It does not end
-/// it, on those releases or on later ones.
-const DRAIN: &str = "exec cat >/dev/null";
-
 /// What tmux says once it has ended the placeholder and cannot start the program.
 const NO_PROCESS: &[u8] = b"respawn pane failed: fork failed";
 
@@ -214,7 +206,7 @@ impl Program {
         pane.set_option("remain-on-exit", "on")?;
         // tmux writes a note into a pane it keeps, which the program did not print.
         pane.set_option("remain-on-exit-format", "")?;
-        pane.pipe(Some(DRAIN))?;
+        server.drain_program(pane.id())?;
         let limit = Instant::now() + MARK_WAIT;
         let height = loop {
             let (_, waiting) = server.observe_program(pane.id())?;
@@ -355,6 +347,11 @@ impl Program {
     /// 120 ms, as [`Pane::wait_for_exit`] does. Unlike that, it returns an
     /// exit tmux has recorded for a pane that stays open, because its output
     /// is not all read, after three more reads.
+    ///
+    /// While the pane has a pipe, such as a log from `pipe-pane`, the wait
+    /// goes on until the pipe has taken all of the output. At `within` it
+    /// returns the recorded exit. The scope removes the pane when it ends,
+    /// and the pipe loses what it has not taken by then.
     ///
     /// # Errors
     ///

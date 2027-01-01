@@ -248,6 +248,9 @@ const LEAVES_A_WRITER: &str = "timeout -s KILL 8 yes bg & sleep 0.3; exit 7";
 /// A reader of the pane's pipe that reads nothing, and ends on its own.
 const DOES_NOT_READ: &str = "exec sleep 30";
 
+/// How long the wait for a program lasts whose pane has such a pipe.
+const WHILE_PIPED: Duration = Duration::from_secs(1);
+
 macro_rules! refuses_a_respawn_during_the_start {
     ($client:ident $(.$wait:ident)?) => {{
         use libtmux::$client::Error;
@@ -297,45 +300,41 @@ async fn tokio_a_pane_respawned_during_the_start_is_refused() -> TestResult {
 
 macro_rules! reports_an_exit_while_the_pane_is_open {
     ($client:ident $(.$wait:ident $async:ident)?) => {{
-        use libtmux::$client::test::{TestServer, scaled};
+        use libtmux::$client::test::TestServer;
 
         let fixture = TestServer::new()$(.$wait)??;
         needs_the_program_run!(fixture $(, .$wait)?);
         let other = Other(fixture.socket_path());
         let session = fixture.session("owner")$(.$wait)??;
-        let within = scaled(Duration::from_secs(10));
 
         let program = PaneProgram::new("sh")?.args(["-c", PRINTS_AND_EXITS]);
-        let (exit, late, looked, state, stop, output) = session
+        let (exit, took, state, stop, output) = session
             .try_with_program(program, $($async)? |program| {
                 let pane = program.pane().id().to_string();
                 // tmux keeps a pane open while its pipe has not taken all of the output.
                 other.run(&["pipe-pane", "-t", &pane, DOES_NOT_READ])?;
                 other.run(&["send-keys", "-t", &pane, "Enter"])?;
-                let exit = program.wait(within)$(.$wait)??;
-                // A wait takes three more looks after the first that finds the exit.
-                let again = Instant::now();
-                assert_eq!(program.wait(within)$(.$wait)??, exit);
-                let looked = again.elapsed();
-                // A shorter one ends before those, and has seen the exit by then. On a busy machine
-                // it can end before the first look.
-                let mut late = PaneExit::TimedOut;
+                // The wait leaves the pipe its time and then has the exit. On a busy machine it can
+                // end before the first look.
+                let mut exit = PaneExit::TimedOut;
+                let mut took = Duration::ZERO;
                 for _ in 0..10 {
-                    if late == PaneExit::TimedOut {
-                        late = program.wait(Duration::from_millis(250))$(.$wait)??;
+                    if exit == PaneExit::TimedOut {
+                        let started = Instant::now();
+                        exit = program.wait(WHILE_PIPED)$(.$wait)??;
+                        took = started.elapsed();
                     }
                 }
                 let state = "#{pane_dead},#{pane_dead_status}";
                 let state = other.run(&["display-message", "-p", "-t", &pane, state])?;
                 let output = program.output(ProgramOutputLimits::default())$(.$wait)??;
                 let stop = program.terminate()$(.$wait)??;
-                Ok::<_, Failure>((exit, late, looked, state, stop, output))
+                Ok::<_, Failure>((exit, took, state, stop, output))
             })
             $(.$wait)??;
         assert_eq!(state, "0,7", "the pane is open and has an exit");
         assert_eq!(exit, PaneExit::Exited(7));
-        assert_eq!(late, PaneExit::Exited(7));
-        assert!(looked >= Duration::from_millis(360), "{looked:?}");
+        assert!(took >= WHILE_PIPED, "the wait left the pipe early: {took:?}");
         assert_eq!(stop, ProgramStop::AlreadyEnded);
         assert!(output.is_truncated(), "the pane is open, and the output reads as whole");
 
@@ -363,6 +362,7 @@ macro_rules! reports_an_exit_past_a_writer {
 
         let fixture = TestServer::new()$(.$wait)??;
         needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
         let session = fixture.session("owner")$(.$wait)??;
         // The scrollback is full as soon as the writer has begun.
         let limit = libtmux::Command::new("set-option").arg("-t").arg(session.id().to_string());
@@ -383,19 +383,29 @@ macro_rules! reports_an_exit_past_a_writer {
         assert!(report.output().is_truncated(), "{:?}", report.output().lines().last());
 
         // Without a pipe, tmux 3.7 and newer keep the pane open until the writer has ended.
-        let (exit, took, read) = session
+        let (exit, took, looked, state, read) = session
             .try_with_program(writer("read -r go; ")?, $($async)? |program| {
                 program.pane().stop_pipe()$(.$wait)??;
                 program.pane().send_line("")$(.$wait)??;
                 let started = Instant::now();
                 let exit = program.wait(within)$(.$wait)??;
                 let took = started.elapsed();
+                // A wait takes three more looks after the first that finds the exit.
+                let again = Instant::now();
+                assert_eq!(program.wait(within)$(.$wait)??, exit);
+                let looked = again.elapsed();
+                let state = "#{pane_dead},#{pane_dead_status}";
+                let pane = program.pane().id().to_string();
+                let state = other.run(&["display-message", "-p", "-t", &pane, state])?;
                 let read = program.output(ProgramOutputLimits::default())$(.$wait)?;
-                Ok::<_, Failure>((exit, took, read))
+                Ok::<_, Failure>((exit, took, looked, state, read))
             })
             $(.$wait)??;
         assert_eq!(exit, PaneExit::Exited(7));
         assert!(took < within, "the wait ran to its end: {took:?}");
+        // Without a pipe tmux 3.6 closes the pane with the exit, and has nothing more to read.
+        let open = state == "0,7";
+        assert!(!open || looked >= Duration::from_millis(360), "{looked:?}");
         match read {
             Ok(output) => assert!(output.is_truncated(), "{:?}", output.lines().last()),
             // The writer moves the scrollback during each try.
@@ -405,6 +415,78 @@ macro_rules! reports_an_exit_past_a_writer {
 
         fixture.shutdown()$(.$wait)??;
     }};
+}
+
+/// Takes nothing for a second, and then all the pane prints.
+const LATE_LOG: &str = "sleep 1; exec cat >> ";
+
+/// More than tmux and the system keep between the pane and a pipe's reader.
+const FORTY_THOUSAND_ROWS: &str =
+    r#"read -r go; awk 'BEGIN { for (i = 1; i <= 40000; i++) print "row " i }'; exit 7"#;
+
+macro_rules! leaves_a_log_its_time {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(20));
+
+        // A user's hook logs each new window, or another client logs the program's pane.
+        for hooked in [true, false] {
+            let log = fixture.socket_path().with_file_name(format!("log-{hooked}"));
+            let pipe = format!("{LATE_LOG}'{}'", log.display());
+            let hook = format!("pipe-pane \"{pipe}\"");
+            if hooked {
+                other.run(&["set-hook", "-g", "after-new-window", &hook])?;
+            } else {
+                other.run(&["set-hook", "-gu", "after-new-window"])?;
+            }
+            let printer = PaneProgram::new("sh")?.args(["-c", FORTY_THOUSAND_ROWS]);
+            let exit = session
+                .try_with_program(printer, $($async)? |program| {
+                    if !hooked {
+                        let pane = program.pane().id().to_string();
+                        other.run(&["pipe-pane", "-t", &pane, &pipe])?;
+                    }
+                    program.pane().send_line("")$(.$wait)??;
+                    Ok::<_, Failure>(program.wait(within)$(.$wait)??)
+                })
+                $(.$wait)??;
+            assert_eq!(exit, PaneExit::Exited(7));
+
+            // The pane is gone, and the log's process ends with what it still had to read.
+            let limit = Instant::now() + within;
+            let rows = loop {
+                let logged = std::fs::read_to_string(&log)?;
+                let rows = logged.lines().filter(|line| line.starts_with("row ")).count();
+                if rows == 40_000 || Instant::now() >= limit {
+                    break rows;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            };
+            assert_eq!(rows, 40_000, "hooked: {hooked}");
+            std::fs::remove_file(&log)?;
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_wait_leaves_another_client_s_log_its_time() -> TestResult {
+    leaves_a_log_its_time!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_wait_leaves_another_client_s_log_its_time() -> TestResult {
+    leaves_a_log_its_time!(tokio.await async);
+    Ok(())
 }
 
 #[cfg(feature = "blocking")]

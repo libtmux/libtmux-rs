@@ -213,9 +213,19 @@ once the pane's output is read and its pipe has taken it
 `pane_dead` is 0 and `pane_dead_status` has the status. A process the program
 left on its terminal, or a pipe that is not read, can keep it so for good.
 `Program::wait` therefore takes the recorded exit for the end, and not
-`pane_dead`. It first looks three more times, 120 ms apart, so that tmux can
-read the rest of the output. While the pane is still open after that, the
-output is marked as truncated. `Pane::wait_for_exit` still needs both.
+`pane_dead`. `Pane::wait_for_exit` still needs both.
+
+Removing a pane cuts off what its pipe has yet to take, which would shorten a
+user's log. While the pane has a pipe, `Program::wait` therefore goes on until
+tmux has closed the pane or the caller's time is up, and returns the recorded
+exit then. This does not hold up a program whose child goes on writing, because
+tmux looks at the pane again
+[each time the pipe is empty](https://github.com/tmux/tmux/blob/3.7c/cmd-pipe-pane.c#L210-L219).
+With a pipe that is read, it closed the pane at most 0.81 s after the exit in
+135 runs with 1, 4 or 16 such processes, on 3.6, 3.7c and 3.8b. Without a pipe
+there are three more looks, 120 ms apart, so that tmux can read the rest of the
+output. While the pane is still open at the end of the wait, the output is
+marked as truncated.
 
 The end of a program's output can be missing from the kept pane when the
 program exits right after writing it. That happened on every release tested,
@@ -235,12 +245,15 @@ and 3.7 looks for every pane
 Why output is still missed after that look is not established.
 
 The crate opens `pipe-pane` to `exec cat >/dev/null` on the pane while the
-placeholder runs, and `respawn-pane` keeps the pipe. That makes the loss rarer
-before 3.7 and does not end it on any release. One Linux machine under load
-ran two programs through `Session::run_program`, each on a private server:
-`sh -c 'printf "LAST-%s" "$1"; exit 7' sh N` 200 times and `seq 1 5000` 100
-times. The table counts the runs whose last line was missing. The 3.3a rows
-were measured before `Session::run_program` required tmux 3.6.
+placeholder runs, and `respawn-pane` keeps the pipe. A pipe that a user's hook
+has opened by then stays instead, and gets the placeholder's one line too.
+
+The pipe makes the loss rarer before 3.7 and does not end it on any release.
+One Linux machine under load ran two programs through `Session::run_program`,
+each on a private server: `sh -c 'printf "LAST-%s" "$1"; exit 7' sh N` 200
+times and `seq 1 5000` 100 times. The table counts the runs whose last line was
+missing. The 3.3a rows were measured before `Session::run_program` required
+tmux 3.6.
 
 | tmux | Pipe | Short line | End of `seq 1 5000` |
 | --- | --- | --- | --- |

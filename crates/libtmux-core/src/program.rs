@@ -354,6 +354,22 @@ impl<'a> ProgramPane<'a> {
             ))
     }
 
+    /// Read the pane's output and discard it, unless a user's pipe reads it already.
+    ///
+    /// tmux before 3.7 closes a pane's terminal when it collects the pane's
+    /// process, and looks for unread output first only when the pane has a
+    /// pipe open. The pipe makes lost output rarer on those releases. It does
+    /// not end it, on those releases or on later ones.
+    pub fn drain(self) -> Command {
+        Command::new("if-shell")
+            .arg("-F")
+            .arg("-t")
+            .arg(self.0.as_ref())
+            .arg("#{pane_pipe}")
+            .arg("")
+            .arg(format!("pipe-pane -t {} 'exec cat >/dev/null'", self.0))
+    }
+
     /// Read the oldest row of the pane, for [`Self::is_marked`].
     pub fn oldest_row(self) -> Command {
         // tmux takes a row above its scrollback for the first one there is.
@@ -494,7 +510,8 @@ impl ProgramSight {
         let output = ProgramOutput::bounded(rows, limits);
         // tmux deletes the rows below the cursor as a window gets lower.
         let lower = self.height < height;
-        if marked && older <= 1 && self.stage != ProgramStage::Ended && !self.alternate && !lower {
+        let open = matches!(self.stage, ProgramStage::Ended { .. });
+        if marked && older <= 1 && !open && !self.alternate && !lower {
             output
         } else {
             output.incomplete()
@@ -512,17 +529,20 @@ pub enum ProgramStage {
     Running,
     /// tmux has recorded how the process ended and may not have read all it printed.
     ///
-    /// It closes the pane once it has.
-    Ended,
+    /// It closes the pane once it has, and once a pipe the pane has took it.
+    Ended {
+        /// Whether the pane has a pipe.
+        piped: bool,
+    },
     /// tmux has closed the pane too.
     Closed,
 }
 
 impl ProgramStage {
-    pub(crate) const fn new(ended: bool, dead: bool) -> Self {
+    pub(crate) const fn new(ended: bool, dead: bool, piped: bool) -> Self {
         match (ended, dead) {
             (false, _) => Self::Running,
-            (true, false) => Self::Ended,
+            (true, false) => Self::Ended { piped },
             (true, true) => Self::Closed,
         }
     }
@@ -598,6 +618,16 @@ mod tests {
             argv[5..],
             ["kill-pane -t %7", "run-shell -C libtmux-program-kept"]
         );
+    }
+
+    #[test]
+    fn a_program_pane_keeps_the_pipe_it_has() {
+        let pane = "%7".parse().unwrap();
+        let mut argv = Vec::new();
+        ProgramPane::new(&pane).drain().extend_argv(&mut argv);
+        let pipe = "pipe-pane -t %7 'exec cat >/dev/null'";
+        let expected = ["if-shell", "-F", "-t", "%7", "#{pane_pipe}", "", pipe];
+        assert_eq!(argv, expected);
     }
 
     #[test]
@@ -739,7 +769,7 @@ mod tests {
             (
                 "an open pane",
                 ProgramSight {
-                    stage: ProgramStage::Ended,
+                    stage: ProgramStage::Ended { piped: false },
                     ..sight
                 },
                 &all[..],
