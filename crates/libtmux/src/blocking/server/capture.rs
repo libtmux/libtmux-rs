@@ -42,6 +42,19 @@ impl Server {
             return Err(libtmux_core::Error::WrongEndpoint.into());
         }
         let observed = self.observe_pane_until(key.id(), deadline)?;
+        self.capture_observed_until(&observed, key, command, range, pending, deadline)
+    }
+
+    /// Capture only while the pane is still as `observed` found it.
+    pub(in crate::blocking) fn capture_observed_until(
+        &self,
+        observed: &libtmux_core::OrdinaryPaneObservation,
+        key: &libtmux_core::PaneKey,
+        command: &Command,
+        range: (Option<&str>, Option<&str>),
+        pending: bool,
+        deadline: Option<crate::blocking::internal::time::Instant>,
+    ) -> Result<Vec<u8>, Error> {
         let ranged = !pending && (range.0.is_some() || range.1.is_some());
         let mut arguments = if ranged {
             observed.capture_range_arguments(self.socket_path(), key)?

@@ -97,7 +97,10 @@ pub use limits::ControlClientLimits;
 pub use limits::{DispatchLimits, OutputLimits};
 pub use pane::{CaptureOptions, CapturedLine, Pane, PaneExit, PaneWait};
 pub use server::{AccessMode, AccessRule, Chooser, Principal, PromptKind};
-pub use session::{EnvironmentEntry, NewWindowOptions, Session, WindowPlacement};
+pub use session::{
+    EnvironmentEntry, NewWindowOptions, Program, ProgramOutput, ProgramOutputLimits, ProgramReport,
+    ProgramStop, Session, WindowPlacement,
+};
 #[cfg(feature = "query")]
 pub use snapshot::{ClientFields, PaneFields, SessionFields, WindowFields};
 pub use target::{

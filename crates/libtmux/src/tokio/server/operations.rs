@@ -935,11 +935,19 @@ impl Server {
     /// empty listing there would be a wrong answer the caller could not
     /// detect. 3.2a and 3.5 onwards are unaffected.
     ///
+    /// # Losing the server
+    ///
+    /// tmux 3.5 to 3.7c exit, with every session, when the command prints or
+    /// fails after this call has ended. The call ends early when it runs past
+    /// [`Server::default_timeout`]. Run a command that can take that long with
+    /// [`Server::spawn_shell`] there.
+    ///
     /// # Cancel safety
     ///
     /// The effect may have happened, and may still be happening. The shell
     /// command runs under the tmux server, not this dispatch, so a dropped
     /// call stops waiting for it without stopping it, and its output is lost.
+    /// On tmux 3.5 to 3.7c the server can be lost too, as said above.
     pub async fn run_shell(&self, command: impl Into<OsString>) -> Result<Vec<TmuxText>, Error> {
         let result = self
             .cmd(

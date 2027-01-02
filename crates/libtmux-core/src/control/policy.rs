@@ -338,6 +338,7 @@ fn safe_projection(format: &[u8]) -> bool {
         b"#{pane_height}",
         b"#{pane_width}",
         b"#{pane_index}",
+        b"#{pane_pid}",
         b"#{window_index}",
         b"#{client_pid}",
         b"#{client_width}",
@@ -503,6 +504,7 @@ mod tests {
             vec!["display-message", "-p", "-t", "%3", "#{pane_height}"],
             vec!["display-message", "-pF#{pane_id}"],
             vec!["list-panes", "-aF#{pane_id}"],
+            vec!["list-panes", "-t", "%3", "-F", "#{pane_id} #{pane_pid}"],
             vec!["new-window", "-P", "-F", "#{window_id}"],
             vec!["refresh-client", "-B", "ids:%3:#{pane_id}"],
         ] {

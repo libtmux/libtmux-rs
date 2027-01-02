@@ -221,17 +221,19 @@ source server and other routes. Shutdown drains that pool and ends dispatch
 through the routed view. The borrowed sender and event receiver remain with
 the owner of their connection.
 
-Shutdown also drains cleanup for `Server::with_session` scopes, including
-ones the caller dropped. Cleanup uses the existing subprocess limit and the
-session's checked daemon generation. Let active callbacks finish or drop
-their scope futures before awaiting shutdown.
+Shutdown also drains cleanup for the scopes that own a session, a window, a
+pane or a program, such as `Server::with_session` and
+`Session::with_program`, including ones the caller dropped. Cleanup uses the
+existing subprocess limit and the object's checked daemon generation. Let
+active callbacks finish or drop their scope futures before awaiting shutdown.
+Nothing cleans up a scope whose Tokio runtime has ended, so await shutdown
+before the runtime is dropped.
 
 If draining takes longer than one second, shutdown returns
 `Error::ShutdownPending`. Keep Tokio running and call
 `server.shutdown().await` again. Once cleanup finishes, successive calls
 report the first ordinary child-cleanup failure and the first
-`Error::ScopedCleanupFailed` from an abandoned session scope, if either
-occurred. Closing an event or pane output stream uses the same allowance.
+`Error::ScopedCleanupFailed` from an abandoned scope, if either occurred. Closing an event or pane output stream uses the same allowance.
 Its connection task continues reaping after the caller returns.
 
 ## Errors

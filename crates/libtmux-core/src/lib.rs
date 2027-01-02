@@ -33,6 +33,7 @@ mod pane_values;
 mod placement;
 #[cfg(feature = "plan")]
 pub mod plan;
+mod program;
 #[cfg(feature = "query")]
 pub mod query;
 mod receipt;
@@ -83,6 +84,7 @@ pub use pane_values::{CaptureOptions, CapturedLine, PaneExit, PaneWait};
 #[doc(hidden)]
 pub use placement::assignment;
 pub use placement::{OptionScope, SplitDirection};
+pub use program::{ProgramOutput, ProgramOutputLimits, ProgramReport, ProgramStop};
 pub use receipt::{
     Capture, CreatedPane, CreatedSession, CreatedWindow, CreationKind, CreationReceipt, ObjectKey,
     ObservePane, PaneKey, SessionKey, SessionOutcome, WindowKey,

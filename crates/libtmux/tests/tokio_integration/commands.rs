@@ -450,6 +450,71 @@ async fn shutdown_drains_a_cancelled_session_scope() {
 }
 
 #[tokio::test]
+async fn shutdown_drains_cancelled_window_and_pane_scopes() {
+    let guard = TestServer::builder().start().await.expect("tmux starts");
+    let anchor = guard.session("anchor").await.expect("unrelated session");
+
+    // The caller leaves while the object is being made, or once its operation runs.
+    for (request, entered) in [
+        ("new-window", false),
+        ("new-window", true),
+        ("split-window", false),
+        ("split-window", true),
+    ] {
+        let (server, files) = scope_client(
+            &guard,
+            DispatchLimits::default(),
+            &format!(
+                r#"#!/bin/sh
+case " $* " in
+    *" {request} "*)
+        tmux "$@"; status=$?
+        touch "$0.reached"
+        sleep 0.3
+        exit "$status" ;;
+esac
+exec tmux "$@"
+"#
+            ),
+        )
+        .expect("scope client");
+        let session = server.sessions().await.expect("sessions").remove(0);
+        let window = session
+            .active_window()
+            .await
+            .expect("windows")
+            .expect("a window");
+        let running = std::sync::atomic::AtomicBool::new(false);
+        let operation = async || {
+            running.store(true, std::sync::atomic::Ordering::SeqCst);
+            std::future::pending::<Result<(), libtmux::tokio::Error>>().await
+        };
+        let reached = retry_until(Duration::from_secs(5), async || {
+            if entered {
+                running.load(std::sync::atomic::Ordering::SeqCst)
+            } else {
+                files.path().join("client.reached").exists()
+            }
+        });
+        tokio::select! {
+            outcome = async {
+                if request == "new-window" {
+                    session.with_window("temporary", async |_| operation().await).await
+                } else {
+                    window.with_pane(SplitDirection::Below, async |_| operation().await).await
+                }
+            } => panic!("the scope ended: {outcome:?}"),
+            reached = reached => reached.expect("the scope gets that far"),
+        }
+        server.shutdown().await.expect("shutdown drains the scope");
+
+        let panes = anchor.panes().await.expect("inspect the daemon");
+        assert_eq!(panes.len(), 1, "{request}, entered: {entered}");
+    }
+    guard.shutdown().await.expect("tmux fixture shuts down");
+}
+
+#[tokio::test]
 async fn shutdown_closes_ordinary_admission_while_draining_a_scope() {
     let guard = TestServer::builder().start().await.expect("tmux starts");
     let observer = guard.server();

@@ -16,6 +16,55 @@ which a published crate cannot link by a relative path.
 
 ## Unreleased
 
+### Added
+
+- `Session::run_program` runs a `PaneProgram` in a new window, waits for it,
+  and returns a `ProgramReport` with its exit status or signal and newest
+  terminal lines. (#498)
+- `Session::with_program` and `Session::try_with_program` lend a running
+  `Program` with `wait`, `output` (bounded by `ProgramOutputLimits`), and
+  `terminate` (`SIGTERM`). (#498)
+- Closing a program scope removes only the program's pane, wherever it was
+  moved. tmux ends the window with its last pane and the session with its last
+  window. `tokio::Server::shutdown` waits for dropped scopes, and cleanup runs
+  on panic in both clients. (#498)
+- The end of output can be missing when a program exits right after writing it;
+  the recorded exit status and signal do not depend on the output. (#498)
+- `Session::run_program`, `with_program`, and `try_with_program` require tmux
+  3.6 or newer; older daemons return `Error::UnsupportedCapability` and create
+  nothing. (#498)
+- `Program::wait`, `Program::output` and `Session::run_program` return
+  `Error::ObjectGone` with `ObjectKind::Program` when something else respawned
+  the program's pane, and never the exit or the output of what it started. The
+  scope remembers that replacement across clones and leaves the pane alone even
+  after a same-command replacement ends on tmux 3.8 or later. On tmux 3.8 and
+  later a respawn with the program's own command, or with none, is not seen
+  once the pane's terminal is closed. A pane emptied with `respawn-pane -E` is
+  not seen on 3.8 itself, and is on later releases. (#498)
+- `Program::terminate` signals only the process tmux started for the program,
+  through a pidfd on Linux. For a pane that something else respawned it sends
+  no signal and returns `ProgramStop::Unidentified`. On Linux the signal also
+  reaches a program that has closed its terminal and keeps running. (#498)
+- `Program::wait` returns the exit tmux recorded although a process the
+  program left keeps the pane open. While the pane has a pipe, such as a
+  user's log, it goes on until tmux has closed the pane or the time is up, and
+  returns the recorded exit then. What the pipe has not taken when the scope
+  removes the pane is lost. (#498)
+- `Session::run_program` returns its report when the output cannot be read.
+  For a program that is still printing after the wait, the report holds what
+  the screen showed and `ProgramOutput::is_truncated` is true. (#498)
+
+### Fixed
+
+- `tokio::Server::shutdown` waits for the cleanup of a `with_window` or
+  `with_pane` scope whose caller is gone, as it does for `with_session`. It
+  returned at once, and the window or the pane stayed when the runtime then
+  ended. Awaiting shutdown inside such a scope now returns
+  `Error::ShutdownPending`. (#498)
+- A `PaneProgram` without arguments gets every variable of the pane's
+  environment. It was started through `/bin/sh`, which drops names such as
+  `spring.profiles.active` and sets `IFS` and `PPID` itself. (#498)
+
 ## 0.4.8 - 2026-12-19
 
 ### Added

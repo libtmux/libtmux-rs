@@ -6,6 +6,8 @@ assoc_const libtmux_core::DispatchLimits::DEFAULT_PARKED: usize
 assoc_const libtmux_core::NewSession::RECEIPT_FORMAT: &'static str
 assoc_const libtmux_core::OutputLimits::DEFAULT_STDERR_BYTES: usize
 assoc_const libtmux_core::OutputLimits::DEFAULT_STDOUT_BYTES: usize
+assoc_const libtmux_core::ProgramOutputLimits::DEFAULT_BYTES: usize
+assoc_const libtmux_core::ProgramOutputLimits::DEFAULT_LINES: u32
 assoc_const libtmux_core::ReleaseSuffix::FINAL: Self
 assoc_const libtmux_core::ReleaseSuffix::RELEASE_CANDIDATE: Self
 assoc_const libtmux_core::TmuxVersion::MIN_SUPPORTED: libtmux_core::ReleaseVersion
@@ -302,6 +304,7 @@ constant libtmux_core::since::LIST_KEYS_FORMAT: libtmux_core::ReleaseVersion
 constant libtmux_core::since::MIRRORED_LAYOUTS: libtmux_core::ReleaseVersion
 constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion
 constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion
+constant libtmux_core::since::PROGRAM_OWNED: libtmux_core::ReleaseVersion
 enum libtmux_core::Availability<T>
 enum libtmux_core::CapabilityHandling
 enum libtmux_core::CapabilitySupport
@@ -321,6 +324,7 @@ enum libtmux_core::PaneProgressState
 enum libtmux_core::PaneSize
 enum libtmux_core::PaneTarget
 enum libtmux_core::PaneWait
+enum libtmux_core::ProgramStop
 enum libtmux_core::ReplaceMode
 enum libtmux_core::ResizeDirection
 enum libtmux_core::Respawn
@@ -653,6 +657,20 @@ function libtmux_core::PaneSnapshot::scroll_region_lower: const fn(&self) -> &u3
 function libtmux_core::PaneSnapshot::scroll_region_upper: const fn(&self) -> &u32
 function libtmux_core::PaneSnapshot::synchronized_output_flag: const fn(&self) -> libtmux_core::Availability<&bool>
 function libtmux_core::PaneSnapshot::wrap_flag: const fn(&self) -> &bool
+function libtmux_core::ProgramOutput::bounded: fn(rows: Vec<libtmux_core::TmuxText>, limits: libtmux_core::ProgramOutputLimits) -> Self
+function libtmux_core::ProgramOutput::incomplete: fn(self) -> Self
+function libtmux_core::ProgramOutput::into_lines: fn(self) -> Vec<libtmux_core::TmuxText>
+function libtmux_core::ProgramOutput::is_truncated: const fn(&self) -> bool
+function libtmux_core::ProgramOutput::lines: fn(&self) -> &[libtmux_core::TmuxText]
+function libtmux_core::ProgramOutputLimits::bytes: const fn(self) -> usize
+function libtmux_core::ProgramOutputLimits::capture: fn(self) -> libtmux_core::CaptureOptions
+function libtmux_core::ProgramOutputLimits::lines: const fn(self) -> u32
+function libtmux_core::ProgramOutputLimits::max_bytes: const fn(self, bytes: usize) -> Self
+function libtmux_core::ProgramOutputLimits::max_lines: const fn(self, lines: u32) -> Self
+function libtmux_core::ProgramReport::exit: const fn(&self) -> &libtmux_core::PaneExit
+function libtmux_core::ProgramReport::into_parts: fn(self) -> (libtmux_core::PaneExit, libtmux_core::ProgramOutput)
+function libtmux_core::ProgramReport::new: const fn(exit: libtmux_core::PaneExit, output: libtmux_core::ProgramOutput) -> Self
+function libtmux_core::ProgramReport::output: const fn(&self) -> &libtmux_core::ProgramOutput
 function libtmux_core::ReleaseSuffix::is_final: const fn(self) -> bool
 function libtmux_core::ReleaseSuffix::is_release_candidate: const fn(self) -> bool
 function libtmux_core::ReleaseSuffix::patch: fn(letter: char) -> Option<Self>
@@ -1116,6 +1134,10 @@ impl Clone for libtmux_core::PaneSize
 impl Clone for libtmux_core::PaneSnapshot
 impl Clone for libtmux_core::PaneTarget
 impl Clone for libtmux_core::PaneWait
+impl Clone for libtmux_core::ProgramOutput
+impl Clone for libtmux_core::ProgramOutputLimits
+impl Clone for libtmux_core::ProgramReport
+impl Clone for libtmux_core::ProgramStop
 impl Clone for libtmux_core::ReleaseSuffix
 impl Clone for libtmux_core::ReleaseVersion
 impl Clone for libtmux_core::ReplaceMode
@@ -1246,6 +1268,8 @@ impl Copy for libtmux_core::PaneDirection
 impl Copy for libtmux_core::PaneProgressState
 impl Copy for libtmux_core::PaneSize
 impl Copy for libtmux_core::PaneWait
+impl Copy for libtmux_core::ProgramOutputLimits
+impl Copy for libtmux_core::ProgramStop
 impl Copy for libtmux_core::ReleaseSuffix
 impl Copy for libtmux_core::ReleaseVersion
 impl Copy for libtmux_core::ReplaceMode
@@ -1355,6 +1379,10 @@ impl Debug for libtmux_core::PaneSize
 impl Debug for libtmux_core::PaneSnapshot
 impl Debug for libtmux_core::PaneTarget
 impl Debug for libtmux_core::PaneWait
+impl Debug for libtmux_core::ProgramOutput
+impl Debug for libtmux_core::ProgramOutputLimits
+impl Debug for libtmux_core::ProgramReport
+impl Debug for libtmux_core::ProgramStop
 impl Debug for libtmux_core::ReleaseSuffix
 impl Debug for libtmux_core::ReleaseVersion
 impl Debug for libtmux_core::ReplaceMode
@@ -1470,6 +1498,8 @@ impl Default for libtmux_core::ControlClientLimits
 impl Default for libtmux_core::ControlLimits
 impl Default for libtmux_core::DispatchLimits
 impl Default for libtmux_core::OutputLimits
+impl Default for libtmux_core::ProgramOutput
+impl Default for libtmux_core::ProgramOutputLimits
 impl Default for libtmux_core::TmuxText
 impl Default for libtmux_core::control::ControlLimits
 impl Default for libtmux_core::plan::Plan
@@ -1550,6 +1580,10 @@ impl Eq for libtmux_core::PaneSize
 impl Eq for libtmux_core::PaneSnapshot
 impl Eq for libtmux_core::PaneTarget
 impl Eq for libtmux_core::PaneWait
+impl Eq for libtmux_core::ProgramOutput
+impl Eq for libtmux_core::ProgramOutputLimits
+impl Eq for libtmux_core::ProgramReport
+impl Eq for libtmux_core::ProgramStop
 impl Eq for libtmux_core::ReleaseSuffix
 impl Eq for libtmux_core::ReleaseVersion
 impl Eq for libtmux_core::ReplaceMode
@@ -1739,6 +1773,8 @@ impl Hash for libtmux_core::PaneId
 impl Hash for libtmux_core::PaneSize
 impl Hash for libtmux_core::PaneTarget
 impl Hash for libtmux_core::PaneWait
+impl Hash for libtmux_core::ProgramOutputLimits
+impl Hash for libtmux_core::ProgramStop
 impl Hash for libtmux_core::ReleaseSuffix
 impl Hash for libtmux_core::ReleaseVersion
 impl Hash for libtmux_core::ResizeDirection
@@ -1834,6 +1870,10 @@ impl PartialEq for libtmux_core::PaneSize
 impl PartialEq for libtmux_core::PaneSnapshot
 impl PartialEq for libtmux_core::PaneTarget
 impl PartialEq for libtmux_core::PaneWait
+impl PartialEq for libtmux_core::ProgramOutput
+impl PartialEq for libtmux_core::ProgramOutputLimits
+impl PartialEq for libtmux_core::ProgramReport
+impl PartialEq for libtmux_core::ProgramStop
 impl PartialEq for libtmux_core::ReleaseSuffix
 impl PartialEq for libtmux_core::ReleaseVersion
 impl PartialEq for libtmux_core::ReplaceMode
@@ -2000,6 +2040,8 @@ impl TrivialClone for libtmux_core::PaneDirection
 impl TrivialClone for libtmux_core::PaneProgressState
 impl TrivialClone for libtmux_core::PaneSize
 impl TrivialClone for libtmux_core::PaneWait
+impl TrivialClone for libtmux_core::ProgramOutputLimits
+impl TrivialClone for libtmux_core::ProgramStop
 impl TrivialClone for libtmux_core::ReleaseSuffix
 impl TrivialClone for libtmux_core::ReleaseVersion
 impl TrivialClone for libtmux_core::ReplaceMode
@@ -2272,6 +2314,9 @@ struct libtmux_core::PaneFields<Target>
 struct libtmux_core::PaneId
 struct libtmux_core::PaneProgram
 struct libtmux_core::PaneSnapshot
+struct libtmux_core::ProgramOutput
+struct libtmux_core::ProgramOutputLimits
+struct libtmux_core::ProgramReport
 struct libtmux_core::ReleaseSuffix
 struct libtmux_core::ReleaseVersion
 struct libtmux_core::ServerGeneration
@@ -2856,6 +2901,10 @@ variant libtmux_core::PaneTarget::Id
 variant libtmux_core::PaneWait::Arrived
 variant libtmux_core::PaneWait::Dead
 variant libtmux_core::PaneWait::TimedOut
+variant libtmux_core::ProgramStop::AlreadyEnded
+variant libtmux_core::ProgramStop::Refused
+variant libtmux_core::ProgramStop::Requested
+variant libtmux_core::ProgramStop::Unidentified
 variant libtmux_core::ReplaceMode::Merge
 variant libtmux_core::ReplaceMode::Replace
 variant libtmux_core::ResizeDirection::Down
@@ -3025,6 +3074,7 @@ variant libtmux_core::driver::ErrorKind::Unreachable
 variant libtmux_core::driver::ErrorKind::UnsupportedVersion
 variant libtmux_core::driver::ObjectKind::Client
 variant libtmux_core::driver::ObjectKind::Pane
+variant libtmux_core::driver::ObjectKind::Program
 variant libtmux_core::driver::ObjectKind::Session
 variant libtmux_core::driver::ObjectKind::Window
 variant libtmux_core::driver::OptionErrorKind::Ambiguous

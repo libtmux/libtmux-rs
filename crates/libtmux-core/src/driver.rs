@@ -1066,17 +1066,10 @@ pub enum ObjectKind {
     Pane,
     /// A client attached to the server.
     Client,
-}
-
-impl fmt::Display for ObjectKind {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::Session => "session",
-            Self::Window => "window",
-            Self::Pane => "pane",
-            Self::Client => "client",
-        })
-    }
+    /// A program a scope started in a pane that is there and holds another.
+    ///
+    /// versionadded: 0.4.9
+    Program,
 }
 
 /// Payload-free metadata describing why tmux output could not be decoded.

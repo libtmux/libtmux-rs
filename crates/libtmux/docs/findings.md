@@ -9,7 +9,9 @@ is shaped the way it is.
 - [Five option-refusal messages map to three error kinds](#five-option-refusal-messages-map-to-three-error-kinds)
 - [tmux merges the server and session environments only when it starts a process](#tmux-merges-the-server-and-session-environments-only-when-it-starts-a-process)
 - [tmux 3.3 through 3.4 send `run-shell` output to a pane](#tmux-33-through-34-send-run-shell-output-to-a-pane)
+- [A `run-shell` command can end tmux 3.5 through 3.7c](#a-run-shell-command-can-end-tmux-35-through-37c)
 - [Delayed pane exit reports](#delayed-pane-exit-reports)
+- [An owned program starts behind a placeholder](#an-owned-program-starts-behind-a-placeholder)
 - [Muting a control-mode pane kills the server before tmux 3.7](#muting-a-control-mode-pane-kills-the-server-before-tmux-37)
 - [A live pane can leave a control connection's output coverage](#a-live-pane-can-leave-a-control-connections-output-coverage)
 - [Asking for the clipboard can kill tmux before 3.6a](#asking-for-the-clipboard-can-kill-tmux-before-36a)
@@ -121,6 +123,33 @@ the others return the output.
 The compatibility lanes found this. The tmux the local gate runs is outside the
 range.
 
+## A `run-shell` command can end tmux 3.5 through 3.7c
+
+When a client has gone and the command it gave `run-shell` then prints or
+fails, tmux writes to a client without a connection and crashes. Every session
+on the server is lost. The [check in tmux 3.7c](https://github.com/tmux/tmux/blob/3.7c/file.c#L184-L191)
+does not look for a dead client, and the [one in tmux 3.8](https://github.com/tmux/tmux/blob/3.8/file.c#L184-L192)
+does.
+
+`Server::run_shell` is open to this: the crate ends its tmux client when the
+call runs past `Server::default_timeout` or its future is dropped. On 3.5a, 3.6,
+3.6b, 3.7 and 3.7c, each of three calls in both clients that ran past the
+timeout ended the server. On 3.8 none did. Its documentation names
+`Server::spawn_shell` as the way out.
+
+No other request has a client that waits for a command. `Server::spawn_shell`
+runs its command without one. The rest use `run-shell -C`, which runs no shell:
+tmux refuses the text and answers
+[before it reads from any client again](https://github.com/tmux/tmux/blob/3.7c/cmd-run-shell.c#L184).
+Calls of an owned program were cut short 280 times on each of 3.6, 3.6b, 3.7
+and 3.7c, and no server ended.
+
+The same crash happens on 3.5 through 3.7c for any tmux command if a caller's
+own deadline or cancellation stops the client while a user's `after-<command>`
+hook runs a `run-shell` job that prints or fails. The crate imposes no short
+internal timeout on program requests that would kill a client ahead of the
+caller's limit.
+
 ## Delayed pane exit reports
 
 On some tmux builds before 3.6 linked with `libutempter`, a retained pane
@@ -148,6 +177,328 @@ trial, another child exiting made status 37 visible. The Rust trials used
 `Pane::wait_for_exit` keeps polling for a status or signal when the dead
 flag arrives first. If the report never arrives within the budget, the
 result is `PaneExit::TimedOut`.
+
+## An owned program starts behind a placeholder
+
+`Session::with_program` reads a program's exit after the program has ended.
+tmux keeps a pane whose process has exited only while `remain-on-exit` is on
+for that pane, and reports the status or the signal from the kept pane
+([`server-fn.c`](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L329-L346),
+[`format.c`](https://github.com/tmux/tmux/blob/3.3a/format.c#L1773-L1803)).
+The option can be set on a pane only once the pane exists. A program started
+by `new-window` can end before the option arrives, and tmux then removes the
+pane and the status with it. Setting the option on the session would change
+the session's other panes.
+
+The window therefore starts with a placeholder in its pane, a shell that turns
+into `sleep 2147483647`. The crate sets `remain-on-exit` on that pane, then
+replaces the placeholder with `respawn-pane -k`, so the option is in place
+before the program runs. tmux passes two or more arguments to `execvp` as they
+are ([`spawn.c`](https://github.com/tmux/tmux/blob/3.3a/spawn.c#L425-L453)).
+
+The placeholder's command ends in a token that only this start has, and tmux
+gives it back in `#{pane_start_command}`.
+
+### Token check before touching a pane
+
+The pane that `new-window` reports is
+not enough to go by. A user's hook can print that line too, for any pane, with
+`display-message -p -t <pane> '#{E:hook_flag_F}'`, and a window that tmux
+refused has no other line. One more command in the hook, and the client exits
+with 0 as well. The start sets and runs nothing in a pane that has
+not been seen with the token, and the option, pipe and respawn commands each
+check it again under `if-shell -F`. When the reply names no such pane, the start looks for the
+token in all panes, removes the placeholder if there is one, and returns an
+error that names no pane. The record described below ends in the token too, so a
+look, a read, a signal or a removal never takes the pane of another scope's
+program for its own.
+
+tmux also writes `Pane is dead` and the status into a pane it keeps. The crate
+sets `remain-on-exit-format` to an empty string on the pane, which writes
+nothing
+([`server-fn.c`](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L348-L361)),
+so `Program::output` returns only what the program printed.
+
+The exit is read from `pane_dead_status` and `pane_dead_signal`, so the
+program run needs tmux 3.6, which is `since::PROGRAM_OWNED`. Before 3.6 a tmux
+built with `libutempter` can leave both empty for a program that has ended
+([Delayed pane exit reports](#delayed-pane-exit-reports)), and the program
+would read as one still running. `Session::run_program`,
+`Session::with_program` and `Session::try_with_program` compare the daemon's
+release before they ask for the window. An older daemon gets
+`Error::UnsupportedCapability` and keeps the sessions, windows and panes it
+had.
+
+### Open panes and user pipes
+
+tmux records the exit when it collects the process, and closes the pane only
+once the pane's output is read and its pipe has taken it
+([3.6 `window.c`](https://github.com/tmux/tmux/blob/3.6/window.c#L369-L384),
+[3.8 `window.c`](https://github.com/tmux/tmux/blob/3.8/window.c#L494-L516)). Until then
+`pane_dead` is 0 and `pane_dead_status` has the status. A process the program
+left on its terminal, or a pipe that is not read, can keep it so for good.
+`Program::wait` therefore takes the recorded exit for the end, and not
+`pane_dead`. `Pane::wait_for_exit` still needs both.
+
+Removing a pane cuts off what its pipe has yet to take, which would shorten a
+user's log. While the pane has a pipe, `Program::wait` therefore goes on until
+tmux has closed the pane or the caller's time is up, and returns the recorded
+exit then. This does not hold up a program whose child goes on writing, because
+tmux looks at the pane again
+[each time the pipe is empty](https://github.com/tmux/tmux/blob/3.7c/cmd-pipe-pane.c#L210-L219).
+With a pipe that is read, it closed the pane at most 0.81 s after the exit in
+135 runs with 1, 4 or 16 such processes, on 3.6, 3.7c and 3.8b. Without a pipe
+there are three more looks, 120 ms apart, so that tmux can read the rest of the
+output. While the pane is still open at the end of the wait, the output is
+marked as truncated.
+
+### Missing output tail and the drain pipe
+
+The end of a program's output can be missing from the kept pane when the
+program exits right after writing it. That happened on every release tested,
+3.3a through 3.8, and more often before 3.7. The exit status and the signal
+were exact in every run. tmux marks the pane exited when it collects the
+process
+([`server.c`](https://github.com/tmux/tmux/blob/3.3a/server.c#L481-L502))
+and then closes the pane's terminal
+([`server-fn.c`](https://github.com/tmux/tmux/blob/3.3a/server-fn.c#L319-L327)).
+Through 3.6b it looks for unread output first only when the pane has a pipe
+open
+([3.3a `window.c`](https://github.com/tmux/tmux/blob/3.3a/window.c#L370-L385),
+[3.6b `window.c`](https://github.com/tmux/tmux/blob/3.6b/window.c#L370-L384)),
+and 3.7 looks for every pane
+([3.7 `window.c`](https://github.com/tmux/tmux/blob/3.7/window.c#L372-L384),
+[`CHANGES`](https://github.com/tmux/tmux/blob/3.7/CHANGES?plain=1#L50)).
+Why output is still missed after that look is not established.
+
+The crate opens `pipe-pane` to `exec cat >/dev/null` on the pane while the
+placeholder runs, and `respawn-pane` keeps the pipe. A pipe that a user's hook
+has opened by then stays instead, and gets the placeholder's one line too.
+
+The pipe makes the loss rarer before 3.7 and does not end it on any release.
+In one local measurement (no reproducer script is checked into this repository),
+a Linux machine under load ran two programs through `Session::run_program`,
+each on a private server: `sh -c 'printf "LAST-%s" "$1"; exit 7' sh N` 200
+times and `seq 1 5000` 100 times. The table counts the runs whose last line was
+missing. The 3.3a rows were measured before `Session::run_program` required
+tmux 3.6.
+
+| tmux | Pipe | Short line | End of `seq 1 5000` |
+| --- | --- | --- | --- |
+| 3.3a | no | 2 of 200 | 60 of 100 |
+| 3.3a | yes | 0 of 200 | 1 of 100 |
+| 3.7c | no | 0 of 200 | 6 of 100 |
+| 3.7c | yes | 1 of 200 | 0 of 100 |
+| 3.8 | no | 0 of 200 | 0 of 100 |
+| 3.8 | yes | 0 of 200 | 2 of 100 |
+
+A later measurement ran `sh -c 'seq 1 5000; exit 7'` through
+`Session::run_program`, with the pipe, in batches of 60 on a loaded machine.
+The last line was missing in 5 of 540 runs on 3.6b, in 5 of 540 on 3.7, and in
+none of 120 on each of 3.6 and 3.8. The status was 7 in every run. With the
+pipe, 3.7 did no better than 3.6b.
+
+The pipe costs one `cat` process for each program, on every release, and
+`Pane::is_piped` is true for the pane while the program runs. tmux 3.8 closes
+the pipe when the program ends
+([3.8 `server-fn.c`](https://github.com/tmux/tmux/blob/3.8/server-fn.c#L375-L379)),
+and earlier releases keep it until the pane is removed. A test that reads a
+program's output keeps the program running until the output is on the screen.
+
+### Gone targets and replaced panes
+
+`if-shell`, `run-shell` and `display-message` accept a pane target that no
+longer exists
+([`cmd-if-shell.c`](https://github.com/tmux/tmux/blob/3.8/cmd-if-shell.c#L49),
+[`cmd-run-shell.c`](https://github.com/tmux/tmux/blob/3.8/cmd-run-shell.c#L51),
+[`cmd-display-message.c`](https://github.com/tmux/tmux/blob/3.8/cmd-display-message.c#L46)).
+With a client attached, the first two then expand formats for that client's
+active pane
+([`format.c`](https://github.com/tmux/tmux/blob/3.8/format.c#L7015-L7020)),
+so a `#{pane_pid}` in them can name another pane's process. `Program` sends
+two of the three with a pane target, and neither can act on another pane.
+`Program::wait` and `Program::terminate` send `run-shell -C -t <pane>` with a
+format that prints `#{pane_id}`, and a reply that names another pane is read
+as the pane being gone. `Program::output` sends that probe, then
+`if-shell -F -t <pane>` with a condition that compares `#{pane_id}`, then
+`capture-pane -t <pane>`, which fails for a pane that is gone. When something
+else removes the pane, `Program::wait` returns `PaneExit::Gone`, and
+`Program::terminate` and `Program::output` return `Error::ObjectGone`.
+
+A pane keeps its ID when it is respawned or moved, so the ID does not say that
+the program is still in it. The start therefore records `#{pane_pid}` and
+`#{pane_start_command}` in the option `@libtmux-program` of the pane, in the
+command sequence that starts the program. The pane holds the program while both
+are the recorded ones. tmux 3.8 and later leave `pane_pid` empty once the pane's
+terminal is closed, and the start command is compared alone. `Program::wait`,
+`Program::output` and `Program::terminate` ask tmux for this comparison in the
+request that reads the pane. For a pane that holds something else, the first
+two return `Error::ObjectGone` with `ObjectKind::Program` and the third sends
+nothing. Once a `Program` handle has observed a replacement, it remembers it so
+later calls on any clone and the scope's cleanup keep refusing that pane even
+after a same-command replacement ends on 3.8+. Below 3.8 a respawn is seen
+whatever it runs. From 3.8 on, a respawn with the same command, or with none,
+is seen while its process is reported and is taken for the program after that.
+tmux's message log (`tmux show-messages`) can still retain command arguments
+after the pane is gone.
+
+One command records both values, directly after `respawn-pane`. tmux runs a
+user's `after-set-option` hook
+([3.8 `cmd-set-option.c`](https://github.com/tmux/tmux/blob/3.8/cmd-set-option.c#L48))
+and none after `respawn-pane`
+([3.8 `cmd-respawn-pane.c`](https://github.com/tmux/tmux/blob/3.8/cmd-respawn-pane.c#L43)).
+A slow hook between two commands would let another client put its own program
+in the pane before the second value is recorded.
+
+### Cut-off formats and the spare record
+
+tmux 3.7 and newer give up on a format 100 ms after they began it and go on
+with the part they have
+([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L4194-L4207)),
+so a daemon that is held up at that moment records less than both values. The
+record therefore ends in the token of its start, which is there only when all
+before it is. The sequence that starts the program makes a second record
+directly after the first, and a start or a cleanup that finds the first one cut
+off puts the second in its place. A later look at the pane could not replace it:
+tmux 3.8 and newer no longer report the process of a program that has ended. A
+user's `after-set-option` hook runs between the two and could have put another
+process there, so with such a hook there is no second record. Cleanup removes
+only a pane that is known to hold the program. When no record is whole, the
+start and the cleanup return an error, and the pane stays.
+
+Any other request can be cut off in the same way. A look at the program, a read
+of its output and the removal of its pane are each asked for up to ten times.
+In one local measurement (no reproducer script is checked into this repository)
+on a machine with 20 cores and a load of 150, tmux 3.8b at `nice` 19 cut off
+19 of 4,800 records. At a load near 200 three looks in a row were not always
+enough. Other calls of the crate are not repeated and return an error
+([#507](https://github.com/libtmux/libtmux-rs/issues/507)).
+
+### Emptied panes on tmux 3.8 and later
+
+tmux 3.8 added `respawn-pane -E`, which ends the pane's process and starts
+none. From 3.8a on tmux takes the terminal's name from such a pane, and never
+reports how the program ended
+([3.8b `spawn.c`](https://github.com/tmux/tmux/blob/3.8b/spawn.c#L459-L467)).
+The comparison therefore also asks for a `#{pane_tty}`, which a live program
+that closed its terminal keeps. tmux 3.8 itself leaves the name
+([3.8 `spawn.c`](https://github.com/tmux/tmux/blob/3.8/spawn.c#L458-L464)),
+and no format was found there that tells an emptied pane from one whose
+program ended. `Program::wait` then returns the program's own end, by the
+hangup, `Program::output` returns what the pane shows by then, and the scope
+removes the pane.
+
+tmux 3.8 and later can lose the recorded exit of a program that has ended.
+That happens when something else respawns the pane with the same command, or
+with none, and tmux cannot start the process, and on 3.8 itself also when
+something else empties the pane. A `Program::wait` that looks after that runs
+to its deadline. `Program::terminate` sends nothing. On Linux the pidfd shows
+that the program has ended, whatever process has its ID by then, and elsewhere
+an ID is signalled only while tmux reports it.
+
+### Cleanup and user hooks
+
+The scope ends with `if-shell -F` on the same comparison and `kill-pane` in its
+true branch, so tmux checks and removes in one step. `kill-pane` finds the pane
+in whichever window it is, and removes the window when that was its last pane
+and the session when that was its last window
+([3.6 `server-fn.c`](https://github.com/tmux/tmux/blob/3.6/server-fn.c#L177-L192)).
+A session of another client that shows nothing but that window ends too.
+A pane that another client split off, swapped in or moved the program next to
+stays. So does a pane that was respawned, with the options and the pipe that
+the start gave it. A scope whose start failed or was cancelled ends in the same
+way, and its pane can also hold the placeholder. A condition that tmux gave up
+on reads as false. The scope therefore reads the pane after a refusal. It asks
+again while the pane holds the program, and fails after ten refusals.
+
+A user's hook runs on the commands the scope sends. When its command fails,
+tmux exits with status 1 for a request it has carried out. A start that meets
+this returns an error and removes its pane, and the error can name the step
+and not the hook: a failing `after-set-option` hook reads as a rejected
+`remain-on-exit`. A failing `after-kill-pane` hook changes nothing, because
+the scope then finds the pane gone. A pane that a hook splits off the
+program's window stays, and the window and session with it.
+
+### Signalling with `terminate`
+
+`Program::terminate` signals the process tmux started for the program.
+`respawn-pane` and the `list-panes` that reports `pane_pid` go to tmux as one
+command sequence, so the ID is known even for a program that ends or closes
+its terminal at once. On Linux the client opens a pidfd for that ID and then
+reads the pane again. It keeps the pidfd only if tmux has recorded no exit and
+names no other process, so a process given the same ID later cannot receive
+the signal. On other platforms the signal goes to the ID, and only while the
+pane reports it.
+
+`Program::terminate` reads the pane before it signals. A pane that something
+else respawned is `ProgramStop::Unidentified`, also when the process it started
+has ended. A pane that holds the program and has `pane_dead_status` or
+`pane_dead_signal` is `ProgramStop::AlreadyEnded`: tmux has collected its
+process.
+
+`pane_dead` and `pane_pid` do not say whether a process has ended. A program
+that ignores `SIGHUP`, closes its terminal and keeps running has no recorded
+exit, and tmux reports it in three ways:
+
+| tmux | `pane_dead` | `pane_pid` |
+| --- | --- | --- |
+| 3.6, 3.6b | 1 | the program's |
+| 3.7, 3.7c | 0 | the program's |
+| 3.8 | 0 | empty |
+
+Through 3.6b a closed terminal is enough for `pane_dead`
+([3.6b `format.c`](https://github.com/tmux/tmux/blob/3.6b/format.c#L1996-L2005)),
+3.7 also asks for the exit
+([3.7 `format.c`](https://github.com/tmux/tmux/blob/3.7/format.c#L2071-L2082)), and
+3.8 reports no process once the terminal is closed
+([3.8 `format.c`](https://github.com/tmux/tmux/blob/3.8/format.c#L2579-L2585)).
+The pidfd reaches such a program on every release. Removing its pane does not
+end it.
+
+### Reading output and truncation
+
+A program that is still printing moves its scrollback between the probe and
+the capture of one read, and the read is then refused as
+`Error::CaptureRangeChanged`. `Program::output` tries three times, 120 ms
+apart. `Session::run_program` returns its report anyway: it reads the screen
+alone, which has no scrollback to compare, and sets
+`ProgramOutput::is_truncated`. When that read fails too, the report holds the
+exit and no lines.
+
+`ProgramOutput::is_truncated` is set as well when tmux dropped rows. A pane
+whose scrollback has reached `history-limit` loses its oldest tenth
+([3.6 `grid.c`](https://github.com/tmux/tmux/blob/3.6/grid.c#L373-L396)). Only
+tmux 3.8 and later count those rows, in `#{history_collected}`
+([3.8 `grid.c`](https://github.com/tmux/tmux/blob/3.8/grid.c#L448-L475)), and
+they do not count rows that `clear-history` or the program itself cleared. The
+length of the scrollback says nothing either: it gets shorter when the window
+gets higher or wider. The placeholder therefore prints a mark before the
+program starts, one blank cell in a colour of its own, and scrolls it off the
+screen. `respawn-pane` clears the screen and keeps the scrollback, so the mark
+stays the oldest row until tmux drops it. `Program::output` reads that row with
+`capture-pane -e` after it has read the others, and takes the output for whole
+only while the mark is there. The mark is not in the output. Any other capture
+of the pane's scrollback starts with one blank row. A start waits up to five
+seconds for the mark, and without it every output is marked.
+
+The flag is set for a program on the alternate screen too: the read returns the
+scrollback and that screen, and the rows the main screen showed are in neither.
+The screen is looked at before the rows are read. The read is refused when the
+program has turned to the other screen in between, as it is when the scrollback
+has moved.
+
+tmux deletes the rows below the cursor as a window gets lower, before it moves
+any into the scrollback
+([3.6 `screen.c`](https://github.com/tmux/tmux/blob/3.6/screen.c#L377-L391)).
+The flag is therefore set in a pane that is lower than it was when the program
+started. tmux keeps no trace of the heights in between. Rows that were deleted
+are not noticed once the pane is at least as high as at the start, for example
+after a taller client has come and gone.
+
+`pane_dead_signal` is a number on Linux, such as `15`, and a name such as
+`TERM` where the platform has `sys_signame`
+([`tmux.c`](https://github.com/tmux/tmux/blob/3.3a/tmux.c#L266-L277)).
+`PaneExit::Signalled` holds the text tmux reports.
 
 ## Muting a control-mode pane kills the server before tmux 3.7
 

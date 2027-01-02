@@ -20,6 +20,7 @@ enum libtmux::PaneProgressState = libtmux_core::snapshot::PaneProgressState
 enum libtmux::PaneSize = libtmux_core::split_pane::PaneSize
 enum libtmux::PaneTarget = libtmux_core::target::PaneTarget
 enum libtmux::PaneWait = libtmux_core::pane_values::PaneWait
+enum libtmux::ProgramStop = libtmux_core::program::ProgramStop
 enum libtmux::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux::ResizeDirection = libtmux_core::window_values::ResizeDirection
 enum libtmux::Respawn = libtmux_core::window_values::Respawn
@@ -63,6 +64,7 @@ enum libtmux::blocking::PaneSize = libtmux_core::split_pane::PaneSize
 enum libtmux::blocking::PaneTarget = libtmux_core::target::PaneTarget
 enum libtmux::blocking::PaneWait = libtmux_core::pane_values::PaneWait
 enum libtmux::blocking::Principal = libtmux_core::server_types::Principal
+enum libtmux::blocking::ProgramStop = libtmux_core::program::ProgramStop
 enum libtmux::blocking::PromptKind = libtmux_core::server_types::PromptKind
 enum libtmux::blocking::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux::blocking::RequestTimeout
@@ -117,6 +119,7 @@ enum libtmux::tokio::PaneSize = libtmux_core::split_pane::PaneSize
 enum libtmux::tokio::PaneTarget = libtmux_core::target::PaneTarget
 enum libtmux::tokio::PaneWait = libtmux_core::pane_values::PaneWait
 enum libtmux::tokio::Principal = libtmux_core::server_types::Principal
+enum libtmux::tokio::ProgramStop = libtmux_core::program::ProgramStop
 enum libtmux::tokio::PromptKind = libtmux_core::server_types::PromptKind
 enum libtmux::tokio::ReplaceMode = libtmux_core::hooks::ReplaceMode
 enum libtmux::tokio::ResizeDirection = libtmux_core::window_values::ResizeDirection
@@ -263,6 +266,10 @@ function libtmux::blocking::Pane::width: fn(&self) -> u32
 function libtmux::blocking::Pane::window: fn(&self) -> Result<Option<libtmux::blocking::Window>, libtmux::Error>
 function libtmux::blocking::Pane::window_id: const fn(&self) -> &libtmux::WindowId
 function libtmux::blocking::Pane::window_index: const fn(&self) -> i32
+function libtmux::blocking::Program::output: fn(&self, limits: libtmux::ProgramOutputLimits) -> Result<libtmux::ProgramOutput, libtmux::Error>
+function libtmux::blocking::Program::pane: const fn(&self) -> &libtmux::blocking::Pane
+function libtmux::blocking::Program::terminate: fn(&self) -> Result<libtmux::ProgramStop, libtmux::Error>
+function libtmux::blocking::Program::wait: fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>
 function libtmux::blocking::RequestOptions::cancellation: fn(self, cancellation: libtmux::blocking::CancellationToken) -> Self
 function libtmux::blocking::RequestOptions::max_stderr_bytes: const fn(self, bytes: usize) -> Self
 function libtmux::blocking::RequestOptions::max_stdout_bytes: const fn(self, bytes: usize) -> Self
@@ -455,6 +462,7 @@ function libtmux::blocking::Session::previous_window: fn(&self) -> Result<Option
 function libtmux::blocking::Session::refresh: fn(&mut self) -> Result<&mut Self, libtmux::Error>
 function libtmux::blocking::Session::refreshed: fn(&self) -> Result<Self, libtmux::Error>
 function libtmux::blocking::Session::rename: fn(&mut self, name: impl Into<libtmux::TmuxArg>) -> Result<&mut Self, libtmux::Error>
+function libtmux::blocking::Session::run_program: fn(&self, program: libtmux::PaneProgram, within: Duration) -> Result<libtmux::ProgramReport, libtmux::Error>
 function libtmux::blocking::Session::search_windows: fn<M: crate::blocking::query::Matcher<libtmux::blocking::Window>>(&self, matcher: M) -> Result<Vec<libtmux::blocking::Window>, libtmux::Error>
 function libtmux::blocking::Session::set_environment: fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::set_hook: fn(&self, name: &str, command: impl Into<OsString>) -> Result<(), libtmux::Error>
@@ -462,6 +470,7 @@ function libtmux::blocking::Session::set_hooks: fn(&self, name: &str, hooks: &li
 function libtmux::blocking::Session::set_option: fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::set_typed_option: fn(&self, name: &str, value: impl Into<libtmux::blocking::OptionValue>) -> Result<(), libtmux::Error>
 function libtmux::blocking::Session::snapshot: const fn(&self) -> &libtmux::SessionSnapshot
+function libtmux::blocking::Session::try_with_program: fn<T, E>(&self, program: libtmux::PaneProgram, operation: impl FnOnce(&libtmux::blocking::Program) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Session::try_with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::blocking::Session::typed_option: fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::blocking::Session::unique_panes: fn(&self) -> Result<Vec<libtmux::blocking::Pane>, libtmux::Error>
@@ -472,6 +481,7 @@ function libtmux::blocking::Session::window: fn(&self, name: impl AsRef<[u8]>) -
 function libtmux::blocking::Session::window_at: fn(&self, index: i32) -> Result<Option<libtmux::blocking::Window>, libtmux::Error>
 function libtmux::blocking::Session::window_count: fn(&self) -> u32
 function libtmux::blocking::Session::windows: fn(&self) -> Result<Vec<libtmux::blocking::Window>, libtmux::Error>
+function libtmux::blocking::Session::with_program: fn<T>(&self, program: libtmux::PaneProgram, operation: impl FnOnce(&libtmux::blocking::Program) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::blocking::Session::with_window: fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::blocking::TemporaryServer::server: const fn(&self) -> &libtmux::blocking::Server
 function libtmux::blocking::TemporaryServer::shutdown: fn(self) -> Result<(), libtmux::TemporaryServerError>
@@ -736,6 +746,10 @@ function libtmux::tokio::Pane::width: fn(&self) -> u32
 function libtmux::tokio::Pane::window: async fn(&self) -> Result<Option<libtmux::tokio::Window>, libtmux::Error>
 function libtmux::tokio::Pane::window_id: const fn(&self) -> &libtmux::WindowId
 function libtmux::tokio::Pane::window_index: const fn(&self) -> i32
+function libtmux::tokio::Program::output: async fn(&self, limits: libtmux::ProgramOutputLimits) -> Result<libtmux::ProgramOutput, libtmux::Error>
+function libtmux::tokio::Program::pane: const fn(&self) -> &libtmux::tokio::Pane
+function libtmux::tokio::Program::terminate: async fn(&self) -> Result<libtmux::ProgramStop, libtmux::Error>
+function libtmux::tokio::Program::wait: async fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>
 function libtmux::tokio::Server::access_rules: async fn(&self) -> Result<Vec<libtmux::blocking::AccessRule>, libtmux::Error>
 function libtmux::tokio::Server::append_array_option: async fn(&self, name: &str, index: u32, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Server::array_option: async fn(&self, name: &str) -> Result<libtmux::SparseValues<libtmux::TmuxText>, libtmux::Error>
@@ -912,6 +926,7 @@ function libtmux::tokio::Session::previous_window: async fn(&self) -> Result<Opt
 function libtmux::tokio::Session::refresh: async fn(&mut self) -> Result<&mut Self, libtmux::Error>
 function libtmux::tokio::Session::refreshed: async fn(&self) -> Result<Self, libtmux::Error>
 function libtmux::tokio::Session::rename: async fn(&mut self, name: impl Into<libtmux::TmuxArg>) -> Result<&mut Self, libtmux::Error>
+function libtmux::tokio::Session::run_program: async fn(&self, program: libtmux::PaneProgram, within: Duration) -> Result<libtmux::ProgramReport, libtmux::Error>
 function libtmux::tokio::Session::search_windows: async fn<M: crate::tokio::query::Matcher<libtmux::tokio::Window>>(&self, matcher: M) -> Result<Vec<libtmux::tokio::Window>, libtmux::Error>
 function libtmux::tokio::Session::set_environment: async fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::set_hook: async fn(&self, name: &str, command: impl Into<OsString>) -> Result<(), libtmux::Error>
@@ -919,6 +934,7 @@ function libtmux::tokio::Session::set_hooks: async fn(&self, name: &str, hooks: 
 function libtmux::tokio::Session::set_option: async fn(&self, name: &str, value: impl Into<OsString>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::set_typed_option: async fn(&self, name: &str, value: impl Into<libtmux::blocking::OptionValue>) -> Result<(), libtmux::Error>
 function libtmux::tokio::Session::snapshot: const fn(&self) -> &libtmux::SessionSnapshot
+function libtmux::tokio::Session::try_with_program: async fn<T, E>(&self, program: libtmux::PaneProgram, operation: impl AsyncFnOnce(&libtmux::tokio::Program) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Session::try_with_window: async fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>
 function libtmux::tokio::Session::typed_option: async fn(&self, name: &str) -> Result<Option<libtmux::blocking::OptionValue>, libtmux::Error>
 function libtmux::tokio::Session::unique_panes: async fn(&self) -> Result<Vec<libtmux::tokio::Pane>, libtmux::Error>
@@ -929,6 +945,7 @@ function libtmux::tokio::Session::window: async fn(&self, name: impl AsRef<[u8]>
 function libtmux::tokio::Session::window_at: async fn(&self, index: i32) -> Result<Option<libtmux::tokio::Window>, libtmux::Error>
 function libtmux::tokio::Session::window_count: fn(&self) -> u32
 function libtmux::tokio::Session::windows: async fn(&self) -> Result<Vec<libtmux::tokio::Window>, libtmux::Error>
+function libtmux::tokio::Session::with_program: async fn<T>(&self, program: libtmux::PaneProgram, operation: impl AsyncFnOnce(&libtmux::tokio::Program) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::tokio::Session::with_window: async fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl AsyncFnOnce(&libtmux::tokio::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>
 function libtmux::tokio::TemporaryServer::server: const fn(&self) -> &libtmux::tokio::Server
 function libtmux::tokio::TemporaryServer::shutdown: async fn(self) -> Result<(), libtmux::TemporaryServerError>
@@ -1071,6 +1088,7 @@ impl Clone for libtmux::blocking::Client
 impl Clone for libtmux::blocking::KeyBinding
 impl Clone for libtmux::blocking::MenuItem
 impl Clone for libtmux::blocking::Pane
+impl Clone for libtmux::blocking::Program
 impl Clone for libtmux::blocking::RequestOptions
 impl Clone for libtmux::blocking::RequestTimeout
 impl Clone for libtmux::blocking::Server
@@ -1089,6 +1107,7 @@ impl Clone for libtmux::tokio::Client
 impl Clone for libtmux::tokio::KeyBinding
 impl Clone for libtmux::tokio::MenuItem
 impl Clone for libtmux::tokio::Pane
+impl Clone for libtmux::tokio::Program
 impl Clone for libtmux::tokio::Server
 impl Clone for libtmux::tokio::Session
 impl Clone for libtmux::tokio::SessionTree
@@ -1111,6 +1130,7 @@ impl Debug for libtmux::blocking::Client
 impl Debug for libtmux::blocking::KeyBinding
 impl Debug for libtmux::blocking::MenuItem
 impl Debug for libtmux::blocking::Pane
+impl Debug for libtmux::blocking::Program
 impl Debug for libtmux::blocking::RequestOptions
 impl Debug for libtmux::blocking::RequestTimeout
 impl Debug for libtmux::blocking::Server
@@ -1140,6 +1160,7 @@ impl Debug for libtmux::tokio::Client
 impl Debug for libtmux::tokio::KeyBinding
 impl Debug for libtmux::tokio::MenuItem
 impl Debug for libtmux::tokio::Pane
+impl Debug for libtmux::tokio::Program
 impl Debug for libtmux::tokio::Server
 impl Debug for libtmux::tokio::ServerBuilder
 impl Debug for libtmux::tokio::Session
@@ -1345,6 +1366,9 @@ struct libtmux::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux::PaneId = libtmux_core::target::PaneId
 struct libtmux::PaneProgram = libtmux_core::pane_program::PaneProgram
 struct libtmux::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
+struct libtmux::ProgramOutput = libtmux_core::program::ProgramOutput
+struct libtmux::ProgramOutputLimits = libtmux_core::program::ProgramOutputLimits
+struct libtmux::ProgramReport = libtmux_core::program::ProgramReport
 struct libtmux::ReleaseSuffix = libtmux_core::version::ReleaseSuffix
 struct libtmux::ReleaseVersion = libtmux_core::version::ReleaseVersion
 struct libtmux::Server = libtmux::blocking::Server
@@ -1406,6 +1430,10 @@ struct libtmux::blocking::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux::blocking::PaneId = libtmux_core::target::PaneId
 struct libtmux::blocking::PaneProgram = libtmux_core::pane_program::PaneProgram
 struct libtmux::blocking::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
+struct libtmux::blocking::Program
+struct libtmux::blocking::ProgramOutput = libtmux_core::program::ProgramOutput
+struct libtmux::blocking::ProgramOutputLimits = libtmux_core::program::ProgramOutputLimits
+struct libtmux::blocking::ProgramReport = libtmux_core::program::ProgramReport
 struct libtmux::blocking::ReleaseSuffix = libtmux_core::version::ReleaseSuffix
 struct libtmux::blocking::ReleaseVersion = libtmux_core::version::ReleaseVersion
 struct libtmux::blocking::RequestOptions
@@ -1499,6 +1527,10 @@ struct libtmux::tokio::PaneFields = libtmux_core::snapshot::PaneFields
 struct libtmux::tokio::PaneId = libtmux_core::target::PaneId
 struct libtmux::tokio::PaneProgram = libtmux_core::pane_program::PaneProgram
 struct libtmux::tokio::PaneSnapshot = libtmux_core::snapshot::PaneSnapshot
+struct libtmux::tokio::Program
+struct libtmux::tokio::ProgramOutput = libtmux_core::program::ProgramOutput
+struct libtmux::tokio::ProgramOutputLimits = libtmux_core::program::ProgramOutputLimits
+struct libtmux::tokio::ProgramReport = libtmux_core::program::ProgramReport
 struct libtmux::tokio::ReleaseSuffix = libtmux_core::version::ReleaseSuffix
 struct libtmux::tokio::ReleaseVersion = libtmux_core::version::ReleaseVersion
 struct libtmux::tokio::Server

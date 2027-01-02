@@ -10,6 +10,43 @@ series. The changelog marks each break.
 
 ## Unreleased
 
+### Added
+
+- `ProgramOutput`, `ProgramOutputLimits`, `ProgramReport` and `ProgramStop`
+  hold the bounded output, the exit and the stop request of a program that
+  `libtmux` runs in a window of its own. `ProgramStop::Unidentified` is a
+  stop that sent nothing because the pane's process could not be identified
+  as the program. `ProgramOutput::incomplete` marks output that is missing
+  lines for a reason other than its limits. `ProgramOutput::is_truncated` is
+  also true when the pane cannot be shown to have every line: once tmux has
+  dropped lines at the pane's `history-limit`, once the scrollback was cleared,
+  for a program on the alternate screen, in a pane that is lower than it was
+  when the program started, and while tmux may have output left to read. (#498)
+- `driver::ObjectKind::Program` is the kind of an `Error::ObjectGone` whose ID
+  is the pane of a program that something else respawned. The pane is there,
+  and the program is not. (#498)
+- `since::PROGRAM_OWNED` is tmux 3.6, the first release `libtmux` runs a
+  program on in a window of its own. An older tmux built with `libutempter`
+  can leave a program that has ended without an exit status. (#498)
+- `capabilities.json` lists `program-argv` and `program-owned`, the IDs that
+  [libtmux/central#32](https://github.com/libtmux/central/pull/32) defines.
+  `program-argv` starts at tmux 3.3a and lists the creation and respawn APIs
+  that take a `PaneProgram`. `program-owned` starts at tmux 3.6 and is
+  refused below it with `Error::UnsupportedCapability`. Its commands include
+  the `run-shell`, `if-shell` and `list-panes` that reading a program sends,
+  and the `kill-pane` that removes it. (#498)
+- `control::require_shared_control` accepts `#{pane_pid}` in an output format,
+  so a program started from a handle on a control connection is started over
+  that connection. (#498)
+
+### Fixed
+
+- A `PaneProgram` without arguments gets every variable of the pane's
+  environment. It was started through `/bin/sh`, which drops names such as
+  `spring.profiles.active` and sets `IFS` and `PPID` itself. It is now started
+  through `/usr/bin/env`, or through `nice -n 0` when its name contains `=`,
+  and tmux reports that in `pane_start_command`. (#498)
+
 ## 0.4.8 - 2026-12-19
 
 ### Added

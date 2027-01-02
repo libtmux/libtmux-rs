@@ -212,7 +212,7 @@ mod tests {
         let values: Vec<_> = operands[6..].iter().map(Operand::as_os_str).collect();
         assert_eq!(
             values,
-            ["--", "/bin/sh", "-c", r#"exec "$0""#, "/program #{$HOME}"].map(OsStr::new)
+            ["--", "/usr/bin/env", "/program #{$HOME}"].map(OsStr::new)
         );
         Ok(())
     }

@@ -233,6 +233,47 @@ client. Plans accept it on `NewSession`, `NewWindow` and `SplitWindow`.
 `Pane::respawn_program` and `Window::respawn_program` reuse the same builder.
 Use `.command("…")` when the pane should interpret shell syntax.
 
+### [`Session::run_program`] runs a program and reports how it ended
+
+The program runs in a window of its own, and its pane is removed afterwards.
+The window goes with it unless another client put a pane there. The report
+holds its exit status or signal and the newest lines it left on its terminal.
+This needs tmux 3.6 or newer, and the example ends early on an older
+one, where nothing is created. Save it as `src/main.rs`.
+
+```rust
+use libtmux::blocking::{Error, PaneExit, Server};
+use libtmux::{NewSession, PaneProgram};
+use std::time::Duration;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let guard = Server::temporary()?;
+    let server = guard.server();
+    let session = server.new_session_handle(NewSession::new("build"))?;
+
+    // `sh` gets the two arguments as written. No other shell reads them.
+    let check = PaneProgram::new("sh")?.args(["-c", "echo checking; sleep 1; exit 3"]);
+    let report = match session.run_program(check, Duration::from_secs(30)) {
+        Err(Error::UnsupportedCapability { .. }) => return Ok(guard.shutdown()?),
+        report => report?,
+    };
+    let windows = session.windows()?.len();
+    guard.shutdown()?;
+
+    assert_eq!(report.exit(), &PaneExit::Exited(3));
+    assert_eq!(report.output().lines(), ["checking"]);
+    assert_eq!(windows, 1);
+    Ok(())
+}
+```
+
+A program still running after the time given is reported as
+`PaneExit::TimedOut`, and removing its pane closes its terminal.
+`Session::with_program` lends the running program to a closure, which can call
+`Program::wait`, `Program::output` and `Program::terminate`. The end of the
+output can be missing when a program exits right after writing it, which is
+why this one sleeps first.
+
 ## Query what is there
 
 ### [`Filterable::filter_fields`]: a comparison that means nothing does not compile
@@ -804,5 +845,6 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [`Session::set_option`]: https://libtmux.org/rs/reference/libtmux-tokio-session-set_option/
 [`Session::typed_option`]: https://libtmux.org/rs/reference/libtmux-tokio-session-typed_option/
 [`Session::set_hook`]: https://libtmux.org/rs/reference/libtmux-tokio-session-set_hook/
+[`Session::run_program`]: https://libtmux.org/rs/reference/libtmux-blocking-session-run_program/
 [`SessionTree`]: https://libtmux.org/rs/reference/libtmux-tokio-sessiontree/
 [`WindowTree`]: https://libtmux.org/rs/reference/libtmux-tokio-windowtree/

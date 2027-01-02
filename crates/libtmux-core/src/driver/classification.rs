@@ -398,6 +398,7 @@ mod tests {
     fn kind_predicates_match_error_kind_across_wrappers() {
         let samples = vec![
             Error::from_object_gone(ObjectKind::Pane, "%1".to_owned()),
+            Error::from_object_gone(ObjectKind::Program, "%1".to_owned()),
             Error::ServerGone {
                 command: "list-sessions",
                 kind: ServerGoneKind::NotRunning,

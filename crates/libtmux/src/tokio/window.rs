@@ -1023,7 +1023,8 @@ impl Window {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts cleanup for an
-    /// acknowledged pane even when the caller drops the future or panics.
+    /// acknowledged pane even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it.
     /// The `tracing` feature records cleanup failures when the caller is gone.
     pub async fn with_pane<T>(
         &self,
@@ -1056,7 +1057,8 @@ impl Window {
     /// # Cancel safety
     ///
     /// While the runtime is alive, a supervisor attempts cleanup for an
-    /// acknowledged pane even when the caller drops the future or panics.
+    /// acknowledged pane even when the caller drops the future or panics, and
+    /// [`Server::shutdown`](crate::tokio::Server::shutdown) waits for it.
     /// The `tracing` feature records cleanup failures when the caller is gone.
     pub async fn try_with_pane<T, E>(
         &self,
@@ -1065,7 +1067,8 @@ impl Window {
     ) -> Result<T, crate::tokio::ScopeError<T, E>> {
         let window = self.clone();
         let options = options.into();
-        scoped::run(
+        scoped::run_in(
+            &self.core,
             "with-pane",
             async move {
                 let result = window.split(options).await;

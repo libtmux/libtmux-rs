@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use crate::program::{ProgramHold, ProgramPane, ProgramSight, ProgramStage};
 use crate::{
     CommandKind, CreationNonce, Error, ObservePane, PaneExit, PaneId, PaneKey, TmuxText,
     TmuxVersion, parse_number,
@@ -218,6 +219,8 @@ pub struct OrdinaryPaneProbe {
     marker: String,
     nonce: CreationNonce,
     include_exit: bool,
+    /// The start to ask about, which the pane may have been made for.
+    program: Option<CreationNonce>,
 }
 
 impl std::fmt::Debug for OrdinaryPaneProbe {
@@ -238,6 +241,7 @@ impl OrdinaryPaneProbe {
             marker: format!("libtmux-pane:{}:", nonce.encoded()),
             nonce,
             include_exit: false,
+            program: None,
         }
     }
 
@@ -250,10 +254,27 @@ impl OrdinaryPaneProbe {
         self
     }
 
+    /// Request, with the exit, whether the pane holds the program of a start.
+    pub(crate) fn with_program(self, start: CreationNonce) -> Self {
+        let probe = self.with_exit();
+        Self {
+            program: Some(start),
+            marker: format!("libtmux-pane:program:{}:", probe.nonce.encoded()),
+            ..probe
+        }
+    }
+
     /// Encode an ordinary, non-starting client with an exact pane target.
     #[must_use]
     pub fn arguments(&self) -> Vec<OsString> {
-        let extra = if self.include_exit {
+        // The choice comes last: tmux leaves it empty when it gave up on anything before it.
+        let program = if let Some(start) = self.program {
+            let hold = ProgramPane::new(&self.pane, start).hold();
+            format!(",#{{pane_pipe}},#{{history_limit}},#{{alternate_on}},#{{pane_pid}},{hold}")
+        } else {
+            String::new()
+        };
+        let exit = if self.include_exit {
             ",#{pane_dead_status},#{q:pane_dead_signal}"
         } else {
             ""
@@ -265,7 +286,7 @@ impl OrdinaryPaneProbe {
             "-t",
             self.pane.as_ref(),
             &format!(
-                "{}#{{pid}},#{{start_time}},#{{pane_id}},#{{pane_height}},#{{version}},#{{history_size}},#{{pane_dead}}{extra}",
+                "{}#{{pid}},#{{start_time}},#{{pane_id}},#{{pane_height}},#{{version}},#{{history_size}},#{{pane_dead}}{exit}{program}",
                 self.marker
             ),
         ]
@@ -333,6 +354,12 @@ impl OrdinaryPaneProbe {
         let report = probe_message(stderr)
             .and_then(|message| marked_bytes(message, &self.marker))
             .ok_or(Error::InvalidKey)?;
+        let (report, program) = if self.program.is_some() {
+            let (report, program, piped) = split_program(report)?;
+            (report, Some((program, piped)))
+        } else {
+            (report, None)
+        };
         let (metadata, exit) = if self.include_exit {
             split_exit(report)?
         } else {
@@ -376,12 +403,17 @@ impl OrdinaryPaneProbe {
             &self.pane,
             format!("{pid} {started} {pane}\n").as_bytes(),
         )?;
+        let program = program.map(|(program, piped)| {
+            let stage = ProgramStage::new(exit.is_some(), dead, piped);
+            program.hold(stage, height, history)
+        });
         Ok(OrdinaryPaneObservation {
             key,
             height,
             history,
             dead,
             exit,
+            program: self.program.zip(program),
             version: (*version).to_owned(),
             nonce: self.nonce,
         })
@@ -407,6 +439,54 @@ fn split_exit(report: &[u8]) -> Result<(&[u8], Option<PaneExit>), Error> {
         _ => return Err(Error::InvalidKey),
     };
     Ok((metadata, exit))
+}
+
+/// The fields a probe adds for a program.
+struct ProgramFields {
+    /// The digit of [`ProgramPane::hold`].
+    held: u8,
+    named: bool,
+    /// Whether the pane has no scrollback at all.
+    unscrolled: bool,
+    alternate: bool,
+}
+
+impl ProgramFields {
+    fn hold(&self, stage: ProgramStage, height: u32, history: u32) -> ProgramHold {
+        match self.held {
+            b'1' => ProgramHold::Program(ProgramSight {
+                named: self.named,
+                stage,
+                unmarked: history == 0 && !self.unscrolled,
+                alternate: self.alternate,
+                height,
+                history,
+            }),
+            b'0' => ProgramHold::Other,
+            _ => ProgramHold::Unrecorded,
+        }
+    }
+}
+
+/// Split off what a probe adds for a program, and whether its pane has a pipe.
+fn split_program(report: &[u8]) -> Result<(&[u8], ProgramFields, bool), Error> {
+    let mut fields = report.rsplitn(6, |&byte| byte == b',');
+    // tmux gives up 100 ms after it began a format, and the choice is then empty.
+    let Some(&[held @ b'0'..=b'2']) = fields.next() else {
+        return Err(Error::InvalidKey);
+    };
+    let named = fields.next().is_some_and(|process| !process.is_empty());
+    let alternate = fields.next() == Some(b"1");
+    let unscrolled = fields.next() == Some(b"0");
+    let piped = fields.next() == Some(b"1");
+    let metadata = fields.next().ok_or(Error::InvalidKey)?;
+    let program = ProgramFields {
+        held,
+        named,
+        unscrolled,
+        alternate,
+    };
+    Ok((metadata, program, piped))
 }
 
 /// A pane generation and viewport extent verified by an ordinary metadata probe.
@@ -435,6 +515,8 @@ pub struct OrdinaryPaneObservation {
     history: u32,
     dead: bool,
     exit: Option<PaneExit>,
+    /// The start that was asked about, and what the pane holds for it.
+    program: Option<(CreationNonce, ProgramHold)>,
     version: String,
     nonce: CreationNonce,
 }
@@ -454,13 +536,33 @@ impl OrdinaryPaneObservation {
     }
 
     /// The retained process result, once both death and its cause are visible.
+    ///
+    /// For an owned program the result is enough.
     #[doc(hidden)]
     #[must_use]
     pub fn into_exit(self) -> Option<PaneExit> {
-        if self.dead { self.exit } else { None }
+        if self.dead || self.sight().is_some() {
+            self.exit
+        } else {
+            None
+        }
+    }
+
+    /// What the pane holds, for a probe that asked about an owned program.
+    pub(crate) fn program(&self) -> Option<ProgramHold> {
+        self.program.map(|(_, hold)| hold)
+    }
+
+    const fn sight(&self) -> Option<&ProgramSight> {
+        match &self.program {
+            Some((_, ProgramHold::Program(sight))) => Some(sight),
+            _ => None,
+        }
     }
 
     /// Encode a same-queue generation and height check followed by capture.
+    ///
+    /// An observation of an owned program checks that the pane still holds it.
     ///
     /// # Errors
     ///
@@ -470,6 +572,8 @@ impl OrdinaryPaneObservation {
     }
 
     /// Encode a capture guard that also checks the observed history extent.
+    ///
+    /// For an owned program it also checks which screen the pane shows.
     ///
     /// # Errors
     ///
@@ -523,12 +627,23 @@ impl OrdinaryPaneObservation {
             "#{{&&:#{{==:#{{pane_id}},{pane}}},#{{&&:#{{==:#{{pid}},{pid}}},#{{&&:#{{==:#{{start_time}},{started}}},{extent}}}}}}}"
         );
         let predicate = format!("#{{&&:{predicate},#{{==:#{{version}},{}}}}}", self.version);
+        let predicate = if let Some((start, ProgramHold::Program(_))) = self.program {
+            let held = ProgramPane::new(&key.id(), start).condition();
+            format!("#{{&&:{predicate},{held}}}")
+        } else {
+            predicate
+        };
         let mut arguments = [
             "-N", "if-shell", "-F", "-t", &pane, &predicate, "", "}", ";",
         ]
         .map(OsString::from)
         .to_vec();
         if check_history {
+            let mut extent = format!("#{{==:#{{history_size}},{}}}", self.history);
+            if let Some(sight) = self.sight() {
+                let alternate = u8::from(sight.alternate);
+                extent = format!("#{{&&:{extent},#{{==:#{{alternate_on}},{alternate}}}}}");
+            }
             // An identity or capture error must retain its own diagnosis.
             arguments.extend(
                 [
@@ -536,7 +651,7 @@ impl OrdinaryPaneObservation {
                     "-F",
                     "-t",
                     &pane,
-                    &format!("#{{==:#{{history_size}},{}}}", self.history),
+                    &extent,
                     "",
                     &self.changed_extent_marker(),
                     ";",
@@ -749,6 +864,119 @@ mod tests {
             exit_report(b"1,37,", true),
             Err(Error::LateObservation { .. })
         ));
+    }
+
+    const START: CreationNonce = CreationNonce::from_bytes([0xab; 16]);
+
+    fn program_report(fields: &str) -> Result<OrdinaryPaneObservation, Error> {
+        let probe = probe().with_program(START);
+        let report = format!(
+            "unknown command: {}123,456,%7,24,3.8,9,{fields}\n",
+            probe.marker
+        );
+        probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false)
+    }
+
+    #[test]
+    fn a_program_report_says_whether_the_pane_still_holds_the_program() {
+        let sight = |named, stage| {
+            ProgramHold::Program(ProgramSight {
+                named,
+                stage,
+                unmarked: false,
+                alternate: false,
+                height: 24,
+                history: 9,
+            })
+        };
+        for (fields, found) in [
+            ("0,,,1,2000,0,4242,1", sight(true, ProgramStage::Running)),
+            ("0,,,1,2000,0,,1", sight(false, ProgramStage::Running)),
+            ("1,7,,0,2000,0,,1", sight(false, ProgramStage::Closed)),
+            ("1,42,,0,2000,0,4242,0", ProgramHold::Other),
+            ("0,,,1,2000,0,4242,2", ProgramHold::Unrecorded),
+        ] {
+            let observed = program_report(fields).unwrap();
+            assert_eq!(ProgramHold::of(&observed), Some(found), "{fields}");
+        }
+        // tmux records the exit before it closes a pane with unread output.
+        for (fields, piped) in [
+            ("0,7,,0,2000,0,4242,1", false),
+            ("0,7,,1,2000,0,4242,1", true),
+        ] {
+            let open = program_report(fields).unwrap();
+            let ended = sight(true, ProgramStage::Ended { piped });
+            assert_eq!(ProgramHold::of(&open), Some(ended));
+            assert_eq!(open.into_exit(), Some(PaneExit::Exited(7)));
+        }
+        // All but the first are what tmux leaves of a format it gave up on.
+        for fields in [
+            "0,,,1,2000,0,4242,3",
+            "0,,,1,2000,0,4242,",
+            "0,,,1,2000,0,,",
+            "0,,,",
+        ] {
+            assert!(
+                matches!(program_report(fields), Err(Error::InvalidKey)),
+                "{fields}"
+            );
+        }
+        // So no report lacks its exit unnoticed.
+        let asked = probe().with_program(START).arguments();
+        let hold = ProgramPane::new(&"%7".parse().unwrap(), START).hold();
+        assert!(asked.last().unwrap().to_str().unwrap().ends_with(&hold));
+        // Another probe did not ask.
+        let other = exit_report(b"0,,", false).unwrap();
+        assert_eq!(ProgramHold::of(&other), None);
+    }
+
+    #[test]
+    fn a_program_report_of_a_pane_that_is_gone_says_so() {
+        // What tmux 3.6 and 3.8 print when no client is attached.
+        let probe = probe().with_program(START);
+        let report = format!("unknown command: {}123,456,,,3.8,,,,,,,,,0\n", probe.marker);
+        let gone = probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
+        assert!(matches!(gone, Err(Error::PaneNotFound(_))), "{gone:?}");
+    }
+
+    #[test]
+    fn a_program_report_waits_for_the_mark_only_where_there_is_scrollback() {
+        for (history, limit, unmarked) in [(0, 2000, true), (1, 2000, false), (0, 0, false)] {
+            let probe = probe().with_program(START);
+            let report = format!(
+                "unknown command: {}123,456,%7,24,3.8,{history},0,,,0,{limit},0,4242,1\n",
+                probe.marker
+            );
+            let observed =
+                probe.decode(Path::new("/socket"), Some(1), b"", report.as_bytes(), false);
+            let Some(ProgramHold::Program(sight)) = ProgramHold::of(&observed.unwrap()) else {
+                panic!("the pane holds the program");
+            };
+            assert_eq!(sight.unmarked, unmarked, "{history} of {limit}");
+        }
+    }
+
+    #[test]
+    fn a_capture_of_a_program_checks_what_the_pane_holds() {
+        let held = ProgramPane::new(&"%7".parse().unwrap(), START).condition();
+        let guard = |observed: &OrdinaryPaneObservation| {
+            let arguments = observed.capture_arguments(Path::new("/socket"), observed.key());
+            arguments.unwrap()[5].to_str().unwrap().to_owned()
+        };
+        let program = program_report("0,,,0,2000,0,4242,1").unwrap();
+        assert!(guard(&program).ends_with(&format!(",{held}}}")));
+        assert!(!guard(&exit_report(b"0,,", false).unwrap()).contains(&held));
+
+        // The rows belong to the screen the report names.
+        for (fields, alternate) in [
+            ("0,,,0,2000,0,4242,1", "#{==:#{alternate_on},0}"),
+            ("0,,,0,2000,1,4242,1", "#{==:#{alternate_on},1}"),
+        ] {
+            let program = program_report(fields).unwrap();
+            let range = program.capture_range_arguments(Path::new("/socket"), program.key());
+            let extent = format!("#{{&&:#{{==:#{{history_size}},9}},{alternate}}}");
+            assert!(range.unwrap().contains(&extent.into()), "{fields}");
+        }
     }
 
     #[test]

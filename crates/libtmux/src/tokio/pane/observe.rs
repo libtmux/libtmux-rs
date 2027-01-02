@@ -4,9 +4,12 @@ use std::ffi::OsStr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use libtmux_core::supervision::{ProgramPane, ProgramStage};
+use libtmux_core::{CreationNonce, ProgramOutput, ProgramOutputLimits};
+
 use crate::tokio::formats::TmuxText;
 use crate::tokio::internal::time::{Instant, sleep};
-use crate::tokio::{Command, Error, TmuxVersion};
+use crate::tokio::{Command, Error, ObjectKind, TmuxVersion};
 
 use super::{CaptureOptions, CapturedLine, POLL_INTERVAL, Pane, PaneExit, PaneWait, contains};
 
@@ -92,9 +95,10 @@ impl Pane {
         // tmux reports a pane only to a client attached to a session that
         // links its window, so attaching through this handle's cached session
         // would deliver silence after the pane was joined elsewhere.
-        let window = self.window().await?.ok_or_else(|| {
-            Error::from_object_gone(crate::tokio::ObjectKind::Pane, self.id().to_string())
-        })?;
+        let window = self
+            .window()
+            .await?
+            .ok_or_else(|| Error::from_object_gone(ObjectKind::Pane, self.id().to_string()))?;
         let key = self.key().clone();
         let server =
             crate::tokio::Server::from_core(Arc::clone(&self.core)).bound_to(key.generation())?;
@@ -189,6 +193,49 @@ impl Pane {
             return Ok(Vec::new());
         }
         Ok(split_lines(&bytes))
+    }
+
+    /// Read the output of the program that `start` put here, while the pane holds it.
+    ///
+    /// The pane had `height` rows when the program started.
+    pub(in crate::tokio) async fn capture_program(
+        &self,
+        start: CreationNonce,
+        options: CaptureOptions,
+        limits: ProgramOutputLimits,
+        height: u32,
+    ) -> Result<ProgramOutput, Error> {
+        let deadline = self.core.operation_deadline();
+        let version = self.capture_version_until(deadline).await?;
+        let command = options.lower(self.id().as_ref(), &version)?;
+        let (first, last) = options.range_arguments();
+        let server = crate::tokio::Server::from_core(Arc::clone(&self.core));
+        let pane = ProgramPane::new(self.id(), start);
+        let (observed, program) = server.observe_program_until(pane, deadline).await?;
+        let read = server.capture_observed_until(
+            &observed,
+            self.key(),
+            &command,
+            (first.as_deref(), last.as_deref()),
+            false,
+            deadline,
+        );
+        match read.await {
+            Err(error) if !matches!(error, Error::CaptureRangeChanged) => {
+                // tmux does not say that it refused the read because of what the pane holds.
+                match server.observe_program_until(pane, deadline).await {
+                    Err(changed) if changed.is_object_gone() => Err(changed),
+                    _ => Err(error),
+                }
+            }
+            read => {
+                let rows = split_lines(&read?);
+                // Looked for after the rows were read. Nothing puts the mark back, so they were
+                // complete when it is still there now.
+                let marked = server.program_is_marked(pane).await?;
+                Ok(program.output(rows, limits, height, marked))
+            }
+        }
     }
 
     async fn capture_version_until(&self, deadline: Option<Instant>) -> Result<TmuxVersion, Error> {
@@ -470,29 +517,77 @@ impl Pane {
     /// # }
     /// ```
     pub async fn wait_for_exit(&self, within: Duration) -> Result<PaneExit, Error> {
+        self.wait_for_exit_of(None, within).await
+    }
+
+    /// Wait for the program that `start` put here, and refuse another's exit.
+    pub(in crate::tokio) async fn wait_for_program_exit(
+        &self,
+        start: CreationNonce,
+        within: Duration,
+    ) -> Result<PaneExit, Error> {
+        self.wait_for_exit_of(Some(start), within).await
+    }
+
+    async fn wait_for_exit_of(
+        &self,
+        start: Option<CreationNonce>,
+        within: Duration,
+    ) -> Result<PaneExit, Error> {
         let wait = PollDeadline::new(within);
         let server = crate::tokio::Server::from_core(Arc::clone(&self.core));
+        // The exit of a program whose pane is still open.
+        let mut recorded = None;
+        let mut open_looks = OPEN_LOOKS;
         loop {
             let limit = wait.look_limit(self);
-            let probe = libtmux_core::OrdinaryPaneProbe::new(
-                self.id().clone(),
-                crate::tokio::internal::operation::nonce()?,
-            )
-            .with_exit();
-            let exit = match server.probe_pane_until(probe, limit).await {
-                Ok(observed) if observed.key() == self.key() => observed.into_exit(),
+            let look = if let Some(start) = start {
+                let pane = ProgramPane::new(self.id(), start);
+                let look = server.observe_program_until(pane, limit).await;
+                look.map(|(observed, program)| (observed, Some(program.stage)))
+            } else {
+                let probe = libtmux_core::OrdinaryPaneProbe::new(
+                    self.id().clone(),
+                    crate::tokio::internal::operation::nonce()?,
+                )
+                .with_exit();
+                let look = server.probe_pane_until(probe, limit).await;
+                look.map(|observed| (observed, None))
+            };
+            let exit = match look {
+                Ok((observed, stage)) if observed.key() == self.key() => {
+                    let exit = observed.into_exit();
+                    let again = match stage {
+                        // Removing the pane would cut off what the pipe has yet to take.
+                        Some(ProgramStage::Ended { piped: true }) => true,
+                        Some(ProgramStage::Ended { piped: false }) if open_looks > 0 => {
+                            open_looks -= 1;
+                            true
+                        }
+                        _ => false,
+                    };
+                    if again {
+                        recorded = exit;
+                        None
+                    } else {
+                        exit
+                    }
+                }
                 Ok(_) => return Err(libtmux_core::Error::InvalidKey.into()),
+                Err(Error::ObjectGone { kind, .. }) if kind != ObjectKind::Program => {
+                    Some(PaneExit::Gone)
+                }
                 Err(Error::CoreOperation { source }) if core_is_gone(&source) => {
                     Some(PaneExit::Gone)
                 }
                 Err(error) if wait_limit_expired(&error, wait.read_limit, limit) => {
-                    return Ok(PaneExit::TimedOut);
+                    return Ok(at_deadline(recorded));
                 }
                 Err(error) => return Err(error),
             };
             if limit.is_some_and(|end| Instant::now() >= end) {
                 return if limit == wait.read_limit {
-                    Ok(PaneExit::TimedOut)
+                    Ok(at_deadline(recorded))
                 } else {
                     Err(libtmux_core::Error::LateObservation {
                         operation: libtmux_core::CommandKind::ListPanes,
@@ -504,7 +599,7 @@ impl Pane {
                 return Ok(exit);
             }
             if !wait.next_look().await {
-                return Ok(PaneExit::TimedOut);
+                return Ok(at_deadline(recorded));
             }
         }
     }
@@ -773,6 +868,14 @@ impl Pane {
     }
 }
 
+/// How many looks find an exit in an open pane without a pipe before the wait returns it.
+///
+/// tmux can record a program's exit before it has read the last of the output,
+/// and closes the pane once it has. A process the program left on the terminal
+/// can keep the pane open for good. While the pane has a pipe that is read,
+/// tmux closes it at the first moment when neither has output left.
+const OPEN_LOOKS: u8 = 3;
+
 struct PollDeadline {
     retry_limit: Option<Instant>,
     read_limit: Option<Instant>,
@@ -806,6 +909,10 @@ impl PollDeadline {
         sleep(pause).await;
         self.retry_limit.is_none_or(|end| Instant::now() < end)
     }
+}
+
+fn at_deadline(recorded: Option<PaneExit>) -> PaneExit {
+    recorded.unwrap_or(PaneExit::TimedOut)
 }
 
 fn wait_limit_expired(error: &Error, wait: Option<Instant>, look: Option<Instant>) -> bool {

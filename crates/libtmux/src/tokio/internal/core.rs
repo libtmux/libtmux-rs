@@ -247,7 +247,7 @@ impl Core {
             .driver
             .ordinary_executor
             .scope_tracker()
-            .is_some_and(super::scoped::ScopeTracker::owns_current_task)
+            .is_some_and(super::scoped::ScopeTracker::replaces_the_connection)
         {
             &self.driver.ordinary_executor
         } else {

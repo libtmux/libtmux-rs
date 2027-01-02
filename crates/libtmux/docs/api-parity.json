@@ -123,6 +123,12 @@
         "window_id",
         "window_index"
       ],
+      "Program": [
+        "output",
+        "pane",
+        "terminate",
+        "wait"
+      ],
       "RequestOptions": [
         "cancellation",
         "max_stderr_bytes",
@@ -322,6 +328,7 @@
         "refresh",
         "refreshed",
         "rename",
+        "run_program",
         "search_windows",
         "set_environment",
         "set_hook",
@@ -329,6 +336,7 @@
         "set_option",
         "set_typed_option",
         "snapshot",
+        "try_with_program",
         "try_with_window",
         "typed_option",
         "unique_panes",
@@ -339,6 +347,7 @@
         "window_at",
         "window_count",
         "windows",
+        "with_program",
         "with_window"
       ],
       "TemporaryServer": [
@@ -641,6 +650,12 @@
         "window_id",
         "window_index"
       ],
+      "Program": [
+        "output",
+        "pane",
+        "terminate",
+        "wait"
+      ],
       "Server": [
         "access_rules",
         "append_array_option",
@@ -822,6 +837,7 @@
         "refresh",
         "refreshed",
         "rename",
+        "run_program",
         "search_windows",
         "set_environment",
         "set_hook",
@@ -829,6 +845,7 @@
         "set_option",
         "set_typed_option",
         "snapshot",
+        "try_with_program",
         "try_with_window",
         "typed_option",
         "unique_panes",
@@ -839,6 +856,7 @@
         "window_at",
         "window_count",
         "windows",
+        "with_program",
         "with_window"
       ],
       "TemporaryServer": [
@@ -1023,7 +1041,7 @@
       "tracing",
       "unstable-fuzzing"
     ],
-    "sha256": "6350bcb645c1b27b679a47f9b2ee19603075183bf490cc3261f3c8aa01d117f1"
+    "sha256": "12e42c1cf9f5bde91214a5e5b03bf2c1c180ddec8905a8f423ed21b5ec8b135b"
   },
   "count_definitions": {
     "declared_function_counts": "Only callable function records, excluding re-export-only function records; getters/builders are still distinct calls, not distinct tmux commands.",
@@ -1032,16 +1050,16 @@
     "shared_core": "Pure shared definitions counted once in their defining crate, not alleged to be missing from either backend."
   },
   "coverage": {
-    "libtmux": 131,
-    "libtmux-core": 3223,
-    "libtmux::blocking": 773,
-    "libtmux::tokio": 692
+    "libtmux": 135,
+    "libtmux-core": 3273,
+    "libtmux::blocking": 787,
+    "libtmux::tokio": 706
   },
   "declared_function_counts": {
-    "matching": 145,
+    "matching": 146,
     "native-addition": 34,
-    "runtime-async-only": 274,
-    "verified-adapter": 17
+    "runtime-async-only": 278,
+    "verified-adapter": 19
   },
   "driver_aliases": {
     "blocking": {
@@ -1108,6 +1126,10 @@
       "libtmux::blocking::PaneTarget": "libtmux_core::target::PaneTarget",
       "libtmux::blocking::PaneWait": "libtmux_core::pane_values::PaneWait",
       "libtmux::blocking::Principal": "libtmux_core::server_types::Principal",
+      "libtmux::blocking::ProgramOutput": "libtmux_core::program::ProgramOutput",
+      "libtmux::blocking::ProgramOutputLimits": "libtmux_core::program::ProgramOutputLimits",
+      "libtmux::blocking::ProgramReport": "libtmux_core::program::ProgramReport",
+      "libtmux::blocking::ProgramStop": "libtmux_core::program::ProgramStop",
       "libtmux::blocking::PromptKind": "libtmux_core::server_types::PromptKind",
       "libtmux::blocking::ReleaseSuffix": "libtmux_core::version::ReleaseSuffix",
       "libtmux::blocking::ReleaseVersion": "libtmux_core::version::ReleaseVersion",
@@ -1229,6 +1251,10 @@
       "libtmux::tokio::PaneTarget": "libtmux_core::target::PaneTarget",
       "libtmux::tokio::PaneWait": "libtmux_core::pane_values::PaneWait",
       "libtmux::tokio::Principal": "libtmux_core::server_types::Principal",
+      "libtmux::tokio::ProgramOutput": "libtmux_core::program::ProgramOutput",
+      "libtmux::tokio::ProgramOutputLimits": "libtmux_core::program::ProgramOutputLimits",
+      "libtmux::tokio::ProgramReport": "libtmux_core::program::ProgramReport",
+      "libtmux::tokio::ProgramStop": "libtmux_core::program::ProgramStop",
       "libtmux::tokio::PromptKind": "libtmux_core::server_types::PromptKind",
       "libtmux::tokio::ReleaseSuffix": "libtmux_core::version::ReleaseSuffix",
       "libtmux::tokio::ReleaseVersion": "libtmux_core::version::ReleaseVersion",
@@ -1285,10 +1311,10 @@
     }
   },
   "driver_status_counts": {
-    "matching": 399,
+    "matching": 407,
     "native-addition": 83,
-    "runtime-async-only": 274,
-    "verified-adapter": 19
+    "runtime-async-only": 278,
+    "verified-adapter": 21
   },
   "features": {
     "libtmux": {
@@ -1352,7 +1378,7 @@
         ]
       },
       "manifest": "crates/libtmux/Cargo.toml",
-      "manifest_sha256": "24cbdbc6f639059daea646110d15c7778e44730473bf91adeb867ecc9522cbaf",
+      "manifest_sha256": "aa2834ab22f04668d5806da2e76ff4917dd501232ed028eea2cc4fab9a9b0b02",
       "per_item_minimal_profiles": "not encoded by the checked-in all-features inventory",
       "source_feature_directives": [
         {
@@ -6086,6 +6112,13 @@
           "tokio": "struct libtmux::tokio::OutputLimits = libtmux_core::limits::OutputLimits"
         },
         {
+          "blocking": "struct libtmux::blocking::ProgramOutputLimits = libtmux_core::program::ProgramOutputLimits",
+          "key": "struct ProgramOutputLimits",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux::tokio::ProgramOutputLimits = libtmux_core::program::ProgramOutputLimits"
+        },
+        {
           "blocking": "struct libtmux::blocking::RequestOptions",
           "key": "struct RequestOptions",
           "raw_surface_status": "missing-tokio",
@@ -6123,13 +6156,16 @@
       ],
       "facade": [
         "struct libtmux::DispatchLimits = libtmux_core::limits::DispatchLimits",
-        "struct libtmux::OutputLimits = libtmux_core::limits::OutputLimits"
+        "struct libtmux::OutputLimits = libtmux_core::limits::OutputLimits",
+        "struct libtmux::ProgramOutputLimits = libtmux_core::program::ProgramOutputLimits"
       ],
       "shared_core": [
         "assoc_const libtmux_core::DispatchLimits::DEFAULT_IN_FLIGHT: usize",
         "assoc_const libtmux_core::DispatchLimits::DEFAULT_PARKED: usize",
         "assoc_const libtmux_core::OutputLimits::DEFAULT_STDERR_BYTES: usize",
         "assoc_const libtmux_core::OutputLimits::DEFAULT_STDOUT_BYTES: usize",
+        "assoc_const libtmux_core::ProgramOutputLimits::DEFAULT_BYTES: usize",
+        "assoc_const libtmux_core::ProgramOutputLimits::DEFAULT_LINES: u32",
         "function libtmux_core::DispatchLimits::acquire_timeout: const fn(self, timeout: Option<Duration>) -> Self",
         "function libtmux_core::DispatchLimits::admission_timeout: const fn(self) -> Option<Duration>",
         "function libtmux_core::DispatchLimits::in_flight: const fn(self) -> usize",
@@ -6140,22 +6176,36 @@
         "function libtmux_core::OutputLimits::max_stdout_bytes: const fn(self, bytes: usize) -> Self",
         "function libtmux_core::OutputLimits::stderr_bytes: const fn(self) -> usize",
         "function libtmux_core::OutputLimits::stdout_bytes: const fn(self) -> usize",
+        "function libtmux_core::ProgramOutputLimits::bytes: const fn(self) -> usize",
+        "function libtmux_core::ProgramOutputLimits::capture: fn(self) -> libtmux_core::CaptureOptions",
+        "function libtmux_core::ProgramOutputLimits::lines: const fn(self) -> u32",
+        "function libtmux_core::ProgramOutputLimits::max_bytes: const fn(self, bytes: usize) -> Self",
+        "function libtmux_core::ProgramOutputLimits::max_lines: const fn(self, lines: u32) -> Self",
         "impl Clone for libtmux_core::DispatchLimits",
         "impl Clone for libtmux_core::OutputLimits",
+        "impl Clone for libtmux_core::ProgramOutputLimits",
         "impl Copy for libtmux_core::DispatchLimits",
         "impl Copy for libtmux_core::OutputLimits",
+        "impl Copy for libtmux_core::ProgramOutputLimits",
         "impl Debug for libtmux_core::DispatchLimits",
         "impl Debug for libtmux_core::OutputLimits",
+        "impl Debug for libtmux_core::ProgramOutputLimits",
         "impl Default for libtmux_core::DispatchLimits",
         "impl Default for libtmux_core::OutputLimits",
+        "impl Default for libtmux_core::ProgramOutputLimits",
         "impl Eq for libtmux_core::DispatchLimits",
         "impl Eq for libtmux_core::OutputLimits",
+        "impl Eq for libtmux_core::ProgramOutputLimits",
+        "impl Hash for libtmux_core::ProgramOutputLimits",
         "impl PartialEq for libtmux_core::DispatchLimits",
         "impl PartialEq for libtmux_core::OutputLimits",
+        "impl PartialEq for libtmux_core::ProgramOutputLimits",
         "impl TrivialClone for libtmux_core::DispatchLimits",
         "impl TrivialClone for libtmux_core::OutputLimits",
+        "impl TrivialClone for libtmux_core::ProgramOutputLimits",
         "struct libtmux_core::DispatchLimits",
-        "struct libtmux_core::OutputLimits"
+        "struct libtmux_core::OutputLimits",
+        "struct libtmux_core::ProgramOutputLimits"
       ]
     },
     "control-and-streams": {
@@ -8424,6 +8474,15 @@
           "tokio_output": "Result<&mut Self, libtmux::Error>"
         },
         {
+          "blocking": "function libtmux::blocking::Session::run_program: fn(&self, program: libtmux::PaneProgram, within: Duration) -> Result<libtmux::ProgramReport, libtmux::Error>",
+          "blocking_output": "Result<libtmux::ProgramReport, libtmux::Error>",
+          "key": "function Session::run_program",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Session::run_program: async fn(&self, program: libtmux::PaneProgram, within: Duration) -> Result<libtmux::ProgramReport, libtmux::Error>",
+          "tokio_output": "Result<libtmux::ProgramReport, libtmux::Error>"
+        },
+        {
           "blocking": "function libtmux::blocking::Session::search_windows: fn<M: crate::blocking::query::Matcher<libtmux::blocking::Window>>(&self, matcher: M) -> Result<Vec<libtmux::blocking::Window>, libtmux::Error>",
           "blocking_output": "Result<Vec<libtmux::blocking::Window>, libtmux::Error>",
           "key": "function Session::search_windows",
@@ -8485,6 +8544,29 @@
           "status": "matching",
           "tokio": "function libtmux::tokio::Session::snapshot: const fn(&self) -> &libtmux::SessionSnapshot",
           "tokio_output": "&libtmux::SessionSnapshot"
+        },
+        {
+          "blocking": "function libtmux::blocking::Session::try_with_program: fn<T, E>(&self, program: libtmux::PaneProgram, operation: impl FnOnce(&libtmux::blocking::Program) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "blocking_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "key": "function Session::try_with_program",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Session::try_with_program: async fn<T, E>(&self, program: libtmux::PaneProgram, operation: impl AsyncFnOnce(&libtmux::tokio::Program) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
+          "tokio_output": "Result<T, libtmux::ScopeError<T, E>>",
+          "verified_mappings": [
+            {
+              "id": "closure-session-try-with-program",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-session-try-with-program",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
         },
         {
           "blocking": "function libtmux::blocking::Session::try_with_window: fn<T, E>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, E>) -> Result<T, libtmux::ScopeError<T, E>>",
@@ -8589,6 +8671,29 @@
           "status": "runtime-async-only",
           "tokio": "function libtmux::tokio::Session::windows: async fn(&self) -> Result<Vec<libtmux::tokio::Window>, libtmux::Error>",
           "tokio_output": "Result<Vec<libtmux::tokio::Window>, libtmux::Error>"
+        },
+        {
+          "blocking": "function libtmux::blocking::Session::with_program: fn<T>(&self, program: libtmux::PaneProgram, operation: impl FnOnce(&libtmux::blocking::Program) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "blocking_output": "Result<T, libtmux::Error>",
+          "key": "function Session::with_program",
+          "raw_surface_status": "declaration-difference",
+          "status": "verified-adapter",
+          "tokio": "function libtmux::tokio::Session::with_program: async fn<T>(&self, program: libtmux::PaneProgram, operation: impl AsyncFnOnce(&libtmux::tokio::Program) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
+          "tokio_output": "Result<T, libtmux::Error>",
+          "verified_mappings": [
+            {
+              "id": "closure-session-with-program",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            },
+            {
+              "id": "closure-session-with-program",
+              "kind": "closure-adapter",
+              "reason": "The native closure completes synchronously; after replacing only async call/closure traits, all inputs, outputs, bounds and error types are identical.",
+              "status": "verified-adapter"
+            }
+          ]
         },
         {
           "blocking": "function libtmux::blocking::Session::with_window: fn<T>(&self, options: impl Into<libtmux::NewWindow>, operation: impl FnOnce(&libtmux::blocking::Window) -> Result<T, libtmux::Error>) -> Result<T, libtmux::Error>",
@@ -12926,6 +13031,13 @@
           "tokio": "enum libtmux::tokio::Principal = libtmux_core::server_types::Principal"
         },
         {
+          "blocking": "enum libtmux::blocking::ProgramStop = libtmux_core::program::ProgramStop",
+          "key": "enum ProgramStop",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "enum libtmux::tokio::ProgramStop = libtmux_core::program::ProgramStop"
+        },
+        {
           "blocking": "enum libtmux::blocking::PromptKind = libtmux_core::server_types::PromptKind",
           "key": "enum PromptKind",
           "raw_surface_status": "matching",
@@ -13098,6 +13210,42 @@
           "tokio_output": "Self"
         },
         {
+          "blocking": "function libtmux::blocking::Program::output: fn(&self, limits: libtmux::ProgramOutputLimits) -> Result<libtmux::ProgramOutput, libtmux::Error>",
+          "blocking_output": "Result<libtmux::ProgramOutput, libtmux::Error>",
+          "key": "function Program::output",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Program::output: async fn(&self, limits: libtmux::ProgramOutputLimits) -> Result<libtmux::ProgramOutput, libtmux::Error>",
+          "tokio_output": "Result<libtmux::ProgramOutput, libtmux::Error>"
+        },
+        {
+          "blocking": "function libtmux::blocking::Program::pane: const fn(&self) -> &libtmux::blocking::Pane",
+          "blocking_output": "&libtmux::blocking::Pane",
+          "key": "function Program::pane",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "function libtmux::tokio::Program::pane: const fn(&self) -> &libtmux::tokio::Pane",
+          "tokio_output": "&libtmux::tokio::Pane"
+        },
+        {
+          "blocking": "function libtmux::blocking::Program::terminate: fn(&self) -> Result<libtmux::ProgramStop, libtmux::Error>",
+          "blocking_output": "Result<libtmux::ProgramStop, libtmux::Error>",
+          "key": "function Program::terminate",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Program::terminate: async fn(&self) -> Result<libtmux::ProgramStop, libtmux::Error>",
+          "tokio_output": "Result<libtmux::ProgramStop, libtmux::Error>"
+        },
+        {
+          "blocking": "function libtmux::blocking::Program::wait: fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>",
+          "blocking_output": "Result<libtmux::PaneExit, libtmux::Error>",
+          "key": "function Program::wait",
+          "raw_surface_status": "runtime-async-only",
+          "status": "runtime-async-only",
+          "tokio": "function libtmux::tokio::Program::wait: async fn(&self, within: Duration) -> Result<libtmux::PaneExit, libtmux::Error>",
+          "tokio_output": "Result<libtmux::PaneExit, libtmux::Error>"
+        },
+        {
           "blocking": "function libtmux::blocking::TemporaryServer::server: const fn(&self) -> &libtmux::blocking::Server",
           "blocking_output": "&libtmux::blocking::Server",
           "key": "function TemporaryServer::server",
@@ -13151,6 +13299,13 @@
           "tokio": "impl Clone for libtmux::tokio::MenuItem"
         },
         {
+          "blocking": "impl Clone for libtmux::blocking::Program",
+          "key": "impl Clone for driver::Program",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "impl Clone for libtmux::tokio::Program"
+        },
+        {
           "blocking": "impl Clone for libtmux::blocking::SessionTree",
           "key": "impl Clone for driver::SessionTree",
           "raw_surface_status": "matching",
@@ -13177,6 +13332,13 @@
           "raw_surface_status": "matching",
           "status": "matching",
           "tokio": "impl Debug for libtmux::tokio::MenuItem"
+        },
+        {
+          "blocking": "impl Debug for libtmux::blocking::Program",
+          "key": "impl Debug for driver::Program",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "impl Debug for libtmux::tokio::Program"
         },
         {
           "blocking": "impl Debug for libtmux::blocking::SessionTree",
@@ -13438,6 +13600,27 @@
           "tokio": "struct libtmux::tokio::PaneProgram = libtmux_core::pane_program::PaneProgram"
         },
         {
+          "blocking": "struct libtmux::blocking::Program",
+          "key": "struct Program",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux::tokio::Program"
+        },
+        {
+          "blocking": "struct libtmux::blocking::ProgramOutput = libtmux_core::program::ProgramOutput",
+          "key": "struct ProgramOutput",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux::tokio::ProgramOutput = libtmux_core::program::ProgramOutput"
+        },
+        {
+          "blocking": "struct libtmux::blocking::ProgramReport = libtmux_core::program::ProgramReport",
+          "key": "struct ProgramReport",
+          "raw_surface_status": "matching",
+          "status": "matching",
+          "tokio": "struct libtmux::tokio::ProgramReport = libtmux_core::program::ProgramReport"
+        },
+        {
           "blocking": "struct libtmux::blocking::ReleaseSuffix = libtmux_core::version::ReleaseSuffix",
           "key": "struct ReleaseSuffix",
           "raw_surface_status": "matching",
@@ -13622,6 +13805,7 @@
         "enum libtmux::PaneProgressState = libtmux_core::snapshot::PaneProgressState",
         "enum libtmux::PaneSize = libtmux_core::split_pane::PaneSize",
         "enum libtmux::PaneTarget = libtmux_core::target::PaneTarget",
+        "enum libtmux::ProgramStop = libtmux_core::program::ProgramStop",
         "enum libtmux::ReplaceMode = libtmux_core::hooks::ReplaceMode",
         "enum libtmux::ResizeDirection = libtmux_core::window_values::ResizeDirection",
         "enum libtmux::Respawn = libtmux_core::window_values::Respawn",
@@ -13669,6 +13853,8 @@
         "struct libtmux::NewWindow = libtmux_core::new_window::NewWindow",
         "struct libtmux::PaneId = libtmux_core::target::PaneId",
         "struct libtmux::PaneProgram = libtmux_core::pane_program::PaneProgram",
+        "struct libtmux::ProgramOutput = libtmux_core::program::ProgramOutput",
+        "struct libtmux::ProgramReport = libtmux_core::program::ProgramReport",
         "struct libtmux::ReleaseSuffix = libtmux_core::version::ReleaseSuffix",
         "struct libtmux::ReleaseVersion = libtmux_core::version::ReleaseVersion",
         "struct libtmux::ServerConfig",
@@ -13984,6 +14170,7 @@
         "constant libtmux_core::since::MIRRORED_LAYOUTS: libtmux_core::ReleaseVersion",
         "constant libtmux_core::since::NAMED_BUFFER_IDENTITY: libtmux_core::ReleaseVersion",
         "constant libtmux_core::since::PANE_BORDER_STYLE_PER_PANE: libtmux_core::ReleaseVersion",
+        "constant libtmux_core::since::PROGRAM_OWNED: libtmux_core::ReleaseVersion",
         "enum libtmux_core::Availability<T>",
         "enum libtmux_core::CapabilityHandling",
         "enum libtmux_core::CapabilitySupport",
@@ -14000,6 +14187,7 @@
         "enum libtmux_core::PaneProgressState",
         "enum libtmux_core::PaneSize",
         "enum libtmux_core::PaneTarget",
+        "enum libtmux_core::ProgramStop",
         "enum libtmux_core::ReplaceMode",
         "enum libtmux_core::ResizeDirection",
         "enum libtmux_core::Respawn",
@@ -14124,6 +14312,15 @@
         "function libtmux_core::PaneProgram::arg: fn(self, argument: impl Into<OsString>) -> Self",
         "function libtmux_core::PaneProgram::args: fn(self, arguments: impl IntoIterator<Item = impl Into<OsString>>) -> Self",
         "function libtmux_core::PaneProgram::new: fn(executable: impl Into<OsString>) -> io::Result<Self>",
+        "function libtmux_core::ProgramOutput::bounded: fn(rows: Vec<libtmux_core::TmuxText>, limits: libtmux_core::ProgramOutputLimits) -> Self",
+        "function libtmux_core::ProgramOutput::incomplete: fn(self) -> Self",
+        "function libtmux_core::ProgramOutput::into_lines: fn(self) -> Vec<libtmux_core::TmuxText>",
+        "function libtmux_core::ProgramOutput::is_truncated: const fn(&self) -> bool",
+        "function libtmux_core::ProgramOutput::lines: fn(&self) -> &[libtmux_core::TmuxText]",
+        "function libtmux_core::ProgramReport::exit: const fn(&self) -> &libtmux_core::PaneExit",
+        "function libtmux_core::ProgramReport::into_parts: fn(self) -> (libtmux_core::PaneExit, libtmux_core::ProgramOutput)",
+        "function libtmux_core::ProgramReport::new: const fn(exit: libtmux_core::PaneExit, output: libtmux_core::ProgramOutput) -> Self",
+        "function libtmux_core::ProgramReport::output: const fn(&self) -> &libtmux_core::ProgramOutput",
         "function libtmux_core::ReleaseSuffix::is_final: const fn(self) -> bool",
         "function libtmux_core::ReleaseSuffix::is_release_candidate: const fn(self) -> bool",
         "function libtmux_core::ReleaseSuffix::patch: fn(letter: char) -> Option<Self>",
@@ -14277,6 +14474,9 @@
         "impl Clone for libtmux_core::PaneProgressState",
         "impl Clone for libtmux_core::PaneSize",
         "impl Clone for libtmux_core::PaneTarget",
+        "impl Clone for libtmux_core::ProgramOutput",
+        "impl Clone for libtmux_core::ProgramReport",
+        "impl Clone for libtmux_core::ProgramStop",
         "impl Clone for libtmux_core::ReleaseSuffix",
         "impl Clone for libtmux_core::ReleaseVersion",
         "impl Clone for libtmux_core::ReplaceMode",
@@ -14334,6 +14534,7 @@
         "impl Copy for libtmux_core::PaneDirection",
         "impl Copy for libtmux_core::PaneProgressState",
         "impl Copy for libtmux_core::PaneSize",
+        "impl Copy for libtmux_core::ProgramStop",
         "impl Copy for libtmux_core::ReleaseSuffix",
         "impl Copy for libtmux_core::ReleaseVersion",
         "impl Copy for libtmux_core::ReplaceMode",
@@ -14399,6 +14600,9 @@
         "impl Debug for libtmux_core::PaneProgressState",
         "impl Debug for libtmux_core::PaneSize",
         "impl Debug for libtmux_core::PaneTarget",
+        "impl Debug for libtmux_core::ProgramOutput",
+        "impl Debug for libtmux_core::ProgramReport",
+        "impl Debug for libtmux_core::ProgramStop",
         "impl Debug for libtmux_core::ReleaseSuffix",
         "impl Debug for libtmux_core::ReleaseVersion",
         "impl Debug for libtmux_core::ReplaceMode",
@@ -14442,6 +14646,7 @@
         "impl Debug for libtmux_core::server_types::Chooser",
         "impl Debug for libtmux_core::server_types::Principal",
         "impl Debug for libtmux_core::server_types::PromptKind",
+        "impl Default for libtmux_core::ProgramOutput",
         "impl Default for libtmux_core::TmuxText",
         "impl Display for libtmux_core::CommandKind",
         "impl Display for libtmux_core::CommandSummary",
@@ -14488,6 +14693,9 @@
         "impl Eq for libtmux_core::PaneProgressState",
         "impl Eq for libtmux_core::PaneSize",
         "impl Eq for libtmux_core::PaneTarget",
+        "impl Eq for libtmux_core::ProgramOutput",
+        "impl Eq for libtmux_core::ProgramReport",
+        "impl Eq for libtmux_core::ProgramStop",
         "impl Eq for libtmux_core::ReleaseSuffix",
         "impl Eq for libtmux_core::ReleaseVersion",
         "impl Eq for libtmux_core::ReplaceMode",
@@ -14585,6 +14793,7 @@
         "impl Hash for libtmux_core::PaneId",
         "impl Hash for libtmux_core::PaneSize",
         "impl Hash for libtmux_core::PaneTarget",
+        "impl Hash for libtmux_core::ProgramStop",
         "impl Hash for libtmux_core::ReleaseSuffix",
         "impl Hash for libtmux_core::ReleaseVersion",
         "impl Hash for libtmux_core::ResizeDirection",
@@ -14642,6 +14851,9 @@
         "impl PartialEq for libtmux_core::PaneProgressState",
         "impl PartialEq for libtmux_core::PaneSize",
         "impl PartialEq for libtmux_core::PaneTarget",
+        "impl PartialEq for libtmux_core::ProgramOutput",
+        "impl PartialEq for libtmux_core::ProgramReport",
+        "impl PartialEq for libtmux_core::ProgramStop",
         "impl PartialEq for libtmux_core::ReleaseSuffix",
         "impl PartialEq for libtmux_core::ReleaseVersion",
         "impl PartialEq for libtmux_core::ReplaceMode",
@@ -14721,6 +14933,7 @@
         "impl TrivialClone for libtmux_core::PaneDirection",
         "impl TrivialClone for libtmux_core::PaneProgressState",
         "impl TrivialClone for libtmux_core::PaneSize",
+        "impl TrivialClone for libtmux_core::ProgramStop",
         "impl TrivialClone for libtmux_core::ReleaseSuffix",
         "impl TrivialClone for libtmux_core::ReleaseVersion",
         "impl TrivialClone for libtmux_core::ReplaceMode",
@@ -14809,6 +15022,8 @@
         "struct libtmux_core::OrdinaryVersionProbe",
         "struct libtmux_core::PaneId",
         "struct libtmux_core::PaneProgram",
+        "struct libtmux_core::ProgramOutput",
+        "struct libtmux_core::ProgramReport",
         "struct libtmux_core::ReleaseSuffix",
         "struct libtmux_core::ReleaseVersion",
         "struct libtmux_core::ServerGeneration",
@@ -14916,6 +15131,10 @@
         "variant libtmux_core::PaneSize::Cells",
         "variant libtmux_core::PaneSize::Percent",
         "variant libtmux_core::PaneTarget::Id",
+        "variant libtmux_core::ProgramStop::AlreadyEnded",
+        "variant libtmux_core::ProgramStop::Refused",
+        "variant libtmux_core::ProgramStop::Requested",
+        "variant libtmux_core::ProgramStop::Unidentified",
         "variant libtmux_core::ReplaceMode::Merge",
         "variant libtmux_core::ReplaceMode::Replace",
         "variant libtmux_core::ResizeDirection::Down",
@@ -14938,6 +15157,7 @@
         "variant libtmux_core::WindowTarget::Id",
         "variant libtmux_core::driver::ObjectKind::Client",
         "variant libtmux_core::driver::ObjectKind::Pane",
+        "variant libtmux_core::driver::ObjectKind::Program",
         "variant libtmux_core::driver::ObjectKind::Session",
         "variant libtmux_core::driver::ObjectKind::Window",
         "variant libtmux_core::driver::ServerGoneKind::Lost",
@@ -15740,140 +15960,140 @@
   "inputs": {
     "libtmux": {
       "path": "crates/libtmux/docs/public-api.txt",
-      "records": 1596,
-      "sha256": "8ecd03ea0057dcc1eb6ac869de68c601162ee0de41996cfe0bc5886ba68d5c37"
+      "records": 1628,
+      "sha256": "8ae43946cd0746981975b68845ee0937d70a6fb989bed95a9bc67cc410d7a55a"
     },
     "libtmux-core": {
       "path": "crates/libtmux-core/docs/public-api.txt",
-      "records": 3223,
-      "sha256": "c3bc3564a2c180aa72f0a22b31dbb38f6f0b34993f58bc5882c81d1ef0884e5f"
+      "records": 3273,
+      "sha256": "7aca077474b6051f5ba0c05eef950db478d8f2de1bc9e23e002b648a6ef39ee9"
     }
   },
   "mapping_policy": {
     "path": "scripts/api-parity/mappings.json",
-    "sha256": "851d2ed9b12bc1ac75c5878f7b34d70df72646ac8288e57d96e02bd3baacb14a"
+    "sha256": "7da791144e2decf95df6658909499afaac362ac49f4a4e88fe2c6471fb93dd60"
   },
   "parity_status": "declared-complete",
   "profile_comparison": [
     {
       "associated_type_differences": [],
-      "blocking_records": 773,
+      "blocking_records": 787,
       "platform": "linux",
       "profile": "all",
-      "tokio_records": 692,
+      "tokio_records": 706,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 658,
+      "blocking_records": 672,
       "platform": "linux",
       "profile": "control-mode",
-      "tokio_records": 577,
+      "tokio_records": 591,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 680,
+      "blocking_records": 694,
       "platform": "linux",
       "profile": "control-plan",
-      "tokio_records": 599,
+      "tokio_records": 613,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 600,
+      "blocking_records": 614,
       "platform": "linux",
       "profile": "default",
-      "tokio_records": 561,
+      "tokio_records": 575,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 601,
+      "blocking_records": 615,
       "platform": "linux",
       "profile": "derive",
-      "tokio_records": 562,
+      "tokio_records": 576,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 718,
+      "blocking_records": 732,
       "platform": "linux",
       "profile": "full",
-      "tokio_records": 637,
+      "tokio_records": 651,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 563,
+      "blocking_records": 577,
       "platform": "linux",
       "profile": "no-default",
-      "tokio_records": 524,
+      "tokio_records": 538,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 584,
+      "blocking_records": 598,
       "platform": "linux",
       "profile": "plan",
-      "tokio_records": 545,
+      "tokio_records": 559,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 600,
+      "blocking_records": 614,
       "platform": "linux",
       "profile": "query",
-      "tokio_records": 561,
+      "tokio_records": 575,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 563,
+      "blocking_records": 577,
       "platform": "linux",
       "profile": "schema",
-      "tokio_records": 524,
+      "tokio_records": 538,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 563,
+      "blocking_records": 577,
       "platform": "linux",
       "profile": "serde",
-      "tokio_records": 524,
+      "tokio_records": 538,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 617,
+      "blocking_records": 631,
       "platform": "linux",
       "profile": "test-support",
-      "tokio_records": 578,
+      "tokio_records": 592,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 563,
+      "blocking_records": 577,
       "platform": "linux",
       "profile": "tracing",
-      "tokio_records": 524,
+      "tokio_records": 538,
       "uncovered": []
     },
     {
       "associated_type_differences": [],
-      "blocking_records": 695,
+      "blocking_records": 709,
       "platform": "linux",
       "profile": "unstable-fuzzing",
-      "tokio_records": 614,
+      "tokio_records": 628,
       "uncovered": []
     }
   ],
   "raw_driver_record_counts": {
-    "declaration-difference": 17,
-    "matching": 399,
+    "declaration-difference": 19,
+    "matching": 407,
     "missing-blocking": 2,
     "missing-tokio": 83,
-    "runtime-async-only": 274
+    "runtime-async-only": 278
   },
   "runtime_allowance": "Only async fn versus fn with otherwise equal normalised declarations is automatic; no missing domain API is waived.",
   "schema_version": 3,
@@ -15921,6 +16141,9 @@
     "PaneFields": 1,
     "PaneProgram": 3,
     "PaneSnapshot": 71,
+    "ProgramOutput": 5,
+    "ProgramOutputLimits": 5,
+    "ProgramReport": 4,
     "ReleaseSuffix": 6,
     "ReleaseVersion": 4,
     "ServerGeneration": 3,
@@ -16003,9 +16226,9 @@
   },
   "tokio_to_native": {
     "all_features_percent": 100.0,
-    "covered_records": 692,
+    "covered_records": 706,
     "native_additions": 83,
-    "source_records": 692,
+    "source_records": 706,
     "uncovered_records": 0
   },
   "unresolved_proofs": []

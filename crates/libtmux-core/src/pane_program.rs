@@ -37,10 +37,10 @@ pub struct PaneProgram {
 impl PaneProgram {
     /// Describe an executable that takes no arguments.
     ///
-    /// With no arguments, tmux starts a fixed `/bin/sh` launcher which
-    /// replaces itself with the executable. The name is passed as data.
-    /// The launcher's shell may adjust its own environment variables, such
-    /// as `IFS`, before handing over to the executable.
+    /// With no arguments, tmux starts `/usr/bin/env`, which replaces itself
+    /// with the executable. `env` would take a name that contains `=` for a
+    /// variable, and `nice -n 0` starts that one. Both pass the environment
+    /// on as it is. The name is passed as data.
     ///
     /// # Errors
     ///
@@ -91,16 +91,20 @@ pub(crate) enum PaneCommand {
 impl PaneCommand {
     fn words(&self) -> impl Iterator<Item = &OsStr> {
         // tmux runs one word through default-shell -c and uses execvp for
-        // multiple words. A fixed launcher keeps the executable out of shell
-        // source while supplying exactly zero arguments to it.
-        const LAUNCHER: &[&str] = &["/bin/sh", "-c", r#"exec "$0""#];
+        // multiple words. A launcher keeps the executable out of shell source
+        // while supplying exactly zero arguments to it. It is not a shell,
+        // which drops variables whose names it cannot use.
+        const LAUNCHER: &[&str] = &["/usr/bin/env"];
+        const LAUNCHER_FOR_EQUALS: &[&str] = &["nice", "-n", "0"];
         let (prefix, executable, arguments) = match self {
             Self::Shell(command) => (&[][..], command, &[][..]),
             Self::Program(program) => (
-                if program.arguments.is_empty() {
-                    LAUNCHER
-                } else {
+                if !program.arguments.is_empty() {
                     &[]
+                } else if program.executable.as_encoded_bytes().contains(&b'=') {
+                    LAUNCHER_FOR_EQUALS
+                } else {
+                    LAUNCHER
                 },
                 &program.executable,
                 program.arguments.as_slice(),
