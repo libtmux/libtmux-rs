@@ -172,3 +172,75 @@ async fn tokio_a_start_replaces_only_its_own_placeholder() -> TestResult {
     checks_as_it_starts!(tokio.await);
     Ok(())
 }
+
+/// If another client replaces the placeholder before setup runs, the scope
+/// sets neither `remain-on-exit`, `remain-on-exit-format`, nor `pipe-pane` on
+/// the replacement pane.
+macro_rules! sets_no_option_or_pipe_on_a_replaced_pane {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::Server;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        let replace = r#"case " $* " in *" remain-on-exit "*)
+    if [ ! -e "$0.note" ]; then
+        pane=$(tmux list-panes -a -F '#{pane_id} #{pane_start_command}' | sed -n 's/ .*exec sleep 2147483647.*//p')
+        if [ -n "$pane" ]; then
+            printf '%s\n' "$pane" > "$0.note"
+            tmux respawn-pane -k -t "$pane" sleep 622
+        fi
+    fi
+;; esac"#;
+        let wrapper = Wrapper::install(
+            fixture.socket_path(),
+            concat!(stringify!($client), " before set-option"),
+            replace,
+        )?;
+        let server = Server::builder()
+            .socket_path(fixture.socket_path())
+            .tmux_executable(wrapper.path())
+            .build()?;
+        let owner = server.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+        let program = PaneProgram::new("sh")?.arg("-c").arg("exit 7");
+        let report = owner.run_program(program, within)$(.$wait)?;
+        assert!(report.is_err(), "{report:?}");
+        let replaced = std::fs::read_to_string(wrapper.note())?;
+        let replaced = replaced.trim();
+        assert!(!replaced.is_empty(), "wrapper never replaced the placeholder");
+
+        let opts = other.run(&["show-options", "-p", "-t", replaced])?;
+        assert!(!opts.contains("remain-on-exit"), "options leaked: {opts}");
+        let pipe = other.run(&["display-message", "-p", "-t", replaced, "#{pane_pipe}"])?;
+        assert_eq!(pipe, "0", "drain pipe leaked onto replacement pane");
+        let cmd = other.run(&[
+            "display-message",
+            "-p",
+            "-t",
+            replaced,
+            "#{pane_start_command}",
+        ])?;
+        assert!(cmd.contains("sleep 622"), "replacement pane lost: {cmd}");
+        other.run(&["kill-pane", "-t", replaced])?;
+
+        drop(wrapper);
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_start_sets_no_option_or_pipe_on_a_replaced_pane() -> TestResult {
+    sets_no_option_or_pipe_on_a_replaced_pane!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_start_sets_no_option_or_pipe_on_a_replaced_pane() -> TestResult {
+    sets_no_option_or_pipe_on_a_replaced_pane!(tokio.await);
+    Ok(())
+}

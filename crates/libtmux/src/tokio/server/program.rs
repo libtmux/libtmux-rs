@@ -4,8 +4,8 @@ use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight};
 use libtmux_core::{CreationNonce, OrdinaryPaneObservation, ServerGeneration};
 
 use super::Server;
+use crate::tokio::internal::operation;
 use crate::tokio::internal::time::Instant;
-use crate::tokio::internal::{listing, operation};
 use crate::tokio::{Error, ObjectKind, PaneId};
 
 impl Server {
@@ -95,11 +95,6 @@ impl Server {
                 },
             };
         }
-    }
-
-    /// Have the pane's output read and discarded, unless a pipe takes it already.
-    pub(in crate::tokio) async fn drain_program(&self, pane: ProgramPane<'_>) -> Result<(), Error> {
-        listing::mutate(&self.core, "pipe-pane", pane.drain()).await
     }
 
     /// Whether the mark the placeholder left is still the oldest row of the pane.

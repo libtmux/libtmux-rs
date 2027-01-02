@@ -581,13 +581,13 @@ impl Pane {
                     Some(PaneExit::Gone)
                 }
                 Err(error) if wait_limit_expired(&error, wait.read_limit, limit) => {
-                    return Ok(recorded.unwrap_or(PaneExit::TimedOut));
+                    return Ok(at_deadline(recorded));
                 }
                 Err(error) => return Err(error),
             };
             if limit.is_some_and(|end| Instant::now() >= end) {
                 return if limit == wait.read_limit {
-                    Ok(recorded.unwrap_or(PaneExit::TimedOut))
+                    Ok(at_deadline(recorded))
                 } else {
                     Err(libtmux_core::Error::LateObservation {
                         operation: libtmux_core::CommandKind::ListPanes,
@@ -599,7 +599,7 @@ impl Pane {
                 return Ok(exit);
             }
             if !wait.next_look().await {
-                return Ok(recorded.unwrap_or(PaneExit::TimedOut));
+                return Ok(at_deadline(recorded));
             }
         }
     }
@@ -909,6 +909,10 @@ impl PollDeadline {
         sleep(pause).await;
         self.retry_limit.is_none_or(|end| Instant::now() < end)
     }
+}
+
+fn at_deadline(recorded: Option<PaneExit>) -> PaneExit {
+    recorded.unwrap_or(PaneExit::TimedOut)
 }
 
 fn wait_limit_expired(error: &Error, wait: Option<Instant>, look: Option<Instant>) -> bool {

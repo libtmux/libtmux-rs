@@ -160,7 +160,8 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// The pane's scrollback starts with one blank row that the scope put there
 /// before it started the program. [`Self::output`] looks for it to tell
 /// whether tmux has dropped any row, and leaves it out. Other captures of the
-/// scrollback show it.
+/// scrollback show it. Only Linux is exercised by CI; the non-Linux `kill(2)`
+/// signalling fallback is compiled and linted only.
 ///
 /// # Examples
 ///
@@ -217,10 +218,33 @@ impl Program {
         let mut pane = server
             .pane_by_key(key)?
             .ok_or_else(|| Error::from_object_gone(ObjectKind::Pane, key.id().to_string()))?;
-        pane.set_option("remain-on-exit", "on")?;
+        let scope = ProgramPane::new(pane.id(), start);
+        // Guard each setup command on the placeholder token so a replacement
+        // spawned before setup receives neither options nor a drain pipe.
+        Self::run_guarded(
+            &server,
+            scope,
+            "set-option",
+            Command::new("set-option")
+                .arg("-qp")
+                .arg("-t")
+                .arg(pane.id().as_ref())
+                .arg("remain-on-exit")
+                .arg("on"),
+        )?;
         // tmux writes a note into a pane it keeps, which the program did not print.
-        pane.set_option("remain-on-exit-format", "")?;
-        server.drain_program(ProgramPane::new(pane.id(), start))?;
+        Self::run_guarded(
+            &server,
+            scope,
+            "set-option",
+            Command::new("set-option")
+                .arg("-qp")
+                .arg("-t")
+                .arg(pane.id().as_ref())
+                .arg("remain-on-exit-format")
+                .arg(""),
+        )?;
+        Self::run_guarded(&server, scope, "pipe-pane", scope.drain())?;
         let (process, started, replaced) =
             Self::replace_placeholder(&server, &mut pane, start, program)?;
         Ok(Self {
@@ -232,6 +256,34 @@ impl Program {
             generation: key.generation(),
             server,
         })
+    }
+
+    /// Run a setup step only while the pane still holds this start's placeholder.
+    fn run_guarded(
+        server: &crate::blocking::Server,
+        scope: ProgramPane<'_>,
+        name: &'static str,
+        step: Command,
+    ) -> Result<(), Error> {
+        let sequence = CommandChain::new(scope.guard()).then(step);
+        let mut looks = crate::blocking::Server::LOOKS;
+        let result = loop {
+            looks -= 1;
+            let result = server.chain(sequence.clone())?;
+            if result.success() || !ProgramPane::is_kept(result.stderr()) || looks == 0 {
+                break result;
+            }
+            // tmux cut off the condition if the placeholder is still there.
+            server.observe_program(scope)?;
+        };
+        if result.success() {
+            return Ok(());
+        }
+        Err(mutation_failure(
+            name,
+            &result,
+            Some(OsStr::new(scope.id().as_ref())),
+        ))
     }
 
     /// Make sure that the pane has the placeholder of this start, and wait for its mark.
@@ -663,6 +715,9 @@ impl Session {
     /// lines. [`ProgramOutput::is_truncated`] is true in both cases.
     ///
     /// This needs tmux 3.6 or newer, as [`Self::with_program`] describes.
+    /// Cleanup still attempts to remove the program's pane if a panic unwinds
+    /// out of the call. Only Linux is exercised by CI; the non-Linux
+    /// `kill(2)` fallback is compiled and linted only.
     ///
     /// # Errors
     ///
@@ -751,7 +806,8 @@ impl Session {
     ///
     /// This needs tmux 3.6 or newer, which is
     /// [`since::PROGRAM_OWNED`](crate::blocking::since::PROGRAM_OWNED).
-    /// An older daemon is refused, and nothing is created on it.
+    /// An older daemon is refused, and nothing is created on it. Cleanup
+    /// still attempts to remove the program's pane if the operation panics.
     ///
     /// # Errors
     ///
@@ -798,8 +854,9 @@ impl Session {
     /// [`crate::blocking::ScopeError`] retains creation, operation and cleanup
     /// failures separately. If operation and cleanup both fail, both original
     /// errors are returned. Cleanup errors carry [`Error::AfterEffect`]
-    /// because creation succeeded. See [`Self::with_program`] for what is
-    /// created and removed.
+    /// because creation succeeded. Cleanup still attempts to remove the
+    /// program's pane if the operation panics. See [`Self::with_program`] for
+    /// what is created and removed.
     ///
     /// # Errors
     ///

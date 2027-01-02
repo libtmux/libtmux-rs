@@ -6,8 +6,8 @@ use libtmux_core::supervision::{ProgramHold, ProgramPane, ProgramSight};
 use libtmux_core::{CreationNonce, OrdinaryPaneObservation, ServerGeneration};
 
 use super::Server;
+use crate::blocking::internal::operation;
 use crate::blocking::internal::time::Instant;
-use crate::blocking::internal::{listing, operation};
 use crate::blocking::{ObjectError as Error, ObjectKind, PaneId};
 
 impl Server {
@@ -96,11 +96,6 @@ impl Server {
                 },
             };
         }
-    }
-
-    /// Have the pane's output read and discarded, unless a pipe takes it already.
-    pub(in crate::blocking) fn drain_program(&self, pane: ProgramPane<'_>) -> Result<(), Error> {
-        listing::mutate(&self.core, "pipe-pane", pane.drain())
     }
 
     /// Whether the mark the placeholder left is still the oldest row of the pane.
