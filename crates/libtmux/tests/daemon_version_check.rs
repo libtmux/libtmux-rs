@@ -607,8 +607,8 @@ async fn a_daemon_older_than_the_probe_is_refused_as_unsupported() {
 }
 
 /// The version check refuses a daemon below the floor before the owned
-/// program's own release is compared. No command is sent: not the session, not
-/// the window and not the program.
+/// program's own release is compared. No command is sent before the session,
+/// window or program.
 #[tokio::test]
 async fn an_owned_program_is_refused_below_the_floor_before_tmux_is_asked() {
     for version in ["3.3", "3.2a"] {

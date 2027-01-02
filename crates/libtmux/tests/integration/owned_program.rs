@@ -239,6 +239,21 @@ macro_rules! runs_to_a_report {
         recorder.assert_recorded(&raw)?;
         assert!(!expanded.exists(), "tmux ran the command an argument held");
 
+        // Non-ASCII UTF-8 and tabs arrive intact; tmux trims trailing spaces and strips escapes.
+        let formatted = PaneProgram::new("sh")?.args([
+            "-c",
+            "printf 'caf\\303\\251 \\342\\234\\223 \\346\\227\\245\\346\\234\\254\\n'; \
+             printf 'a\\tb   \\n'; \
+             printf '\\033[31mred\\033[0m\\n'; \
+             sleep 0.2",
+        ]);
+        let report = session.run_program(formatted, within)$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::Exited(0));
+        let printed = lines(report.output());
+        assert_eq!(printed[0], "caf\u{e9} \u{2713} \u{65e5}\u{672c}");
+        assert_eq!(printed[1], "a\tb");
+        assert_eq!(printed[2], "red");
+
         // A program that has ended before the first read is still reported.
         for (name, status) in [("true", 0), ("false", 1)] {
             let report = session.run_program(PaneProgram::new(name)?, within)$(.$wait)??;
@@ -912,5 +927,45 @@ fn blocking_a_daemon_older_than_3_6_is_refused_and_keeps_what_it_had() -> TestRe
 #[tokio::test]
 async fn tokio_a_daemon_older_than_3_6_is_refused_and_keeps_what_it_had() -> TestResult {
     refuses_an_older_daemon!(tokio.await async);
+    Ok(())
+}
+
+#[cfg(feature = "control-mode")]
+macro_rules! runs_over_control_mode {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::control::ControlMode;
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        if !fixture.server().daemon_version()$(.$wait)??.managed_control_eligible(true) {
+            return Ok(fixture.shutdown()$(.$wait)??);
+        }
+        let session = fixture.session("owner")$(.$wait)??;
+        let control = ControlMode::attach(fixture.server(), session.id())$(.$wait)??;
+        let (sender, events) = control.split();
+        let routed = fixture.server().over_control_mode(&sender)$(.$wait)??;
+        let owner = routed.session_by_id(session.id())$(.$wait)??.ok_or("no session")?;
+        let program = PaneProgram::new("sh")?.args(["-c", "echo via-control; sleep 0.2; exit 7"]);
+        let report = owner.run_program(program, scaled(Duration::from_secs(10)))$(.$wait)??;
+        assert_eq!(report.exit(), &PaneExit::Exited(7));
+        assert_eq!(lines(report.output()), ["via-control"]);
+        assert_eq!(owner.windows()$(.$wait)??.len(), 1);
+        events.shutdown()$(.$wait)??;
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(all(feature = "blocking", feature = "control-mode"))]
+#[test]
+fn blocking_run_program_over_control_mode() -> TestResult {
+    runs_over_control_mode!(blocking);
+    Ok(())
+}
+
+#[cfg(all(feature = "tokio", feature = "control-mode"))]
+#[tokio::test]
+async fn tokio_run_program_over_control_mode() -> TestResult {
+    runs_over_control_mode!(tokio.await);
     Ok(())
 }

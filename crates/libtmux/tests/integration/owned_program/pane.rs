@@ -1265,3 +1265,202 @@ async fn tokio_calls_cut_short_leave_the_server_running() -> TestResult {
     survives_calls_cut_short!(tokio.await async scaled);
     Ok(())
 }
+
+/// Once a handle observes that another client replaced its pane with the same
+/// command, later calls and cleanup keep refusing that pane even after the
+/// replacement ends and tmux 3.8+ clears `pane_pid`.
+macro_rules! replaced_program_stays_replaced {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::Error;
+        use libtmux::$client::test::{TestServer, retry_until, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let within = scaled(Duration::from_secs(10));
+        let flag = fixture
+            .socket_path()
+            .with_file_name(concat!(stringify!($client), "-replacement-ran"));
+        let script = format!(
+            "if [ -e '{0}' ]; then echo replacement; sleep 0.6; exit 42; \
+             else : > '{0}'; exec sleep 611; fi",
+            flag.display()
+        );
+        let same = PaneProgram::new("sh")?.args(["-c", &script]);
+        let pane_id = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let pane_id_seen = std::sync::Arc::clone(&pane_id);
+
+        let result = session
+            .try_with_program(same.clone(), $($async)? |program| {
+                let pane = program.pane().id().to_string();
+                *pane_id_seen.lock().expect("lock") = pane.clone();
+                retry_until(within, $($async)? || flag.exists())$(.$wait)??;
+
+                other.run(&[
+                    "respawn-pane",
+                    "-k",
+                    "-t",
+                    &pane,
+                    "sh",
+                    "-c",
+                    &script,
+                ])?;
+                let first = program.wait(within)$(.$wait)?;
+                assert!(
+                    matches!(first, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })),
+                    "first wait: {first:?}"
+                );
+
+                // Wait for the same-command replacement to end so 3.8+ clears pane_pid.
+                retry_until(within, $($async)? || {
+                    other
+                        .run(&["display-message", "-p", "-t", &pane, "#{pane_dead_status}"])
+                        .is_ok_and(|s| s == "42")
+                })$(.$wait)??;
+
+                let second_wait = program.wait(within)$(.$wait)?;
+                let second_out = program.output(ProgramOutputLimits::default())$(.$wait)?;
+                let second_stop = program.terminate()$(.$wait)??;
+                assert!(
+                    matches!(second_wait, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })),
+                    "second wait: {second_wait:?}"
+                );
+                assert!(
+                    matches!(second_out, Err(Error::ObjectGone { kind: ObjectKind::Program, .. })),
+                    "second output: {second_out:?}"
+                );
+                assert_eq!(second_stop, ProgramStop::Unidentified);
+                Ok::<_, Failure>(())
+            })
+            $(.$wait)?;
+        assert!(result.is_ok(), "cleanup must leave the replacement pane alone: {result:?}");
+        let pane = pane_id.lock().expect("lock").clone();
+        let kept = other.run(&["display-message", "-p", "-t", &pane, "#{pane_dead_status}"])?;
+        assert_eq!(kept, "42", "the replacement pane was removed");
+        let _ = std::fs::remove_file(&flag);
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_replaced_program_stays_replaced() -> TestResult {
+    replaced_program_stays_replaced!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_replaced_program_stays_replaced() -> TestResult {
+    replaced_program_stays_replaced!(tokio.await async);
+    Ok(())
+}
+
+/// A wait whose deadline arrives while a slow user pipe keeps the pane open
+/// returns the exit tmux already recorded instead of `TimedOut`.
+macro_rules! returns_recorded_exit_at_deadline {
+    ($client:ident $(.$wait:ident $async:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        let exit = session
+            .try_with_program(
+                PaneProgram::new("sh")?.args(["-c", PRINTS_AND_EXITS]),
+                $($async)? |program| {
+                    let pane = program.pane().id().to_string();
+                    other.run(&["pipe-pane", "-t", &pane, DOES_NOT_READ])?;
+                    program.pane().send_line("")$(.$wait)??;
+                    // Short enough to expire while the unread pipe keeps the pane open.
+                    Ok::<_, Failure>(program.wait(scaled(Duration::from_millis(700)))$(.$wait)??)
+                },
+            )
+            $(.$wait)??;
+        assert_eq!(exit, PaneExit::Exited(7));
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_a_wait_returns_a_recorded_exit_at_its_deadline() -> TestResult {
+    returns_recorded_exit_at_deadline!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_a_wait_returns_a_recorded_exit_at_its_deadline() -> TestResult {
+    returns_recorded_exit_at_deadline!(tokio.await async);
+    Ok(())
+}
+
+/// On tmux 3.5 through 3.7c, stopping a client while a user hook's `run-shell`
+/// prints kills the server. With generous caller limits, no internal timeout of
+/// the program run stops a client prematurely.
+macro_rules! slow_printing_hooks_survive {
+    ($client:ident $(.$wait:ident)?) => {{
+        use libtmux::$client::test::{TestServer, scaled};
+
+        let fixture = TestServer::new()$(.$wait)??;
+        needs_the_program_run!(fixture $(, .$wait)?);
+        let other = Other(fixture.socket_path());
+        let session = fixture.session("owner")$(.$wait)??;
+        fixture.session("keep")$(.$wait)??;
+        let within = scaled(Duration::from_secs(20));
+
+        for hook in [
+            "after-new-window",
+            "after-set-option",
+            "after-pipe-pane",
+            "after-list-panes",
+            "after-capture-pane",
+            "after-display-message",
+            "after-kill-pane",
+        ] {
+            for job in ["run-shell 'sleep 2; echo saved'", "run-shell 'sleep 2; exit 1'"] {
+                other.run(&["set-hook", "-g", hook, job])?;
+                let started = Instant::now();
+                let report = session
+                    .run_program(PaneProgram::new("sh")?.args(["-c", "exit 7"]), within)
+                    $(.$wait)?;
+                // Give a detached/aborted hook time to finish printing on 3.5-3.7c.
+                if started.elapsed() < Duration::from_secs(2) {
+                    std::thread::sleep(Duration::from_millis(2500));
+                }
+                other.run(&["set-hook", "-gu", hook])?;
+                // A printing hook on `list-panes` appends text to the listing, and a failing
+                // hook makes tmux exit 1; either way the server must stay up.
+                if job.contains("echo saved")
+                    && matches!(hook, "after-display-message" | "after-kill-pane")
+                {
+                    assert_eq!(report?.exit(), &PaneExit::Exited(7), "{hook} ({job})");
+                }
+                let sessions = other.run(&["list-sessions", "-F", "#{session_name}"])?;
+                assert!(
+                    sessions.lines().any(|line| line == "keep"),
+                    "{hook} ({job}): server lost: {sessions:?}"
+                );
+            }
+        }
+
+        fixture.shutdown()$(.$wait)??;
+    }};
+}
+
+#[cfg(feature = "blocking")]
+#[test]
+fn blocking_slow_printing_hooks_leave_the_server_running() -> TestResult {
+    slow_printing_hooks_survive!(blocking);
+    Ok(())
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn tokio_slow_printing_hooks_leave_the_server_running() -> TestResult {
+    slow_printing_hooks_survive!(tokio.await);
+    Ok(())
+}
