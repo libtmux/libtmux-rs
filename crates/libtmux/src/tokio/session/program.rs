@@ -2,6 +2,7 @@
 
 use std::ffi::OsStr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use libtmux_core::driver::capabilities::PROGRAM_OWNED;
@@ -128,16 +129,25 @@ fn listed_process(rows: &[u8], pane: &PaneId) -> Option<Pid> {
 /// The scope reads, signals and removes its program and no other. When
 /// something else respawns the pane, [`Self::wait`] and [`Self::output`] return
 /// [`Error::ObjectGone`] with [`ObjectKind::Program`], [`Self::terminate`]
-/// sends nothing, and the scope leaves the pane as it is. The program is known
-/// by its process ID. tmux 3.8 and later report none once the pane's terminal
-/// is closed, and the command the pane was started with is compared instead. On
-/// those releases a respawn with the same command, or with none, is therefore
-/// taken for the program once its terminal is closed. So is a pane that
-/// `respawn-pane -E` emptied, on tmux 3.8 itself and not on later releases, and
-/// [`Self::output`] is then what the pane shows.
+/// sends nothing, and the scope leaves the pane as it is. Once a handle has
+/// observed that replacement, later calls on any clone of it and the scope's
+/// cleanup keep returning that answer, even after a same-command replacement
+/// ends on tmux 3.8 or later. The program is known by its process ID. tmux 3.8
+/// and later report none once the pane's terminal is closed, and the command
+/// the pane was started with is compared instead. On those releases a respawn
+/// with the same command, or with none, is therefore taken for the program
+/// once its terminal is closed. So is a pane that `respawn-pane -E` emptied,
+/// on tmux 3.8 itself and not on later releases, and [`Self::output`] is then
+/// what the pane shows.
 ///
 /// The program's input, output and error are the pane's terminal. It runs as
 /// the tmux server's user, with the server's access to files and processes.
+/// It starts in the command client's working directory, with the session's
+/// default window size, and inherits the merged server and session
+/// environment (with `PATH` taken from the unattached command client). There
+/// is no per-program override for directory, environment or terminal size.
+/// tmux's message log (`show-messages`) can retain command arguments after the
+/// pane is gone.
 ///
 /// While the program runs, its pane has a pipe open to a process that
 /// discards what it reads, and [`Pane::is_piped`] reports it. The pipe makes
@@ -183,6 +193,8 @@ pub struct Program {
     process: Option<ProgramProcess>,
     /// What tells this start's pane from any other.
     start: CreationNonce,
+    /// Set once any call observes that the pane was replaced, so clones and cleanup agree.
+    replaced: Arc<AtomicBool>,
     generation: ServerGeneration,
     server: crate::tokio::Server,
 }
@@ -210,13 +222,14 @@ impl Program {
         server
             .drain_program(ProgramPane::new(pane.id(), start))
             .await?;
-        let (process, started) =
+        let (process, started, replaced) =
             Self::replace_placeholder(&server, &mut pane, start, program).await?;
         Ok(Self {
             pane,
             height: height.max(started),
             process,
             start,
+            replaced: Arc::new(AtomicBool::new(replaced)),
             generation: key.generation(),
             server,
         })
@@ -241,13 +254,14 @@ impl Program {
 
     /// Put the program in the pane, and hold the process tmux started for it.
     ///
-    /// The number is the height the pane then has.
+    /// Returns the held process, the height the pane then has, and whether
+    /// another client had already replaced the pane.
     async fn replace_placeholder(
         server: &crate::tokio::Server,
         pane: &mut Pane,
         start: CreationNonce,
         program: PaneProgram,
-    ) -> Result<(Option<ProgramProcess>, u32), Error> {
+    ) -> Result<(Option<ProgramProcess>, u32, bool), Error> {
         let target = pane.id().to_string();
         // One queue: tmux runs all of it before it looks at the program again, so what is recorded
         // and reported is the program's even when it ends or closes its terminal at once.
@@ -308,7 +322,7 @@ impl Program {
         server: &crate::tokio::Server,
         pane: ProgramPane<'_>,
         started: &[u8],
-    ) -> Result<(Option<ProgramProcess>, u32), Error> {
+    ) -> Result<(Option<ProgramProcess>, u32, bool), Error> {
         let mut process = listed_process(started, pane.id()).map(ProgramProcess::hold);
         let mut looks = crate::tokio::Server::LOOKS;
         loop {
@@ -323,10 +337,10 @@ impl Program {
                 }) if process.is_none() && looks > 0 => {}
                 ProgramHold::Program(program) => {
                     let process = process.and_then(|held| held.checked(program.stage));
-                    return Ok((process, program.height));
+                    return Ok((process, program.height, false));
                 }
-                // The first call that needs the program says so.
-                ProgramHold::Other => return Ok((None, 0)),
+                // Remember the replacement so later calls and cleanup leave the pane alone.
+                ProgramHold::Other => return Ok((None, 0, true)),
                 ProgramHold::Unrecorded => return Err(libtmux_core::Error::FramedRead.into()),
             }
             let reported = server.cmd(list_process(pane.id())).await?;
@@ -334,8 +348,32 @@ impl Program {
         }
     }
 
+    fn gone_program(&self) -> Error {
+        Error::from_object_gone(ObjectKind::Program, self.pane.id().to_string())
+    }
+
+    fn is_replaced(&self) -> bool {
+        self.replaced.load(Ordering::Acquire)
+    }
+
+    fn track_replacement<T>(&self, result: Result<T, Error>) -> Result<T, Error> {
+        if matches!(
+            &result,
+            Err(Error::ObjectGone {
+                kind: ObjectKind::Program,
+                ..
+            })
+        ) {
+            self.replaced.store(true, Ordering::Release);
+        }
+        result
+    }
+
     /// Remove the pane, whatever state the program is in.
     async fn remove(self) -> Result<(), Error> {
+        if self.is_replaced() {
+            return Ok(());
+        }
         let pane = ProgramPane::new(self.pane.id(), self.start);
         self.server.remove_program(pane, self.generation).await
     }
@@ -422,17 +460,25 @@ impl Program {
     /// # }
     /// ```
     pub async fn wait(&self, within: Duration) -> Result<PaneExit, Error> {
-        self.pane.wait_for_program_exit(self.start, within).await
+        if self.is_replaced() {
+            return Err(self.gone_program());
+        }
+        let waited = self.pane.wait_for_program_exit(self.start, within).await;
+        self.track_replacement(waited)
     }
 
     /// Read the newest lines the program has left on its terminal.
     ///
-    /// This is the pane's scrollback and screen, read with `capture-pane`:
+    /// This is the pane's scrollback and screen, read with `capture-pane -p`:
     /// standard output and standard error together, wrapped at the pane's
-    /// width, and no older than the pane's `history-limit` allows. A program
-    /// that ends on the alternate screen leaves what it last drew there, and
-    /// not what the main screen showed. The read works while the program runs
-    /// and after it has ended.
+    /// width with no unwrap option, and no older than the pane's
+    /// `history-limit` allows. tmux keeps tabs, trims trailing spaces on each
+    /// row, and strips terminal escape sequences. Each row is returned as
+    /// [`TmuxText`](libtmux_core::TmuxText), preserving raw bytes;
+    /// `display_lossy()` replaces invalid UTF-8. A program that ends on the
+    /// alternate screen leaves what it last drew there, and not what the main
+    /// screen showed. The read works while the program runs and after it has
+    /// ended.
     ///
     /// `limits` bounds what is kept, and [`ProgramOutput::is_truncated`] says
     /// whether output was left out, or may have been. It is also true when the
@@ -474,6 +520,9 @@ impl Program {
     /// # }
     /// ```
     pub async fn output(&self, limits: ProgramOutputLimits) -> Result<ProgramOutput, Error> {
+        if self.is_replaced() {
+            return Err(self.gone_program());
+        }
         let mut attempts = OUTPUT_ATTEMPTS;
         let mut looks = crate::tokio::Server::LOOKS;
         loop {
@@ -487,7 +536,7 @@ impl Program {
                     sleep(OUTPUT_PAUSE).await;
                 }
                 Err(error) if looks > 0 && crate::tokio::Server::is_cut_off(&error) => {}
-                read => return read,
+                read => return self.track_replacement(read),
             }
         }
     }
@@ -496,13 +545,18 @@ impl Program {
     ///
     /// Only a pane that holds another program is refused.
     async fn output_for_report(&self) -> Result<ProgramOutput, Error> {
+        if self.is_replaced() {
+            return Err(self.gone_program());
+        }
         let limits = ProgramOutputLimits::default();
         let read = match self.output(limits).await {
             // A program still printing moves its scrollback, and its screen can be read anyway.
             Err(Error::CaptureRangeChanged) => self
-                .pane
-                .capture_program(self.start, CaptureOptions::visible(), limits, self.height)
-                .await
+                .track_replacement(
+                    self.pane
+                        .capture_program(self.start, CaptureOptions::visible(), limits, self.height)
+                        .await,
+                )
                 .map(ProgramOutput::incomplete),
             read => read,
         };
@@ -545,7 +599,8 @@ impl Program {
     /// sent and this is [`ProgramStop::Unidentified`].
     ///
     /// This client and the tmux server must share a host and a process
-    /// namespace, which is not checked.
+    /// namespace, which is not checked. Only Linux is exercised by CI; the
+    /// non-Linux `kill(2)` fallback is compiled and linted only.
     ///
     /// # Errors
     ///
@@ -571,12 +626,18 @@ impl Program {
     /// # }
     /// ```
     pub async fn terminate(&self) -> Result<ProgramStop, Error> {
+        if self.is_replaced() {
+            return Ok(ProgramStop::Unidentified);
+        }
         let pane = ProgramPane::new(self.pane.id(), self.start);
         let (_, program) = match self.server.observe_program(pane).await {
             Err(Error::ObjectGone {
                 kind: ObjectKind::Program,
                 ..
-            }) => return Ok(ProgramStop::Unidentified),
+            }) => {
+                self.replaced.store(true, Ordering::Release);
+                return Ok(ProgramStop::Unidentified);
+            }
             look => look?,
         };
         if program.stage != ProgramStage::Running {

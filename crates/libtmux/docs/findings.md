@@ -144,6 +144,12 @@ tmux refuses the text and answers
 Calls of an owned program were cut short 280 times on each of 3.6, 3.6b, 3.7
 and 3.7c, and no server ended.
 
+The same crash happens on 3.5 through 3.7c for any tmux command if a caller's
+own deadline or cancellation stops the client while a user's `after-<command>`
+hook runs a `run-shell` job that prints or fails. The crate imposes no short
+internal timeout on program requests that would kill a client ahead of the
+caller's limit.
+
 ## Delayed pane exit reports
 
 On some tmux builds before 3.6 linked with `libutempter`, a retained pane
@@ -317,9 +323,13 @@ terminal is closed, and the start command is compared alone. `Program::wait`,
 `Program::output` and `Program::terminate` ask tmux for this comparison in the
 request that reads the pane. For a pane that holds something else, the first
 two return `Error::ObjectGone` with `ObjectKind::Program` and the third sends
-nothing. Below 3.8 a respawn is seen whatever it runs. From 3.8 on, a respawn
-with the same command, or with none, is seen while its process is reported and
-is taken for the program after that.
+nothing. Once a `Program` handle has observed a replacement, it remembers it so
+later calls on any clone and the scope's cleanup keep refusing that pane even
+after a same-command replacement ends on 3.8+. Below 3.8 a respawn is seen
+whatever it runs. From 3.8 on, a respawn with the same command, or with none,
+is seen while its process is reported and is taken for the program after that.
+tmux's message log (`tmux show-messages`) can still retain command arguments
+after the pane is gone.
 
 One command records both values, directly after `respawn-pane`. tmux runs a
 user's `after-set-option` hook

@@ -100,8 +100,10 @@ impl Default for ProgramOutputLimits {
 ///
 /// The lines are what the terminal shows, so the program's standard output and
 /// standard error arrive together, in the order it wrote them, wrapped at the
-/// pane's width. Blank rows at the end are left out, because a terminal does
-/// not record whether the program printed them.
+/// pane's width. tmux keeps tabs, trims trailing spaces, and strips escape
+/// sequences. Each row is a [`TmuxText`], preserving raw bytes;
+/// `display_lossy()` replaces invalid UTF-8. Blank rows at the end are left
+/// out, because a terminal does not record whether the program printed them.
 ///
 /// # Examples
 ///

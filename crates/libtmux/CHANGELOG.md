@@ -35,10 +35,11 @@ which a published crate cannot link by a relative path.
 - `Program::wait`, `Program::output` and `Session::run_program` return
   `Error::ObjectGone` with `ObjectKind::Program` when something else respawned
   the program's pane, and never the exit or the output of what it started. The
-  scope leaves such a pane when it ends. On tmux 3.8 and later a respawn with
-  the program's own command, or with none, is not seen once the pane's terminal
-  is closed. A pane emptied with `respawn-pane -E` is not seen on 3.8 itself,
-  and is on later releases. (#498)
+  scope remembers that replacement across clones and leaves the pane alone even
+  after a same-command replacement ends on tmux 3.8 or later. On tmux 3.8 and
+  later a respawn with the program's own command, or with none, is not seen
+  once the pane's terminal is closed. A pane emptied with `respawn-pane -E` is
+  not seen on 3.8 itself, and is on later releases. (#498)
 - `Program::terminate` signals only the process tmux started for the program,
   through a pidfd on Linux. For a pane that something else respawned it sends
   no signal and returns `ProgramStop::Unidentified`. On Linux the signal also
