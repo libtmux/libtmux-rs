@@ -263,14 +263,14 @@ pub const PROGRAM_OWNED: Capability = Capability {
     ],
     commands: &[
         ("new-window", &["-d"]),
-        ("set-option", &["-p", "-F"]),
-        ("pipe-pane", &[]),
-        ("respawn-pane", &["-k"]),
-        ("list-panes", &["-F"]),
+        ("set-option", &["-p", "-q", "-F", "-t"]),
+        ("pipe-pane", &["-t"]),
+        ("respawn-pane", &["-k", "-t"]),
+        ("list-panes", &["-a", "-t", "-F"]),
         ("run-shell", &["-C", "-t"]),
         ("if-shell", &["-F", "-t"]),
-        ("capture-pane", &["-S"]),
-        ("kill-pane", &[]),
+        ("capture-pane", &["-p", "-e", "-S", "-E", "-t"]),
+        ("kill-pane", &["-t"]),
     ],
 };
 

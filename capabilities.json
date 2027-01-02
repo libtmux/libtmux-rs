@@ -300,21 +300,29 @@
           "command": "set-option",
           "flags": [
             "-p",
-            "-F"
+            "-q",
+            "-F",
+            "-t"
           ]
         },
         {
-          "command": "pipe-pane"
+          "command": "pipe-pane",
+          "flags": [
+            "-t"
+          ]
         },
         {
           "command": "respawn-pane",
           "flags": [
-            "-k"
+            "-k",
+            "-t"
           ]
         },
         {
           "command": "list-panes",
           "flags": [
+            "-a",
+            "-t",
             "-F"
           ]
         },
@@ -335,11 +343,18 @@
         {
           "command": "capture-pane",
           "flags": [
-            "-S"
+            "-p",
+            "-e",
+            "-S",
+            "-E",
+            "-t"
           ]
         },
         {
-          "command": "kill-pane"
+          "command": "kill-pane",
+          "flags": [
+            "-t"
+          ]
         }
       ],
       "error": "libtmux_core.driver.Error.UnsupportedCapability",
