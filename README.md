@@ -845,6 +845,6 @@ Licensed under [Apache-2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT). Part of the
 [`Session::set_option`]: https://libtmux.org/rs/reference/libtmux-tokio-session-set_option/
 [`Session::typed_option`]: https://libtmux.org/rs/reference/libtmux-tokio-session-typed_option/
 [`Session::set_hook`]: https://libtmux.org/rs/reference/libtmux-tokio-session-set_hook/
-[`Session::run_program`]: https://libtmux.org/rs/reference/libtmux-tokio-session-run_program/
+[`Session::run_program`]: https://libtmux.org/rs/reference/libtmux-blocking-session-run_program/
 [`SessionTree`]: https://libtmux.org/rs/reference/libtmux-tokio-sessiontree/
 [`WindowTree`]: https://libtmux.org/rs/reference/libtmux-tokio-windowtree/

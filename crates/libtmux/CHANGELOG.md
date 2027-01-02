@@ -18,20 +18,21 @@ which a published crate cannot link by a relative path.
 
 ### Added
 
-- `Session::run_program` runs a `PaneProgram` in a window of its own, waits
-  for it, and returns a `ProgramReport` with its exit status or signal and the
-  newest lines it left on its terminal. `Session::with_program` and
-  `Session::try_with_program` lend the running `Program` to an operation, and
-  `Program::wait`, `Program::output` and `Program::terminate` wait for the
-  exit, read output within `ProgramOutputLimits`, and send `SIGTERM`. The
-  program's pane is removed when the operation ends, wherever it was moved,
-  and no other pane is. tmux ends the window with its last pane and the
-  session with its last window. `tokio::Server::shutdown` waits for the removal
-  when the caller is gone. The end of the output can be missing when the
-  program exits right after writing it; the exit status and the signal are the
-  ones tmux recorded for the pane, and do not depend on the output. The three
-  `Session` methods need tmux 3.6 or newer. On an older daemon they return
-  `Error::UnsupportedCapability` and create nothing. (#498)
+- `Session::run_program` runs a `PaneProgram` in a new window, waits for it,
+  and returns a `ProgramReport` with its exit status or signal and newest
+  terminal lines. (#498)
+- `Session::with_program` and `Session::try_with_program` lend a running
+  `Program` with `wait`, `output` (bounded by `ProgramOutputLimits`), and
+  `terminate` (`SIGTERM`). (#498)
+- Closing a program scope removes only the program's pane, wherever it was
+  moved. tmux ends the window with its last pane and the session with its last
+  window. `tokio::Server::shutdown` waits for dropped scopes, and cleanup runs
+  on panic in both clients. (#498)
+- The end of output can be missing when a program exits right after writing it;
+  the recorded exit status and signal do not depend on the output. (#498)
+- `Session::run_program`, `with_program`, and `try_with_program` require tmux
+  3.6 or newer; older daemons return `Error::UnsupportedCapability` and create
+  nothing. (#498)
 - `Program::wait`, `Program::output` and `Session::run_program` return
   `Error::ObjectGone` with `ObjectKind::Program` when something else respawned
   the program's pane, and never the exit or the output of what it started. The
