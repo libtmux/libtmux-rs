@@ -699,17 +699,21 @@ async fn an_owned_program_runs_on_a_routed_handle() {
     let windows = owner.windows().await.expect("the session's windows");
     assert_eq!(windows.len(), 1, "the program's window was removed");
 
-    // Creating the window, reading the pane, and the checks that open its pipe
-    // and remove it use ordinary clients on any handle. What else sets the pane
-    // up, and the start itself, used the connection.
+    // Creating the window, reading the pane, and the `if-shell` checks that
+    // open its pipe, guard the respawn, and remove it use ordinary clients on
+    // any handle. Standalone `set-option` calls still use the connection.
     let ordinary = spawned(&log).split_off(before);
-    for own in ["new-window", "pipe-pane", "kill-pane"] {
+    for own in ["new-window", "pipe-pane", "respawn-pane", "kill-pane"] {
         assert!(ordinary.iter().any(|argv| argv.contains(own)), "{own}");
     }
     for argv in &ordinary {
-        for routed in [" set-option ", " respawn-pane "] {
-            assert!(!argv.contains(routed), "an ordinary client sent {argv}");
+        if argv.contains(" respawn-pane ") {
+            continue;
         }
+        assert!(
+            !argv.contains(" set-option "),
+            "an ordinary client sent {argv}"
+        );
     }
 
     events.shutdown().await.expect("events shut down");
